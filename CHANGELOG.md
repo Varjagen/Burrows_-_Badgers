@@ -3,6 +3,18 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.101 - requests survive a reconnect
+
+### Fixed
+- **A player's requests vanished when they reconnected.** Requests are
+  filed under the player's connection, and a reconnect opens a new one.
+  The claim, familiar bonds, forced view and reminders moved to the new
+  connection; requests did not. A waiting question, familiar ask, token
+  placement or level-up disappeared from the player's view, and the GM's
+  approval landed on the old connection: an approved familiar went to
+  nobody. Every request of every kind now moves with the player, waiting
+  or answered. (CONTRACT 11ms)
+
 ## v26.100 - familiar control: free or approved
 
 ### Added

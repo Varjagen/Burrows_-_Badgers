@@ -308,6 +308,29 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ms. A player's requests follow them across a reconnect (v26.101)
+
+**What was wrong.** `pendingRequests` entries carry the requester's
+`peerId`. A reconnect gives the player a new peer id; `onPlayerHello` finds
+the old one by `playerId` and dispatches `CLAIM_MIGRATE`, which moved the
+claim, `bondedPeerId`, `forcedViewPerPeer` and `reminders`, and not the
+requests. The player's copy keeps only requests with its own `peerId`
+(`filterStateForPlayer`), so every request vanished from their view, and
+an answer applied to the dead id: `familiarControlApproveActions` claimed
+the familiar for the old peer. Confirmed in two browsers before the fix (a
+ruling and a familiar ask both gone after a reload; approving gave the
+familiar to nobody).
+
+**The rule now.** `CLAIM_MIGRATE` runs `rekeyRequests(pendingRequests,
+from, to)`: every request whose `peerId` is the old id, of every kind and
+status, gets the new id; nothing else in it changes. No old id, or nothing
+to move, returns the same object. One place, the shared mechanism, so a
+new request kind is covered without code of its own.
+
+**Tests.** `tests/request-reconnect.test.js` (8).
+
+---
+
 ## 11mr. Familiar control: free or approved (v26.100)
 
 **The setting.** `playerPermissions.familiarApproval`, boolean, default

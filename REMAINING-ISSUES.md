@@ -1,4 +1,4 @@
-# Remaining issues (v26.100)
+# Remaining issues (v26.101)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -33,11 +33,6 @@ Each has a manual path a GM can use today.
 
 ### Added in v26.99
 
-- **A waiting request does not follow a reconnecting player.** Requests are
-  filed under the peer id, and a reconnect does not move them, so a player
-  who reconnects no longer sees a familiar request (or any other) waiting,
-  and an approval lands on the old peer id. Fixed by the reconnect change
-  that follows. *Today:* the player asks again.
 - **A familiar with no token cannot be asked for.** Revealed means a shown
   token; a familiar the GM keeps off every map is the GM's to hand over
   from the familiar's sheet ("Bonded with").
