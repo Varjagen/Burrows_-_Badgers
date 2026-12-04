@@ -308,6 +308,36 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mj. Roster stats do not collide (v26.92)
+
+**What was wrong.** Players reported overlapping roster stats. Reproduced in
+two browsers with long names, three-digit HP and many conditions:
+- GM roster (`EntitySidebar`): `.entity-meta` was `display: flex` with no
+  wrap and unshrinkable children, and `.entity-actions` hid with `opacity: 0`,
+  so its four buttons still reserved ~110px. "187/212" ran under the eye
+  button and "AC" collided with it, at every width from 1440 down to 320.
+- Player HUD: `.hud-turn` was `flex: 0 0 auto`, so "waiting for <long name>"
+  ran off the panel; `.hud-hp-bar` had no minimum and shrank to a sliver.
+- Player party card: the name was a bare text node inside the flex
+  `.party-name`, which cannot truncate, so the YOU badge was pushed out.
+- A monster without `cr` printed "CR undefined".
+
+**The rule now.** `.entity-meta` wraps and each value is `nowrap`;
+`.entity-actions` is `display: none` until `:hover`, `:focus-within` or
+`.selected` (a touch screen has no hover). `.hud-turn` shrinks and its text
+truncates; `.hud-hp` wraps with a 48px minimum bar. The party name is
+`.party-name-text` and truncates; the badges beside it do not shrink.
+Layout only: no data, payload or permission change.
+
+**Tests.** `tests/roster-overlap.test.js` (7), proven by 12 mutations (each
+CSS rule above reverted, the bare name, the CR text); each failed a test. The
+layout was checked with a two-browser overlap audit of every roster row and
+HUD row (GM and player, at rest and on hover) at 1440, 1024, 768, 375 and
+320, and at 1440 and 320 in all 12 themes: no collisions or spills remain.
+
+**Not covered.** On the map, token name labels and condition stacks of
+neighbouring tokens still overlap each other (REMAINING-ISSUES).
+
 ## 11mi. One initiative number (v26.91)
 
 **What was wrong.** Players reported that the initiative in the HUD did not

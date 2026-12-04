@@ -1,4 +1,4 @@
-# Remaining issues (v26.91)
+# Remaining issues (v26.92)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,6 +30,12 @@ Each has a manual path a GM can use today.
 5. **`migrateSpell` is not called by `migrateState`.** A session saved before
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
+
+### Added in v26.92
+
+- **Token labels overlap on the map.** Two tokens a square apart draw their
+  name labels and condition stacks over each other. The roster no longer
+  collides (v26.92); the map labels were not part of that fix.
 
 ### Added in v26.91
 

@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.91";
+const APP_VERSION = "26.92";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -25695,7 +25695,7 @@ function EntitySidebar({ state, dispatch, onEditEntity, onSelectEntity, selected
                   <div className="entity-info">
                     <div className="entity-name">{e.name}</div>
                     <div className="entity-meta">
-                      <span className="mono">{e.type === 'PC' ? `L${e.level} ${e.class||''}` : e.type === 'Monster' ? `CR ${e.cr}` : e.role || 'NPC'}</span>
+                      <span className="mono">{e.type === 'PC' ? `L${e.level} ${e.class||''}` : e.type === 'Monster' ? (e.cr != null && e.cr !== '' ? `CR ${e.cr}` : 'Monster') : e.role || 'NPC'}</span>
                       <span className={`entity-hp ${hpClass} mono`}>{e.hp.current}/{e.hp.max}{e.tempHp > 0 && <span className="temp-hp-badge" title="Temporary HP">+{e.tempHp}</span>}</span>
                       <span className="mono" style={{ color: 'var(--ink-mute)' }}>AC {e.ac}</span>
                     </div>
@@ -45180,7 +45180,9 @@ function PartySidebar({ onUseItem = null, state, claimedEntityId, ownedFamiliarI
                 </div>
                 <div className="party-info">
                   <div className="party-name">
-                    {e.name}
+                    {/* v26.92: its own box, so a long name truncates instead of
+                        pushing the badges out of the card (CONTRACT 11mj) */}
+                    <span className="party-name-text" title={e.name}>{e.name}</span>
                     {isYou && e.id === claimedEntityId && <span className="own-pc-badge">YOU</span>}
                     {isYou && isFamiliar && <span className="familiar-badge">YOURS</span>}
                     {isFamiliar && !isYou && <span className="familiar-badge dim">FAM</span>}

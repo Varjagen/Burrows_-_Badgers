@@ -881,12 +881,22 @@
   .entity-swatch.npc { border-radius: var(--radius-xs); }
   .entity-info { flex: 1; min-width: 0; }
   .entity-name { font-weight: 500; font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .entity-meta { font-size: var(--fs-xs); color: var(--ink-mute); margin-top: 2px; display: flex; gap: 8px; }
+  /* v26.92: the meta row WRAPS. It could neither wrap nor shrink, so a
+     three-digit HP ran under the eye button and "AC" collided with it. Each
+     value stays whole (nowrap) and moves to the next line instead. (CONTRACT 11mj) */
+  .entity-meta { font-size: var(--fs-xs); color: var(--ink-mute); margin-top: 2px; display: flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
+  .entity-meta > * { white-space: nowrap; min-width: 0; }
   .entity-hp { font-family: 'JetBrains Mono', monospace; font-size: var(--fs-xs); color: var(--emerald); }
   .entity-hp.low { color: var(--amber); }
   .entity-hp.critical { color: var(--blood-bright); }
-  .entity-actions { display: flex; gap: 3px; opacity: 0; transition: opacity 0.15s; }
-  .entity-card:hover .entity-actions { opacity: 1; }
+  /* v26.92: hidden actions take NO width. At opacity 0 the four buttons still
+     reserved ~110px, squeezing the name and stats into the rest. They show on
+     hover, keyboard focus, or when the card is selected (a touch screen has no
+     hover). (CONTRACT 11mj) */
+  .entity-actions { display: none; gap: 3px; flex-shrink: 0; }
+  .entity-card:hover .entity-actions,
+  .entity-card:focus-within .entity-actions,
+  .entity-card.selected .entity-actions { display: flex; }
   .vis-dot {
     width: 8px; height: 8px; border-radius: 50%;
     background: var(--ink-mute); flex-shrink: 0;
@@ -2234,6 +2244,8 @@
     align-items: center;
     gap: 6px;
   }
+  .party-name-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .party-name > :not(.party-name-text) { flex-shrink: 0; }
   .party-meta { font-size: var(--fs-xs); color: var(--ink-mute); }
   .party-hp-row { display: flex; align-items: center; gap: 6px; }
   .party-hp-bar {
@@ -6700,17 +6712,21 @@
 .hud-name { font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-class { font-size: var(--fs-xs); opacity: 0.75; }
 .hud-turn {
-  flex: 0 0 auto; display: flex; align-items: center; gap: 4px;
+  /* v26.92: may shrink; a long "waiting for ..." ran off the panel (11mj) */
+  flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 4px;
   font-size: var(--fs-xs); padding: 2px 7px; border-radius: var(--radius-xl);
   /* v9.74: a white wash assumes a dark base and disappears on a light theme */
   background: var(--bg-2); opacity: 0.75;
 }
 .hud-turn.active { background: var(--glow-gold); color: var(--ink); opacity: 1; font-weight: 600; }
 .hud-turn-glyph { font-size: var(--fs-xs); }
+.hud-turn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* vitals */
-.hud-hp { flex: 1 1 130px; min-width: 110px; display: flex; align-items: center; gap: 6px; }
-.hud-hp-bar { flex: 1; height: 7px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+/* v26.92: the bar keeps a readable width; the numbers wrap below it rather
+   than squeezing it to a sliver (11mj) */
+.hud-hp { flex: 1 1 130px; min-width: 110px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.hud-hp-bar { flex: 1 1 48px; min-width: 48px; height: 7px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.35); overflow: hidden; }
 .hud-hp-fill { height: 100%; background: var(--emerald); transition: width 220ms ease; }
 .hud-hp-fill.low { background: var(--amber); }
 .hud-hp-fill.critical { background: var(--blood-bright); }

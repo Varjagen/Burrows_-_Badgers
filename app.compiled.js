@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.91";
+const APP_VERSION = "26.92";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -41841,7 +41841,7 @@ function EntitySidebar({
       className: "entity-meta"
     }, /*#__PURE__*/React.createElement("span", {
       className: "mono"
-    }, e.type === 'PC' ? `L${e.level} ${e.class || ''}` : e.type === 'Monster' ? `CR ${e.cr}` : e.role || 'NPC'), /*#__PURE__*/React.createElement("span", {
+    }, e.type === 'PC' ? `L${e.level} ${e.class || ''}` : e.type === 'Monster' ? e.cr != null && e.cr !== '' ? `CR ${e.cr}` : 'Monster' : e.role || 'NPC'), /*#__PURE__*/React.createElement("span", {
       className: `entity-hp ${hpClass} mono`
     }, e.hp.current, "/", e.hp.max, e.tempHp > 0 && /*#__PURE__*/React.createElement("span", {
       className: "temp-hp-badge",
@@ -71704,7 +71704,10 @@ function PartySidebar({
       className: "party-info"
     }, /*#__PURE__*/React.createElement("div", {
       className: "party-name"
-    }, e.name, isYou && e.id === claimedEntityId && /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "party-name-text",
+      title: e.name
+    }, e.name), isYou && e.id === claimedEntityId && /*#__PURE__*/React.createElement("span", {
       className: "own-pc-badge"
     }, "YOU"), isYou && isFamiliar && /*#__PURE__*/React.createElement("span", {
       className: "familiar-badge"
