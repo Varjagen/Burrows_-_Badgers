@@ -88,7 +88,9 @@ test('MOONBEAM: the caster spends an ACTION to move the beam', () => {
 // -------------------------------------------------------- SPIRIT GUARDIANS ---
 test('SPIRIT GUARDIANS: Wisdom save for half, correct upcasting, concentration', () => {
   const sg = lib('Spirit Guardians');
-  assert.equal(sg.area.shape, 'sphere');
+  // v26.95: "creatures within 15 feet of you": an emanation centred on the
+  // caster, not a sphere placed anywhere in range (CONTRACT 11mm)
+  assert.equal(sg.area.shape, 'emanation');
   assert.equal(sg.area.size, 15);
   assert.equal(sg.dmg.save.ability, 'wis');
   assert.equal(sg.dmg.save.half, true);

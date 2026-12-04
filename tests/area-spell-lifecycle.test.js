@@ -292,7 +292,7 @@ describe('Spell identity for library spells', () => {
   });
   test('the resolver matches on id OR name', () => {
     const i = SRC.indexOf('function SpellAreaResolver');
-    const block = SRC.slice(i, i + 1200);
+    const block = SRC.slice(i, i + 1800);
     assert.match(block, /areaSpells\.find\(s => s\.id === spellId \|\| s\.name === spellId\)/,
       'a library spell falls through to whatever area spell is first in the book');
   });

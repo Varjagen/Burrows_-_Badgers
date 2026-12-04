@@ -359,6 +359,80 @@ a character. Withdrawing the grant also cancels a waiting review
 
 **Tests.** `tests/manual-character.test.js` (40), each assertion group proven
 by breaking the code it guards (35 mutations).
+## 11mm. Area shapes are freely sized, and match the 2014 rules (v26.95)
+
+**What was wrong.** Players reported that a line could be 20 ft long but
+never wider than 5 ft. Reproduced by reading the code and in two browsers:
+a spell's area was one number, `area.size`, and a line's half-width was
+`2.5 * PX_PER_FOOT` in four places (the hit test `areaContains`, the
+placement preview `AreaPreviewOverlay`, the cast template and the lingering
+zone `spellAreaPolygon`). Nothing let the caster or the GM change any
+dimension. Checking the shapes against the 2014 PHB found more:
+`CONE_HALF_ANGLE` was `PI / 4`, a 90-degree wedge twice the rules width (a
+point 18 ft aside at 20 ft out was caught); `spellAreaPolygon` had no cone,
+so a lingering cone was a circle; a cone, line or emanation caught its own
+caster, where the rules leave the point of origin out; and six library
+spells had the wrong area. The player's map preview built its own placement
+from the size alone, so a cone or line was not drawn until a map click and a
+turn made with the panel's buttons never showed. The GM's aim mode aimed
+every cone due east.
+
+**The rule now.** `AREA_DIM_FIELDS` names each shape's dimensions (sphere
+and emanation: radius; cylinder: radius, height; cube: side; cone: length;
+line: length, width). `areaDimsOf(area)` reads the printed ones (`size`,
+`width` default 5, `height` default none); `sanitizeAreaDims` keeps only the
+shape's fields, in whole feet from 1 to 1000, and falls back to the default
+for a bad value. `areaGeometry(shape, dims, x, y, angle, anchor)` is the
+one outline (a circle or a polygon); `areaContains` tests that same outline
+(the cone as the triangle `|across| <= along / 2`), a cylinder against the
+creature's `elevation`; `spellAreaPolygon` and every SVG layer
+(`AreaShapeSvg`) draw it. `area.anchor` moves the point of origin:
+`'caster'` makes a cube start at the caster and extend from a face
+(Thunderwave), `'point'` makes a line a wall placed in range and turned
+about its origin (Wall of Fire). `tokensInArea` and `tokensInSpellArea` leave
+the caster out of a shape whose origin is the caster.
+
+**Where the size travels.** `AreaDimsEditor` is the one control: in the
+player's `AreaFlow` (the edit is kept on the workflow as `areaDims`, beside
+`areaAngle`, so `workflowAreaPlacement` builds the panel's placement and the
+map's from the same state), in the GM's aiming banner (`aimingSpell.areaDims`,
+through `dmAreaCastPlan`) and in `SpellAreaResolver` (the GM's override,
+re-finding targets until rolling starts). A placement carries `dims` and
+`dimsEdited`. The host takes the shape, anchor and printed size from its
+own spell scaled to the cast level, takes the caster's dimensions only if
+`dimsEdited`, clamps them, and passes `areaDims` to the `SPELL_CAST` request
+(the zone) and to `AREA_RESOLVE_SET` (the resolver, its targets and the
+template, which carries `dims`). An unedited upcast keeps its scaled size.
+The legacy `cast_area` action clamps its `areaDims` the same way.
+
+**Library and saves.** Flame Strike and Ice Storm are 40 ft high cylinders,
+Create Bonfire a 5 ft cube, Spirit Guardians an emanation, Wall of Fire a
+1 ft wide line anchored at a point, Thunderwave a cube anchored at the
+caster. `migrateSpellAreas` (in `migrateState`) corrects a spellbook copy
+that still holds the old printed area and leaves an edited one. The spell
+editor offers cone and emanation, and a line width and cylinder height.
+
+**Tests.** `tests/area-dimensions.test.js` (47): the dimension model and its
+clamping; a 15 ft wide line catching what a 5 ft one misses; every
+dimension of every shape changing who is caught; the 2014 cone; the drawn
+outline matching the hit test across six shapes and three angles; points of
+origin; the library and the migration; a player cast carrying its edit to
+the host, the resolver, the cast and the zone; the host ignoring a client
+shape and clamping its size; an unedited upcast keeping 40 ft; the GM's
+plan; the placement panel's fields and Reset. Proven by 23 mutations, each
+caught. `area-overlay`, `area-placement`, `area-spell-lifecycle` and
+`control-spells` were rewritten where they asserted the old 90-degree cone,
+the old SVG elements or Spirit Guardians as a sphere.
+
+**Checked in a browser.** Two browsers: the player opened Lightning Bolt,
+set the width to 15 ft, and the panel, the map outline and the caught list
+changed (Bram, 8 ft off the axis, was added); the GM's template had the same
+15 ft outline and the GM's resolver rolled for Bram. The panel was checked
+at 1440, 1024, 768, 375 and 320, and in the light, paper dark, colour-blind
+light and cherry themes. The GM's aiming banner and the resolver's override
+were not opened in a browser.
+
+---
 
 ## 11ml. Counters, badges and pips follow the theme (v26.94)
 

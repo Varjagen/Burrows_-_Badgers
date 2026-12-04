@@ -1,4 +1,4 @@
-# Remaining issues (v26.94)
+# Remaining issues (v26.95)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -38,6 +38,17 @@ Each has a manual path a GM can use today.
   round trip to the player, or approving and then editing the sheet.
 - **The review does not say why a sheet was sent back.** The player sees
   that it was; the reason has to come through chat.
+### Added in v26.95
+
+- **Areas are flat except the cylinder.** A sphere, cube, cone or line
+  ignores elevation, so a flying creature above a Fireball is still caught.
+  *Today:* the GM removes it from the resolver's list.
+- **The GM cannot resize a player's area after it is cast.** A player's
+  cast resolves at once (the auto path), so the resolver's size fields apply
+  to the GM's own casts and to casts not yet rolling. *Today:* the GM asks
+  the player to recast, or edits the lingering zone with the hazard tools.
+- **A lingering emanation stays where it was cast.** Spirit Guardians is now
+  an emanation at the caster, but its zone does not follow the caster.
 
 ### Added in v26.94
 

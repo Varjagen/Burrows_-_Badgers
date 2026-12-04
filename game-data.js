@@ -5285,7 +5285,7 @@ var STANDARD_SPELLS = [
       }
     },
     area: {
-      shape: "sphere",
+      shape: "cube",
       size: 5,
       linger: true,
       turns: 10,
@@ -5543,7 +5543,8 @@ var STANDARD_SPELLS = [
     },
     area: {
       shape: "cube",
-      size: 15
+      size: 15,
+      anchor: "caster"
     },
     color: "#8f9bd6",
     schemaVersion: 2,
@@ -6784,7 +6785,7 @@ var STANDARD_SPELLS = [
       }
     },
     area: {
-      shape: "sphere",
+      shape: "emanation",
       size: 15,
       linger: true,
       turns: 100
@@ -6984,6 +6985,8 @@ var STANDARD_SPELLS = [
     area: {
       shape: "line",
       size: 60,
+      width: 1,
+      anchor: "point",
       linger: true,
       turns: 100,
       onEntry: true,
@@ -7059,8 +7062,9 @@ var STANDARD_SPELLS = [
       }
     },
     area: {
-      shape: "sphere",
-      size: 20
+      shape: "cylinder",
+      size: 20,
+      height: 40
     },
     color: "#7fd4ff",
     schemaVersion: 2,
@@ -7259,8 +7263,9 @@ var STANDARD_SPELLS = [
       }
     },
     area: {
-      shape: "sphere",
-      size: 10
+      shape: "cylinder",
+      size: 10,
+      height: 40
     },
     color: "#ffb45a",
     schemaVersion: 2,

@@ -149,6 +149,8 @@ function loadApp() {
     'areaContains', 'tokensInArea', 'areaOriginLegal', 'areaAffectedTokens',
     'makeAreaPlacement', 'areaPlacementAt', 'areaRotate', 'areaRotateTo',
     'areaPreview', 'areaRevalidate', 'TOKEN_HIT_BUFFER', 'areaAimAt',
+    // v26.95: area dimensions
+    'AREA_DIM_FIELDS', 'AREA_LINE_WIDTH_FT', 'AREA_DIM_MAX_FT', 'areaSpecOf', 'areaDimsOf', 'sanitizeAreaDims', 'areaWithDims', 'spellWithAreaDims', 'areaDimsLabel', 'areaGeometry', 'areaPlacementWithDims', 'placementDims', 'workflowAreaPlacement', 'areaResolvePresetFrom', 'migrateSpellAreas', 'SPELL_AREA_CORRECTIONS', 'SPELL_AREAS',
     // v9.31: the movement workflow
     'MOVE_MODES', 'MOVE_MODE_IDS', 'availableMoveModes', 'movementStatus',
     'movePreview', 'reachableRegion', 'explainMoveCorrection', 'moveReconciliation', 'movementPreviewFor',

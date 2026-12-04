@@ -7245,6 +7245,13 @@
 .wf-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wf-rotate { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .wf-rotate-hint { font-size: var(--fs-xs); opacity: 0.75; }
+/* v26.95: the area-size control, in the placement panel, the GM's aiming
+   banner and the area resolver (CONTRACT 11mm) */
+.area-dims { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0; }
+.area-dims .area-dims-field { display: inline-flex; align-items: center; gap: 4px; margin: 0;
+  font-size: var(--fs-xs); color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
+.area-dims .area-dims-input { width: 64px; min-width: 0; padding: 2px 6px; }
+.area-dims .area-dims-unit { color: var(--ink-mute); }
 
 /* ===== Standard-action detail form (v9.33) ============================== */
 .wf-field { display: flex; flex-direction: column; gap: 3px; }
