@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.94";
+const APP_VERSION = "26.97";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -11126,6 +11126,10 @@ const DM_FIELDS = new Set([
 // v26.79: the GM's notes. They were COSMETIC, so a player could overwrite
 // the GM's private note on their own character. (CONTRACT 11lv)
 'notes', 'acOverride', 'attacksPerAction', 'proficiencyBonus', 'preparedLimit',
+// v26.97: the GM-only block's fields, and the type and sickness controls
+// beside it. `faction` and `role` were COSMETIC, so a player could rename
+// their own side. (CONTRACT 11mo)
+'faction', 'role', 'passiveHiding', 'nimbleEscape', 'rollsInitiative', 'abilities', 'sickness', 'type',
 // v26.90: the GM overrides for spells known and cantrips known; the player
 // sees them (the sheet shows the limit) but cannot set them (CONTRACT 11mh)
 'knownLimit', 'cantripsKnownLimit', 'saveBonuses', 'skillBonuses', 'magicResistance', 'legendaryActions', 'legendaryResistances', 'lairActions', 'regionalEffects', 'rechargeAbilities', 'multiattack', 'innateSpellcasting', 'spellcasting', 'traits', 'blindsight', 'tremorsense', 'truesight', 'usesDeathSaves', 'namedNpc', 'cr', 'xpValue', 'attunementLimit', 'ignoreArmorStrengthReq',
@@ -11155,7 +11159,7 @@ const DERIVED_FIELDS = new Set(['ac',
 // resolveMulticlassProgression
 'carriedWeight', 'attunementCount', 'spellSaveDc', 'spellAttackBonus']);
 // --- COSMETIC: free text and appearance, always player-writable ---------------
-const COSMETIC_FIELDS = new Set(['name', 'color', 'imageUrl', 'playerName', 'playerDescription', 'alignment', 'traits_text', 'ideals', 'bonds', 'flaws', 'backstory', 'faction', 'role', 'darkvision', 'lightRadius', 'tempEffects', 'features', 'proficiencies', 'attacks', 'spells', 'xp']);
+const COSMETIC_FIELDS = new Set(['name', 'color', 'imageUrl', 'playerName', 'playerDescription', 'alignment', 'traits_text', 'ideals', 'bonds', 'flaws', 'backstory', 'darkvision', 'lightRadius', 'tempEffects', 'features', 'proficiencies', 'attacks', 'spells', 'xp']);
 function fieldCategory(field) {
   if (field in LIVE_FIELDS) return FIELD_CATEGORY.LIVE;
   if (DERIVED_FIELDS.has(field)) return FIELD_CATEGORY.DERIVED;
@@ -36331,13 +36335,30 @@ function sanitizeEntityForPlayer(e, opts = {}) {
   // Rules the engine reads out of the note's text (a "Flying" familiar, Spider
   // Climb) are kept for the owner's own previews as structured values, so
   // nothing the note SAYS travels, only what it DOES. (CONTRACT 11lv)
+  // v26.97: the GM-only block (GM_ONLY_ENTITY_FIELDS) reaches no player.
+  // Challenge rating, passive hiding and whether an object rolls initiative are
+  // dropped. A beast's nature and an object's kind are dropped; an NPC's role
+  // is its shown title and stays. Faction decides who is hostile to whom, which
+  // a player's own previews need, so it becomes an opaque side (`side-1`...)
+  // from `opts.factionAliases`: the same side compares equal, the name is not
+  // sent. A familiar's "faction" is its bond, shown to its player, and stays.
+  // Nimble Escape stays only on the player's own creature, whose movement
+  // preview reads it. (CONTRACT 11mo)
   const {
     dmNotes: _dn,
     secretNotes: _sn,
     hiddenConditions: _hc,
+    cr: _cr,
+    passiveHiding: _ph,
+    rollsInitiative: _ri,
+    nimbleEscape: _ne,
+    faction: _fa,
+    role: _ro,
     ...rest
   } = e;
   const kept = isOwned ? bakeNoteRules(e) : null;
+  const aliases = opts.factionAliases || null;
+  const side = e.type === 'Familiar' ? e.faction : !e.faction ? e.faction : aliases && aliases[e.faction] || 'side-?';
   return {
     ...rest,
     ...(kept || {}),
@@ -36352,8 +36373,23 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     ...(isMonsterOrBeast && {
       abilities: ''
     }),
+    ...(e.faction !== undefined && {
+      faction: side
+    }),
+    ...(e.role !== undefined && {
+      role: e.type === 'Neutral Beast' || e.type === 'Object' ? '' : e.role
+    }),
+    ...(isOwned && e.nimbleEscape !== undefined && {
+      nimbleEscape: e.nimbleEscape
+    }),
     ...(bookPatch || {})
   };
+}
+// v26.97: one opaque side per faction name, numbered in a fixed order so a
+// faction keeps its side between broadcasts. (CONTRACT 11mo)
+function playerFactionAliases(state) {
+  const names = [...new Set(Object.values(state?.entities || {}).filter(x => x && x.type !== 'Familiar' && x.faction).map(x => String(x.faction)))].sort();
+  return Object.fromEntries(names.map((n, i) => [n, `side-${i + 1}`]));
 }
 // The structured effect of the rules `deriveSpeeds`, `movementTraits` and
 // `turnResistanceOf` read from an entity's notes: what changes when the notes
@@ -36885,7 +36921,8 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
       const e = state.entities[id];
       if (e) sanitizedEntities2[id] = sanitizeEntityForPlayer(e, {
         obfuscateHp,
-        isOwned: false
+        isOwned: false,
+        factionAliases: playerFactionAliases(state)
       });
     }
     return gatePlayerSnapshot({
@@ -37103,6 +37140,7 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
   const viewerLiterate = !viewerPc || (Number(viewerPc.stats?.int) || 10) >= 8;
   const myPlayerId = claim.playerId || peerId;
   const myBookReads = state.bookReads?.[myPlayerId] || null;
+  const factionAliases = playerFactionAliases(state);
   for (const id of visibleEntityIds) {
     const e = state.entities[id];
     if (e) sanitizedEntities[id] = sanitizeEntityForPlayer(e, {
@@ -37110,7 +37148,8 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
       isOwned: ownedIds.has(id),
       viewerLanguages,
       bookReads: myBookReads,
-      viewerLiterate
+      viewerLiterate,
+      factionAliases
     });
   }
 
@@ -41095,462 +41134,6 @@ function AutoTextarea({
     ...rest
   });
 }
-function EntityForm({
-  initial,
-  onSave,
-  onCancel,
-  live = false
-}) {
-  const [entity, setEntity] = useState(() => initial || makeEntity());
-  // v15.6: the baseline this form was seeded with. The patch is a DIFF against
-  // it, so a field the form never touched is never written back over live
-  // state. (CONTRACT 11es)
-  const baseRef = useRef(initial || null);
-  const commit = () => {
-    const base = baseRef.current || {};
-    const patch = {};
-    for (const [k, v] of Object.entries(entity)) {
-      if (JSON.stringify(v) !== JSON.stringify(base[k])) patch[k] = v;
-    }
-    if (!Object.keys(patch).length) return;
-    baseRef.current = {
-      ...base,
-      ...patch
-    }; // re-baseline, so it commits once
-    onSave(patch);
-  };
-  // v15.6: in `live` mode the form autosaves on blur, like every other tab's
-  // LiveInput. Without it, switching tabs threw the edits away with no warning -
-  // this tab was the only one in the sheet that did not commit as you went.
-  const liveCommit = live ? commit : null;
-  const update = patch => setEntity(e => ({
-    ...e,
-    ...patch
-  }));
-  const updateStat = (stat, value) => setEntity(e => ({
-    ...e,
-    stats: {
-      ...e.stats,
-      [stat]: Number(value) || 0
-    }
-  }));
-  const updateHp = (key, value) => setEntity(e => ({
-    ...e,
-    hp: {
-      ...e.hp,
-      [key]: Number(value) || 0
-    }
-  }));
-  useEffect(() => {
-    // if type changes, reset color if default
-    if (Object.values(DEFAULT_COLORS).includes(entity.color)) {
-      setEntity(e => ({
-        ...e,
-        color: DEFAULT_COLORS[e.type]
-      }));
-    }
-  }, [entity.type]);
-
-  // Simple in-browser image upload. We downscale to at most 256×256 and
-  // re-encode as JPEG (~0.8 quality) to keep the base64 sync payload small.
-  const uploadImage = async () => {
-    try {
-      const dataUrl = await pickImage();
-      if (!dataUrl) return;
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 256;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        const compressed = canvas.toDataURL('image/jpeg', 0.82);
-        update({
-          imageUrl: compressed
-        });
-      };
-      img.onerror = () => update({
-        imageUrl: dataUrl
-      }); // fall back to raw
-      img.src = dataUrl;
-    } catch {}
-  };
-
-  // Shorthands
-  const isHpType = entity.type !== 'Object';
-  const isPlayerFacing = ['Monster', 'NPC', 'Neutral Beast', 'Object'].includes(entity.type);
-  return /*#__PURE__*/React.createElement("div", {
-    className: "form-grid"
-    /* blur bubbles from every input inside, so one handler autosaves the
-       whole form the way LiveInput does on the other tabs */,
-    onBlur: liveCommit || undefined
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "form-row-2"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Name"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Name",
-    value: entity.name,
-    onChange: e => update({
-      name: e.target.value
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Type"), /*#__PURE__*/React.createElement("select", {
-    "aria-label": "Type",
-    value: entity.type,
-    onChange: e => update({
-      type: e.target.value
-    })
-  }, ENTITY_TYPES.map(t => /*#__PURE__*/React.createElement("option", {
-    key: t,
-    value: t
-  }, t))))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Token Image ", /*#__PURE__*/React.createElement("span", {
-    className: "settings-label-sub"
-  }, "- optional; falls back to colored token")), /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: 'flex',
-      gap: 10,
-      alignItems: 'center'
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "portrait-preview",
-    style: {
-      background: entity.color
-    }
-  }, entity.imageUrl ? /*#__PURE__*/React.createElement("img", {
-    src: entity.imageUrl,
-    alt: "",
-    draggable: "false"
-  }) : /*#__PURE__*/React.createElement("span", null, (entity.name || '?').slice(0, 1).toUpperCase())), /*#__PURE__*/React.createElement("div", {
-    className: "u-stack"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn sm",
-    type: "button",
-    onClick: uploadImage
-  }, "⇧ Upload image"), entity.imageUrl && /*#__PURE__*/React.createElement("button", {
-    className: "btn sm ghost",
-    type: "button",
-    onClick: () => update({
-      imageUrl: null
-    })
-  }, "Remove image")))), /*#__PURE__*/React.createElement("div", {
-    className: "form-row-3"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Color"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Color",
-    type: "color",
-    value: entity.color,
-    onChange: e => update({
-      color: e.target.value
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "AC"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "AC",
-    type: "number",
-    value: entity.ac,
-    onChange: e => update({
-      ac: Number(e.target.value) || 0
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Walk speed"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Walk speed",
-    type: "number",
-    value: walkSpeedOf(entity),
-    onChange: e => {
-      const n = Number(e.target.value) || 0;
-      update({
-        speed: n,
-        speeds: {
-          ...(entity.speeds || {}),
-          walk: n
-        }
-      });
-    }
-  }))), /*#__PURE__*/React.createElement("div", {
-    className: "form-row-3"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Fly speed"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Fly speed",
-    type: "number",
-    value: entity.speeds?.fly ?? 0,
-    onChange: e => update({
-      speeds: {
-        ...(entity.speeds || {}),
-        fly: Number(e.target.value) || 0
-      }
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Jump speed"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Jump speed",
-    type: "number",
-    value: entity.speeds?.jump ?? 0,
-    onChange: e => update({
-      speeds: {
-        ...(entity.speeds || {}),
-        jump: Number(e.target.value) || 0
-      }
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Swim speed"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Swim speed",
-    type: "number",
-    value: entity.speeds?.swim ?? 0,
-    onChange: e => update({
-      speeds: {
-        ...(entity.speeds || {}),
-        swim: Number(e.target.value) || 0
-      }
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Climb speed"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Climb speed",
-    type: "number",
-    value: entity.speeds?.climb ?? 0,
-    onChange: e => update({
-      speeds: {
-        ...(entity.speeds || {}),
-        climb: Number(e.target.value) || 0
-      }
-    })
-  }))), isHpType && /*#__PURE__*/React.createElement("div", {
-    className: "form-row-3"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "HP Current"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "HP Current",
-    type: "number",
-    value: entity.hp.current,
-    onChange: e => updateHp('current', e.target.value)
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "HP Max"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "HP Max",
-    type: "number",
-    value: entity.hp.max,
-    onChange: e => updateHp('max', e.target.value)
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Initiative"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Initiative override",
-    type: "number",
-    value: initiativeOverrideOf(entity) ?? '',
-    placeholder: `${fmtMod(initiativeModifierOf({
-      ...entity,
-      initiativeOverride: null
-    }))} from DEX`,
-    title: "Blank follows DEX and feats. A number here overrides it.",
-    onChange: e => update({
-      initiativeOverride: e.target.value === '' ? null : Math.max(-10, Math.min(20, Math.round(Number(e.target.value) || 0)))
-    })
-  }))), ['PC', 'Monster', 'NPC', 'Familiar', 'Neutral Beast'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
-    className: "form-row-2"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Nimble Escape"), /*#__PURE__*/React.createElement("label", {
-    className: "toggle-row"
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "checkbox",
-    checked: hasNimbleEscape(entity),
-    onChange: e => update({
-      nimbleEscape: e.target.checked
-    })
-  }), /*#__PURE__*/React.createElement("span", null, hasNimbleEscape(entity) ? 'Leaves reach without provoking' : 'Provokes opportunity attacks normally')), entity.nimbleEscape == null && hasNimbleEscape(entity) && /*#__PURE__*/React.createElement("div", {
-    className: "hint-sm"
-  }, "Read from this creature’s traits."))), entity.type === 'Object' && /*#__PURE__*/React.createElement("div", {
-    className: "form-row-2"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Rolls Initiative?"), /*#__PURE__*/React.createElement("label", {
-    className: "toggle-row"
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "checkbox",
-    checked: !!entity.rollsInitiative,
-    onChange: e => update({
-      rollsInitiative: e.target.checked
-    })
-  }), /*#__PURE__*/React.createElement("span", null, entity.rollsInitiative ? 'Included in initiative' : 'Static object - skipped'))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Initiative"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Initiative override",
-    type: "number",
-    disabled: !entity.rollsInitiative,
-    value: initiativeOverrideOf(entity) ?? '',
-    placeholder: `${fmtMod(initiativeModifierOf({
-      ...entity,
-      initiativeOverride: null
-    }))} from DEX`,
-    title: "Blank follows DEX and feats. A number here overrides it.",
-    onChange: e => update({
-      initiativeOverride: e.target.value === '' ? null : Math.max(-10, Math.min(20, Math.round(Number(e.target.value) || 0)))
-    })
-  }))), ['PC', 'Monster', 'NPC', 'Familiar', 'Neutral Beast'].includes(entity.type) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Ability Scores"), /*#__PURE__*/React.createElement("div", {
-    className: "form-row-6"
-  }, ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(s => /*#__PURE__*/React.createElement("div", {
-    key: s,
-    className: "stat-box"
-  }, /*#__PURE__*/React.createElement("label", null, s.toUpperCase()), /*#__PURE__*/React.createElement("input", {
-    type: "number",
-    value: entity.stats[s],
-    onChange: e => updateStat(s, e.target.value)
-  }), /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontSize: 12,
-      color: 'var(--ink-mute)',
-      fontFamily: 'JetBrains Mono, monospace'
-    }
-  }, modFor(entity.stats[s]) >= 0 ? `+${modFor(entity.stats[s])}` : modFor(entity.stats[s])))))), /*#__PURE__*/React.createElement("div", {
-    className: "form-row-2"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Passive Perception"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Passive Perception",
-    type: "number",
-    value: entity.passivePerception,
-    onChange: e => update({
-      passivePerception: Number(e.target.value) || 0
-    })
-  })), entity.type === 'PC' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Level"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Level",
-    type: "number",
-    value: entity.level,
-    onChange: e => update({
-      level: Number(e.target.value) || 1
-    })
-  })), entity.type === 'Monster' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Challenge Rating"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Challenge Rating",
-    value: entity.cr,
-    onChange: e => update({
-      cr: e.target.value
-    })
-  })), entity.type === 'NPC' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Faction"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Faction",
-    value: entity.faction,
-    onChange: e => update({
-      faction: e.target.value
-    })
-  })), entity.type === 'Familiar' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Bonded To ", /*#__PURE__*/React.createElement("span", {
-    className: "settings-label-sub"
-  }, "- the master PC name, if any")), /*#__PURE__*/React.createElement("input", {
-    value: entity.faction,
-    onChange: e => update({
-      faction: e.target.value
-    }),
-    placeholder: "e.g. Caelum the wizard"
-  })), entity.type === 'Neutral Beast' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Nature"), /*#__PURE__*/React.createElement("input", {
-    value: entity.role,
-    onChange: e => update({
-      role: e.target.value
-    }),
-    placeholder: "e.g. deer, forest spirit"
-  })), entity.type === 'Object' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Kind"), /*#__PURE__*/React.createElement("input", {
-    value: entity.role,
-    onChange: e => update({
-      role: e.target.value
-    }),
-    placeholder: "e.g. altar, chest, rune"
-  }))), ['PC', 'Familiar', 'Monster', 'Neutral Beast', 'NPC'].includes(entity.type) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Passive Hiding ", /*#__PURE__*/React.createElement("span", {
-    className: "settings-label-sub"
-  }, "- 0 = always seen; otherwise hidden from players whose passive perception is below this")), /*#__PURE__*/React.createElement("input", {
-    type: "number",
-    min: "0",
-    value: entity.passiveHiding || 0,
-    onChange: e => update({
-      passiveHiding: Math.max(0, Number(e.target.value) || 0)
-    }),
-    placeholder: "0"
-  })), entity.type === 'PC' && /*#__PURE__*/React.createElement("div", {
-    className: "form-row-2"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Class"), /*#__PURE__*/React.createElement(ClassSelect, {
-    value: entity.class || '',
-    onCommit: v => update({
-      class: v
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Player Name"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Player Name",
-    value: entity.playerName,
-    onChange: e => update({
-      playerName: e.target.value
-    })
-  }))), ['PC', 'NPC', 'Monster', 'Neutral Beast', 'Familiar'].includes(entity.type) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Sickness ", /*#__PURE__*/React.createElement("span", {
-    className: "settings-label-sub"
-  }, "- DM-only setting; descriptor appears on tooltips and under the token")), /*#__PURE__*/React.createElement("div", {
-    className: "sickness-picker"
-  }, [0, 1, 2, 3].map(lvl => /*#__PURE__*/React.createElement("button", {
-    key: lvl,
-    type: "button",
-    className: `sickness-btn ${entity.sickness === lvl ? 'active' : ''} sick-level-${lvl}`,
-    onClick: () => update({
-      sickness: lvl
-    })
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "sickness-num"
-  }, lvl), /*#__PURE__*/React.createElement("span", {
-    className: "sickness-label"
-  }, lvl === 0 ? 'Healthy' : SICKNESS_DESCRIPTORS[lvl]))))), (entity.type === 'Monster' || entity.type === 'Neutral Beast') && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Abilities / DM Notes"), /*#__PURE__*/React.createElement(AutoTextarea, {
-    value: entity.abilities,
-    onChange: e => update({
-      abilities: e.target.value
-    }),
-    placeholder: "Multiattack, breath weapon, legendary actions…"
-  })), isPlayerFacing && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Player-Visible Description ", /*#__PURE__*/React.createElement("span", {
-    className: "settings-label-sub"
-  }, "- shown to players when revealed / on hover")), /*#__PURE__*/React.createElement(AutoTextarea, {
-    value: entity.playerDescription || '',
-    onChange: e => update({
-      playerDescription: e.target.value
-    }),
-    placeholder: "A hulking brute draped in rusted chains. Its breath reeks of rot."
-  })), ['PC', 'Familiar', 'Monster', 'Neutral Beast', 'NPC'].includes(entity.type) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Vision ", /*#__PURE__*/React.createElement("span", {
-    className: "settings-label-sub"
-  }, "- darkvision + carried light (feet)")), /*#__PURE__*/React.createElement("div", {
-    className: "form-row-2"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
-    style: {
-      fontSize: 12
-    }
-  }, "Darkvision"), /*#__PURE__*/React.createElement("input", {
-    type: "number",
-    min: "0",
-    step: "5",
-    value: entity.darkvision || 0,
-    onChange: e => update({
-      darkvision: Number(e.target.value) || 0
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
-    style: {
-      fontSize: 12
-    }
-  }, "Light Radius"), /*#__PURE__*/React.createElement("input", {
-    type: "number",
-    min: "0",
-    step: "5",
-    value: entity.lightRadius || 0,
-    onChange: e => update({
-      lightRadius: Number(e.target.value) || 0
-    })
-  })))), entity.type === 'Object' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Light Source ", /*#__PURE__*/React.createElement("span", {
-    className: "settings-label-sub"
-  }, "- objects may emit light (feet)")), /*#__PURE__*/React.createElement("input", {
-    type: "number",
-    min: "0",
-    step: "5",
-    value: entity.lightRadius || 0,
-    onChange: e => update({
-      lightRadius: Number(e.target.value) || 0
-    }),
-    placeholder: "0 = no light"
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Conditions"), /*#__PURE__*/React.createElement(ConditionPicker, {
-    entity: entity,
-    exhaustion: exhaustionLevelOf(entity),
-    onExhaustion: d => update({
-      exhaustion: Math.max(0, Math.min(EXHAUSTION_MAX, exhaustionLevelOf(entity) + d))
-    }),
-    active: entity.conditions,
-    onToggle: c => update({
-      conditions: entity.conditions.includes(c) ? entity.conditions.filter(x => x !== c) : [...entity.conditions, c]
-    })
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "DM Notes ", /*#__PURE__*/React.createElement("span", {
-    className: "settings-label-sub"
-  }, "- never shown to players")), /*#__PURE__*/React.createElement(AutoTextarea, {
-    value: entity.notes,
-    onChange: e => update({
-      notes: e.target.value
-    })
-  })), live ? /*#__PURE__*/React.createElement("div", {
-    className: "settings-hint",
-    style: {
-      textAlign: 'right'
-    }
-  }, "Changes are saved as you make them.") : /*#__PURE__*/React.createElement("div", {
-    className: "u-row-end"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: onCancel
-  }, "Cancel"), /*#__PURE__*/React.createElement("button", {
-    className: "btn primary",
-    onClick: () => onSave(entity)
-  }, "Save")));
-}
 
 // ====================================================================
 // ENTITY SIDEBAR (DM)
@@ -41558,7 +41141,7 @@ function EntityForm({
 function EntitySidebar({
   state,
   dispatch,
-  onEditEntity,
+  onNewEntity,
   onSelectEntity,
   selectedEntityId,
   onOpenSheet
@@ -41582,7 +41165,12 @@ function EntitySidebar({
     if (search && !e.name.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   });
-  const newEntity = () => onEditEntity(makeEntity());
+
+  // v26.97: "+ New" opens the sheet on a draft; nothing exists until Create
+  const newEntity = () => onNewEntity(makeEntity(filter !== 'All' && ENTITY_TYPES.includes(filter) ? {
+    type: filter,
+    color: DEFAULT_COLORS[filter]
+  } : {}));
   const adjustHp = (id, delta) => dispatch({
     type: 'ENTITY_HP_ADJUST',
     id,
@@ -41607,7 +41195,7 @@ function EntitySidebar({
         if (img) ent.imageUrl = img;
       } catch {}
     }
-    onEditEntity(ent);
+    onNewEntity(ent);
     setShowPresetMenu(false);
   };
   const [showPresetMenu, setShowPresetMenu] = useState(false);
@@ -41874,10 +41462,6 @@ function EntitySidebar({
       onClick: () => adjustHp(e.id, +1),
       title: "+1 HP"
     }, "+"), onOpenSheet && /*#__PURE__*/React.createElement("button", {
-      className: "btn sm",
-      onClick: () => onOpenSheet(e, 'entity'),
-      title: "Edit entity fields"
-    }, "⚙"), onOpenSheet && /*#__PURE__*/React.createElement("button", {
       className: "btn sm",
       onClick: () => onOpenSheet(e),
       title: "Open character sheet"
@@ -42558,6 +42142,11 @@ function StatblockEditor({
 }) {
   if (!entity || entity.type === 'PC' || entity.type === 'Familiar') return null;
   const p = monsterProfile(entity);
+  // v26.97: an object gets the parts that apply to a thing: size, damage and
+  // condition immunities, senses (its light). Saves, skills, attacks,
+  // legendary and lair actions, spellcasting, death saves and magic resistance
+  // are a creature's. (CONTRACT 11mo)
+  const thing = entity.type === 'Object';
   const set = patch => canEdit && onField(patch);
   const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const setSave = (ab, v) => {
@@ -42660,7 +42249,7 @@ function StatblockEditor({
     min: 0,
     max: 60,
     step: 5
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -42676,7 +42265,7 @@ function StatblockEditor({
     value: entity.saveBonuses?.[ab] ?? '',
     placeholder: "-",
     onChange: e => setSave(ab, e.target.value)
-  }))))), /*#__PURE__*/React.createElement("div", {
+  }))))), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -42698,7 +42287,7 @@ function StatblockEditor({
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
-  }, "Damage & conditions"), listField('vulnerable', 'Vulnerabilities', 'fire, cold'), listField('resist', 'Resistances', 'bludgeoning, piercing'), listField('immune', 'Immunities', 'poison, psychic'), listField('conditionImmunities', 'Condition immunities', 'Charmed, Frightened'), /*#__PURE__*/React.createElement("label", {
+  }, "Damage & conditions"), listField('vulnerable', 'Vulnerabilities', 'fire, cold'), listField('resist', 'Resistances', 'bludgeoning, piercing'), listField('immune', 'Immunities', 'poison, psychic'), listField('conditionImmunities', 'Condition immunities', 'Charmed, Frightened'), !thing && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
     className: "sb-check"
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
@@ -42716,7 +42305,7 @@ function StatblockEditor({
     onChange: e => set({
       usesDeathSaves: e.target.checked
     })
-  }), /*#__PURE__*/React.createElement("span", null, "Rolls death saves ", /*#__PURE__*/React.createElement("i", null, "named NPCs do; ordinary monsters die at 0")))), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, "Rolls death saves ", /*#__PURE__*/React.createElement("i", null, "named NPCs do; ordinary monsters die at 0"))))), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -42788,7 +42377,7 @@ function StatblockEditor({
     })
   }, "+ attack")), p.multiattack && /*#__PURE__*/React.createElement("div", {
     className: "sb-note"
-  }, p.multiattack.totalAttacks, " attacks per Attack action.")), /*#__PURE__*/React.createElement("div", {
+  }, p.multiattack.totalAttacks, " attacks per Attack action.")), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -42810,7 +42399,7 @@ function StatblockEditor({
         ready: !a.ready
       } : x)
     })
-  }, a.ready ? 'spend' : 'restore')))), /*#__PURE__*/React.createElement("div", {
+  }, a.ready ? 'spend' : 'restore')))), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -42905,7 +42494,7 @@ function StatblockEditor({
     })
   })), p.legendaryResistances && /*#__PURE__*/React.createElement("div", {
     className: "sb-note"
-  }, p.legendaryResistances.remaining, " of ", p.legendaryResistances.max, " left.")), /*#__PURE__*/React.createElement("div", {
+  }, p.legendaryResistances.remaining, " of ", p.legendaryResistances.max, " left.")), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -42966,7 +42555,7 @@ function StatblockEditor({
   }, "+ lair action")), rows('regionalEffects', [['name', 'Volcanic tremors', 2], ['radiusFt', 'ft', 1]], {
     name: '',
     radiusFt: 5280
-  })), /*#__PURE__*/React.createElement("div", {
+  })), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -42974,7 +42563,7 @@ function StatblockEditor({
     name: '',
     trigger: '',
     desc: ''
-  })), /*#__PURE__*/React.createElement("div", {
+  })), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -43064,7 +42653,7 @@ function StatblockEditor({
     onChange: e => set({
       [k]: Number(e.target.value)
     })
-  }))))), /*#__PURE__*/React.createElement("div", {
+  }))))), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -46397,7 +45986,7 @@ function TokenDetailPanel({
       color: 'var(--ink-dim)',
       marginBottom: 8
     }
-  }, entity.type === 'PC' && `Level ${entity.level} ${entity.class || ''}${entity.playerName ? ` · ${entity.playerName}` : ''}`, entity.type === 'Monster' && isDM && `CR ${entity.cr}`, entity.type === 'NPC' && (entity.faction ? `${entity.role} · ${entity.faction}` : entity.role || 'NPC')), isOpaqueForPlayer && entity.playerDescription && /*#__PURE__*/React.createElement("div", {
+  }, entity.type === 'PC' && `Level ${entity.level} ${entity.class || ''}${entity.playerName ? ` · ${entity.playerName}` : ''}`, entity.type === 'Monster' && isDM && `CR ${entity.cr}`, entity.type === 'NPC' && (isDM && entity.faction ? `${entity.role} · ${entity.faction}` : entity.role || 'NPC')), isOpaqueForPlayer && entity.playerDescription && /*#__PURE__*/React.createElement("div", {
     className: "statblock-note",
     style: {
       marginBottom: 10
@@ -47819,7 +47408,8 @@ function LiveNumberInput({
   max,
   step = 1,
   style,
-  readOnly = false
+  readOnly = false,
+  'aria-label': ariaLabel
 }) {
   const [draft, setDraft] = useState(String(value ?? 0));
   const [focused, setFocused] = useState(false);
@@ -47838,6 +47428,7 @@ function LiveNumberInput({
   };
   return /*#__PURE__*/React.createElement("input", {
     type: "number",
+    "aria-label": ariaLabel,
     className: className,
     style: style,
     min: min,
@@ -47990,7 +47581,8 @@ function LiveTextarea({
   onCommit,
   placeholder,
   style,
-  rows
+  rows,
+  'aria-label': ariaLabel
 }) {
   const [draft, setDraft] = useState(value ?? '');
   const [focused, setFocused] = useState(false);
@@ -48013,6 +47605,7 @@ function LiveTextarea({
   };
   return /*#__PURE__*/React.createElement("textarea", {
     ref: ref,
+    "aria-label": ariaLabel,
     rows: rows,
     style: {
       overflow: 'hidden',
@@ -61495,7 +61088,9 @@ const SHEET_TAB_ALIASES = {
   story: 'biography',
   // already correct
   spells: 'spells',
-  interact: 'interact'
+  interact: 'interact',
+  // v26.97: the Entity tab is gone; its fields are on Overview (11mo)
+  entity: 'overview'
 };
 function normalizeSheetTab(tab, available = null) {
   const id = SHEET_TAB_ALIASES[tab] || tab;
@@ -61623,6 +61218,126 @@ function effectDurationLabel(t) {
   if (Number.isFinite(Number(t?.expiresAtRound))) return `to round ${Number(t.expiresAtRound)}`;
   return 'until removed';
 }
+// v26.97: THE GM-ONLY BLOCK. What only the GM edits and no player is sent:
+// challenge rating, faction, a beast's nature or an object's kind, passive
+// hiding, Nimble Escape, whether an object rolls initiative, the stat-block
+// prose and the GM's notes. Every field here is stripped (or, for faction,
+// replaced by an opaque side) in `sanitizeEntityForPlayer`, and the block
+// renders only on a sheet whose mount says the viewer is the GM. It replaces
+// the Entity tab and the old entity form; Duplicate and Delete live here.
+// (CONTRACT 11mo)
+const GM_ONLY_ENTITY_FIELDS = ['cr', 'faction', 'role', 'passiveHiding', 'nimbleEscape', 'rollsInitiative', 'abilities', 'notes'];
+function SheetGmOnlyBlock({
+  entity,
+  onField,
+  onDelete = null,
+  onDuplicate = null
+}) {
+  if (!entity) return null;
+  const t = entity.type;
+  const creature = ['PC', 'Monster', 'NPC', 'Familiar', 'Neutral Beast'].includes(t);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "csheet-block csheet-gm-block",
+    "aria-label": "GM only"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-gm-head"
+  }, /*#__PURE__*/React.createElement("label", null, "GM only ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, "- never shown or sent to players")), (onDuplicate || onDelete) && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-entity-actions"
+  }, onDuplicate && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm",
+    onClick: () => onDuplicate(entity.id),
+    title: "Copy this entity, stat block and all"
+  }, "Duplicate"), onDelete && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm danger",
+    onClick: () => onDelete(entity.id),
+    title: "Removes the entity and all of its tokens"
+  }, "Delete entity"))), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-row"
+  }, t === 'Monster' && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field"
+  }, /*#__PURE__*/React.createElement("label", null, "Challenge rating"), /*#__PURE__*/React.createElement(LiveInput, {
+    "aria-label": "Challenge rating",
+    value: entity.cr ?? '',
+    onCommit: v => onField({
+      cr: v
+    }),
+    placeholder: "e.g. 1/2"
+  })), (t === 'Monster' || t === 'NPC') && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field grow"
+  }, /*#__PURE__*/React.createElement("label", null, "Faction"), /*#__PURE__*/React.createElement(LiveInput, {
+    "aria-label": "Faction",
+    value: entity.faction || '',
+    onCommit: v => onField({
+      faction: v
+    }),
+    placeholder: "Creatures in one faction are allies"
+  })), t === 'Neutral Beast' && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field grow"
+  }, /*#__PURE__*/React.createElement("label", null, "Nature"), /*#__PURE__*/React.createElement(LiveInput, {
+    "aria-label": "Nature",
+    value: entity.role || '',
+    onCommit: v => onField({
+      role: v
+    }),
+    placeholder: "e.g. deer, forest spirit"
+  })), t === 'Object' && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field grow"
+  }, /*#__PURE__*/React.createElement("label", null, "Kind"), /*#__PURE__*/React.createElement(LiveInput, {
+    "aria-label": "Kind",
+    value: entity.role || '',
+    onCommit: v => onField({
+      role: v
+    }),
+    placeholder: "e.g. altar, chest, rune"
+  })), creature && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field"
+  }, /*#__PURE__*/React.createElement("label", null, "Passive hiding"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Passive hiding",
+    value: entity.passiveHiding || 0,
+    min: 0,
+    max: 40,
+    onCommit: v => onField({
+      passiveHiding: Math.max(0, Number(v) || 0)
+    })
+  }))), creature && /*#__PURE__*/React.createElement("label", {
+    className: "toggle-row"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: hasNimbleEscape(entity),
+    onChange: e => onField({
+      nimbleEscape: e.target.checked
+    })
+  }), /*#__PURE__*/React.createElement("span", null, "Nimble Escape: ", hasNimbleEscape(entity) ? 'leaves reach without provoking' : 'provokes opportunity attacks normally', entity.nimbleEscape == null && hasNimbleEscape(entity) ? ' (read from its traits)' : '')), t === 'Object' && /*#__PURE__*/React.createElement("label", {
+    className: "toggle-row"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: !!entity.rollsInitiative,
+    onChange: e => onField({
+      rollsInitiative: e.target.checked
+    })
+  }), /*#__PURE__*/React.createElement("span", null, entity.rollsInitiative ? 'Rolls initiative' : 'Static object, skipped in initiative')), (t === 'Monster' || t === 'Neutral Beast') && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field"
+  }, /*#__PURE__*/React.createElement("label", null, "Abilities"), /*#__PURE__*/React.createElement(LiveTextarea, {
+    "aria-label": "Abilities",
+    value: entity.abilities || '',
+    onCommit: v => onField({
+      abilities: v
+    }),
+    placeholder: "Multiattack, breath weapon, legendary actions…"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field"
+  }, /*#__PURE__*/React.createElement("label", null, "GM notes"), /*#__PURE__*/React.createElement(LiveTextarea, {
+    "aria-label": "GM notes",
+    value: entity.notes || '',
+    onCommit: v => onField({
+      notes: v
+    })
+  })));
+}
 function CharacterSheet({
   entity,
   canEdit = true,
@@ -61734,6 +61449,10 @@ function CharacterSheet({
   // v8.13: casters aren't only PCs - monsters and NPCs can have spells too.
   const canCast = ['PC', 'Monster', 'NPC', 'Familiar', 'Neutral Beast'].includes(entity.type);
   const isObject = entity.type === 'Object';
+  // v26.97: a map label is not a creature or a thing with hit points; it gets
+  // a name, a colour, the GM's block and a description, nothing else. (11mo)
+  const isLabel = entity.type === 'Label';
+  const isCreature = !isObject && !isLabel;
   // v9.56: eight sections with one subject each. The old five mixed them -
   // proficiencies and level progression lived under Gear, weapons appeared in
   // both Combat and Spells, and Core held both derived values and the build.
@@ -61781,7 +61500,7 @@ function CharacterSheet({
   // Two names for two different things is the § 11cs fault. The tab is gone and
   // its three UNIQUE pieces moved rather than being deleted with it: nothing
   // here was useless, it was just in the wrong place under a confusing name.
-  const TABS = isPC ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography'], ['build', '⚒ Edit Build']] : isObject ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
+  const TABS = isPC ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography'], ['build', '⚒ Edit Build']] : isObject ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']] : isLabel ? [['overview', '◆ Overview'], ['biography', '❧ Biography']] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
   // resolved against what this creature actually HAS: an alias pointing at a
   // tab a monster does not have falls back rather than blanking the sheet
   // v14.5: the DM's entity fields are a SECTION of the sheet, not a second
@@ -61789,7 +61508,13 @@ function CharacterSheet({
   // Nimble Escape, rolls-initiative, light source and token image - deleting it
   // would have repeated the capability loss of § 11dx - so it moves INSIDE
   // rather than being replaced.
-  const ALL_TABS = isDM && canEdit ? [...TABS, ['entity', '⚙ Entity']] : TABS;
+  // v26.97: no Entity tab. Its fields live where they belong: shared ones in
+  // the sheet's own sections, the GM's own in the GM-only block on Overview.
+  // One editor, one door (the 📜 button). (CONTRACT 11mo)
+  const ALL_TABS = TABS;
+  // the GM-only block renders only when the mount SAYS the viewer is the GM;
+  // the `!isPC` fallback above is not trusted with it
+  const showGmBlock = isDM === true && canEdit;
   const tab = normalizeSheetTab(tabRaw, ALL_TABS);
   return /*#__PURE__*/React.createElement("div", {
     className: "csheet"
@@ -61839,7 +61564,21 @@ function CharacterSheet({
     onCommit: v => onField({
       name: v
     })
-  })), /*#__PURE__*/React.createElement("div", {
+  })), showGmBlock && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field"
+  }, /*#__PURE__*/React.createElement("label", {
+    htmlFor: `csheet-type-${entity.id}`
+  }, "Type"), /*#__PURE__*/React.createElement("select", {
+    id: `csheet-type-${entity.id}`,
+    className: "class-select",
+    value: entity.type,
+    onChange: e => onField({
+      type: e.target.value
+    })
+  }, ENTITY_TYPES.map(t => /*#__PURE__*/React.createElement("option", {
+    key: t,
+    value: t
+  }, t)))), isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", null, "Level"), requestMode ? (() => {
     const pend = ownRequests.find(r => r.kind === 'level_change' && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
@@ -61879,7 +61618,7 @@ function CharacterSheet({
     }),
     min: 1,
     max: 30
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-field grow"
@@ -61931,7 +61670,19 @@ function CharacterSheet({
     min: 0,
     max: 1e9,
     step: 10
-  }))), /*#__PURE__*/React.createElement("div", {
+  })))), entity.type === 'Familiar' && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-row"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field grow"
+  }, /*#__PURE__*/React.createElement("label", null, "Bonded to"), showGmBlock ? /*#__PURE__*/React.createElement(LiveInput, {
+    value: entity.faction || '',
+    onCommit: v => onField({
+      faction: v
+    }),
+    placeholder: "The master's name"
+  }) : /*#__PURE__*/React.createElement("span", {
+    className: "csheet-readonly-val"
+  }, entity.faction || '-'))), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 8,
@@ -61963,7 +61714,7 @@ function CharacterSheet({
       background: 'transparent',
       cursor: 'pointer'
     }
-  })))), /*#__PURE__*/React.createElement("div", {
+  })))), !isLabel && /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
   }, (isObject ? [['AC', 'ac', 0, 40, 1]] : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1], ['Passive', 'passivePerception', 0, 40, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => /*#__PURE__*/React.createElement("div", {
     key: f,
@@ -61996,7 +61747,7 @@ function CharacterSheet({
     min: mn,
     max: mx,
     step: st
-  })))), !isObject && /*#__PURE__*/React.createElement("div", {
+  })))), isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Movement speeds (ft)"), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
@@ -62081,7 +61832,7 @@ function CharacterSheet({
     min: 0,
     max: 300,
     step: 5
-  })))), /*#__PURE__*/React.createElement("div", {
+  })))), !isLabel && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Hit Points"), obfuscateHp ? /*#__PURE__*/React.createElement("div", {
     className: "csheet-hp-hidden"
@@ -62130,7 +61881,7 @@ function CharacterSheet({
   }), itemHpMaxDelta(entity) !== 0 && /*#__PURE__*/React.createElement("span", {
     className: "csheet-hpbonus",
     title: "From equipped items / active effects"
-  }, itemHpMaxDelta(entity) > 0 ? '+' : '', itemHpMaxDelta(entity), " = ", effectiveMaxHp(entity))), /*#__PURE__*/React.createElement("div", {
+  }, itemHpMaxDelta(entity) > 0 ? '+' : '', itemHpMaxDelta(entity), " = ", effectiveMaxHp(entity))), isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", null, "Hit Dice"), /*#__PURE__*/React.createElement(LiveInput, {
     value: workingEntity.hitDice || '',
@@ -62156,12 +61907,12 @@ function CharacterSheet({
       if (hpDelta) onHpAdjust(Math.abs(hpDelta));
       setHpDelta(0);
     }
-  }, "+ Heal")))), !isObject && /*#__PURE__*/React.createElement(HitDiceManager, {
+  }, "+ Heal")))), isCreature && /*#__PURE__*/React.createElement(HitDiceManager, {
     entity: entity,
     canEdit: canEdit,
     onField: onField,
     onSpendHitDie: onSpendHitDie
-  }), !isObject && /*#__PURE__*/React.createElement("div", {
+  }), isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Damage Defenses ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -62194,7 +61945,7 @@ function CharacterSheet({
       title: `${t}: ${cur === 'weak' ? 'vulnerable' : cur}`,
       "aria-label": `${t}: ${cur === 'weak' ? 'vulnerable' : cur}`
     }, t);
-  }))), !isObject && /*#__PURE__*/React.createElement("div", {
+  }))), isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Ability Scores", requestMode ? /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -62278,7 +62029,7 @@ function CharacterSheet({
     die: entity.awaitingHpRoll.die,
     conMod: modFor(workingEntity.stats.con ?? 10),
     onResult: roll => onRollLevelHp?.(roll)
-  }))), !isObject && /*#__PURE__*/React.createElement("div", {
+  }))), isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Languages"), /*#__PURE__*/React.createElement(LanguagePicker, {
     value: workingEntity.languages || '',
@@ -62312,7 +62063,7 @@ function CharacterSheet({
     min: 0,
     max: 600,
     step: 5
-  })))), /*#__PURE__*/React.createElement("div", {
+  })))), !isLabel && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Conditions"), /*#__PURE__*/React.createElement(ConditionPicker, {
     entity: entity,
@@ -62321,7 +62072,25 @@ function CharacterSheet({
     active: entity.conditions,
     onToggle: onToggleCondition,
     canEdit: canEdit && !!onToggleCondition
-  })), !isPC && /*#__PURE__*/React.createElement(StatblockEditor, {
+  })), showGmBlock && isCreature && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block"
+  }, /*#__PURE__*/React.createElement("label", null, "Sickness ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, "- players see the descriptor on the token")), /*#__PURE__*/React.createElement("div", {
+    className: "sickness-picker"
+  }, [0, 1, 2, 3].map(lvl => /*#__PURE__*/React.createElement("button", {
+    key: lvl,
+    type: "button",
+    "aria-pressed": (entity.sickness || 0) === lvl,
+    className: `sickness-btn ${(entity.sickness || 0) === lvl ? 'active' : ''} sick-level-${lvl}`,
+    onClick: () => onField({
+      sickness: lvl
+    })
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "sickness-num"
+  }, lvl), /*#__PURE__*/React.createElement("span", {
+    className: "sickness-label"
+  }, lvl === 0 ? 'Healthy' : SICKNESS_DESCRIPTORS[lvl]))))), !isPC && !isLabel && /*#__PURE__*/React.createElement(StatblockEditor, {
     entity: entity,
     canEdit: canEdit,
     onField: onField
@@ -62334,6 +62103,11 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
+  }), showGmBlock && /*#__PURE__*/React.createElement(SheetGmOnlyBlock, {
+    entity: entity,
+    onField: onField,
+    onDelete: onDeleteEntity,
+    onDuplicate: onDuplicateEntity
   })), tab === 'interact' && isObject && (() => {
     const lock = entity.lock || {};
     const book = entity.book || {};
@@ -62582,29 +62356,7 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
-  }), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), tab === 'entity' && /*#__PURE__*/React.createElement(React.Fragment, null, onDeleteEntity && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-entity-actions"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn sm",
-    onClick: () => onDuplicateEntity?.(entity.id),
-    title: "Copy this entity, stat block and all"
-  }, "Duplicate"), /*#__PURE__*/React.createElement("button", {
-    className: "btn sm danger",
-    onClick: () => onDeleteEntity(entity.id),
-    title: "Removes the entity and all of its tokens"
-  }, "Delete entity")), /*#__PURE__*/React.createElement(EntityForm
-  /* v15.6: remount per entity, so the baseline can never belong to a
-     creature you are no longer looking at */, {
-    key: entity.id,
-    initial: entity,
-    live: true
-    /* saving writes through the sheet's own field path, so the two
-       surfaces cannot disagree about how a change is applied */,
-    onSave: next => {
-      onField(next);
-    },
-    onCancel: () => setTabRaw('overview')
-  })), tab === 'features' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(FeatureListBlock, {
+  }), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), tab === 'features' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(FeatureListBlock, {
     entity: entity
   }), textBlock('Features & Traits', 'features', 'Class features, racial traits, feats, resistances…')), tab === 'build' && canEdit && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(LevelUpPanel, {
     entity: entity,
@@ -62626,7 +62378,7 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
-  })), tab === 'biography' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  })), tab === 'biography' && !isCreature && textBlock('Description', 'playerDescription', 'What players see when this is revealed or hovered…'), tab === 'biography' && isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, textBlock('Personality Traits', 'traits', 'I always have a plan for when things go wrong.'), textBlock('Ideals', 'ideals', 'Freedom. Tyrants must not be allowed to oppress…')), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
@@ -63082,6 +62834,23 @@ function EditMySheetModal({
 }
 
 // v7.6: DM-facing wrapper around CharacterSheet - edits dispatch directly.
+// v26.97: one step of a new entity's draft. The sheet's own actions are run
+// through the real reducer against the campaign with the draft added, so the
+// draft changes exactly as a live entity would; an action about anything else
+// is ignored, since nothing exists yet for it to touch. (CONTRACT 11mo)
+function newEntityDraftStep(state, draft, action) {
+  if (!draft || !action) return draft;
+  const targets = action.id === draft.id || action.entity?.id === draft.id || action.entityId === draft.id;
+  if (!targets) return draft;
+  const next = reducer({
+    ...state,
+    entities: {
+      ...(state?.entities || {}),
+      [draft.id]: draft
+    }
+  }, action);
+  return next?.entities?.[draft.id] || draft;
+}
 function DMSheetModal({
   state,
   entityId,
@@ -63094,7 +62863,9 @@ function DMSheetModal({
   onTabChange = null,
   onAttuneItem = null,
   onLevelUp = null,
-  onRemoveEffect = null
+  onRemoveEffect = null,
+  isNew = false,
+  onCreate = null
 }) {
   useEscClose(onClose);
   const entity = state.entities[entityId];
@@ -63209,7 +62980,7 @@ function DMSheetModal({
     });
   };
   return /*#__PURE__*/React.createElement(Modal, {
-    label: "Character sheet",
+    label: isNew ? 'New entity' : 'Character sheet',
     onClose: () => onClose()
   }, /*#__PURE__*/React.createElement("div", {
     className: "modal slide-up csheet-modal"
@@ -63224,9 +62995,19 @@ function DMSheetModal({
       width: 12,
       height: 12
     }
-  }), "📜 ", entity.name, " - Character Sheet"), /*#__PURE__*/React.createElement("button", {
+  }), isNew ? `\uFF0B New ${entity.type}` : `📜 ${entity.name} - Character Sheet`), isNew && /*#__PURE__*/React.createElement("span", {
+    className: "csheet-new-actions"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm ghost",
+    onClick: onClose
+  }, "Discard"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm primary",
+    onClick: () => onCreate?.()
+  }, "Create")), /*#__PURE__*/React.createElement("button", {
     className: "close-x",
-    "aria-label": "Close",
+    "aria-label": isNew ? 'Discard' : 'Close',
     onClick: onClose
   }, "×")), /*#__PURE__*/React.createElement("div", {
     className: "float-panel-body csheet-scroll"
@@ -63257,8 +63038,8 @@ function DMSheetModal({
     }),
     initialTab: initialTab,
     onTabChange: onTabChange,
-    onDeleteEntity: onDeleteEntity,
-    onDuplicateEntity: onDuplicateEntity,
+    onDeleteEntity: isNew ? null : onDeleteEntity,
+    onDuplicateEntity: isNew ? null : onDuplicateEntity,
     castState: state,
     onCastRequest: req => prepareSpellCast(state, {
       ...req,
@@ -69280,7 +69061,6 @@ function TokenContextMenu({
   dispatch,
   onClose,
   onOpenDetails,
-  onEditEntity,
   onOpenSheet,
   selectedTokens = [],
   onUnleashSpell = null,
@@ -69653,15 +69433,7 @@ function TokenContextMenu({
     }
   }, /*#__PURE__*/React.createElement("span", {
     className: "ctx-icon"
-  }, "📜"), " Character sheet"), entity && onOpenSheet && onEditEntity && /*#__PURE__*/React.createElement("button", {
-    className: "token-ctx-item",
-    onClick: () => {
-      onOpenSheet(entity.id, 'entity');
-      onClose();
-    }
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "ctx-icon"
-  }, "⚙"), " Entity fields"), /*#__PURE__*/React.createElement("div", {
+  }, "📜"), " Character sheet"), /*#__PURE__*/React.createElement("div", {
     className: "token-ctx-sep"
   }), /*#__PURE__*/React.createElement("button", {
     className: "token-ctx-item danger",
@@ -69851,7 +69623,10 @@ function DMInterface({
   // v7 #10: hook into shared sound events so the DM hears what they
   // broadcast (and any sound that arrives via state sync).
   useSoundPlayback(state);
-  const [editingEntity, setEditingEntity] = useState(null);
+  // v26.97: a new entity is a DRAFT held here, edited in the one sheet, and
+  // written to the campaign only on Create. It is never in state before that,
+  // so a player never receives an unfinished one. (CONTRACT 11mo)
+  const [newDraft, setNewDraft] = useState(null);
   const [dmSbCollapsed, setDmSbCollapsed] = useState(false); // v8.4: collapsible left panel
   const [hiddenLayers, setHiddenLayers] = useState(() => new Set()); // v8.6: DM layer visibility
   const [showLayers, setShowLayers] = useState(false);
@@ -70109,7 +69884,6 @@ function DMInterface({
     toast(`${caster.name} casts ${spell.name} on ${target.name}${doHeal ? ` (+${o.heal})` : ''}${healBlockedNote(o)}${doCond ? ` - ${o.condition}` : ''}${doSpeed ? ` (${spd > 0 ? '+' : ''}${spd} ft)` : ''}`, 'success');
   };
   // v7.8 QoL: Escape dismisses the entity editor overlay.
-  useEscClose(() => setEditingEntity(null), !!editingEntity);
   // v6 #12: multi-select. Shift-click to toggle, or drag-box on empty
   // canvas. Dragging any selected token moves the entire group,
   // preserving relative offsets. Independent from selectedTokenId
@@ -70462,13 +70236,23 @@ function DMInterface({
     });
     toast(visible ? 'All tokens revealed' : 'All tokens hidden');
   };
-  const saveEntity = entity => {
+  const draftState = newDraft ? {
+    ...state,
+    entities: {
+      ...state.entities,
+      [newDraft.id]: newDraft
+    }
+  } : null;
+  const draftDispatch = a => setNewDraft(d => d ? newEntityDraftStep(state, d, a) : d);
+  const createDraft = () => {
+    if (!newDraft) return;
     dispatch({
       type: 'ENTITY_UPSERT',
-      entity
+      entity: newDraft
     });
-    setEditingEntity(null);
-    toast('Entity saved', 'success');
+    toast(`${newDraft.name || 'Entity'} created`, 'success');
+    setSheetEntityId(newDraft.id); // keep editing it, now for real
+    setNewDraft(null);
   };
 
   // v15.1: these take an id rather than reading `editingEntity`, which only
@@ -70481,18 +70265,9 @@ function DMInterface({
       type: 'ENTITY_DELETE',
       id: entityId
     });
-    if (editingEntity?.id === entityId) setEditingEntity(null);
     if (sheetEntityId === entityId) setSheetEntityId(null);
     toast('Entity deleted');
   };
-  const deleteCurrentEntity = () => {
-    if (!editingEntity || !state.entities[editingEntity.id]) {
-      setEditingEntity(null);
-      return;
-    }
-    deleteEntityById(editingEntity.id);
-  };
-
   // v4 fix #15: Clone an entity's full stat block. Reducer handles the
   // new id, " (copy)" suffix, order placement, and clears DM-private
   // state (death saves, bond).
@@ -70503,11 +70278,6 @@ function DMInterface({
       id: entityId
     });
     toast('Entity duplicated', 'success');
-  };
-  const duplicateCurrentEntity = () => {
-    if (!editingEntity || !state.entities[editingEntity.id]) return;
-    duplicateEntityById(editingEntity.id);
-    setEditingEntity(null);
   };
   const onViewportChange = (mapId, viewport) => {
     dispatch({
@@ -70903,7 +70673,7 @@ function DMInterface({
   }, /*#__PURE__*/React.createElement(EntitySidebar, {
     state: state,
     dispatch: dispatch,
-    onEditEntity: setEditingEntity,
+    onNewEntity: setNewDraft,
     onSelectEntity: setSelectedEntityId,
     selectedEntityId: selectedEntityId,
     onOpenSheet: (e, tab = null) => {
@@ -71443,7 +71213,6 @@ function DMInterface({
       dispatch: dispatch,
       onClose: closeCtxMenu,
       onOpenDetails: id => setSelectedTokenId(id),
-      onEditEntity: e => setEditingEntity(e),
       onOpenSheet: id => setSheetEntityId(id),
       corrections: ent ? undoableCorrectionsFor(state, ent.id) : [],
       selectedTokens: [...selectedTokenIds].map(id => state.tokens?.[id]).filter(Boolean),
@@ -71476,41 +71245,14 @@ function DMInterface({
         });
       }
     });
-  })(), editingEntity && /*#__PURE__*/React.createElement(Modal, {
-    label: "Edit entity",
-    onClose: () => setEditingEntity(null)
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "modal slide-up"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "float-panel-header"
-  }, /*#__PURE__*/React.createElement("span", null, state.entities[editingEntity.id] ? '✎ Edit Entity' : '＋ New Entity'), /*#__PURE__*/React.createElement("button", {
-    className: "close-x",
-    "aria-label": "Close",
-    onClick: () => setEditingEntity(null)
-  }, "×")), /*#__PURE__*/React.createElement("div", {
-    className: "float-panel-body"
-  }, /*#__PURE__*/React.createElement(EntityForm, {
-    initial: editingEntity,
-    onSave: saveEntity,
-    onCancel: () => setEditingEntity(null)
-  }), state.entities[editingEntity.id] && /*#__PURE__*/React.createElement("div", {
-    style: {
-      marginTop: 12,
-      paddingTop: 12,
-      borderTop: '1px solid var(--border-soft)',
-      display: 'flex',
-      gap: 6,
-      justifyContent: 'space-between'
-    }
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: duplicateCurrentEntity,
-    title: "Create a copy of this entity"
-  }, "⎘ Duplicate"), /*#__PURE__*/React.createElement("button", {
-    className: "btn danger",
-    onClick: deleteCurrentEntity,
-    title: "Removes the entity and all of its tokens"
-  }, "Delete entity")))))), sheetEntityId && state.entities[sheetEntityId] && /*#__PURE__*/React.createElement(DMSheetModal, {
+  })()), newDraft && /*#__PURE__*/React.createElement(DMSheetModal, {
+    state: draftState,
+    entityId: newDraft.id,
+    dispatch: draftDispatch,
+    isNew: true,
+    onCreate: createDraft,
+    onClose: () => setNewDraft(null)
+  }), sheetEntityId && state.entities[sheetEntityId] && /*#__PURE__*/React.createElement(DMSheetModal, {
     state: state,
     entityId: sheetEntityId,
     dispatch: dispatch,
@@ -71583,7 +71325,7 @@ function DMInterface({
     React.createElement(EntitySidebar, {
       state: state,
       dispatch: dispatch,
-      onEditEntity: setEditingEntity,
+      onNewEntity: setNewDraft,
       onSelectEntity: setSelectedEntityId,
       selectedEntityId: selectedEntityId,
       onOpenSheet: (e, tab = null) => {

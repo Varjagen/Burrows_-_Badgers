@@ -310,6 +310,7 @@ function loadApp() {
     // v9.47: weapon modes; v9.48: contest stages
     'WEAPON_MODES', 'weaponModesFor', 'weaponAbilityChoices', 'weaponPropsOf',
     'spellListModel', 'buildSpellTargetAttack', 'scaleSpell', 'tokensInSpellArea', 'areaRevalidate', 'resolveTargetedSpellCast', 'isUnarmedId', 'buildWeaponAttackCinematic', 'unarmedStrikeFor', 'resolveWeaponFor', 'UNARMED_WEAPON_ID', 'SyncManager', 'diceForTotal', 'SHEET_MODES', 'makeSheetDraft', 'draftProjectedEntity', 'draftRebasedAfterSubmit', 'draftSet', 'draftClear', 'draftIsDirty', 'draftFieldCount', 'partitionDraft', 'draftSubmissionPlan', 'draftConflicts', 'resolveDraftConflict', 'fieldIsEditable', 'fieldReadOnlyReason', 'filterPlayerPatch', 'canPlayerWriteField', 'requestSummary', 'commitSpellCast', 'normalizeSheetTab', 'SHEET_TAB_ALIASES', 'playerInitiativeModel', 'partyRosterModel', 'foeRosterModel', 'visibleConditionsFor', 'tokensForEntityHere', 'ROSTER_CONDITION_LIMIT', 'canPlaceToken', 'placementPreview', 'creatureSizeFt', 'PLACEMENT_REFUSALS', 'unreadChatFor', 'chatMessageVisibleTo', 'hpBandLabel', 'optimisticTokenPos', 'optimisticMovementUsedFt', 'effectiveTokenPos', 'CONTEST_STAGES', 'contestStagesFor', 'contestStageNext', 'contestPushOptions',
+    'GM_ONLY_ENTITY_FIELDS', 'playerFactionAliases', 'newEntityDraftStep',
     'grappleReleaseInfo', 'contestDefenderTimeout',
     // v9.26: the weapon-attack workflow
     'ATTACK_STAGES', 'attackOptionsFor', 'attackTargetsFor', 'attackRangeBand',

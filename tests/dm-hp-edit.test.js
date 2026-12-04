@@ -142,24 +142,8 @@ describe('The GM\'s sheet', () => {
   });
 });
 
-describe('The sheet\'s edit tab', () => {
-  test('changing HP there saves it', () => {
-    const L = live(world());
-    const tree = H.renderTree(get('DMSheetModal'), { state: L.get(), entityId: 'orc', dispatch: L.dispatch, onClose: () => {}, initialTab: 'entity' });
-    const cur = tree.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'HP Current', { deep: true })[0];
-    const max = tree.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'HP Max', { deep: true })[0];
-    assert.ok(cur && max, 'the edit tab has no HP fields');
-    H.act(() => max.props.onChange({ target: { value: '40' } }));
-    H.act(() => cur.props.onChange({ target: { value: '33' } }));
-    // the form commits on blur
-    const form = tree.root.findAll(n => typeof n.props.onBlur === 'function', { deep: true });
-    H.act(() => { for (const f of form) f.props.onBlur({ target: {}, currentTarget: {}, relatedTarget: null }); });
-    tree.unmount();
-    const s = L.get();
-    assert.deepEqual({ ...s.entities.orc.hp }, { current: 33, max: 40 });
-    assert.equal(guarded(s), false, 'the HP guard refused it');
-  });
-});
+// v26.97: "The sheet's edit tab" tested HP in the Entity tab's form. That tab
+// is gone (CONTRACT 11mo); HP is edited on Overview, tested above.
 
 describe('A sheet field with nothing to save to', () => {
   test('is read-only rather than editable and silently discarded', () => {

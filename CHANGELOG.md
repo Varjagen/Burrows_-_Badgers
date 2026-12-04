@@ -3,6 +3,33 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.97 - one character editor
+
+### Changed
+- **One editor, one door.** "Edit entity fields" (the roster's ⚙ and the
+  token menu's "Entity fields") and "Open character sheet" did almost the
+  same job, and "+ New" opened a third, older form. The character sheet is
+  now the only editor and 📜 its only door, in the roster and the token
+  menu. The Entity tab and the old entity form are gone. (CONTRACT 11mo)
+- **A GM-only block on Overview.** What only the GM edits (challenge rating,
+  faction, a beast's nature, an object's kind, passive hiding, Nimble
+  Escape, whether an object rolls initiative, stat-block abilities and GM
+  notes) is one block on the sheet's Overview, with Duplicate and Delete.
+  It is never shown on a player's sheet. The type of an entity is chosen
+  beside its name, and sickness is set on the sheet. (11mo)
+- **"+ New" opens the sheet on a draft.** Nothing is created until the GM
+  presses Create; Discard drops it. An Object shows only what applies to an
+  object, and a Label only a name, colour, the GM block and a description.
+  (11mo)
+
+### Fixed
+- **GM-only fields reached players.** Challenge rating, passive hiding, an
+  object's kind (a mimic said "mimic") and faction names were in every
+  player's payload. They are stripped; faction is sent as an opaque side
+  (`side-1`, `side-2`) so allies and enemies still work. A familiar's bond
+  and an NPC's shown title are unchanged. A player can no longer write
+  faction or role on their own character. (11mo)
+
 ## v26.94 - counters follow the theme
 
 ### Fixed
