@@ -1,4 +1,4 @@
-# Remaining issues (v26.93)
+# Remaining issues (v26.94)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,6 +30,14 @@ Each has a manual path a GM can use today.
 5. **`migrateSpell` is not called by `migrateState`.** A session saved before
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
+
+### Added in v26.94
+
+- **Map-layer and resistance-chip colours are still literals.** v26.94 moved
+  every counter, badge and pip to tokens. Hazard fills, vision rings, range
+  highlights and the damage-resistance chips (`.dmgmod-chip`) were left; the
+  "no modifier" resistance chip is 2.69:1 in the dark theme. *Today:* they
+  read, but do not follow the theme.
 
 ### Added in v26.92
 
