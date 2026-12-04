@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.98";
+const APP_VERSION = "26.99";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -10109,7 +10109,7 @@ function rulingRequestData(state, peerId, data) {
 // builder meant - it re-sent the request instead, so the GM was asked again.
 // A join request is not the player's to withdraw, and a damage, healing or
 // condition request has already started its scene. (CONTRACT 11le)
-const WITHDRAWABLE_REQUEST_KINDS = ['ruling', 'stat_change', 'level_change', 'place_token', 'hp_change', 'build_change', 'new_character', 'turn_correction', 'end_turn', 'character_review'];
+const WITHDRAWABLE_REQUEST_KINDS = ['ruling', 'stat_change', 'level_change', 'place_token', 'hp_change', 'build_change', 'new_character', 'turn_correction', 'end_turn', 'character_review', 'familiar_control'];
 function playerWithdrawActions(state, peerId, {
   id = null,
   kind = null
@@ -10149,6 +10149,150 @@ function playerWithdrawActions(state, peerId, {
       whisperTo: 'dm',
       whisperToName: 'DM'
     }
+  }];
+}
+// v26.99: a player asks for control of a familiar; the GM decides. The host
+// sent `claim_familiar` straight to CLAIM_FAMILIAR, so a player took any
+// familiar, a hidden one included, and the GM was never asked. (CONTRACT 11mq)
+//
+// A familiar is REVEALED when the GM shows one of its tokens. Line of sight is
+// not asked for: a player's familiar may be round a corner or on another map.
+function familiarRevealed(state, entityId) {
+  return Object.values(state?.tokens || {}).some(t => t && t.entityId === entityId && t.visible !== false);
+}
+// The peer that controls this familiar now, or null: by claim, by a bond to a
+// peer, or by a bond to a PC that peer has claimed.
+function familiarHolder(state, entityId) {
+  const ent = state?.entities?.[entityId];
+  if (!ent || ent.type !== 'Familiar') return null;
+  for (const [pid, c] of Object.entries(state?.claims || {})) {
+    if (!c || c.spectator) continue;
+    if ((c.familiars || []).includes(entityId)) return pid;
+    if (ent.bondedPcId && c.pc && ent.bondedPcId === c.pc) return pid;
+  }
+  if (ent.bondedPeerId && state?.claims?.[ent.bondedPeerId]) return ent.bondedPeerId;
+  return null;
+}
+// May this player ask for this familiar? `reason` is said to the player.
+// `onPlayerCopy`: the state is a player's filtered copy, which holds a
+// familiar only if it is revealed but drops tokens on other maps, so being in
+// the copy is the reveal. The host never passes it.
+function familiarClaimCheck(state, peerId, entityId, {
+  onPlayerCopy = false
+} = {}) {
+  const no = reason => ({
+    ok: false,
+    reason
+  });
+  const ent = state?.entities?.[entityId];
+  if (!ent || ent.type !== 'Familiar') return no('That is not a familiar.');
+  const claim = state?.claims?.[peerId];
+  if (!claim || claim.spectator || !claim.pc || !state.entities?.[claim.pc]) return no('Claim a character before asking for a familiar.');
+  if (!onPlayerCopy && !familiarRevealed(state, entityId)) return no('That familiar is not on the table.');
+  const holder = familiarHolder(state, entityId);
+  if (holder === peerId) return no(`${ent.name} is already yours.`);
+  if (holder) return no(`${ent.name} is already controlled by another player.`);
+  return {
+    ok: true,
+    reason: null
+  };
+}
+// The familiars this player may ask for: revealed, held by nobody. Runs on the
+// host's state and on the player's filtered copy alike.
+function requestableFamiliars(state, peerId, opts = {}) {
+  return Object.values(state?.entities || {}).filter(e => e && e.type === 'Familiar' && familiarClaimCheck(state, peerId, e.id, opts).ok);
+}
+// The player's live ask for this familiar, if any.
+function liveFamiliarRequest(state, peerId, entityId) {
+  return Object.values(state?.pendingRequests || {}).find(r => r && r.peerId === peerId && r.kind === 'familiar_control' && r.payload?.entityId === entityId && !requestStatusIsTerminal(normalizeRequestStatus(r.status))) || null;
+}
+// The host's answer to `claim_familiar`: a request for the GM, or a refusal
+// whispered to the player. Repeats of a live ask are dropped. Pure.
+function hostFamiliarClaimActions(state, peerId, payload, {
+  playerName = '',
+  now = Date.now(),
+  id = null
+} = {}) {
+  const entityId = String(payload?.entityId || '');
+  const check = familiarClaimCheck(state, peerId, entityId);
+  if (!check.ok) {
+    return [{
+      type: 'CHAT_ADD',
+      message: {
+        id: uid('msg_'),
+        ts: now,
+        senderId: 'system',
+        senderName: '\u2726 Familiar',
+        text: `Not sent to the GM: ${check.reason}`,
+        whisperTo: peerId,
+        whisperToName: playerName || 'Player'
+      }
+    }];
+  }
+  if (liveFamiliarRequest(state, peerId, entityId)) return [];
+  const ent = state.entities[entityId];
+  return [{
+    type: 'REQUEST_ADD',
+    request: {
+      id: id || uid('req_'),
+      peerId,
+      playerName: playerName || state.claims?.[peerId]?.playerName || 'Player',
+      kind: 'familiar_control',
+      payload: {
+        entityId,
+        entityName: ent.name
+      },
+      ts: now,
+      status: REQUEST_STATUS.SUBMITTED
+    }
+  }];
+}
+// The GM approves: checked again against the state now, because a request
+// waits and the table moves on. A familiar that has since been hidden or taken
+// is refused rather than handed over.
+function familiarControlApproveActions(state, reqId) {
+  const r = state?.pendingRequests?.[reqId];
+  if (!r || r.kind !== 'familiar_control') return {
+    actions: [],
+    reason: 'No such request.'
+  };
+  if (requestStatusIsTerminal(normalizeRequestStatus(r.status))) return {
+    actions: [],
+    reason: 'Already answered.'
+  };
+  const entityId = r.payload?.entityId;
+  const check = familiarClaimCheck(state, r.peerId, entityId);
+  if (!check.ok) return {
+    actions: [{
+      type: 'REQUEST_RESOLVE',
+      id: r.id,
+      status: REQUEST_STATUS.REJECTED
+    }],
+    reason: check.reason
+  };
+  return {
+    actions: [{
+      type: 'CLAIM_FAMILIAR',
+      peerId: r.peerId,
+      entityId
+    }, {
+      type: 'REQUEST_RESOLVE',
+      id: r.id,
+      status: REQUEST_STATUS.ACCEPTED
+    }],
+    reason: null
+  };
+}
+// `unclaim_familiar`: a player lets go of a familiar THEY claimed. Anything
+// else (a bond the GM set, someone else's familiar) is not theirs to drop.
+function hostFamiliarReleaseActions(state, peerId, payload) {
+  const entityId = String(payload?.entityId || '');
+  const claim = state?.claims?.[peerId];
+  if (!claim || !(claim.familiars || []).includes(entityId)) return [];
+  return [{
+    type: 'UNCLAIM_FAMILIAR',
+    peerId,
+    entityId
   }];
 }
 function canTransitionRequest(from, to) {
@@ -37554,7 +37698,8 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
       const entity = state.entities[t.entityId];
       if (!entity) return;
       // v26.11: nor a hidden creature (CONTRACT 11jf)
-      if (entity.type === 'PC' || entity.type === 'Familiar' || t.visible && !hiddenFromWholeParty(state, entity)) {
+      // v26.99: a familiar's token the GM hides is hidden too (CONTRACT 11mq)
+      if (entity.type === 'PC' || entity.type === 'Familiar' && t.visible !== false || t.visible && !hiddenFromWholeParty(state, entity)) {
         visibleTokens[k] = t;
       }
     });
@@ -37576,12 +37721,12 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
     const specInitEntries = (state.initiative?.entries || []).filter(e => {
       const ent = state.entities[e.entityId];
       if (!ent) return false;
-      if (ent.type === 'PC' || ent.type === 'Familiar') return true;
+      if (ent.type === 'PC' || ent.type === 'Familiar' && familiarRevealed(state, ent.id)) return true;
       return Object.values(specTokens).some(t => t.entityId === ent.id);
     });
     const specVisibleIds2 = new Set();
     for (const [id, e] of Object.entries(state.entities)) {
-      if (e && (e.type === 'PC' || e.type === 'Familiar')) specVisibleIds2.add(id);
+      if (e && (e.type === 'PC' || e.type === 'Familiar' && familiarRevealed(state, id))) specVisibleIds2.add(id);
     }
     for (const t of Object.values(specTokens)) specVisibleIds2.add(t.entityId);
     for (const e of specInitEntries) specVisibleIds2.add(e.entityId);
@@ -37676,7 +37821,9 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
   Object.entries(state.tokens).forEach(([k, t]) => {
     const entity = state.entities[t.entityId];
     if (!entity) return;
-    const alwaysVisible = entity.type === 'PC' || entity.type === 'Familiar';
+    // v26.99: a familiar is party-class only while the GM shows its token; a
+    // hidden one reaches nobody but the player who controls it (CONTRACT 11mq)
+    const alwaysVisible = entity.type === 'PC' || entity.type === 'Familiar' && t.visible !== false;
     const isOwned = ownedIds.has(entity.id);
     if (alwaysVisible || isOwned) {
       visibleTokens[k] = t;
@@ -37767,7 +37914,8 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
   const filteredInitEntries = state.initiative.entries.filter(e => {
     const entity = state.entities[e.entityId];
     if (!entity) return false;
-    if (entity.type === 'PC' || entity.type === 'Familiar') return true;
+    if (entity.type === 'PC' || ownedIds.has(entity.id)) return true;
+    if (entity.type === 'Familiar' && familiarRevealed(state, entity.id)) return true;
     // v8.9 SECURITY: gate on the vision-filtered token set (finalTokens), not
     // raw t.visible. Previously an out-of-vision monster stayed in the player's
     // initiative order and its full entity was re-added to the payload, making
@@ -37797,7 +37945,7 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
   // Hidden monsters/NPCs/objects never enter the payload at all.
   const visibleEntityIds = new Set(ownedIds);
   for (const [id, e] of Object.entries(state.entities)) {
-    if (e && (e.type === 'PC' || e.type === 'Familiar')) visibleEntityIds.add(id);
+    if (e && (e.type === 'PC' || e.type === 'Familiar' && familiarRevealed(state, id))) visibleEntityIds.add(id);
   }
   for (const t of Object.values(finalTokens)) visibleEntityIds.add(t.entityId);
   for (const e of filteredInitEntries) visibleEntityIds.add(e.entityId);
@@ -45373,6 +45521,14 @@ function ObjectInteractModal({
 }
 
 // v8.19: player asks the DM for a check of a chosen kind.
+// v26.99: the toast a player gets when the GM answers. Any kind that was not
+// a ruling, a new character, a level or a stat read "DM declined: -> undefined"
+// (a familiar ask, an HP change, a placement); those now name what was asked,
+// from the same summary the GM saw. (CONTRACT 11mq)
+function requestAnswerNotice(state, r) {
+  const what = r.kind === 'ruling' ? `\u201c${String(r.payload?.text || '').slice(0, 40)}\u201d` : r.kind === 'new_character' ? 'New character' : r.kind === 'level_change' ? `Level \u2192 ${r.payload?.to}` : r.kind === 'stat_change' ? `${String(r.payload?.stat || '').toUpperCase()} \u2192 ${r.payload?.to}` : r.kind === 'familiar_control' ? `control of ${state?.entities?.[r.payload?.entityId]?.name || r.payload?.entityName || 'the familiar'}` : playerRequestRow(state, r).label;
+  return r.status === 'accepted' ? `\u2713 DM approved: ${what}` : `\u2717 DM declined: ${what}`;
+}
 // v26.61: "Ask the GM" - a question for a ruling. What is typed is the
 // player's local draft (UI_DRAFT_REQUEST), so closing the window to look at the
 // map keeps it; Send submits it (UI_SUBMIT_DRAFT) and Discard drops it
@@ -67685,6 +67841,17 @@ function requestSummary(state, r) {
     title: 'New character',
     detail: 'wants to create a new PC'
   };
+  // v26.99 (CONTRACT 11mq)
+  if (r.kind === 'familiar_control') {
+    const nm = state.entities?.[r.payload?.entityId]?.name || r.payload?.entityName || 'a familiar';
+    return {
+      icon: '\u2726',
+      title: 'Familiar control',
+      detail: `wants to control ${nm}`,
+      acceptLabel: 'Approve',
+      rejectLabel: 'Deny'
+    };
+  }
   // v26.96: the whole sheet is shown with it (CONTRACT 11mn)
   if (r.kind === 'character_review') {
     const d = r.payload?.draft || {};
@@ -69449,6 +69616,13 @@ function DMRequestsOverlay({
   const resolve = (r, status) => {
     // v26.96: approving a hand-entered character creates it exactly as the
     // GM reviewed it (CONTRACT 11mn)
+    // v26.99: approving checks the familiar again, then hands it over (11mq)
+    if (r.kind === 'familiar_control' && status === 'accepted') {
+      const res = familiarControlApproveActions(state, r.id);
+      res.actions.forEach(dispatch);
+      if (res.reason) toast(`Not handed over: ${res.reason}`, 'error');else toast(`${r.payload?.entityName || 'The familiar'} is now ${r.playerName || 'the player'}'s`, 'success');
+      return;
+    }
     if (r.kind === 'character_review' && status === 'accepted') {
       const acts = characterReviewApproveActions(state, r.id);
       if (!acts.length) {
@@ -77144,8 +77318,7 @@ function PlayerInterface({
       if (r.peerId !== myPeerId) continue;
       if ((r.status === 'accepted' || r.status === 'rejected') && !notifiedReqs.current.has(r.id + r.status)) {
         notifiedReqs.current.add(r.id + r.status);
-        const what = r.kind === 'ruling' ? `\u201c${String(r.payload?.text || '').slice(0, 40)}\u201d` : r.kind === 'new_character' ? 'New character' : r.kind === 'level_change' ? `Level → ${r.payload?.to}` : `${String(r.payload?.stat || '').toUpperCase()} → ${r.payload?.to}`;
-        toast(r.status === 'accepted' ? `✓ DM approved: ${what}` : `✗ DM declined: ${what}`, r.status === 'accepted' ? 'success' : 'error');
+        toast(requestAnswerNotice(state, r), r.status === 'accepted' ? 'success' : 'error');
       }
     }
   }, [state.pendingRequests, myPeerId, toast]);
@@ -77870,6 +78043,8 @@ function PlayerInterface({
     setShowClaim(false);
     toast('Requesting character…', 'success');
   });
+
+  // v26.99: an ASK; the GM approves or denies it (CONTRACT 11mq)
   const claimFamiliar = entityId => withClaimLock(() => {
     sync.sendPlayerAction({
       type: 'claim_familiar',
@@ -77879,7 +78054,7 @@ function PlayerInterface({
       },
       peerId: myPeerId
     });
-    toast('Requesting familiar…', 'success');
+    toast('Asked the GM for control of the familiar', 'info');
   });
   const unclaimFamiliar = entityId => {
     sync.sendPlayerAction({
@@ -77979,15 +78154,17 @@ function PlayerInterface({
 
   // Already-claimed IDs across all peers (used to filter the claim modal list)
   const allClaimedPCIds = new Set(Object.values(state.claims || {}).map(c => c.pc).filter(Boolean));
-  const allClaimedFamiliarIds = new Set(Object.values(state.claims || {}).flatMap(c => c.familiars || []));
   const unclaimedPCs = Object.values(state.entities).filter(e => {
     if (e.type !== 'PC') return false;
     return !allClaimedPCIds.has(e.id);
   });
-  const availableFamiliars = Object.values(state.entities).filter(e => {
-    if (e.type !== 'Familiar') return false;
-    return !allClaimedFamiliarIds.has(e.id);
+  // v26.99: only what this player may ASK for - revealed, held by nobody, and
+  // only once they have a character (CONTRACT 11mq)
+  const availableFamiliars = requestableFamiliars(state, myPeerId, {
+    onPlayerCopy: true
   });
+  // and how their asks stand, newest first
+  const familiarAsks = Object.values(state.pendingRequests || {}).filter(r => r && r.peerId === myPeerId && r.kind === 'familiar_control').sort((a, b) => (b.ts || 0) - (a.ts || 0));
 
   // Player-action sender already defined above at the top of this component.
   // (Previously there was a duplicate definition here - removed.)
@@ -78732,32 +78909,77 @@ function PlayerInterface({
     className: "btn primary sm"
   }, "Claim"))))), availableFamiliars.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", null, "Familiars ", /*#__PURE__*/React.createElement("span", {
     className: "settings-label-sub"
-  }, "- you may claim multiple")), /*#__PURE__*/React.createElement("div", {
+  }, "- the GM approves each")), /*#__PURE__*/React.createElement("div", {
     className: "u-stack"
-  }, availableFamiliars.map(e => /*#__PURE__*/React.createElement("div", {
-    key: e.id,
-    className: "claim-option familiar",
-    ...clickableProps(() => claimFamiliar(e.id))
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "pc-avatar familiar-avatar",
+  }, availableFamiliars.map(e => {
+    const asked = liveFamiliarRequest(state, myPeerId, e.id);
+    return asked ? /*#__PURE__*/React.createElement("div", {
+      key: e.id,
+      className: "claim-option familiar pending",
+      "aria-label": `${e.name}: waiting for the GM`
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "pc-avatar familiar-avatar",
+      style: {
+        background: e.color,
+        width: 32,
+        height: 32
+      }
+    }, (e.name[0] || '?').toUpperCase()), /*#__PURE__*/React.createElement("div", {
+      style: {
+        flex: 1
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontWeight: 500
+      }
+    }, e.name), /*#__PURE__*/React.createElement("div", {
+      className: "u-note"
+    }, "Waiting for the GM")), /*#__PURE__*/React.createElement("button", {
+      className: "btn sm ghost",
+      onClick: () => sync.sendPlayerAction({
+        type: 'withdraw_request',
+        payload: {
+          id: asked.id
+        },
+        peerId: myPeerId
+      })
+    }, "Withdraw")) : /*#__PURE__*/React.createElement("div", {
+      key: e.id,
+      className: "claim-option familiar",
+      ...clickableProps(() => claimFamiliar(e.id))
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "pc-avatar familiar-avatar",
+      style: {
+        background: e.color,
+        width: 32,
+        height: 32
+      }
+    }, (e.name[0] || '?').toUpperCase()), /*#__PURE__*/React.createElement("div", {
+      style: {
+        flex: 1
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontWeight: 500
+      }
+    }, e.name), /*#__PURE__*/React.createElement("div", {
+      className: "u-note"
+    }, "Familiar ", e.faction ? `· bonded to ${e.faction}` : '')), /*#__PURE__*/React.createElement("button", {
+      className: "btn sm"
+    }, "Ask the GM"));
+  }))), familiarAsks.some(r => requestStatusIsTerminal(normalizeRequestStatus(r.status))) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
     style: {
-      background: e.color,
-      width: 32,
-      height: 32
+      marginTop: 14
     }
-  }, (e.name[0] || '?').toUpperCase()), /*#__PURE__*/React.createElement("div", {
-    style: {
-      flex: 1
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontWeight: 500
-    }
-  }, e.name), /*#__PURE__*/React.createElement("div", {
-    className: "u-note"
-  }, "Familiar ", e.faction ? `· bonded to ${e.faction}` : '')), /*#__PURE__*/React.createElement("button", {
-    className: "btn sm"
-  }, "Claim"))))), claimedFamiliarIds.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
+  }, "Your familiar requests"), /*#__PURE__*/React.createElement("ul", {
+    className: "ask-gm-list",
+    "aria-label": "Your familiar requests"
+  }, familiarAsks.filter(r => requestStatusIsTerminal(normalizeRequestStatus(r.status))).slice(0, 4).map(r => {
+    const row = playerRequestRow(state, r);
+    return /*#__PURE__*/React.createElement("li", {
+      key: r.id
+    }, /*#__PURE__*/React.createElement("b", null, row.answer), ` \u00b7 ${r.payload?.entityName || 'a familiar'}`);
+  }))), claimedFamiliarIds.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
     style: {
       marginTop: 14
     }
@@ -80971,39 +81193,30 @@ function Session({
           peerId
         });
         break;
+      // v26.99: a request for the GM, never a grant (CONTRACT 11mq)
       case 'claim_familiar':
         {
-          const {
-            entityId,
-            playerName
-          } = action.payload;
-          const entity = curr.entities[entityId];
-          if (!entity || entity.type !== 'Familiar') return;
-          // v7.2: idempotency for duplicate taps.
-          const existing = curr.claims?.[peerId];
-          if (existing && (existing.familiars || []).includes(entityId)) return;
-          const takenBySomeoneElse = Object.entries(curr.claims || {}).some(([k, c]) => (c.familiars || []).includes(entityId) && k !== peerId);
-          if (takenBySomeoneElse) return;
-          dispatch({
-            type: 'CLAIM_FAMILIAR',
-            peerId,
-            entityId
+          const name0 = String(action.payload?.playerName || '').trim().slice(0, 40);
+          const acts = hostFamiliarClaimActions(curr, peerId, action.payload, {
+            playerName: curr.claims?.[peerId]?.playerName || name0
           });
-          if (playerName) dispatch({
+          acts.forEach(dispatch);
+          if (name0 && curr.claims?.[peerId] && acts.some(a => a.type === 'REQUEST_ADD')) dispatch({
             type: 'SET_PLAYER_NAME',
             peerId,
-            playerName
+            playerName: name0
           });
-          pushSoon();
+          if (acts.some(a => a.type === 'REQUEST_ADD')) toast(`${acts[0].request.playerName} asks to control ${acts[0].request.payload.entityName}`, 'info');
+          if (acts.length) pushSoon();
           break;
         }
       case 'unclaim_familiar':
-        dispatch({
-          type: 'UNCLAIM_FAMILIAR',
-          peerId,
-          entityId: action.payload.entityId
-        });
-        break;
+        {
+          const acts = hostFamiliarReleaseActions(curr, peerId, action.payload);
+          acts.forEach(dispatch);
+          if (acts.length) pushSoon();
+          break;
+        }
       case 'claim_spectator':
         dispatch({
           type: 'CLAIM_SPECTATOR',

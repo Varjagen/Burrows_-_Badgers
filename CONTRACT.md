@@ -308,6 +308,48 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mq. Familiar control is a request the GM answers (v26.99)
+
+**What was wrong.** `case 'claim_familiar'` in `handlePlayerAction`
+dispatched `CLAIM_FAMILIAR` at once: no request, no GM prompt, and no check
+beyond "not someone else's". `filterStateForPlayer` treated every familiar
+as party-class, so its entity, its tokens (whatever `visible` said) and its
+initiative entry reached every player, and the claim modal offered every
+unclaimed familiar, hidden ones included. `unclaim_familiar` was not
+checked either.
+
+**The rule now.**
+- `familiarRevealed(state, id)`: one of its tokens has `visible !== false`,
+  on any map. `familiarHolder(state, id)`: the peer whose claim lists it, or
+  who claimed the PC it is bonded to (`bondedPcId`), or its `bondedPeerId`.
+- `familiarClaimCheck(state, peerId, id)`: a Familiar, revealed, held by
+  nobody, and the peer has claimed a PC (a spectator has not). With
+  `onPlayerCopy` the reveal test is skipped, because a player's copy holds
+  only revealed familiars and drops tokens on other maps.
+- `claim_familiar` -> `hostFamiliarClaimActions`: a `familiar_control`
+  request (`payload: { entityId, entityName }`), or a whisper with the
+  reason. A repeat while one is live sends nothing. The GM is toasted.
+- `DMRequestsOverlay` shows it as a corner card, Approve / Deny.
+  Approve -> `familiarControlApproveActions`: the check runs again against
+  the state now; it passes -> `CLAIM_FAMILIAR` + accepted, fails ->
+  rejected with the reason toasted to the GM.
+- `familiar_control` is withdrawable (`WITHDRAWABLE_REQUEST_KINDS`) and has
+  a `requestSummary`, so `playerRequestRow` reports Waiting, Approved or
+  Declined. The claim modal lists `requestableFamiliars(state, me,
+  { onPlayerCopy: true })`, a waiting ask with Withdraw, and past answers.
+- `unclaim_familiar` -> `hostFamiliarReleaseActions`: only a familiar in the
+  peer's own claim list. A GM bond is the GM's to change.
+- **Visibility.** Player and spectator payloads: a familiar's token passes
+  the party rule only when `visible !== false`; its entity and initiative
+  entry only when `familiarRevealed` or owned. The owner always gets it.
+- `requestAnswerNotice(state, r)`: the player's toast when the GM answers.
+  Kinds it had no wording for fall back to `playerRequestRow`'s label; it
+  printed "undefined" before.
+
+**Tests.** `tests/familiar-request.test.js` (32).
+
+---
+
 ## 11mp. The HP pulse: hits animate under hidden HP (v26.98)
 
 **What was wrong.** `TokenView` played its damage or heal flash by diffing
