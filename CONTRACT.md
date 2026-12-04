@@ -308,6 +308,59 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ml. Counters, badges and pips follow the theme (v26.94)
+
+**What was wrong.** Players reported counters that kept their colours
+whatever theme they picked. Reproduced in two browsers by reading the
+computed colours of every counter, badge, pip, pill and chip in all 12
+themes: condition pills and token chips (`CONDITION_COLORS` was 28 hex
+values, set inline), the HUD action pips, the temp-HP, concentration and
+exhaustion badges, the dock badges, the HP status pills and the HP bars were
+identical in every theme, and the white text on a fixed hex fell below 3:1 in
+the light themes. The floating damage and heal numbers were hex too.
+
+**The rule now.** The semantic layer gains `--cond-*` (one per condition plus
+`--cond-other`), `--fx-damage`, `--fx-heal` and `--on-status` (text on a
+solid status colour). Each is mixed from the theme palette, never a literal.
+`CONDITION_COLORS` values are `var(--cond-*)`; a pill or chip receives its
+token as the custom property `--chip` and draws
+`color-mix(in srgb, var(--chip) 40%, var(--bg-0))` with a `--chip` border and
+`--ink` text. About 180 colour declarations in counter rules became
+`--critical`, `--warning`, `--positive`, `--info`, `--amethyst`,
+`--ink-mute` or a `color-mix` of one with `transparent`; `var(--x, #hex)`
+fallbacks there were removed. Black depth in shadows stays.
+
+**The check.** `tools/check-design-tokens.js` section 4 refuses a colour
+literal in any rule whose selector names a counter (hp, slot, pip, cond,
+badge, exh, conc, temp, hud-, status-, roster- and the rest; see
+`COUNTER_SELECTOR`), except black in a shadow or a rule marked
+`/* token-exempt: why */`. Section 5 refuses a `CONDITION_COLORS` value that
+is not a `--cond-*` token styles.css defines, and a colour literal in the
+inline style of a counter element in app.js. `DESIGN_TOKENS_CSS` and
+`DESIGN_TOKENS_APP` point it at copies for the tests.
+
+**Tests.** `tests/counter-tokens.test.js` (23): the shipped files pass; eight
+planted literals (HP bar, slot pip, condition pill, HUD pip, status pill, a
+var() fallback, a literal inside color-mix, a coloured shadow) fail; black
+shadows, exempt rules and non-counter rules pass; condition colours are
+defined tokens derived from the palette; the chips use `--chip`; a planted
+inline literal fails. Proven by 17 mutations (the token data, the CSS, and
+each branch of the checker), each caught.
+
+**Checked in a browser.** The two-browser audit read every counter in the
+GM view, the GM tracker, the player view, the player tracker and the player
+sheet in all 12 themes. Before: condition pills and chips, HUD pips, temp-HP,
+exhaustion and concentration badges, dock badges and HP bars were fixed
+across themes. After: only the GM/player mode badge is fixed, by design.
+Below 3:1: the `dmgmod-chip.none` resistance chips in the dark theme (2.69),
+which are not counters and were already so (REMAINING-ISSUES).
+
+**Not changed.** Map-layer colours (hazard fills, vision rings, range
+highlights) and entity data colours in app.js are still literals; they are
+not counters and are recorded in REMAINING-ISSUES.
+
+---
+
 ## 11mk. Every menu and panel stays inside the viewport (v26.93)
 
 **What was wrong.** Players reported the Tools menu extending past the screen

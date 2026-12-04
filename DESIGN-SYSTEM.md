@@ -28,7 +28,19 @@ Write the meaning, not the hue, so a rule themes for free.
 | `--surface-overlay` | a panel floating over the map |
 | `--ink`, `--ink-dim`, `--ink-mute` | body, secondary and tertiary text |
 
+| `--cond-*`, `--cond-other` | one per condition; pills and chips (v26.94) |
+| `--fx-damage`, `--fx-heal` | floating damage and heal numbers |
+| `--on-status` | text on a solid status colour |
+
 A literal of the dark theme's gold is rejected by the checker.
+
+**Counters, badges and pips use tokens only** (v26.94). In a rule whose
+selector names a counter (hp, slot, pip, cond, badge, exh, conc, temp, hud-,
+status-, roster- ...), every colour is a token or a `color-mix` of tokens;
+black in a shadow is allowed. A condition pill or chip takes its colour as
+`--chip` (`style={{ '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER }}`)
+and the stylesheet tints it. A rule that sits on a colour the theme does not
+own (a token's own colour) says `/* token-exempt: why */`.
 
 ## Type
 

@@ -21,7 +21,13 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const CSS = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+// v26.94: the files can be pointed elsewhere so the tests can plant a
+// literal in a copy and watch this check fail on it.
+const CSS_PATH = process.env.DESIGN_TOKENS_CSS || path.join(ROOT, 'styles.css');
+const APP_PATH = process.env.DESIGN_TOKENS_APP || path.join(ROOT, 'app.js');
+const CSS = fs.readFileSync(CSS_PATH, 'utf8');
+// A stylesheet-only fixture has no app.js; section 5 then has nothing to read.
+const APP = fs.existsSync(APP_PATH) ? fs.readFileSync(APP_PATH, 'utf8') : null;
 
 // Everything above the type scale is the token DEFINITIONS: literals are the
 // point there. Everything below is rules, which must use the tokens.
@@ -88,6 +94,61 @@ for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     problems.push(`styles.css:${line}  ${sel} is ${px}px at opacity ${om[1]} - tiny AND faint`);
   }
 }
+
+// --- 4. counters, badges and pips theme (v26.94) ---------------------------
+// HP bars, spell-slot pips, condition pills, the temp-HP and concentration
+// badges and the HUD's action-economy pips were the dark theme's hex in every
+// theme. A counter is the thing a player reads most, so in a counter, badge
+// or pip rule every colour is a token. Two exceptions: black depth in a
+// shadow (it is depth, not palette), and a rule that says
+// `/* token-exempt: why */`, for colour that sits on something the theme does
+// not own (a token's own colour).
+const COUNTER_SELECTOR = /(hp|slot|pip|init|move|cond|econ|badge|count|resource|charge|exh|death|conc|turn|temp|hud-|status-|res-pill|hd-die|sb-spent|roster-|tok-pending|acin-die)/i;
+const COLOUR_PROP = /^(color|background(-color|-image)?|border(-[a-z]+)*(-color)?|outline(-color)?|fill|stroke|box-shadow|text-shadow)$/;
+const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g;
+const isBlack = (lit) => /^#0{3}(0{3})?$/.test(lit) || /^rgba?\(\s*0\s*,\s*0\s*,\s*0\s*[,)]/.test(lit);
+for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  const sel = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
+  if (!COUNTER_SELECTOR.test(sel) || sel.startsWith('@')) continue;
+  if (/token-exempt/.test(m[2])) continue;
+  const decls = m[2].replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const d of decls.split(';')) {
+    const i = d.indexOf(':');
+    if (i < 0) continue;
+    const prop = d.slice(0, i).trim();
+    if (!COLOUR_PROP.test(prop)) continue;
+    for (const lit of d.slice(i + 1).match(COLOUR_LITERAL) || []) {
+      if (/shadow/.test(prop) && isBlack(lit)) continue;
+      problems.push(`styles.css:${lineOf(m.index)}  ${sel.replace(/\s+/g, ' ').slice(0, 48)} { ${prop} } has ${lit} - counters use tokens (--critical, --positive, --cond-* ...)`);
+    }
+  }
+}
+
+// --- 5. condition colours and inline counter colours (v26.94) ---------------
+// CONDITION_COLORS paints every condition pill and token chip; each value is a
+// `--cond-*` token that styles.css defines. And a counter element in app.js
+// may not carry a colour literal in its inline style.
+const condBlock = APP === null ? 'skip' : APP.match(/const CONDITION_COLORS = \{([\s\S]*?)\n\};/);
+if (condBlock === 'skip') {
+  // nothing to check
+} else if (!condBlock) {
+  problems.push('app.js  CONDITION_COLORS not found');
+} else {
+  for (const m of condBlock[1].matchAll(/'([^']+)':\s*'([^']*)'/g)) {
+    const tok = m[2].match(/^var\((--cond-[\w-]+)\)$/);
+    if (!tok) problems.push(`app.js  CONDITION_COLORS['${m[1]}'] is ${m[2]} - use var(--cond-*)`);
+    else if (!new RegExp(`${tok[1]}:`).test(CSS)) problems.push(`app.js  CONDITION_COLORS['${m[1]}'] uses ${tok[1]}, which styles.css does not define`);
+  }
+}
+(APP || '').split('\n').forEach((line, i) => {
+  const cls = line.match(/className=(?:"([^"]*)"|\{`([^`]*)`\})/);
+  if (!cls || !COUNTER_SELECTOR.test(cls[1] || cls[2])) return;
+  const st = line.match(/style=\{\{([^}]*)\}\}/);
+  if (!st) return;
+  for (const lit of st[1].match(COLOUR_LITERAL) || []) {
+    problems.push(`app.js:${i + 1}  inline ${lit} on a counter (${(cls[1] || cls[2]).slice(0, 32)}) - use a token`);
+  }
+});
 
 if (problems.length) {
   console.error(`FAIL: ${problems.length} design-token problem(s).\n`);

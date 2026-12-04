@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.93";
+const APP_VERSION = "26.94";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -571,37 +571,39 @@ function speaksLanguage(entity, language) {
   return known.includes(lang);
 }
 const CONDITION_COLORS = {
-  'Poisoned': '#6b8e3f',
-  'Stunned': '#c9b03a',
-  'Blinded': '#444',
-  'Paralyzed': '#7a4bc4',
-  'Charmed': '#c46ab8',
-  'Frightened': '#b56a3a',
-  'Prone': '#6b7280',
-  'Restrained': '#8b5a2b',
-  'Unconscious': '#4a4a6a',
-  'Dead': '#8b2020',
-  'Invisible': '#4a7cbd',
-  'Blessed': '#d4a574',
-  'Concentrating': '#9b6ac4',
-  'Raging': '#c43e3e',
-  'Hasted': '#4ab0c4',
-  // v5: "Broken" gets a dusty grey-brown to distinguish from Dead's blood red
-  'Broken': '#7a6455',
-  // v7.6: new status effects
-  'On Fire': '#e2632a',
-  'Bleeding': '#a82828',
-  'Cursed': '#6a2a8a',
-  'Slowed': '#5f74a0',
-  'Marked': '#c43e7a',
-  'Guidance': '#d9c36a',
-  'Inspired': '#b46ad0',
-  'Shielded': '#5a8ec9',
-  'Resistant': '#3fa3a0',
-  'Hidden': '#5a5a66',
-  'Dodging': '#3f7a8e',
-  'Disengaging': '#8e7a3f'
+  // v26.94: design tokens, not hex: each theme mixes its own (styles.css,
+  // `--cond-*`). The names are the 2014 conditions and the app's status effects.
+  'Poisoned': 'var(--cond-poisoned)',
+  'Stunned': 'var(--cond-stunned)',
+  'Blinded': 'var(--cond-blinded)',
+  'Paralyzed': 'var(--cond-paralyzed)',
+  'Charmed': 'var(--cond-charmed)',
+  'Frightened': 'var(--cond-frightened)',
+  'Prone': 'var(--cond-prone)',
+  'Restrained': 'var(--cond-restrained)',
+  'Unconscious': 'var(--cond-unconscious)',
+  'Dead': 'var(--cond-dead)',
+  'Invisible': 'var(--cond-invisible)',
+  'Blessed': 'var(--cond-blessed)',
+  'Concentrating': 'var(--cond-concentrating)',
+  'Raging': 'var(--cond-raging)',
+  'Hasted': 'var(--cond-hasted)',
+  'Broken': 'var(--cond-broken)',
+  'On Fire': 'var(--cond-on-fire)',
+  'Bleeding': 'var(--cond-bleeding)',
+  'Cursed': 'var(--cond-cursed)',
+  'Slowed': 'var(--cond-slowed)',
+  'Marked': 'var(--cond-marked)',
+  'Guidance': 'var(--cond-guidance)',
+  'Inspired': 'var(--cond-inspired)',
+  'Shielded': 'var(--cond-shielded)',
+  'Resistant': 'var(--cond-resistant)',
+  'Hidden': 'var(--cond-hidden)',
+  'Dodging': 'var(--cond-dodging)',
+  'Disengaging': 'var(--cond-disengaging)'
 };
+// Any condition without its own colour.
+const CONDITION_COLOR_OTHER = 'var(--cond-other)';
 
 // ============================================================================
 // CONDITION MECHANICS (2014) - THE data table  (v8.90)
@@ -37668,17 +37670,17 @@ function TokenView({
     if (typeof prev.hp === 'number' && typeof curHpFx === 'number' && curHpFx !== prev.hp) {
       adds.push(curHpFx < prev.hp ? {
         kind: 'damage',
-        color: '#e0463c'
+        color: 'var(--fx-damage)'
       } : {
         kind: 'heal',
-        color: '#3fb84f'
+        color: 'var(--fx-heal)'
       });
     }
     const prevSet = new Set(prev.conds || []);
     for (const c of curConds) {
       if (!prevSet.has(c)) adds.push({
         kind: 'status',
-        color: CONDITION_COLORS[c] || '#9b6ac4'
+        color: CONDITION_COLORS[c] || CONDITION_COLOR_OTHER
       });
     }
     if (adds.length) {
@@ -37924,7 +37926,7 @@ function TokenView({
     className: "token-status-chip",
     title: c,
     style: {
-      background: CONDITION_COLORS[c] || 'rgba(120,120,120,0.85)'
+      '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER
     }
   }, c)), sicknessLabel && /*#__PURE__*/React.createElement("span", {
     className: "token-status-chip sickness",
@@ -47077,7 +47079,7 @@ function TokenTooltip({
       key: c,
       className: "party-cond-pill",
       style: {
-        background: CONDITION_COLORS[c] || '#555'
+        '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER
       }
     }, c))))
   );
@@ -67160,7 +67162,7 @@ function ActionRequestCard({
   }, /*#__PURE__*/React.createElement("span", {
     className: "ar-cond-chip",
     style: {
-      background: CONDITION_COLORS[p.condition] || '#9b6ac4'
+      '--chip': CONDITION_COLORS[p.condition] || CONDITION_COLOR_OTHER
     }
   }, p.condition), /*#__PURE__*/React.createElement("span", {
     className: "ar-cond-text"
@@ -69420,7 +69422,7 @@ function TokenContextMenu({
     key: c,
     className: `ctx-cond ${conditions.includes(c) ? 'active' : ''}`,
     style: conditions.includes(c) ? {
-      '--cc': CONDITION_COLORS[c] || '#9b6ac4'
+      '--cc': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER
     } : undefined,
     onClick: () => toggle(c),
     title: conditions.includes(c) ? `Remove ${c}` : `Apply ${c}`
@@ -71850,7 +71852,7 @@ function PartySidebar({
       key: c,
       className: "party-cond-pill",
       style: {
-        background: CONDITION_COLORS[c] || '#555'
+        '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER
       }
     }, c)))));
   }))));
@@ -72031,7 +72033,7 @@ function CompactSheet({
     key: c,
     className: "party-cond-pill",
     style: {
-      background: CONDITION_COLORS[c] || '#555'
+      '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER
     }
   }, c))), onQuickCast && (entity.spellbook || []).length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "csc-spells"
@@ -75558,7 +75560,7 @@ function StickyCombatHUD({
   }, /*#__PURE__*/React.createElement("div", {
     className: "hud-avatar",
     style: {
-      background: s.tokenColor || '#555'
+      background: s.tokenColor || 'var(--ink-mute)'
     }
   }, s.portrait ? /*#__PURE__*/React.createElement("img", {
     src: s.portrait,
