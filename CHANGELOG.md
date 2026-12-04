@@ -3,6 +3,20 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.92 - roster stats no longer collide
+
+### Fixed
+- **GM roster stats overlapped.** The level/CR, HP and AC row could neither
+  wrap nor shrink, and the hover buttons reserved their width while
+  invisible, so a three-digit HP ran under the eye button. The row now wraps,
+  each value stays whole, and the buttons take no space until the card is
+  hovered, focused or selected. (CONTRACT 11mj)
+- **Player HUD and party card.** A long "waiting for ..." line ran off the
+  HUD, the HP bar was squeezed to a sliver beside its numbers, and a long name
+  pushed the YOU badge out of the party card. Each now truncates or wraps.
+  (11mj)
+- A monster with no CR showed "CR undefined" in the GM roster. (11mj)
+
 ## v26.91 - one initiative number
 
 ### Fixed
