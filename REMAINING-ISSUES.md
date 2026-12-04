@@ -1,4 +1,4 @@
-# Remaining issues (v26.95)
+# Remaining issues (v26.98)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,6 +30,15 @@ Each has a manual path a GM can use today.
 5. **`migrateSpell` is not called by `migrateState`.** A session saved before
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
+
+### Added in v26.98
+
+- **Hits absorbed by temporary hit points do not flash.** The pulse follows
+  `hp.current`, as the flash always did, so a hit that only removes
+  temporary hit points animates for nobody.
+- **Several hits between two broadcasts flash once.** The pulse says that
+  something happened and which way the last change went; it does not
+  replay each hit, so a count cannot be read from it.
 
 ### Added in v26.97
 

@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.97";
+const APP_VERSION = "26.98";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -11374,6 +11374,8 @@ const DM_FIELDS = new Set([
 'faction', 'role', 'passiveHiding', 'nimbleEscape', 'rollsInitiative', 'abilities', 'sickness', 'type',
 // v26.96: a character typed in from paper; only the GM can clear it (11mn)
 'handEntered',
+// v26.98: the host's HP pulse is stamped by the reducer only (11mp)
+'hpPulse',
 // v26.90: the GM overrides for spells known and cantrips known; the player
 // sees them (the sheet shows the limit) but cannot set them (CONTRACT 11mh)
 'knownLimit', 'cantripsKnownLimit', 'saveBonuses', 'skillBonuses', 'magicResistance', 'legendaryActions', 'legendaryResistances', 'lairActions', 'regionalEffects', 'rechargeAbilities', 'multiattack', 'innateSpellcasting', 'spellcasting', 'traits', 'blindsight', 'tremorsense', 'truesight', 'usesDeathSaves', 'namedNpc', 'cr', 'xpValue', 'attunementLimit', 'ignoreArmorStrengthReq',
@@ -28290,7 +28292,54 @@ function endConcentration(state, casterId) {
 // (CONTRACT 11lu)
 function reducer(state, action) {
   const next = reducerCore(state, action);
-  return next === state ? next : whisperSecretLines(state, next);
+  if (next === state) return next;
+  const whispered = whisperSecretLines(state, next);
+  // a loaded save or a player's copy of the host's broadcast is not a change
+  // of hit points: the host's pulse rides in it untouched (11mp)
+  return action?.type === 'HYDRATE' || action?.type === 'REPLACE' ? whispered : stampHpPulses(state, whispered);
+}
+// v26.98: THE HP PULSE. With HP obfuscation on, a player is sent another
+// creature's hit points as a band (`bandHpForPlayer`), so a hit inside a band
+// changed nothing they could see and no damage or heal animation played. Every
+// change to a creature's current hit points, on any path, ends here and bumps
+// `hpPulse` = { n, kind }: how many changes there have been and whether the
+// last was damage or healing. No amount. `sanitizeEntityForPlayer` turns it
+// into an opaque token for a banded creature whose token the player can see,
+// and drops it otherwise. (CONTRACT 11mp)
+function stampHpPulses(prev, next) {
+  if (!next?.entities || next.entities === prev?.entities) return next;
+  let entities = null;
+  for (const [id, e] of Object.entries(next.entities)) {
+    const before = prev?.entities?.[id];
+    if (!e || !before || e === before) continue;
+    const a = Number(before.hp?.current),
+      b = Number(e.hp?.current);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) continue;
+    entities = entities || {
+      ...next.entities
+    };
+    entities[id] = {
+      ...e,
+      hpPulse: {
+        n: (Number(before.hpPulse?.n) || 0) + 1,
+        kind: b < a ? 'damage' : 'heal'
+      }
+    };
+  }
+  return entities ? {
+    ...next,
+    entities
+  } : next;
+}
+// What a player is sent of a pulse: a token that changes when the pulse does
+// and says nothing about how many changes there were.
+function hpPulseToken(pulse) {
+  const n = Number(pulse?.n) || 0;
+  if (!n) return null;
+  return {
+    id: (Math.imul(n, 2654435761) >>> 0 ^ 0x5bd1e995).toString(36),
+    kind: pulse.kind === 'heal' ? 'heal' : 'damage'
+  };
 }
 function newChatLines(prevChat, nextChat) {
   const prev = prevChat || [],
@@ -36957,10 +37006,14 @@ function sanitizeEntityForPlayer(e, opts = {}) {
   // sent. A familiar's "faction" is its bond, shown to its player, and stays.
   // Nimble Escape stays only on the player's own creature, whose movement
   // preview reads it. (CONTRACT 11mo)
+  // v26.98: the HP pulse goes only with banded hit points, only for a token
+  // this player can see (`opts.seen`), and only as an opaque token (11mp)
+  const pulse = hideHp && opts.seen === true ? hpPulseToken(e.hpPulse) : null;
   const {
     dmNotes: _dn,
     secretNotes: _sn,
     hiddenConditions: _hc,
+    hpPulse: _hp,
     cr: _cr,
     passiveHiding: _ph,
     rollsInitiative: _ri,
@@ -36994,6 +37047,9 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     }),
     ...(isOwned && e.nimbleEscape !== undefined && {
       nimbleEscape: e.nimbleEscape
+    }),
+    ...(pulse && {
+      hpPulse: pulse
     }),
     ...(bookPatch || {})
   };
@@ -37530,12 +37586,14 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
     for (const t of Object.values(specTokens)) specVisibleIds2.add(t.entityId);
     for (const e of specInitEntries) specVisibleIds2.add(e.entityId);
     const sanitizedEntities2 = {};
+    const specSeen = new Set(Object.values(specTokens).map(t => t.entityId));
     for (const id of specVisibleIds2) {
       const e = state.entities[id];
       if (e) sanitizedEntities2[id] = sanitizeEntityForPlayer(e, {
         obfuscateHp,
         isOwned: false,
-        factionAliases: playerFactionAliases(state)
+        factionAliases: playerFactionAliases(state),
+        seen: specSeen.has(id)
       });
     }
     return gatePlayerSnapshot({
@@ -37754,6 +37812,8 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
   const myPlayerId = claim.playerId || peerId;
   const myBookReads = state.bookReads?.[myPlayerId] || null;
   const factionAliases = playerFactionAliases(state);
+  // v26.98: entities behind a token this player can see right now (11mp)
+  const seenEntityIds = new Set(Object.values(finalTokens).map(t => t.entityId));
   for (const id of visibleEntityIds) {
     const e = state.entities[id];
     if (e) sanitizedEntities[id] = sanitizeEntityForPlayer(e, {
@@ -37762,7 +37822,8 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
       viewerLanguages,
       bookReads: myBookReads,
       viewerLiterate,
-      factionAliases
+      factionAliases,
+      seen: seenEntityIds.has(id)
     });
   }
 
@@ -38270,6 +38331,16 @@ const TOKEN_SHAPE_CLASS = {
   'Object': 'object',
   'Label': 'label'
 };
+
+// v26.98: which HP animation a token plays for a change, or null. A visible
+// change of hit points decides; otherwise a new pulse does. One animation per
+// update either way, so a band change and its pulse never play twice. (11mp)
+function tokenHpFx(prev, cur) {
+  if (!prev) return null;
+  if (typeof prev.hp === 'number' && typeof cur.hp === 'number' && cur.hp !== prev.hp) return cur.hp < prev.hp ? 'damage' : 'heal';
+  if (cur.pulse && cur.pulse !== prev.pulse) return cur.pulseKind === 'heal' ? 'heal' : 'damage';
+  return null;
+}
 function TokenView({
   token,
   entity,
@@ -38307,6 +38378,9 @@ function TokenView({
   const fxIdRef = useRef(0);
   const condKey = (entity?.conditions || []).join('|');
   const curHpFx = entity?.hp?.current;
+  // v26.98: with banded HP a hit inside a band leaves `hp.current` alone; the
+  // host's amount-free pulse says something happened, and which way (11mp)
+  const pulseId = entity?.hpPulse?.id || null;
   useEffect(() => {
     if (!entity) return;
     const curConds = entity.conditions || [];
@@ -38314,13 +38388,19 @@ function TokenView({
     if (prev === null) {
       prevFxRef.current = {
         hp: curHpFx,
-        conds: curConds
+        conds: curConds,
+        pulse: pulseId
       };
       return;
     }
     const adds = [];
-    if (typeof prev.hp === 'number' && typeof curHpFx === 'number' && curHpFx !== prev.hp) {
-      adds.push(curHpFx < prev.hp ? {
+    const fx = tokenHpFx(prev, {
+      hp: curHpFx,
+      pulse: pulseId,
+      pulseKind: entity.hpPulse?.kind
+    });
+    if (fx) {
+      adds.push(fx === 'damage' ? {
         kind: 'damage',
         color: 'var(--fx-damage)'
       } : {
@@ -38351,9 +38431,10 @@ function TokenView({
     }
     prevFxRef.current = {
       hp: curHpFx,
-      conds: curConds
+      conds: curConds,
+      pulse: pulseId
     };
-  }, [curHpFx, condKey]);
+  }, [curHpFx, condKey, pulseId]);
 
   // v8.10: when an entity has no explicit portrait, try to match one by name
   // from assets/tokens/ (e.g. a creature called "Robin" -> Robin.jpg).

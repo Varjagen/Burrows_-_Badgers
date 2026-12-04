@@ -3,6 +3,19 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.98 - other creatures' hits animate under hidden HP
+
+### Fixed
+- **A hit on another creature animates when HP is hidden.** With "Obscure
+  teammates' health" on, a player is sent a creature's hit points as a
+  band, so a hit or heal that stayed inside the band changed nothing the
+  player could see and its token did not flash. The host now marks every
+  change of a creature's hit points with a pulse that says damage or heal
+  and nothing else, and sends it only for a creature whose token that
+  player can see right now. A hidden creature, one on another map or one
+  outside the player's vision sends nothing. The pulse carries no amount
+  and no count. (CONTRACT 11mp)
+
 ## v26.97 - one character editor
 
 ### Changed
