@@ -1,225 +1,353 @@
 'use strict';
 // ============================================================================
-// ONE CANONICAL ENTITY EDITOR (v14.5)
+// ONE ENTITY EDITOR, ONE DOOR (v26.97, issue 1)
 // ----------------------------------------------------------------------------
-// Every sidebar card carried two buttons - a pencil opening `EntityForm` in a
-// modal, a scroll opening `CharacterSheet` - and the token context menu offered
-// both again plus a third route. Two full editors for the same entity, one icon
-// apart, overlapping on name, level, class, player name, AC, HP, abilities,
-// conditions and portrait, in different layouts with different field sets.
+// v14.5 made the old `EntityForm` a tab of the sheet and kept two doors into
+// it: the roster's cog opened the Entity tab and the scroll opened the sheet,
+// and this file locked that in. "+ New" was a third door, the old form in a
+// modal. The two editors overlapped on about twenty fields.
 //
-// `EntityForm` was NOT redundant: it is the only home for faction, nature,
-// passive hiding, Nimble Escape, rolls-initiative, light source and token
-// image. Deleting it would have repeated the capability loss of § 11dx. It is a
-// TAB of the sheet now, so there is one editor with two doors into it.
+// Now the sheet is the only editor and the 📜 button its only door, in the
+// roster and in the token menu. The Entity tab and `EntityForm` are gone:
+// shared fields live in the sheet's own sections, and the fields only the GM
+// edits are a GM-only block on Overview that no player is rendered or sent.
+// "+ New" opens the same sheet on a draft that exists only when the GM presses
+// Create, showing only the sections that apply to its type. (CONTRACT 11mo)
 // ============================================================================
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { loadRender } = require('./load-app-render.js');
+const { loadApp, plain } = require('./load-app.js');
 
 const H = loadRender();
-const get = H.get;
+const A = loadApp();
+const get = (n) => (H.get(n) !== undefined ? H.get(n) : A[n]);
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const textOf = (n) => (n == null ? '' : typeof n !== 'object' ? String(n) : Array.isArray(n) ? n.map(textOf).join(' ') : (n.children || []).map(textOf).join(' '));
 
-const orc = { id: 'o', name: 'Orc', type: 'Monster', conditions: [], items: [], weapons: [],
+const orc = { id: 'o', name: 'Orc', type: 'Monster', conditions: [], items: [], weapons: [], cr: '1/2', faction: 'Bloodfang',
+  role: '', abilities: 'Aggressive.', notes: 'Carries the stolen key', passiveHiding: 14, nimbleEscape: true,
   hp: { current: 5, max: 5 }, stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } };
-const sheet = (isDM, tab, canEdit = true) => {
-  const tree = H.renderTree(get('CharacterSheet'), { entity: orc, canEdit, isDM,
-    onField: () => {}, sheetMode: 'edit', initialTab: tab });
-  const html = JSON.stringify(tree.toJSON() ?? '');
-  tree.unmount();
-  return html;
+function sheet({ entity = orc, isDM = true, canEdit = true, tab = 'overview', ...over } = {}) {
+  const calls = [];
+  const tree = H.renderTree(get('CharacterSheet'), { entity, canEdit, isDM, sheetMode: 'edit', initialTab: tab,
+    onField: (p) => calls.push(['field', p]),
+    onDeleteEntity: (id) => calls.push(['delete', id]), onDuplicateEntity: (id) => calls.push(['duplicate', id]), ...over });
+  const all = (p) => tree.root.findAll(p, { deep: true });
+  return { tree, calls, all,
+    gm: () => all(n => n.props?.['aria-label'] === 'GM only' && n.type === 'section')[0] || null,
+    tabs: () => all(n => n.type === 'button' && String(n.props?.className || '').includes('csheet-tab')).map(b => textOf(b).trim()),
+    labels: () => all(n => n.type === 'label').map(l => textOf(l).trim()),
+    button: (label) => all(n => n.type === 'button').find(b => textOf(b).trim() === label),
+    text: () => textOf(tree.toJSON()),
+    done: () => tree.unmount() };
+}
+const world = (over = {}) => {
+  const st = A.migrateState(A.makeDefaultState());
+  const map = st.currentMapId;
+  const base = (o) => ({ conditions: [], items: [], weapons: [], spellbook: [], stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, hp: { current: 9, max: 9 }, ...o });
+  st.entities = {
+    hero: base({ id: 'hero', name: 'Wren', type: 'PC', faction: 'party', nimbleEscape: true, notes: 'Cursed by the lich' }),
+    o: base({ ...orc, passiveHiding: 0 }),
+    o2: base({ id: 'o2', name: 'Orc two', type: 'Monster', faction: 'Bloodfang', cr: '1' }),
+    npc: base({ id: 'npc', name: 'Mara', type: 'NPC', faction: 'Thieves', role: 'Innkeeper', passiveHiding: 5 }),
+    deer: base({ id: 'deer', name: 'Deer', type: 'Neutral Beast', role: 'forest spirit in disguise' }),
+    chest: base({ id: 'chest', name: 'Chest', type: 'Object', role: 'mimic', rollsInitiative: true }),
+    fam: base({ id: 'fam', name: 'Pip', type: 'Familiar', faction: 'Wren' }),
+  };
+  st.tokens = Object.fromEntries(Object.keys(st.entities).map((id, i) => [`t_${id}`, { id: `t_${id}`, entityId: id, mapId: map, x: 100 + i * 40, y: 100, visible: true }]));
+  st.claims = { p1: { pc: 'hero', familiars: ['fam'], playerName: 'Ann' } };
+  return { ...st, ...over };
 };
 
 // ============================================================================
-describe('The entity fields are a section of the sheet', () => {
-  test('a DM sees an Entity tab', () => {
-    assert.match(sheet(true, 'overview'), /Entity/);
+describe('Exactly one door into the editor', () => {
+  test('the old entity form is gone, not hidden', () => {
+    assert.equal(/function EntityForm\b/.test(SRC), false, 'EntityForm is still defined');
+    assert.equal(/<EntityForm\b/.test(SRC), false, 'EntityForm is still mounted');
   });
-
-  test('a player does not', () => {
-    assert.equal(/\u2699 Entity/.test(sheet(false, 'overview')), false,
-      'a player was offered the DM entity editor');
+  test('the sheet has no Entity tab, for the GM either', () => {
+    const m = sheet();
+    assert.deepEqual(m.tabs().filter(t => /Entity/.test(t)), []);
+    m.done();
   });
-
-  test('nor does a DM on a read-only sheet', () => {
-    assert.equal(/\u2699 Entity/.test(sheet(true, 'overview', false)), false);
+  test('an old saved "entity" tab lands on Overview, where its fields are now', () => {
+    assert.equal(A.normalizeSheetTab('entity'), 'overview');
+    const m = sheet({ tab: 'entity' });
+    assert.ok(m.gm(), 'opening on the old tab did not reach the GM fields');
+    m.done();
   });
-
-  test('the tab renders the real EntityForm', () => {
-    const html = sheet(true, 'entity');
-    assert.match(html, /Token Image/);
-    assert.match(html, /Nimble Escape/);
+  test('each roster card has one editor button, and it opens the sheet', () => {
+    const st = world();
+    const opened = [];
+    const tree = H.renderTree(get('EntitySidebar'), { state: st, dispatch: () => {}, onNewEntity: () => {},
+      onSelectEntity: () => {}, selectedEntityId: null, onOpenSheet: (e, tab) => opened.push([e.id, tab ?? null]) });
+    const cards = Object.keys(st.entities).length;
+    const doors = tree.root.findAll(n => n.type === 'button' && /sheet|entity fields/i.test(String(n.props?.title || '')), { deep: true });
+    assert.equal(doors.length, cards, `expected ${cards} doors, found ${doors.length}`);
+    assert.ok(doors.every(d => d.props.title === 'Open character sheet'), doors.map(d => d.props.title).join('|'));
+    H.act(() => doors[0].props.onClick());
+    assert.deepEqual(opened, [[Object.keys(st.entities)[0], null]], 'the door forced a tab');
+    tree.unmount();
   });
+  test('the token menu has one entry for it', () => {
+    const st = world();
+    const opened = [];
+    const tree = H.renderTree(get('TokenContextMenu'), { token: st.tokens.t_o, entity: st.entities.o, x: 10, y: 10,
+      dispatch: () => {}, onClose: () => {}, onOpenDetails: () => {}, onOpenSheet: (id, tab) => opened.push([id, tab ?? null]) });
+    const items = tree.root.findAll(n => n.type === 'button' && /Character sheet|Entity fields|Edit entity/.test(textOf(n)), { deep: true });
+    assert.deepEqual(items.map(b => textOf(b).replace(/\s+/g, ' ').trim()), ['📜 Character sheet']);
+    H.act(() => items[0].props.onClick());
+    assert.deepEqual(opened, [['o', null]]);
+    tree.unmount();
+  });
+  test('nothing in the app opens the sheet on a separate entity route', () => {
+    assert.equal(/onOpenSheet\([^)]*'entity'\)/.test(SRC), false);
+    assert.equal(/onEditEntity|setEditingEntity/.test(SRC), false);
+  });
+});
 
-  test('including the fields the sheet never had', () => {
-    // the reason EntityForm could not simply be deleted
-    // Faction and Nature sit behind a collapsed section, so the assertion uses
-    // labels the tab paints immediately
-    const html = sheet(true, 'entity');
-    for (const label of ['Token Image', 'Nimble Escape', 'Challenge']) {
-      assert.ok(html.includes(label), `${label} was lost in the merge`);
+describe('The GM-only block', () => {
+  test('a monster keeps the whole stat block', () => {
+    const m = sheet();
+    const caps = m.all(n => n.props?.className === 'sb-cap').map(c => textOf(c).trim());
+    for (const want of ['Saving throws', 'Skills', 'Legendary', 'Spellcasting']) assert.ok(caps.some(c => c.startsWith(want)), want);
+    assert.match(m.text(), /Rolls death saves/);
+    m.done();
+  });
+  test('the GM sees it on Overview with the fields only the GM edits', () => {
+    const m = sheet();
+    const gm = m.gm();
+    assert.ok(gm, 'no GM-only block');
+    const labels = gm.findAll(n => n.type === 'label', { deep: true }).map(l => textOf(l).trim());
+    for (const l of ['Challenge rating', 'Faction', 'Passive hiding', 'Abilities', 'GM notes']) {
+      assert.ok(labels.some(x => x.startsWith(l)), `${l} missing: ${labels.join('|')}`);
+    }
+    assert.match(textOf(gm), /Nimble Escape/);
+    m.done();
+  });
+  test('a player\'s sheet never renders it', () => {
+    for (const opts of [{ isDM: false }, { isDM: false, entity: { ...orc, type: 'PC' } }, { isDM: true, canEdit: false }, { isDM: null }]) {
+      const m = sheet(opts);
+      assert.equal(m.gm(), null, `rendered for ${JSON.stringify({ isDM: opts.isDM, canEdit: opts.canEdit })}`);
+      assert.doesNotMatch(m.text(), /Carries the stolen key|GM notes|Challenge rating/);
+      m.done();
     }
   });
-
-  test('and it saves through the sheet own field path', () => {
-    // two surfaces writing two ways is how they drift apart
-    // the window follows the block rather than guessing a length: v15.1 added
-    // the Delete/Duplicate row above the form and pushed this past 500 chars
-    const i = SRC.indexOf("{tab === 'entity' && (");
-    const block = SRC.slice(i, SRC.indexOf("{tab === 'features' && (", i));
-    assert.match(block, /onSave=\{\(next\) => \{ onField\(next\); \}\}/);
+  test('an edit there writes that one field and nothing else', () => {
+    const m = sheet();
+    const cr = m.gm().findAll(n => n.type === 'input' && n.props['aria-label'] === 'Challenge rating', { deep: true })[0];
+    H.act(() => cr.props.onChange({ target: { value: '2' } }));
+    H.act(() => cr.props.onBlur({ target: { value: '2' } }));
+    assert.deepEqual(plain(m.calls.filter(c => c[0] === 'field')), [['field', { cr: '2' }]]);
+    m.done();
+  });
+  test('Duplicate and Delete are there, for THIS entity', () => {
+    const m = sheet();
+    H.act(() => m.button('Duplicate').props.onClick());
+    H.act(() => m.button('Delete entity').props.onClick());
+    assert.deepEqual(plain(m.calls), [['duplicate', 'o'], ['delete', 'o']]);
+    m.done();
+  });
+  test('without handlers (a draft), there is no Delete to press', () => {
+    const m = sheet({ onDeleteEntity: null, onDuplicateEntity: null });
+    assert.ok(m.gm());
+    assert.equal(m.button('Delete entity'), undefined);
+    m.done();
+  });
+  test('its style is a top-level rule (a rule nested by mistake is dropped by the browser)', () => {
+    const CSS = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+    for (const sel of ['.csheet-gm-block {', '.csheet-gm-head {', '.csheet-new-actions {']) {
+      const i = CSS.indexOf(sel);
+      assert.ok(i > 0, `${sel} missing`);
+      const before = CSS.slice(0, i).replace(/\/\*[\s\S]*?\*\//g, '');
+      const depth = (before.match(/\{/g) || []).length - (before.match(/\}/g) || []).length;
+      assert.equal(depth, 0, `${sel} is nested inside another rule`);
+    }
+  });
+  test('the field list is the one the payload filter strips', () => {
+    assert.deepEqual(plain(A.GM_ONLY_ENTITY_FIELDS).sort(), ['abilities', 'cr', 'faction', 'nimbleEscape', 'notes', 'passiveHiding', 'role', 'rollsInitiative']);
   });
 });
 
-describe('There is one door per purpose', () => {
-  test('the sidebar no longer opens a rival modal', () => {
-    const i = SRC.indexOf('title="Edit entity fields"');
-    assert.ok(i > 0, 'the sidebar cog is missing');
-    assert.match(SRC.slice(i - 200, i + 120), /onOpenSheet\(e, 'entity'\)/);
+describe('No GM-only field reaches a player\'s payload', () => {
+  const payload = () => A.filterStateForPlayer(world(), 'p1').entities;
+  test('challenge rating, passive hiding, rolls-initiative and GM notes are not sent', () => {
+    const ents = payload();
+    for (const [id, e] of Object.entries(ents)) {
+      assert.equal(e.cr, undefined, `${id} sent cr`);
+      assert.equal(e.passiveHiding, undefined, `${id} sent passiveHiding`);
+      assert.equal(e.rollsInitiative, undefined, `${id} sent rollsInitiative`);
+      assert.ok(!e.notes, `${id} sent notes`);
+    }
+    assert.ok(!ents.o.abilities, 'a monster\'s stat-block prose was sent');
   });
-
-  test('and no sidebar button calls onEditEntity for an existing entity', () => {
-    assert.equal(/onClick=\{\(\) => onEditEntity\(e\)\}/.test(SRC), false,
-      'a card still opens the second editor');
+  test('a beast\'s nature and an object\'s kind are not sent; an NPC\'s shown title is', () => {
+    const ents = payload();
+    assert.equal(ents.deer.role, '');
+    assert.equal(ents.chest.role, '', 'the mimic was given away');
+    assert.equal(ents.npc.role, 'Innkeeper');
   });
-
-  test('the context menu offers Entity fields, not "Edit entity"', () => {
-    assert.equal(/\u270e<\/span> Edit entity/.test(SRC), false);
-    assert.match(SRC, /Entity fields/);
+  test('faction names are not sent; sides still compare the same way', () => {
+    const ents = payload();
+    const json = JSON.stringify(ents);
+    for (const name of ['Bloodfang', 'Thieves']) assert.equal(json.includes(name), false, `${name} reached the player`);
+    assert.equal(ents.o.faction, ents.o2.faction, 'two orcs of one faction became enemies');
+    assert.notEqual(ents.o.faction, ents.npc.faction, 'two factions became allies');
+    assert.notEqual(ents.o.faction, ents.hero.faction);
+    assert.match(ents.o.faction, /^side-\d+$/);
   });
-
-  test('and its details entry says what it is', () => {
-    // "Open details" sat beside two editors with no stated difference; it is
-    // the play-time panel and never edited anything
-    assert.match(SRC, /<span className="ctx-icon">\u25c8<\/span> Actions/);
+  test('the side for a faction does not change between broadcasts', () => {
+    assert.equal(payload().o.faction, payload().o.faction);
+    assert.deepEqual(plain(A.playerFactionAliases(world())), { Bloodfang: 'side-1', Thieves: 'side-2', party: 'side-3' });
   });
-
-  test('the Entity entry is DM-only', () => {
-    const i = SRC.indexOf('Entity fields');
-    assert.match(SRC.slice(i - 300, i), /onEditEntity &&/);
+  test('a familiar\'s bond is its player\'s to see, and stays', () => {
+    assert.equal(payload().fam.faction, 'Wren');
   });
-});
-
-describe('The tab argument actually arrives', () => {
-  test('the DM shell tracks which tab to open on', () => {
-    assert.match(SRC, /const \[sheetTab, setSheetTab\] = useState\(null\);/);
+  test('Nimble Escape stays only on the player\'s own creature', () => {
+    const ents = payload();
+    assert.equal(ents.hero.nimbleEscape, true);
+    assert.equal(ents.o.nimbleEscape, undefined);
   });
-
-  test('and hands it to the sheet', () => {
-    assert.match(SRC, /<DMSheetModal[^>]*initialTab=\{sheetTab\}/);
-    assert.match(SRC, /function DMSheetModal\(\{[^}]*initialTab = null/);
+  test('the GM\'s own state is untouched', () => {
+    const st = world();
+    A.filterStateForPlayer(st, 'p1');
+    assert.equal(st.entities.o.cr, '1/2');
+    assert.equal(st.entities.o.faction, 'Bloodfang');
   });
-
-  test('and clears it on close, so the next open is not sticky', () => {
-    assert.match(SRC, /setSheetEntityId\(null\); setSheetTab\(null\);/);
+  test('the token panel shows a faction only to the GM', () => {
+    assert.match(SRC, /entity\.type === 'NPC' && \(isDM && entity\.faction \?/);
   });
-
-  test('opening on the entity tab lands there', () => {
-    assert.match(sheet(true, 'entity'), /Token Image/);
-  });
-
-  test('opening without one lands on overview', () => {
-    assert.equal(/Token Image/.test(sheet(true, null)), false);
-  });
-});
-
-describe('EntityForm still creates new entities', () => {
-  test('the New Entity route is untouched', () => {
-    // the modal remains for CREATION, where a single form beats a tabbed sheet
-    assert.match(SRC, /const newEntity = \(\) => onEditEntity\(makeEntity\(\)\);/);
-    assert.match(SRC, /New Entity/);
-  });
-
-  test('and EntityForm is defined exactly once', () => {
-    assert.equal((SRC.match(/function EntityForm\(/g) || []).length, 1);
+  test('and a player cannot write any of them', () => {
+    const patch = Object.fromEntries([...A.GM_ONLY_ENTITY_FIELDS, 'sickness', 'type'].map(f => [f, 'x']));
+    const r = A.filterPlayerPatch(patch, { owns: true, isDM: false, sheetMode: 'edit' });
+    assert.deepEqual(plain(r.allowed), {});
+    const gm = A.filterPlayerPatch(patch, { isDM: true });
+    assert.equal(Object.keys(gm.allowed).length, Object.keys(patch).length);
   });
 });
 
-// ============================================================================
-// DELETE AND DUPLICATE HAD NO DOOR (v15.1)
-// ----------------------------------------------------------------------------
-// `ENTITY_DELETE` had exactly one dispatcher: a footer gated on
-// `state.entities[editingEntity.id]`. After v14.5, `setEditingEntity` is only
-// ever called with a BRAND NEW entity - `makeEntity()` from +New, or one built
-// from a stat block - so that lookup was always `undefined` and the footer
-// never rendered.
-//
-// A DM could remove a token from the map but never delete the creature, so the
-// Roster grew without bound across a campaign. Duplicate went the same way.
-//
-// The reducers were fine the whole time. Only the way in was gone - which is
-// why nothing failed and no test noticed.
-// ============================================================================
-describe('The destructive actions have a door again', () => {
-  const calls = [];
-  const entityTab = (isDM = true, handlers = true) => {
-    calls.length = 0;
-    const tree = H.renderTree(get('CharacterSheet'), { entity: orc, canEdit: true, isDM,
-      onField: () => {}, sheetMode: 'edit', initialTab: 'entity',
-      ...(handlers ? { onDeleteEntity: (id) => calls.push(['delete', id]),
-        onDuplicateEntity: (id) => calls.push(['duplicate', id]) } : {}) });
-    const text = (n) => {
-      if (n == null) return '';
-      if (typeof n !== 'object') return String(n);
-      return (n.children || []).map(text).join(' ');
-    };
-    const button = (label) => tree.root.findAll(n => n.type === 'button', { deep: true })
-      .find(b => text(b).trim() === label);
-    const html = JSON.stringify(tree.toJSON() ?? '');
-    return { tree, button, html, done: () => tree.unmount() };
-  };
-
-  test('Delete entity is reachable', () => {
-    const t = entityTab();
-    assert.ok(t.button('Delete entity'), 'a DM still cannot delete a creature');
-    t.done();
+describe('Shared fields moved into the sheet\'s own sections', () => {
+  test('the GM can change the type, beside the name', () => {
+    const m = sheet();
+    const sel = m.all(n => n.type === 'select' && n.props.id === 'csheet-type-o')[0];
+    assert.ok(sel);
+    H.act(() => sel.props.onChange({ target: { value: 'NPC' } }));
+    assert.deepEqual(plain(m.calls.at(-1)), ['field', { type: 'NPC' }]);
+    m.done();
+    const p = sheet({ isDM: false });
+    assert.equal(p.all(n => n.type === 'select' && n.props.id === 'csheet-type-o').length, 0, 'a player can change the type');
+    p.done();
   });
-
-  test('Duplicate is reachable', () => {
-    const t = entityTab();
-    assert.ok(t.button('Duplicate'));
-    t.done();
+  test('darkvision and light are edited in exactly one place, for every type', () => {
+    // the old form was a second home for both; the sheet's Vision block (PCs,
+    // familiars) and the stat block's Senses (everything else) are the one home
+    const count = (entity, label) => { const m = sheet({ entity }); const n = m.labels().filter(l => l === label).length
+      + m.all(n => n.type === 'span' && textOf(n).trim() === label).length; m.done(); return n; };
+    for (const type of ['PC', 'Familiar', 'Monster', 'NPC', 'Neutral Beast']) {
+      assert.equal(count({ ...orc, type }, 'Darkvision'), 1, `${type}: darkvision`);
+    }
+    assert.equal(count(A.makeEntity({ type: 'Object' }), 'Light radius'), 1, 'object: light');
   });
-
-  test('Delete dispatches for THIS entity', () => {
-    const t = entityTab();
-    H.act(() => { t.button('Delete entity').props.onClick(); });
-    assert.deepEqual([...calls[0]], ['delete', 'o']);
-    t.done();
+  test('sickness is set by the GM on the sheet', () => {
+    const m = sheet();
+    assert.ok(m.labels().some(l => l.startsWith('Sickness')));
+    m.done();
+    const p = sheet({ isDM: false });
+    assert.equal(p.labels().some(l => l.startsWith('Sickness')), false);
+    p.done();
   });
-
-  test('Duplicate does too', () => {
-    const t = entityTab();
-    H.act(() => { t.button('Duplicate').props.onClick(); });
-    assert.deepEqual([...calls[0]], ['duplicate', 'o']);
-    t.done();
+  test('a familiar\'s bond is on the sheet, editable by the GM only', () => {
+    const fam = { ...orc, id: 'f', type: 'Familiar', faction: 'Wren' };
+    const m = sheet({ entity: fam });
+    assert.ok(m.labels().includes('Bonded to'));
+    m.done();
   });
+});
 
-  test('a player never sees them', () => {
-    const t = entityTab(false);
-    assert.equal(/Delete entity/.test(t.html), false);
-    t.done();
+describe('+ New opens the same sheet on a draft', () => {
+  test('the roster\'s + New hands over a fresh entity, not one in state', () => {
+    const st = world();
+    const got = [];
+    const tree = H.renderTree(get('EntitySidebar'), { state: st, dispatch: () => { throw new Error('dispatched'); }, onNewEntity: (e) => got.push(e),
+      onSelectEntity: () => {}, selectedEntityId: null, onOpenSheet: () => {} });
+    const nb = tree.root.findAll(n => n.type === 'button' && textOf(n).trim() === '\uFF0B New', { deep: true })[0];
+    H.act(() => nb.props.onClick());
+    assert.equal(got.length, 1);
+    assert.equal(st.entities[got[0].id], undefined);
+    tree.unmount();
   });
-
-  test('nor does a shell that passes no handlers', () => {
-    const t = entityTab(true, false);
-    assert.equal(/Delete entity/.test(t.html), false,
-      'the row rendered with nothing behind it');
-    t.done();
+  test('a draft changes through the real reducer, and the campaign does not', () => {
+    const st = world();
+    const draft = A.makeEntity({ type: 'Monster', name: 'New' });
+    let d = A.newEntityDraftStep(st, draft, { type: 'ENTITY_PATCH', id: draft.id, patch: { name: 'Ogre', cr: '2' } });
+    d = A.newEntityDraftStep(st, d, { type: 'ENTITY_HP_SET', id: draft.id, max: 59, current: 59, source: 'GM edit' });
+    assert.equal(d.name, 'Ogre');
+    assert.equal(d.cr, '2');
+    assert.equal(d.hp.max, 59);
+    assert.equal(st.entities[draft.id], undefined, 'the draft leaked into the campaign');
+    // an action about something else is ignored
+    assert.equal(A.newEntityDraftStep(st, d, { type: 'ENTITY_PATCH', id: 'o', patch: { name: 'X' } }), d);
   });
-
-  test('the DM shell wires both through', () => {
-    assert.match(SRC, /onDeleteEntity=\{deleteEntityById\} onDuplicateEntity=\{duplicateEntityById\}/);
-    assert.match(SRC, /function DMSheetModal\(\{[^}]*onDeleteEntity = null/);
+  test('the draft sheet offers Create and Discard, and no Delete', () => {
+    const st = world();
+    const draft = A.makeEntity({ type: 'Monster', name: 'New' });
+    let created = 0, closed = 0;
+    const tree = H.renderTree(get('DMSheetModal'), { state: { ...st, entities: { ...st.entities, [draft.id]: draft } }, entityId: draft.id,
+      dispatch: () => {}, isNew: true, onCreate: () => { created++; }, onClose: () => { closed++; },
+      onDeleteEntity: () => {}, onDuplicateEntity: () => {} });
+    const btn = (l) => tree.root.findAll(n => n.type === 'button' && textOf(n).trim() === l, { deep: true })[0];
+    assert.ok(btn('Create') && btn('Discard'));
+    assert.equal(btn('Delete entity'), undefined, 'a draft can be "deleted"');
+    H.act(() => btn('Create').props.onClick());
+    H.act(() => btn('Discard').props.onClick());
+    assert.deepEqual([created, closed], [1, 1]);
+    tree.unmount();
   });
-
-  test('and the handlers no longer depend on editingEntity', () => {
-    // that was the whole bug: they read a value that is always a new entity
-    assert.match(SRC, /const deleteEntityById = \(entityId\) => \{/);
-    assert.match(SRC, /const duplicateEntityById = \(entityId\) => \{/);
+  test('the DM shell creates the draft only on Create, then keeps it open', () => {
+    const i = SRC.indexOf('const createDraft = () => {');
+    const block = SRC.slice(i, i + 400);
+    assert.match(block, /dispatch\(\{ type: 'ENTITY_UPSERT', entity: newDraft \}\)/);
+    assert.match(block, /setSheetEntityId\(newDraft\.id\)/);
+    assert.match(SRC, /<DMSheetModal state=\{draftState\} entityId=\{newDraft\.id\} dispatch=\{draftDispatch\} isNew/);
+  });
+  test('a new Object shows only what applies to an object', () => {
+    const m = sheet({ entity: A.makeEntity({ type: 'Object', name: 'Chest' }) });
+    assert.deepEqual(m.tabs().map(t => t.replace(/^\S+\s/, '')), ['Overview', 'Interact', 'Biography']);
+    const labels = m.labels();
+    for (const gone of ['Level', 'Class', 'Race / Kin', 'Background', 'XP', 'Movement speeds (ft)', 'Languages', 'Vision']) {
+      assert.equal(labels.some(l => l.startsWith(gone)), false, `an object has ${gone}`);
+    }
+    // and the stat block keeps only what a thing has
+    const caps = m.all(n => n.props?.className === 'sb-cap').map(c => textOf(c).trim());
+    for (const gone of ['Saving throws', 'Skills', 'Multiattack', 'Legendary', 'Spellcasting', 'Reactions']) {
+      assert.equal(caps.some(c => c.startsWith(gone)), false, `an object has ${gone}`);
+    }
+    assert.ok(caps.some(c => c.startsWith('Damage')) && caps.some(c => c.startsWith('Senses')), caps.join('|'));
+    const t2 = m.text();
+    assert.doesNotMatch(t2, /Rolls death saves|Magic Resistance|Hit Dice/);
+    assert.match(textOf(m.gm()), /Kind/);
+    assert.match(textOf(m.gm()), /initiative/);
+    assert.doesNotMatch(textOf(m.gm()), /Passive hiding|Nimble Escape|Challenge rating/);
+    m.done();
+  });
+  test('a new Label shows only a name, its colour, the GM block and a description', () => {
+    const lab = A.makeEntity({ type: 'Label', name: 'Ruined gate' });
+    const m = sheet({ entity: lab });
+    assert.deepEqual(m.tabs().map(t => t.replace(/^\S+\s/, '')), ['Overview', 'Biography']);
+    const labels = m.labels();
+    for (const gone of ['Level', 'Class', 'Hit Points', 'Conditions', 'Ability Scores', 'Vision', 'Sickness']) {
+      assert.equal(labels.some(l => l.startsWith(gone)), false, `a label has ${gone}`);
+    }
+    assert.equal(m.all(n => n.props?.className === 'csheet-combatrow').length, 0, 'a label has AC');
+    assert.equal(m.all(n => n.props?.className === 'sb-cap').length, 0, 'a label has a stat block');
+    assert.ok(m.gm());
+    m.done();
+    const b = sheet({ entity: lab, tab: 'biography' });
+    assert.deepEqual(b.labels().filter(l => !/GM/.test(l)), ['Description']);
+    b.done();
   });
 });
 
@@ -291,132 +419,6 @@ describe('No reducer action is left with no caller', () => {
   });
 });
 
-// ============================================================================
-// THE ENTITY TAB CLOBBERED LIVE STATE (v15.6)
-// ----------------------------------------------------------------------------
-// Every other tab commits on blur through `LiveInput`. The Entity tab embedded
-// `EntityForm`, which seeds `useState(() => initial)` ONCE, never re-syncs, and
-// wrote its whole 19-key snapshot through `onField`.
-//
-// Render the sheet on the Entity tab, take the monster to 3/10 and Poisoned as
-// a round would, then press Save:
-//
-//   entity is really at hp 3, conditions ['Poisoned']
-//   patch written: hp = {"current":10,"max":10}   conditions = []
-//
-// A DM who left the tab open during a round and saved a note silently healed
-// the monster and cured its condition. Switching tabs without pressing Save
-// threw the edits away instead, with no warning.
-// ============================================================================
-describe('The Entity tab commits like its siblings', () => {
-  const React = H.React;
-  const drive = () => {
-    let entity = { id: 'o', name: 'Orc', type: 'Monster', conditions: [], items: [],
-      weapons: [], hp: { current: 10, max: 10 }, notes: '',
-      stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } };
-    const patches = [];
-    const props = () => ({ entity, canEdit: true, isDM: true, sheetMode: 'edit',
-      initialTab: 'entity', onField: (p) => patches.push(p) });
-    const CS = get('CharacterSheet');
-    const tree = H.renderTree(CS, props());
-    const sync = () => H.act(() => { tree.update(React.createElement(CS, props())); });
-    return {
-      tree, patches,
-      hurt: () => { entity = { ...entity, hp: { current: 3, max: 10 },
-        conditions: ['Poisoned'] }; sync(); },
-      type: (value) => {
-        const ta = tree.root.findAll(n => n.type === 'textarea', { deep: true })[0];
-        H.act(() => { ta.props.onChange({ target: { value } }); });
-      },
-      blur: () => {
-        const root = tree.root.findAll(n => typeof n.type === 'string'
-          && String(n.props?.className || '') === 'form-grid', { deep: true })[0];
-        H.act(() => { root.props.onBlur && root.props.onBlur(); });
-      },
-      html: () => JSON.stringify(tree.toJSON() ?? ''),
-      done: () => tree.unmount(),
-    };
-  };
-
-  test('an edit commits on blur, with no Save press', () => {
-    const d = drive();
-    d.type('ambush leader');
-    d.blur();
-    assert.equal(d.patches.length, 1, 'the edit was lost on tab switch instead');
-    d.done();
-  });
-
-  test('THE BUG: a round of combat is not written back', () => {
-    const d = drive();
-    d.hurt();
-    d.type('ambush leader');
-    d.blur();
-    assert.equal(d.patches.some(p => p.hp !== undefined), false,
-      'saving a note healed the monster');
-    assert.equal(d.patches.some(p => p.conditions !== undefined), false,
-      'saving a note cured its condition');
-    d.done();
-  });
-
-  test('the patch carries only what the form changed', () => {
-    const d = drive();
-    d.hurt();
-    d.type('ambush leader');
-    d.blur();
-    assert.deepEqual(Object.keys(d.patches[0]).sort(), ['abilities']);
-    d.done();
-  });
-
-  test('an untouched form writes nothing at all', () => {
-    const d = drive();
-    d.hurt();
-    d.blur();
-    assert.equal(d.patches.length, 0, 'a blur with no edit still wrote a patch');
-    d.done();
-  });
-
-  test('a second edit still commits after the first re-baselines', () => {
-    const d = drive();
-    d.type('one'); d.blur();
-    d.type('two'); d.blur();
-    assert.equal(d.patches.length, 2);
-    assert.equal(d.patches[1].abilities, 'two');
-    d.done();
-  });
-
-  test('the footer no longer promises Save and Cancel', () => {
-    // both are untrue once every field commits on blur
-    const d = drive();
-    assert.match(d.html(), /Changes are saved as you make them/);
-    d.done();
-  });
-
-  test('the form is remounted per entity', () => {
-    // a baseline belonging to a creature you are no longer looking at would
-    // diff every field of the new one as "changed"
-    const i = SRC.indexOf('<EntityForm');
-    assert.match(SRC.slice(i, i + 400), /key=\{entity\.id\}/);
-  });
-
-  test('and the standalone create form still uses Save', () => {
-    // `live` is the embedded case only; creating an entity has nothing to
-    // autosave into yet
-    assert.match(SRC, /onClick=\{\(\) => onSave\(entity\)\}/);
-  });
-});
-
-// ============================================================================
-// ONE COMMIT MODEL, AND A COMMENT THAT IS TRUE (v15.7)
-// ----------------------------------------------------------------------------
-// The Roster's three buttons had two commit models one click apart. After
-// § 11es the sheet autosaves throughout, so the cog and the scroll agree; only
-// "+ New" keeps an explicit Save, because an entity that does not exist yet has
-// nothing to autosave into.
-//
-// And the v14.5 comment claimed the scroll "opens it where you last were" while
-// `DMSheetModal` always remounted with `initialTab={null}` - so it always
-// landed on Overview. The comment described an intention, not the code.
-// ============================================================================
 describe('The sheet remembers the tab you were on', () => {
   test('DMSheetModal forwards tab changes', () => {
     assert.match(SRC, /function DMSheetModal\(\{[^}]*onTabChange = null/);
@@ -456,11 +458,6 @@ describe('The sheet remembers the tab you were on', () => {
       'a roster or context-menu route still ignores the remembered tab');
   });
 
-  test('an explicit tab still wins', () => {
-    // the cog must always reach the Entity tab, wherever you were last
-    assert.match(SRC, /onOpenSheet\(e, 'entity'\)/);
-  });
-
   test('closing clears the one-shot tab but not the memory', () => {
     assert.match(SRC, /setSheetEntityId\(null\); setSheetTab\(null\);/);
     assert.equal(/setLastSheetTab\(null\)/.test(SRC), false,
@@ -468,36 +465,3 @@ describe('The sheet remembers the tab you were on', () => {
   });
 });
 
-describe('The Roster buttons agree about committing', () => {
-  const opened = (tab) => {
-    const tree = H.renderTree(get('CharacterSheet'), { entity: orc, canEdit: true,
-      isDM: true, onField: () => {}, sheetMode: 'edit', initialTab: tab });
-    const html = JSON.stringify(tree.toJSON() ?? '');
-    tree.unmount();
-    return html;
-  };
-
-  test('the Entity tab autosaves', () => {
-    assert.match(opened('entity'), /Changes are saved as you make them/);
-  });
-
-  test('so neither Roster button offers a Save', () => {
-    // two commit models one click apart was the complaint
-    assert.equal(/>Save</.test(opened('entity')), false);
-    assert.equal(/>Save</.test(opened('overview')), false);
-  });
-
-  test('+ New keeps its Save, and that is the one real difference', () => {
-    const i = SRC.indexOf('function EntityForm');
-    const block = SRC.slice(i, SRC.indexOf('\nfunction ', i + 10));
-    assert.match(block, /onClick=\{\(\) => onSave\(entity\)\}/);
-    // the reasoning is on the footer, wrapped across two lines
-    assert.match(block, /there is nothing to autosave/);
-  });
-
-  test('and the comment describes the buttons that exist', () => {
-    assert.equal(/the scroll opens it where you last were/.test(SRC), false,
-      'the comment still promises behaviour the code did not have');
-    assert.match(SRC, /the scroll returns to the tab you last used/);
-  });
-});

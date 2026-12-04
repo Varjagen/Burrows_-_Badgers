@@ -308,6 +308,68 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mo. One entity editor, one door; the GM-only block (v26.97)
+
+**What was wrong.** v14.5 moved `EntityForm` into the sheet as an Entity tab
+and kept two doors to the same surface: the roster's cog (Entity tab) and
+the scroll (sheet), plus "Entity fields" in the token menu. "+ New" still
+opened `EntityForm` in a modal: a third editor. The Entity tab and the sheet
+both edited about twenty fields (name, class, level, player, colour,
+portrait, AC, initiative, passive Perception, HP, five speeds, abilities,
+darkvision, light, exhaustion, conditions, description), in different
+layouts. And several of the Entity tab's GM fields were in every player's
+payload: `cr`, `passiveHiding`, `rollsInitiative`, `role` (an object's kind)
+and faction names.
+
+**The rule now.** `CharacterSheet` is the only entity editor and the 📜
+button (roster card, token menu) is its only door. `EntityForm`, the Entity
+tab and the cog are deleted; `SHEET_TAB_ALIASES.entity` sends an old saved
+tab to Overview. Each field the Entity tab held has one home:
+- **Shared fields** already on the sheet stay where they were. Type is a
+  select beside the name (GM only). A familiar's bond is a "Bonded to"
+  field. Sickness is a GM control on Overview (players see its descriptor
+  on the token, so it is not GM-only data). Darkvision and light are the
+  sheet's Vision block for PCs and familiars and the stat block's Senses for
+  everything else, one place each.
+- **GM-only fields** (`GM_ONLY_ENTITY_FIELDS`: `cr`, `faction`, `role`,
+  `passiveHiding`, `nimbleEscape`, `rollsInitiative`, `abilities`, `notes`)
+  are `SheetGmOnlyBlock` on Overview, with Duplicate and Delete. It renders
+  only when the mount passes `isDM === true` and `canEdit`; the sheet's
+  `!isPC` fallback is not trusted with it. Each field commits on its own
+  through `onField`, so nothing it did not touch is written back.
+
+**The payload.** `sanitizeEntityForPlayer` drops `cr`, `passiveHiding` and
+`rollsInitiative`, blanks `role` for a Neutral Beast or Object (an NPC's role
+is its shown title and stays), keeps `nimbleEscape` only on the player's own
+creature (its movement preview reads it), and replaces `faction` with an
+opaque side from `playerFactionAliases(state)` (sorted names to `side-N`, so
+a faction keeps its side between broadcasts and comparisons still hold). A
+familiar's faction is its bond, shown to its player, and stays. `notes` and
+a monster's `abilities` were already blank. The token panel shows a faction
+to the GM only. `faction`, `role`, `passiveHiding`, `nimbleEscape`,
+`rollsInitiative`, `abilities`, `sickness` and `type` are `DM_FIELDS`
+(`faction` and `role` were COSMETIC, so a player could rename their side).
+
+**"+ New".** The roster's "+ New" and new-from-preset hand a fresh entity
+(of the filtered type) to `DMInterface`, which holds it as `newDraft`, never
+in campaign state. `DMSheetModal` with `isNew` shows Create and Discard and
+no Delete; its actions run through `newEntityDraftStep`, the real reducer
+applied to the campaign plus the draft, keeping only the draft, so a draft
+changes exactly as a live entity would. Create dispatches `ENTITY_UPSERT`
+and reopens the real sheet.
+
+**Type-appropriate sections.** An Object's sheet has no level, class, race,
+background, XP, movement, hit dice, languages or vision, and its stat block
+keeps only size, damage and condition immunities and senses. A Label has
+Overview and Biography only: name, colour, type, the GM block and a
+description.
+
+**Tests.** `tests/one-entity-editor.test.js` rewritten (44): exactly one
+door in the roster and the token menu, no Entity tab, the GM-only block for
+the GM only, no GM-only field in a player's payload, + New as a draft, and
+the per-type sections; 37 mutations, all caught. `dm-hp-edit` lost the test
+of the Entity tab's HP fields (HP is tested on Overview); `sheet-sections`
+follows the Label guard.
 ## 11mn. Characters entered by hand, reviewed by the GM (v26.96)
 
 **What was missing.** A player with a character on paper had no way in: the

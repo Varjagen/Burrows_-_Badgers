@@ -80,7 +80,11 @@ describe('Nothing unique to it was lost', () => {
 
   test('and an OBJECT still reaches it, having no Inventory tab', () => {
     // this is why Overview was the right home: it is the one tab every type has
-    assert.match(sheet(OBJECT, 'overview').html, /[Ll]egendary/);
+    // v26.97: an object's stat block keeps what a thing has (immunities,
+    // senses); legendary actions are a creature's (CONTRACT 11mo)
+    assert.match(sheet(OBJECT, 'overview').html, /Condition immunities/);
+    assert.match(sheet(OBJECT, 'overview').html, /Senses/);
+    assert.equal(/[Ll]egendary/.test(sheet(OBJECT, 'overview').html), false);
   });
 
   test('but a PC is still not shown a monster stat block', () => {

@@ -170,7 +170,7 @@ describe('No section appears twice', () => {
 // ============================================================================
 describe('A player character has no monster statblock', () => {
   test('the editor is guarded on `isPC`', () => {
-    assert.match(SRC, /\{!isPC && <StatblockEditor/,
+    assert.match(SRC, /\{!isPC && !isLabel && <StatblockEditor/,
       'every character is shown the monster statblock editor');
   });
   test('a PC does not render it', () => {

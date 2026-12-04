@@ -7,8 +7,8 @@
 | | |
 | --- | --- |
 | Test files | 275 |
-| Tests | 7697 |
-| Passing | 7697 |
+| Tests | 7690 |
+| Passing | 7690 |
 | Failing | 0 |
 | Node | `22.23.5` |
 

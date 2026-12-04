@@ -31,6 +31,14 @@ Each has a manual path a GM can use today.
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
 
+### Added in v26.97
+
+- **Faction is sent as an opaque side.** The side numbers come from the
+  sorted faction names, so a player who watches several sessions could
+  guess which side is which from the count. The names themselves are not
+  sent.
+- **The roster's 📜 is hover or select to reveal.** On a phone the GM taps
+  the card first, as before.
 ### Added in v26.96
 
 - **The GM cannot edit a hand-entered sheet in the review.** The review is
