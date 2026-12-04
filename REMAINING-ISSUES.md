@@ -39,6 +39,13 @@ Each has a manual path a GM can use today.
   sent.
 - **The roster's 📜 is hover or select to reveal.** On a phone the GM taps
   the card first, as before.
+### Added in v26.96
+
+- **The GM cannot edit a hand-entered sheet in the review.** The review is
+  read only: the GM approves or sends it back. A small correction means a
+  round trip to the player, or approving and then editing the sheet.
+- **The review does not say why a sheet was sent back.** The player sees
+  that it was; the reason has to come through chat.
 ### Added in v26.95
 
 - **Areas are flat except the cylinder.** A sphere, cube, cone or line

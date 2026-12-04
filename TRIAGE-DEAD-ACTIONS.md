@@ -44,7 +44,7 @@ Regenerate with `node tools/list-dead-actions.js`.
 
 ## Live actions no test dispatches
 
-75 of 229 reachable actions are never
+74 of 229 reachable actions are never
 dispatched by any test. They may be covered through a helper - which is how a
 reducer can silently drop a field while the suite stays green.
 
@@ -91,7 +91,6 @@ reducer can silently drop a field while the suite stays green.
 - `RANGE_HIGHLIGHT_SET`
 - `REMINDER_DELETE`
 - `REMINDER_UPSERT`
-- `REQUEST_ADD`
 - `REVOKE_PC_CONTROL`
 - `SET_LOCK_OFF_TURN`
 - `SET_PLAYER_NAME`
