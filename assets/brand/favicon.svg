@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Burrows &amp; Badgers">
+  <!-- An original paw print on a burrow mouth: the pad and four toes of a
+       badger's forefoot, with the long digging claws that set it apart. -->
+  <rect width="64" height="64" rx="14" fill="#2a2014"/>
+  <path d="M6 64 Q6 36 32 36 Q58 36 58 64 Z" fill="#1a130c"/>
+  <g fill="#ecdcb8">
+    <ellipse cx="32" cy="42" rx="12.5" ry="10"/>
+    <ellipse cx="15.5" cy="27" rx="5" ry="6.5" transform="rotate(-18 15.5 27)"/>
+    <ellipse cx="25.5" cy="20" rx="5" ry="6.8" transform="rotate(-6 25.5 20)"/>
+    <ellipse cx="38.5" cy="20" rx="5" ry="6.8" transform="rotate(6 38.5 20)"/>
+    <ellipse cx="48.5" cy="27" rx="5" ry="6.5" transform="rotate(18 48.5 27)"/>
+  </g>
+  <g stroke="#ecdcb8" stroke-width="2.6" stroke-linecap="round" fill="none">
+    <path d="M13.5 20.5 L11 13"/>
+    <path d="M24.8 13 L24 5.5"/>
+    <path d="M39.2 13 L40 5.5"/>
+    <path d="M50.5 20.5 L53 13"/>
+  </g>
+</svg>
