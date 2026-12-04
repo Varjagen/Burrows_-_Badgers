@@ -3745,6 +3745,13 @@
   .spell-ability { display: flex; align-items: center; gap: 5px; }
   .spell-stat { color: var(--ink-dim); }
   .spell-stat b { color: var(--gold); font-size: var(--fs-md); }
+  /* v26.90 - spells known and cantrips known against the class table */
+  .spell-stat.over b { color: var(--danger); }
+  .spell-limits-cfg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--fs-xs); color: var(--ink-mute); }
+  .spell-limit-item { display: flex; align-items: center; gap: 5px; }
+  .lvl-spellcasting { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+  .lvl-spell-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+  .lvl-learn { color: var(--gold); }
   .spell-pact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-xs); margin-bottom: 8px; padding: 6px 10px; border-radius: var(--radius-md); background: color-mix(in srgb, #7a4bc4 12%, var(--bg-0)); border: 1px solid var(--border-soft); }
   .spell-pact-cfg { display: flex; align-items: center; gap: 5px; color: var(--ink-mute); font-size: var(--fs-xs); }
   .spell-prep { border: none; background: none; color: var(--gold); cursor: pointer; font-size: var(--fs-base); line-height: 1; padding: 0 2px; }

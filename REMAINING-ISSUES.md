@@ -1,4 +1,4 @@
-# Remaining issues (v26.89)
+# Remaining issues (v26.90)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,6 +30,29 @@ Each has a manual path a GM can use today.
 5. **`migrateSpell` is not called by `migrateState`.** A session saved before
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
+
+### Added in v26.90
+
+- **Spells known is not derived for every caster.** The SRD tables cover
+  Bard, Ranger, Sorcerer and Warlock (spells) and Bard, Cleric, Druid,
+  Sorcerer, Warlock and Wizard (cantrips). Eldritch Knight, Arcane Trickster
+  and Artificer have no table (not SRD). A multiclass character with a
+  preparing class gets no derived spells-known limit, because a spellbook
+  entry does not record which class it was learned through. A spell granted
+  by a race or feat counts against the limit. A wizard's spellbook growth
+  (six at 1st, two a level) is not checked. *Today:* the GM sets
+  `knownLimit` or `cantripsKnownLimit` in the spell panel. (CONTRACT 11mh)
+- **`tools/check-call-arity.js` reads quotes inside comments.** An
+  apostrophe in a `//` comment inside a multi-line call can shift its string
+  tracking and report a call far away. v26.90 avoided it by rewording; the
+  checker itself is unchanged.
+- **`tests/vocabulary.test.js` rewrites the real `app.js` while other test
+  files run.** Its "FAILS when a label drifts back" case writes a changed copy
+  in place and restores it, and `node --test` runs files in parallel, so a
+  file that reads `app.js` at that moment can see a half-written file. It
+  happened once in three full runs during v26.90 (`weapon-armoury.test.js`
+  could not find `WEAPON_PRESETS`). *To fix:* run the gate against a copy in
+  a temporary folder, as `no-dashes.test.js` does.
 
 ## Interface
 

@@ -3,6 +3,29 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.90 - spells known and cantrips known
+
+### Added
+- **Spells known and cantrips known follow the class tables.** Bard, Ranger,
+  Sorcerer and Warlock know a fixed number of spells by class level, and
+  every class with cantrips knows a fixed number of those (SRD 5.1). College
+  of Lore knows two more from 6th level (Additional Magical Secrets).
+  Cantrips add up across classes when multiclassing. (CONTRACT 11mh)
+- The spell panel shows "Cantrips 2/5" and "Known 3/6" and marks a count
+  that is over. The level-up panel lists what each class knows and prepares,
+  and how many spells are still to learn. (11mh)
+- The GM can set `knownLimit` and `cantripsKnownLimit` in the spell panel;
+  blank returns to the table. (11mh)
+
+### Changed
+- **A player cannot learn past the limit.** The host refuses a spellbook
+  that grows past it, through either sheet path (`field_set` and the edit
+  intent), and the spell panel says why first. Removing or editing spells is
+  always allowed, so a sheet already over the table can be brought back
+  under. The GM is warned and goes ahead. (11mh)
+- Casting is unchanged: only a hand-set `knownLimit` blocks a cast, so a
+  saved character with more spells than its table keeps casting. (11mh)
+
 ## v26.89 - consolidation and design system
 
 ### Fixed
