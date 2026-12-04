@@ -1,7 +1,7 @@
 # 2014 D&D 5e Rules Traceability Matrix
 
-**Audit date:** v9.07 · **Suite:** 68 test files, 1499 tests, 0 failures ·
-**Gates:** build freshness, undefined identifiers, spell schema, 17/17 integration - all pass.
+**Audit date:** v26.89 · **Suite:** 268 test files, 7518 tests, 0 failures ·
+**Gates:** all 14 pretest checks pass, including build freshness, undefined identifiers, spell schema and 17/17 integration.
 
 Every row records: what is **implemented**, the **source module** (function or
 table in `app.js`), the **automated tests**, what remains **manual**, the
