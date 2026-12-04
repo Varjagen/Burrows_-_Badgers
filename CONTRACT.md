@@ -308,6 +308,58 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mh. Spells known and cantrips known (v26.90)
+
+**What was wrong.** `knownLimitOf` read only a hand-set `knownLimit`, and no
+UI could set one: the field was in no category, so `canPlayerWriteField`
+refused it to the GM as well. Nothing counted cantrips. RULES-MATRIX sections
+14 and 19 listed spells known as manual.
+
+**The rule now.**
+- `SPELLS_KNOWN_BY_LEVEL` (Bard, Ranger, Sorcerer, Warlock) and
+  `CANTRIPS_KNOWN_STEPS` (Bard, Cleric, Druid, Sorcerer, Warlock, Wizard)
+  hold the SRD 5.1 tables, beside `preparedLimitForClass`.
+  `spellsKnownForClass` and `cantripsKnownForClass` read them on the level of
+  that class; a feature grant `bonusSpellsKnown` adds to the first (College of
+  Lore 6, Additional Magical Secrets: +2). `spellsKnownByClass` is the
+  per-class summary the panels show, with each class's prepared limit.
+- `knownLimitOf`: a hand-set `knownLimit` wins; otherwise the sum over the
+  classes, but only when every class that casts leveled spells is a
+  known-caster. A preparing class in the mix gives null, because a spellbook
+  entry does not record which class it was learned through.
+  `cantripsKnownLimitOf` is the same with `cantripsKnownLimit`, and always sums.
+- `spellbookLimitCheck(entity, nextSpellbook)` is the learning check. It
+  refuses only GROWTH past a limit, so removing and editing are always
+  allowed, and a sheet over its table (kept by hand before v26.90) can come
+  back under.
+- `filterPlayerPatch` applies it when given `ctx.entity`, and never to the GM.
+  Both player sheet paths now pass the entity: `field_set` in
+  `handlePlayerAction` and the `edit` intent in `adjudicateIntent`. The rest
+  of the patch still applies.
+- `SpellManager.setSpells` asks the same check first, so a player sees the
+  reason (an error toast) and nothing is staged; the GM gets a warning and
+  the write goes ahead.
+- `knownCheck` (cast time) enforces only a hand-set `knownLimit`, as before.
+  The table is enforced at learning time, so no saved character stops casting.
+- `knownLimit` and `cantripsKnownLimit` are DM fields: player-visible (the
+  sheet shows the limit), GM-written. No migration: absent means "use the
+  table".
+- Doors: the spell panel's stats row ("Cantrips 2/5", "Known 3/6", with
+  "(over)" in words), the GM's two override inputs under it, and a
+  Spellcasting block in `LevelUpPanel` listing each class and what is left to
+  learn.
+
+**Not covered.** Eldritch Knight, Arcane Trickster and Artificer (not SRD);
+a spell granted by a race or feat still counts; a wizard's spellbook growth.
+See REMAINING-ISSUES.
+
+**Tests.** `tests/spells-known.test.js` (30). Each was proven by breaking the
+code it guards (18 mutations: the tables, the Lore grant, the multiclass
+guard, the cantrip sum, the explicit override, growth-only, the cast check,
+the host filter, the GM exemption, the edit intent, the DM fields, the panel
+check, counts, words, inputs and the level-up block); every mutation failed
+at least one test.
+
 ## 11mg. One design system: type floor, focus, shape, breakpoints (v26.89)
 
 **What was wrong.** The type scale had two rungs below the 12px floor its own

@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.89";
+const APP_VERSION = "26.90";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -4118,7 +4118,10 @@ const CLASS_PROGRESSION = {
         3: [{ id: 'lore:bonus-proficiencies', name: 'Bonus Proficiencies', desc: 'Gain proficiency with three skills of your choice.',
           choices: [{ id: 'loreSkills', kind: 'skill', pick: 3, from: 'any' }] },
           { id: 'lore:cutting-words', name: 'Cutting Words', desc: 'Spend Bardic Inspiration as a reaction to subtract from an enemy roll.' }],
-        6: [{ id: 'lore:additional-magical-secrets', name: 'Additional Magical Secrets', desc: 'Learn two spells from any class.' }],
+        // v26.90: the two spells "do not count against the number of bard
+        // spells you know", so they raise the derived limit (CONTRACT 11mh)
+        6: [{ id: 'lore:additional-magical-secrets', name: 'Additional Magical Secrets', desc: 'Learn two spells from any class.',
+          grants: { bonusSpellsKnown: 2 } }],
       } },
       'College of Valor': { levels: {
         3: [{ id: 'valor:combat-inspiration', name: 'Combat Inspiration', desc: 'Bardic Inspiration can add to a damage roll or AC.' }],
@@ -4861,6 +4864,53 @@ function preparationByClass(entity) {
     .filter(c => SPELL_PREPARERS[c.class])
     .map(c => ({ class: c.class, level: c.level, ability: spellcastingAbilityForClass(entity, c.class),
       limit: preparedLimitForClass(entity, c.class) }));
+}
+
+// v26.90: SPELLS KNOWN and CANTRIPS KNOWN, per class, on the level of that class
+// level (SRD 5.1 class tables, index 0 = level 1). A known-caster learns a
+// fixed number of leveled spells; every class with cantrips learns a fixed
+// number of those. Eldritch Knight, Arcane Trickster and Artificer are not SRD
+// content and have no table: the GM sets `knownLimit` / `cantripsKnownLimit`
+// for them by hand. (CONTRACT 11mh)
+const SPELLS_KNOWN_BY_LEVEL = {
+  Bard:     [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15, 16, 18, 19, 19, 20, 22, 22, 22],
+  Ranger:   [0, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11],
+  Sorcerer: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13, 14, 14, 15, 15, 15, 15],
+  Warlock:  [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
+};
+// Cantrips step up at class levels 4 and 10 for every class that has them:
+// [levels 1-3, 4-9, 10-20].
+const CANTRIPS_KNOWN_STEPS = {
+  Bard: [2, 3, 4], Cleric: [3, 4, 5], Druid: [2, 3, 4],
+  Sorcerer: [4, 5, 6], Warlock: [2, 3, 4], Wizard: [3, 4, 5],
+};
+// Leveled spells this class knows at its current level, or null when the class
+// does not learn a fixed number (preparers, non-casters, non-SRD casters).
+// Features such as Additional Magical Secrets add `bonusSpellsKnown`.
+function spellsKnownForClass(entity, className) {
+  const row = SPELLS_KNOWN_BY_LEVEL[className];
+  if (!row) return null;
+  const c = classEntriesOf(entity).find(e => e.class === className);
+  if (!c) return null;
+  const prog = resolveProgression({ ...entity, class: c.class, level: c.level, subclass: c.subclass });
+  return row[c.level - 1] + (Number(prog.grants.bonusSpellsKnown) || 0);
+}
+function cantripsKnownForClass(entity, className) {
+  const steps = CANTRIPS_KNOWN_STEPS[className];
+  if (!steps) return null;
+  const lvl = classLevelIn(entity, className);
+  if (!lvl) return null;
+  return steps[lvl >= 10 ? 2 : lvl >= 4 ? 1 : 0];
+}
+// Every class the character has, with what it knows and prepares. This is
+// what the level-up panel and the spell panel show.
+function spellsKnownByClass(entity) {
+  return classEntriesOf(entity).map(c => ({
+    class: c.class, level: c.level,
+    cantrips: cantripsKnownForClass(entity, c.class),
+    spells: spellsKnownForClass(entity, c.class),
+    prepared: preparedLimitForClass(entity, c.class),
+  })).filter(r => r.cantrips != null || r.spells != null || r.prepared != null);
 }
 
 // --- Adding a level ------------------------------------------------------------
@@ -6769,6 +6819,9 @@ const DM_FIELDS = new Set([
   // the GM's private note on their own character. (CONTRACT 11lv)
   'notes',
   'acOverride', 'attacksPerAction', 'proficiencyBonus', 'preparedLimit',
+  // v26.90: the GM overrides for spells known and cantrips known; the player
+  // sees them (the sheet shows the limit) but cannot set them (CONTRACT 11mh)
+  'knownLimit', 'cantripsKnownLimit',
   'saveBonuses', 'skillBonuses', 'magicResistance',
   'legendaryActions', 'legendaryResistances', 'lairActions', 'regionalEffects',
   'rechargeAbilities', 'multiattack', 'innateSpellcasting', 'spellcasting',
@@ -6905,12 +6958,22 @@ function canPlayerWriteField(field, ctx = {}) {
 // Filter a patch to what this player may actually write, reporting the rest.
 // The refusals carry their reason, so the host can tell the client WHY rather
 // than dropping fields silently - which is what the old whitelist did.
+// v26.90: with `ctx.entity`, a spellbook that would take the character past
+// its spells-known or cantrips-known limit is refused as well, with the reason.
+// The GM never reaches this filter. (CONTRACT 11mh)
 function filterPlayerPatch(patch, ctx = {}) {
   const allowed = {}, refused = [];
   for (const [k, v] of Object.entries(patch || {})) {
     const verdict = canPlayerWriteField(k, ctx);
     if (verdict.ok) allowed[k] = v;
     else refused.push({ field: k, ...verdict });
+  }
+  if ('spellbook' in allowed && ctx.entity && !ctx.isDM) {
+    const lim = spellbookLimitCheck(ctx.entity, allowed.spellbook);
+    if (!lim.ok) {
+      delete allowed.spellbook;
+      refused.push({ field: 'spellbook', ok: false, reason: lim.failures.map(f => f.explanation).join(' '), limit: lim.failures[0].reason });
+    }
   }
   return { allowed, refused, anyRefused: refused.length > 0 };
 }
@@ -7743,7 +7806,7 @@ function adjudicateIntent(state, intent, ctx = {}) {
     }
     case 'edit': {
       const verdicts = filterPlayerPatch(intent.options.patch || {}, {
-        isDM: !!ctx.isDM, owns: true, sheetMode: intent.options.sheetMode || 'play', state,
+        isDM: !!ctx.isDM, owns: true, sheetMode: intent.options.sheetMode || 'play', state, entity: actor,
       });
       if (verdicts.anyRefused && !Object.keys(verdicts.allowed).length) {
         return { result: rejectIntent(intent.intentId, verdicts.refused[0].reason), apply: [] };
@@ -21001,7 +21064,7 @@ class SyncManager {
     // (a map image, a sound) and sends each piece as `this.send(piece, true)`;
     // the second argument says "already a piece". This wrapper passed only the
     // first, so each piece was split again, without end, and no map image or
-    // sound reached any player from v26.81 on. (CONTRACT 11mb)
+    // sound reached any player from v26.81 on. (CONTRACT 11mh)
     conn.send = (msg, ...rest) => (raw && hostMaySend(msg, this.admitted.has(conn.peer)) ? raw(msg, ...rest) : false);
     conn.__admissionGuarded = true;
     return conn;
@@ -31274,15 +31337,57 @@ function preparedLimitOf(caster) {
   const effective = (cls === 'Paladin' || cls === 'Artificer') ? Math.floor(lvl / 2) : lvl;
   return Math.max(1, abil + effective);
 }
+// v26.90: an explicit `knownLimit` still wins; otherwise the class table
+// gives it. A multiclass character gets a derived limit only when EVERY class
+// that casts leveled spells is a known-caster, because a spellbook entry does
+// not record which class it was learned through. (CONTRACT 11mh)
 function knownLimitOf(caster) {
-  const explicit = Number(caster?.knownLimit);
-  return (Number.isFinite(explicit) && explicit >= 0) ? explicit : null;
+  const explicit = explicitKnownLimit(caster?.knownLimit);
+  if (explicit != null) return explicit;
+  const rows = spellsKnownByClass(caster).filter(r => r.spells != null || r.prepared != null);
+  if (!rows.length || rows.some(r => r.spells == null)) return null;
+  return rows.reduce((n, r) => n + r.spells, 0);
+}
+// Cantrips are never prepared, so the counts of each class simply add.
+function cantripsKnownLimitOf(caster) {
+  const explicit = explicitKnownLimit(caster?.cantripsKnownLimit);
+  if (explicit != null) return explicit;
+  const rows = spellsKnownByClass(caster).filter(r => r.cantrips != null);
+  if (!rows.length) return null;
+  return rows.reduce((n, r) => n + r.cantrips, 0);
+}
+function explicitKnownLimit(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return (Number.isFinite(n) && n >= 0) ? Math.floor(n) : null;
 }
 function preparedCountOf(caster) {
   return (caster?.spellbook || []).filter(s => s && s.prepared && (s.level || 0) > 0).length;
 }
 function knownCountOf(caster) {
   return (caster?.spellbook || []).filter(s => s && (s.level || 0) > 0).length;
+}
+function cantripCountOf(caster) {
+  return (caster?.spellbook || []).filter(s => s && (s.level || 0) === 0).length;
+}
+// v26.90: the LEARNING check. Would replacing the spellbook with `next` take
+// the character past what it may know? Only GROWTH past a limit is refused, so
+// a sheet that is already over (kept by hand before the tables existed) can
+// still remove and edit spells. Returns { ok, failures: [{ reason, explanation }] }.
+function spellbookLimitCheck(caster, next) {
+  const after = { ...caster, spellbook: Array.isArray(next) ? next : [] };
+  const failures = [];
+  const spellLimit = knownLimitOf(caster);
+  const spellsBefore = knownCountOf(caster), spellsAfter = knownCountOf(after);
+  if (spellLimit != null && spellsAfter > spellLimit && spellsAfter > spellsBefore) {
+    failures.push({ reason: 'known-limit', explanation: `${caster?.name || 'This character'} can know ${spellLimit} spell${spellLimit === 1 ? '' : 's'} and already knows ${spellsBefore}.` });
+  }
+  const cantripLimit = cantripsKnownLimitOf(caster);
+  const cantripsBefore = cantripCountOf(caster), cantripsAfter = cantripCountOf(after);
+  if (cantripLimit != null && cantripsAfter > cantripLimit && cantripsAfter > cantripsBefore) {
+    failures.push({ reason: 'cantrip-limit', explanation: `${caster?.name || 'This character'} can know ${cantripLimit} cantrip${cantripLimit === 1 ? '' : 's'} and already knows ${cantripsBefore}.` });
+  }
+  return { ok: failures.length === 0, failures };
 }
 // A spell must be prepared (for preparers) to be cast; cantrips never are.
 function preparationCheck(caster, spell) {
@@ -31293,8 +31398,11 @@ function preparationCheck(caster, spell) {
   if (preparedCountOf(caster) > limit) return { ok: false, reason: 'prepared-limit', explanation: `Too many spells prepared (${preparedCountOf(caster)} of ${limit}).` };
   return { ok: true };
 }
+// Cast time. v26.90: only an EXPLICIT limit is enforced here; the class table
+// is enforced when a spell is learned (`spellbookLimitCheck`), so a saved
+// character with more spells than its table keeps casting. (CONTRACT 11mh)
 function knownCheck(caster) {
-  const limit = knownLimitOf(caster);
+  const limit = explicitKnownLimit(caster?.knownLimit);
   if (limit == null) return { ok: true };
   const n = knownCountOf(caster);
   if (n > limit) return { ok: false, reason: 'known-limit', explanation: `Too many spells known (${n} of ${limit}).` };
@@ -34585,19 +34693,29 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
   // in play mode and replies with a CHAT message, which a player on this tab
   // never sees - so Add appeared to do nothing.
   const canWriteSpells = fieldIsEditable('spellbook', writeCtx);
+  // v26.90: the same learning check the host applies to the spellbook of a player
+  // (`filterPlayerPatch`), asked here first so the refusal is seen. The GM is
+  // warned and goes ahead. Returns whether the write was made. (CONTRACT 11mh)
   const setSpells = (next) => {
-    if (!canWriteSpells) { toast?.(fieldReadOnlyReason('spellbook', writeCtx), 'warn', 4000); return; }
+    if (!canWriteSpells) { toast?.(fieldReadOnlyReason('spellbook', writeCtx), 'warn', 4000); return false; }
+    const lim = spellbookLimitCheck(entity, next);
+    if (!lim.ok) {
+      const why = lim.failures.map(f => f.explanation).join(' ');
+      if (!writeCtx?.isDM) { toast?.(why, 'error', 5000); return false; }
+      toast?.(`${why} Added anyway (GM).`, 'warn', 5000);
+    }
     onField({ spellbook: next });
+    return true;
   };
   const patch = (id, p) => setSpells(spells.map(s => s.id === id ? { ...s, ...p } : s));
   const patchSub = (id, key, p) => setSpells(spells.map(s => s.id === id ? { ...s, [key]: { ...s[key], ...p } } : s));
-  const add = () => { const s = newSpell(); s.effect.dc = dc; setSpells([...spells, s]); setOpenId(s.id); };
+  const add = () => { const s = newSpell(); s.effect.dc = dc; if (setSpells([...spells, s])) setOpenId(s.id); };
   const [showLibrary, setShowLibrary] = useState(false); // v8.43: browse standard spells
   const addFromLibrary = (lib) => {
     const s = spellFromLibrary(lib);
     if (s.dmg?.save && (!s.dmg.save.dc || s.dmg.save.dc === 0)) s.dmg.save.dc = 0; // 0 = use caster DC
     if (s.effect && (!s.effect.dc || s.effect.dc === 0)) s.effect.dc = dc;
-    setSpells([...spells, s]);
+    if (!setSpells([...spells, s])) return;
     if (typeof toast === 'function') toast(`Added ${lib.name} to the spellbook`, 'success');
   };
   const remove = (id) => setSpells(spells.filter(s => s.id !== id));
@@ -34646,6 +34764,11 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
   };
   const usedLevels = Object.keys(used).map(Number).filter(l => l >= 1 && (used[l] || 0) > 0).sort((a, b) => a - b);
   const preparedCount = spells.filter(s => s.prepared && s.level > 0).length;
+  // v26.90: what the character knows against what it may know (CONTRACT 11mh)
+  const cantripLimit = cantripsKnownLimitOf(entity), cantripCount = cantripCountOf(entity);
+  const knownLimit = knownLimitOf(entity), knownCount = knownCountOf(entity);
+  const isGM = !!writeCtx?.isDM && canEdit;
+  const setLimit = (field, raw) => onField({ [field]: raw === '' ? null : Math.max(0, Math.min(99, Math.floor(Number(raw) || 0))) });
 
   return (
     <div className="csheet-block">
@@ -34662,7 +34785,30 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
         <span className="spell-stat">Save DC <b>{dc}</b></span>
         <span className="spell-stat">Spell atk <b>{atk >= 0 ? '+' : ''}{atk}</b></span>
         {preparedCount > 0 && <span className="spell-stat">Prepared <b>{preparedCount}</b></span>}
+        {cantripLimit != null && (
+          <span className={`spell-stat ${cantripCount > cantripLimit ? 'over' : ''}`} title="Cantrips known, against the class table or the GM's limit">
+            Cantrips <b>{cantripCount}/{cantripLimit}</b>{cantripCount > cantripLimit && ' (over)'}
+          </span>
+        )}
+        {knownLimit != null && (
+          <span className={`spell-stat ${knownCount > knownLimit ? 'over' : ''}`} title="Leveled spells known, against the class table or the GM's limit">
+            Known <b>{knownCount}/{knownLimit}</b>{knownCount > knownLimit && ' (over)'}
+          </span>
+        )}
       </div>
+      {isGM && (
+        <div className="spell-limits-cfg">
+          <span className="spell-slots-cfg-lbl">GM limits (blank uses the class table)</span>
+          <label className="spell-limit-item">Cantrips
+            <input className="spell-num" type="number" min="0" max="99" aria-label="Cantrips known limit"
+              value={entity?.cantripsKnownLimit ?? ''} onChange={e => setLimit('cantripsKnownLimit', e.target.value)} />
+          </label>
+          <label className="spell-limit-item">Spells known
+            <input className="spell-num" type="number" min="0" max="99" aria-label="Spells known limit"
+              value={entity?.knownLimit ?? ''} onChange={e => setLimit('knownLimit', e.target.value)} />
+          </label>
+        </div>
+      )}
 
       {/* v8.65: Pact Magic (Warlock) - slots derived from Warlock level, shared
           level, recover on short + long rest. Casting spends them through the
@@ -35186,6 +35332,10 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
   };
   const options = multiclassOptionsFor(entity);
   const prog = resolveProgression(entity);
+  const spellRows = spellsKnownByClass(entity);
+  const cantripCap = cantripsKnownLimitOf(entity), spellCap = knownLimitOf(entity);
+  const learnCantrips = cantripCap == null ? 0 : Math.max(0, cantripCap - cantripCountOf(entity));
+  const learnSpells = spellCap == null ? 0 : Math.max(0, spellCap - knownCountOf(entity));
   if (!prog.table && entries.length <= 1) {
     return (
       <div className="csheet-block levelup">
@@ -35257,6 +35407,27 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
       {entries.length > 1 && (
         <div className="mc-note">
           Extra Attack does not stack across classes; spell slots combine, but Pact Magic stays separate.
+        </div>
+      )}
+
+      {/* v26.90: what each class knows at its level, from the class tables.
+          The spell panel counts the spellbook against it. (CONTRACT 11mh) */}
+      {spellRows.length > 0 && (
+        <div className="lvl-spellcasting">
+          <span className="bg-cap">Spellcasting</span>
+          {spellRows.map(r => (
+            <div key={r.class} className="lvl-spell-row">
+              <span className="mc-name">{r.class} {r.level}</span>
+              {r.cantrips != null && <span className="lvl-sub">{r.cantrips} cantrip{r.cantrips === 1 ? '' : 's'} known</span>}
+              {r.spells != null && <span className="lvl-sub">{r.spells} spell{r.spells === 1 ? '' : 's'} known</span>}
+              {r.prepared != null && <span className="lvl-sub">prepares {r.prepared}</span>}
+            </div>
+          ))}
+          {(learnCantrips > 0 || learnSpells > 0) && (
+            <div className="lvl-sub lvl-learn">
+              Still to learn:{learnCantrips > 0 ? ` ${learnCantrips} cantrip${learnCantrips === 1 ? '' : 's'}` : ''}{learnCantrips > 0 && learnSpells > 0 ? ' and' : ''}{learnSpells > 0 ? ` ${learnSpells} spell${learnSpells === 1 ? '' : 's'}` : ''}. Add them in Spells.
+            </div>
+          )}
         </div>
       )}
 
@@ -51608,7 +51779,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
           const raw = action.payload.patch || {};
           const owns = ownedByPeer(curr, peerId).has(targetId);
           const sheetMode = action.payload.sheetMode === 'edit' ? 'edit' : 'play';
-          const { allowed: patch, refused } = filterPlayerPatch(raw, { isDM: false, owns, sheetMode, state: curr });
+          const { allowed: patch, refused } = filterPlayerPatch(raw, { isDM: false, owns, sheetMode, state: curr, entity });
           if (refused.length) {
             // tell the client exactly why, naming the dedicated action where one
             // exists, so a live-resource write is redirected rather than lost
