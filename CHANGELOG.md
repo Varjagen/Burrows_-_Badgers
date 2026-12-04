@@ -29,6 +29,35 @@ v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
   (`side-1`, `side-2`) so allies and enemies still work. A familiar's bond
   and an NPC's shown title are unchanged. A player can no longer write
   faction or role on their own character. (11mo)
+## v26.95 - area shapes are freely sized
+
+### Changed
+- **Cones are now as wide as the 2014 rules say, which changes how existing
+  spells behave.** A cone's width at any point equals its distance from the
+  origin (about 26.6 degrees to each side). It was a 90-degree wedge, twice
+  as wide, so Burning Hands and Cone of Cold now catch fewer creatures to
+  the sides. (CONTRACT 11mm)
+
+### Fixed
+- **Area shapes could not be resized.** Every area has named dimensions:
+  line length and width, cone length, cube side, sphere and cylinder radius,
+  cylinder height. The spell's printed values are the defaults; the caster
+  changes them in the placement panel, and the GM in the aiming banner and
+  the area resolver. The map preview, the targets caught and the lingering
+  zone all use the edited size. A line's width was 5 ft in four places.
+  (11mm)
+- A lingering cone became a circle; it is now the cone. (11mm)
+- A cone, line, emanation or Self-range cube caught its own caster. The 2014
+  rules leave the point of origin out. (11mm)
+- Six library spells had the wrong area: Flame Strike and Ice Storm are
+  40 ft high cylinders, Create Bonfire a 5 ft cube, Spirit Guardians an
+  emanation around the caster, Wall of Fire a 1 ft thick wall placed in
+  range, and Thunderwave a cube that starts at the caster. Saved spellbooks
+  with the old areas are corrected; edited ones are left alone. (11mm)
+- The player's map preview showed a cone or line only after a map click, and
+  ignored a turn made with the panel's buttons. The GM's aim mode always
+  pointed a cone east. The spell editor could not choose a cone or an
+  emanation. (11mm)
 
 ## v26.94 - counters follow the theme
 

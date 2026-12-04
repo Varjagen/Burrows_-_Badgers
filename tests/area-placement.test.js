@@ -85,9 +85,12 @@ describe('All six shapes', () => {
     assert.equal(areaContains('cone', 15, O, { x: ft(-10), y: 0 }, 0), false, 'behind');
     assert.equal(areaContains('cone', 15, O, { x: ft(20), y: 0 }, 0), false, 'beyond its length');
   });
-  test('a cone spreads as it goes', () => {
-    // at 10 ft out, a 90-degree cone reaches about 10 ft to each side
-    assert.equal(areaContains('cone', 30, O, { x: ft(10), y: ft(8) }, 0), true);
+  test('a cone spreads as it goes: as wide as it is far (2014), not a 90-degree wedge', () => {
+    // v26.95: at 10 ft out the cone is 10 ft wide, 5 ft to each side; the old
+    // 90-degree wedge reached 10 ft to each side (CONTRACT 11mm)
+    assert.equal(areaContains('cone', 30, O, { x: ft(10), y: ft(4) }, 0), true);
+    assert.equal(areaContains('cone', 30, O, { x: ft(10), y: ft(8) }, 0), false, 'twice the rules width');
+    assert.equal(areaContains('cone', 30, O, { x: ft(20), y: ft(9) }, 0), true, 'wider further out');
     assert.equal(areaContains('cone', 30, O, { x: ft(10), y: ft(25) }, 0), false, 'outside the spread');
   });
   test('an EMANATION is a radius centred on the caster', () => {
@@ -262,7 +265,7 @@ describe('The preview panel', () => {
   test('it shows the dimensions with the right word', () => {
     assert.match(areaPreview(world(), place({ shape: 'sphere', sizeFt: 20 })).dimensions, /20 ft radius/);
     assert.match(areaPreview(world(), place({ shape: 'cube', sizeFt: 15 })).dimensions, /15 ft side/);
-    assert.match(areaPreview(world(), place({ shape: 'cone', sizeFt: 15 })).dimensions, /15 ft length/);
+    assert.match(areaPreview(world(), place({ shape: 'cone', sizeFt: 15 })).dimensions, /15 ft long/);
   });
   test('it lists affected tokens', () => {
     const pv = areaPreview(world(), areaPlacementAt(place({ sizeFt: 30 }), O));

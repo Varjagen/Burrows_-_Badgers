@@ -1,6 +1,6 @@
 # 2014 D&D 5e Rules Traceability Matrix
 
-**Audit date:** v26.97 · **Suite:** 273 test files, 7604 tests, 0 failures ·
+**Audit date:** v26.97 · **Suite:** 274 test files, 7650 tests, 0 failures ·
 **Gates:** all 14 pretest checks pass, including build freshness, undefined identifiers, spell schema and 17/17 integration.
 
 Every row records: what is **implemented**, the **source module** (function or
@@ -234,6 +234,17 @@ That is a deliberate design rule, not a per-feature accident.
 | **Manual** | Which targets to drop when too many are aimed at: the first legal ones are kept. |
 | **Limitation** | Before v25.3 there was **no cap at all** on the live path - one slot resolved against as many creatures as were aimed at, so a single-target Hold Person paralysed three. The only enforcement in the codebase was in a reducer case nothing dispatched (CONTRACT 11in). |
 | **GM override** | A spell's `targets` is editable per cast. |
+
+## 16c. Areas of effect
+
+| | |
+| --- | --- |
+| **Implemented** | 2014 PHB shapes with named dimensions: sphere and emanation (radius), cylinder (radius, height against the creature's elevation), cube (side; a Self cube such as Thunderwave extends from a face at the caster), cone (length; as wide at any point as it is far from the origin), line (length, width; 5 ft unless the spell says). The spell's printed values are the defaults; the caster edits them in the placement step and the GM in the aiming banner or the area resolver. The same dimensions reach the host's targets, the template and the lingering zone. A cone, line, emanation or Self cube does not include its own caster (v26.95, CONTRACT 11mm). |
+| **Source** | `areaDimsOf`, `sanitizeAreaDims`, `areaGeometry`, `areaContains`, `tokensInArea`, `workflowAreaPlacement`, `AreaDimsEditor` |
+| **Tests** | `area-dimensions`, `area-placement`, `area-overlay`, `spell-zones`, `area-spell-lifecycle` |
+| **Manual** | "Unless you decide otherwise": including the caster in its own cone is a GM call. |
+| **Limitation** | Spheres, cubes, cones and lines are flat: only a cylinder reads elevation. A player's cast resolves at once, so the GM's resolver override applies to the GM's own casts and to any cast not yet rolling. |
+| **GM override** | The resolver's size fields; the spell editor's size, width and height. |
 
 ## 17. Spell scaling
 

@@ -2162,8 +2162,8 @@ function resolveSaveWithConditions(state, entityId, opts = {}) {
     flatParts: auraBonus ? [{ label: opts.flatLabel || 'modifier', value: rest },
       { label: `Aura of Protection (${aura.from})`, value: auraBonus }] : undefined,
     forceFailure: opts.forceFailure || cond.autoFail,
-    // v26.53: an automatic success (Careful Spell); a condition's automatic
-    // failure is still the stronger rule here (CONTRACT 11kv)
+    // v26.53: an automatic success (Careful Spell); the automatic failure of a
+    // condition is still the stronger rule here (CONTRACT 11kv)
     forceSuccess: !!applied.autoSuccess && !cond.autoFail && !opts.forceFailure,
   });
   return { ...roll, conditionAutoFail: cond.autoFail, conditionReasons: cond.reasons, modifierIds: applied.modifierIds, itemSaveBonus: itemSave,
@@ -7746,7 +7746,25 @@ function adjudicateIntent(state, intent, ctx = {}) {
       const o = intent.options || {};
       // an area cast carries a placement; a targeted cast carries targets
       if (o.placement) {
-        const chk = areaRevalidate(state, o.placement, o.clientAffected || []);
+        // v26.95: the shape, anchor and printed size are the HOST's spell's;
+        // only the dimensions are the caster's, and those are clamped by
+        // `placementDims`. The same dimensions go to the cast (its zone) and
+        // the resolver (its targets and template). (CONTRACT 11mm)
+        // The printed size is the spell's AT THE CAST LEVEL (an upcast Fog
+        // Cloud is 40 ft); `areaDims` travels on only when the caster changed
+        // it, so an unedited cast keeps the scaled size everywhere.
+        const hostSp0 = spellById(state, intent.actorId, o.spellId);
+        const hostSp = hostSp0 ? scaleSpell(hostSp0, { slotLevel: Number(o.castLevel) || hostSp0.level, casterLevel: actor?.level || 1 }) : null;
+        const hostPrinted = hostSp?.area?.shape ? areaDimsOf(hostSp.area) : null;
+        const placement = hostSp?.area?.shape && AREA_DIM_FIELDS[hostSp.area.shape]
+          ? { ...o.placement, casterId: intent.actorId, shape: hostSp.area.shape, anchor: hostSp.area.anchor || null,
+              printedDims: hostPrinted,
+              // only an edit the caster made; otherwise the host's own size
+              dims: o.placement.dimsEdited && o.placement.dims ? sanitizeAreaDims(hostSp.area.shape, o.placement.dims, hostPrinted) : hostPrinted }
+          : o.placement;
+        const pd = placementDims(placement);
+        const areaDims = hostPrinted && JSON.stringify(pd) !== JSON.stringify(hostPrinted) ? pd : null;
+        const chk = areaRevalidate(state, placement, o.clientAffected || []);
         // v9.72: the authorized level, carried into BOTH the cast and the resolver
         const castAt = Number(o.castLevel) || undefined;
         if (!chk.ok) return { result: rejectIntent(intent.intentId, chk.detail || chk.reason), apply: [] };
@@ -7789,7 +7807,7 @@ function adjudicateIntent(state, intent, ctx = {}) {
               // v26.75: the HOST's validated point, since a zone is now placed
               // from it (CONTRACT 11lr)
               origin: chk.preview?.origin || o.placement?.origin, angle: chk.preview ? Number(chk.preview.angle) || 0 : o.placement?.angle,
-              mapId: o.placement?.mapId || state.currentMapId,
+              mapId: o.placement?.mapId || state.currentMapId, areaDims,
               // v26.60: named here so the resolver's attacks can carry it (11lc)
               mintTransactionId: `cast_${intent.intentId}` } },
             // 2. hand the HOST-VALIDATED geometry to the existing resolver. The
@@ -7805,7 +7823,7 @@ function adjudicateIntent(state, intent, ctx = {}) {
               center: { x: chk.preview.origin.x, y: chk.preview.origin.y },
               angle: Number(chk.preview.angle) || 0,
               mapId: o.placement?.mapId || state.currentMapId,
-              castAtLevel: castAt,
+              castAtLevel: castAt, areaDims,
               // v26.60: the resolver rolls the spell as Metamagic changed it,
               // and tags each target with the cast (CONTRACT 11lc)
               metamagic: normalizeMetamagic(o.metamagic),
@@ -11837,62 +11855,215 @@ const AREA_SHAPES = {
   emanation: { id: 'emanation', label: 'Emanation', sizeLabel: 'radius',        rotatable: false, originAtCaster: true },
 };
 const AREA_SHAPE_IDS = Object.keys(AREA_SHAPES);
-// A cone's width equals its length at the far end (a 90-degree spread).
-const CONE_HALF_ANGLE = Math.PI / 4;
+// v26.95: 2014 PHB "Areas of Effect": "A cone's width at a given point along
+// its length is equal to that point's distance from its point of origin." So
+// the half-width is half the distance: atan(1/2), about 26.6 degrees each side.
+// This was PI / 4, a 90-degree wedge twice as wide as the rules.
+// (CONTRACT 11mm)
+const CONE_HALF_ANGLE = Math.atan(0.5);
 const ROTATION_STEP = Math.PI / 12;   // 15 degrees per key press
 
-// Does this point fall inside the shape? Extends the existing hit-test with
-// cone and emanation rather than replacing it, so the shapes that already
-// worked keep behaving identically.
-function areaContains(shape, sizeFt, origin, point, angle = 0, buffer = 0) {
-  const sizePx = Math.max(0, Number(sizeFt) || 0) * PX_PER_FOOT;
-  if (sizePx <= 0 || !shape || shape === 'none') return false;
-  const dx = point.x - origin.x, dy = point.y - origin.y;
-  const B = Number(buffer) || 0;
+// ----------------------------------------------------------------------------
+// v26.95: AREA DIMENSIONS. A spell's area was one number, `size`, and a line's
+// width was 5 ft in four separate places (the hit test, the placement preview,
+// the cast template and the lingering zone). Every shape now has named
+// dimensions, read by every one of those from the same record:
+//   sphere, emanation  radius
+//   cylinder           radius, height (null: no ceiling)
+//   cube               side
+//   cone               length (width follows it, by the rule above)
+//   line               length, width
+// The spell's printed values are the defaults (`area.size`, `area.width`,
+// `area.height`); a cast may carry edited ones, which travel with it to the
+// host, the resolver, the template and the zone. (CONTRACT 11mm)
+// ----------------------------------------------------------------------------
+const AREA_DIM_FIELDS = {
+  sphere: ['radius'], emanation: ['radius'], cylinder: ['radius', 'height'],
+  cube: ['side'], cone: ['length'], line: ['length', 'width'],
+};
+const AREA_DIM_LABELS = { radius: 'radius', height: 'high', side: 'side', length: 'long', width: 'wide' };
+const AREA_DIM_MIN_FT = 1;
+const AREA_DIM_MAX_FT = 1000;
+const AREA_LINE_WIDTH_FT = 5;   // 2014: a line is 5 ft wide unless the spell says otherwise
+// Where the area's point of origin sits. The shape's own default unless the
+// spell says: a Self-range cube (Thunderwave) starts at the caster and extends
+// from one face; a wall (Wall of Fire) is a line placed at a point.
+function areaSpecOf(shape, anchor = null) {
+  const spec = AREA_SHAPES[shape];
+  if (!spec) return null;
+  if (anchor === 'caster' && (shape === 'cube' || shape === 'line' || shape === 'cone')) {
+    return { ...spec, originAtCaster: true, rotatable: true, anchor: 'caster' };
+  }
+  if (anchor === 'point' && (shape === 'line' || shape === 'cone')) {
+    return { ...spec, originAtCaster: false, rotatable: true, anchor: 'point' };
+  }
+  return { ...spec, anchor: spec.originAtCaster ? 'caster' : 'point' };
+}
+const areaNum = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
+// The printed dimensions of an area record `{ shape, size, width?, height? }`.
+function areaDimsOf(area) {
+  const shape = area?.shape;
+  const size = Math.max(0, Number(area?.size) || 0);
+  const w = areaNum(area?.width), h = areaNum(area?.height);
+  switch (shape) {
+    case 'sphere': case 'emanation': return { radius: size };
+    case 'cylinder': return { radius: size, height: h > 0 ? h : null };
+    case 'cube': return { side: size };
+    case 'cone': return { length: size };
+    case 'line': return { length: size, width: w > 0 ? w : AREA_LINE_WIDTH_FT };
+    default: return {};
+  }
+}
+// An edit, checked: only this shape's fields, whole feet from 1 to 1000. A
+// missing or unusable value keeps the default, so a bad edit never empties
+// the area. A cylinder's height may be cleared to "no ceiling".
+function sanitizeAreaDims(shape, dims, base = null) {
+  const fields = AREA_DIM_FIELDS[shape];
+  if (!fields) return {};
+  const def = base || areaDimsOf({ shape });
+  const out = {};
+  for (const f of fields) {
+    const v = areaNum(dims?.[f]);
+    if (f === 'height' && dims && f in dims && (dims[f] === null || dims[f] === '')) { out[f] = null; continue; }
+    out[f] = Number.isFinite(v) && v > 0
+      ? Math.min(AREA_DIM_MAX_FT, Math.max(AREA_DIM_MIN_FT, Math.round(v)))
+      : (def[f] === undefined ? null : def[f]);
+  }
+  return out;
+}
+// The area record with these dimensions: `size` is the shape's first field,
+// so every reader of `area.size` sees the edited value.
+function areaWithDims(area, dims) {
+  if (!area?.shape || !AREA_DIM_FIELDS[area.shape] || !dims) return area;
+  const d = sanitizeAreaDims(area.shape, dims, areaDimsOf(area));
+  const out = { ...area, size: d[AREA_DIM_FIELDS[area.shape][0]] };
+  if ('width' in d) out.width = d.width;
+  if ('height' in d) out.height = d.height;
+  return out;
+}
+function spellWithAreaDims(spell, dims) {
+  if (!spell?.area || !dims) return spell;
+  return { ...spell, area: areaWithDims(spell.area, dims) };
+}
+// "20 ft long, 10 ft wide"
+function areaDimsLabel(shape, dims) {
+  return (AREA_DIM_FIELDS[shape] || [])
+    .filter(f => dims?.[f] != null)
+    .map(f => `${dims[f]} ft ${AREA_DIM_LABELS[f]}`).join(', ');
+}
+// Accept a bare size (the old signature) or a dimensions object.
+function areaDimsArg(shape, sizeOrDims) {
+  return (sizeOrDims && typeof sizeOrDims === 'object')
+    ? sanitizeAreaDims(shape, sizeOrDims, areaDimsOf({ shape }))
+    : areaDimsOf({ shape, size: sizeOrDims });
+}
+// THE outline of an area, in map pixels: a circle or a polygon. The hit test
+// below, the placement preview, the cast template, the GM's aim layer and the
+// lingering zone all draw or test this one shape. `anchor: 'caster'` on a
+// cube puts the origin on its near face.
+function areaGeometry(shape, sizeOrDims, cx, cy, angle = 0, anchor = null) {
+  const d = areaDimsArg(shape, sizeOrDims);
+  const P = PX_PER_FOOT;
+  const rot = (pts) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return pts.map(([lx, ly]) => [Math.round(cx + lx * c - ly * s), Math.round(cy + lx * s + ly * c)]);
+  };
   switch (shape) {
     case 'sphere': case 'cylinder': case 'emanation':
-      return Math.hypot(dx, dy) <= sizePx + B;
+      return d.radius > 0 ? { kind: 'circle', cx, cy, r: d.radius * P } : null;
     case 'cube': {
-      const h = sizePx / 2 + B;
-      return Math.abs(dx) <= h && Math.abs(dy) <= h;
+      if (!(d.side > 0)) return null;
+      const s = d.side * P, h = s / 2;
+      if (areaSpecOf('cube', anchor)?.anchor === 'caster') {
+        return { kind: 'polygon', points: rot([[0, -h], [s, -h], [s, h], [0, h]]) };
+      }
+      return { kind: 'polygon', points: [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]].map(([x, y]) => [Math.round(x), Math.round(y)]) };
     }
     case 'line': {
-      const c = Math.cos(-angle), s = Math.sin(-angle);
-      const lx = dx * c - dy * s, ly = dx * s + dy * c;
-      const halfW = 2.5 * PX_PER_FOOT + B;
-      return lx >= -B && lx <= sizePx + B && Math.abs(ly) <= halfW;
+      if (!(d.length > 0)) return null;
+      const L = d.length * P, hw = (d.width || AREA_LINE_WIDTH_FT) * P / 2;
+      return { kind: 'polygon', points: rot([[0, -hw], [L, -hw], [L, hw], [0, hw]]) };
     }
     case 'cone': {
-      // a cone is a wedge from the origin: within length, and within the
-      // half-angle of the facing direction
-      const dist = Math.hypot(dx, dy);
-      if (dist > sizePx + B) return false;
-      if (dist <= B) return true;                 // the origin square itself
-      const theta = Math.atan2(dy, dx);
-      let delta = Math.abs(theta - angle);
-      while (delta > Math.PI) delta = Math.abs(delta - 2 * Math.PI);
-      // widen the acceptance near the origin so a token touching the tip counts
-      const slack = dist > 0 ? Math.asin(Math.min(1, B / dist)) : 0;
-      return delta <= CONE_HALF_ANGLE + slack;
+      if (!(d.length > 0)) return null;
+      const L = d.length * P;
+      return { kind: 'polygon', points: rot([[0, 0], [L, -L / 2], [L, L / 2]]) };
+    }
+    default:
+      return null;
+  }
+}
+
+// Does this point fall inside the shape? `sizeOrDims` is a bare size (the
+// shape's first dimension) or a dimensions object. `opts.elevationFt` is the
+// creature's height above the ground, tested against a cylinder's height;
+// `opts.anchor` as for `areaGeometry`.
+function areaContains(shape, sizeOrDims, origin, point, angle = 0, buffer = 0, opts = {}) {
+  if (!shape || shape === 'none') return false;
+  const d = areaDimsArg(shape, sizeOrDims);
+  const P = PX_PER_FOOT;
+  const dx = point.x - origin.x, dy = point.y - origin.y;
+  const B = Number(buffer) || 0;
+  // into the shape's own frame: +x along its facing
+  const c = Math.cos(-angle), s = Math.sin(-angle);
+  const lx = dx * c - dy * s, ly = dx * s + dy * c;
+  switch (shape) {
+    case 'sphere': case 'emanation':
+      return d.radius > 0 && Math.hypot(dx, dy) <= d.radius * P + B;
+    case 'cylinder': {
+      if (!(d.radius > 0) || Math.hypot(dx, dy) > d.radius * P + B) return false;
+      // a cylinder stands on the ground: a creature above its height is clear
+      const elev = Number(opts.elevationFt) || 0;
+      return d.height == null || (elev >= 0 && elev <= d.height);
+    }
+    case 'cube': {
+      if (!(d.side > 0)) return false;
+      const h = d.side * P / 2;
+      if (areaSpecOf('cube', opts.anchor)?.anchor === 'caster') {
+        return lx >= -B && lx <= d.side * P + B && Math.abs(ly) <= h + B;
+      }
+      return Math.abs(dx) <= h + B && Math.abs(dy) <= h + B;
+    }
+    case 'line': {
+      if (!(d.length > 0)) return false;
+      const halfW = (d.width || AREA_LINE_WIDTH_FT) * P / 2 + B;
+      return lx >= -B && lx <= d.length * P + B && Math.abs(ly) <= halfW;
+    }
+    case 'cone': {
+      // the triangle `areaGeometry` draws: within the length along the
+      // facing, and within half that distance to either side. The buffer is
+      // measured square to the slanted edge (sqrt(1.25) = 1 / cos of the
+      // half-angle).
+      if (!(d.length > 0)) return false;
+      if (Math.hypot(dx, dy) <= B) return true;     // the origin square itself
+      if (lx < -B || lx > d.length * P + B) return false;
+      return Math.abs(ly) <= Math.max(0, Math.min(lx, d.length * P)) / 2 + B * Math.sqrt(1.25);
     }
     default:
       return false;
   }
 }
-// Which tokens on the current map the area covers.
-function tokensInArea(state, { shape, sizeFt, origin, angle = 0 } = {}) {
+// Which tokens on the current map the area covers. A shape whose origin is
+// the caster (a cone, a line, an emanation, a Self cube) does not include the
+// caster: 2014 PHB, "a cone's point of origin is not included in the cone's
+// area of effect, unless you decide otherwise", and the same for lines and
+// cubes. (CONTRACT 11mm)
+function tokensInArea(state, { shape, sizeFt, dims = null, origin, angle = 0, anchor = null, casterId = null } = {}) {
+  const fromCaster = !!(casterId && areaSpecOf(shape, anchor)?.originAtCaster);
   return Object.values(state?.tokens || {})
     .filter(t => t.mapId === state.currentMapId)
-    .filter(t => areaContains(shape, sizeFt, origin, { x: t.x, y: t.y }, angle, TOKEN_HIT_BUFFER))
+    .filter(t => !(fromCaster && t.entityId === casterId))
+    .filter(t => areaContains(shape, dims || sizeFt, origin, { x: t.x, y: t.y }, angle, TOKEN_HIT_BUFFER,
+      { anchor, elevationFt: state.entities?.[t.entityId]?.elevation }))
     .map(t => ({ tokenId: t.id, entityId: t.entityId, name: state.entities?.[t.entityId]?.name || 'unknown' }));
 }
 // Is this a legal place to put the origin? Range from the caster, line of sight
 // and line of effect, each reported separately so the UI can say which failed.
-function areaOriginLegal(state, { casterId, shape, origin, rangeFt = null, requiresSight = true, requiresLineOfEffect = true } = {}) {
+function areaOriginLegal(state, { casterId, shape, origin, rangeFt = null, requiresSight = true, requiresLineOfEffect = true, anchor = null } = {}) {
   const casterTok = Object.values(state?.tokens || {})
     .find(t => t.entityId === casterId && t.mapId === state.currentMapId) || null;
   if (!casterTok) return { legal: false, reason: 'the caster is not on this map' };
-  const spec = AREA_SHAPES[shape];
+  const spec = areaSpecOf(shape, anchor);
   // a cone, line or emanation originates AT the caster; its origin is not chosen
   if (spec?.originAtCaster) {
     return { legal: true, reason: null, distFt: 0, fixedToCaster: true };
@@ -11939,8 +12110,8 @@ function areaTokenShielded(state, mapId, origin, token) {
 // behind a four-foot stone wall from the origin was reported AFFECTED with
 // cover `none`, where `coverForTargets` from the same state says `total`.
 // (CONTRACT 11is)
-function areaAffectedTokens(state, { shape, sizeFt, origin, angle = 0, respectCover = true } = {}) {
-  const inside = tokensInArea(state, { shape, sizeFt, origin, angle });
+function areaAffectedTokens(state, { shape, sizeFt, dims = null, origin, angle = 0, anchor = null, casterId = null, respectCover = true } = {}) {
+  const inside = tokensInArea(state, { shape, sizeFt, dims, origin, angle, anchor, casterId });
   if (!respectCover) return inside.map(t => ({ ...t, affected: true, reason: null }));
   return inside.map(t => {
     const token = state.tokens[t.tokenId];
@@ -11951,31 +12122,52 @@ function areaAffectedTokens(state, { shape, sizeFt, origin, angle = 0, respectCo
 }
 // --- The placement state ------------------------------------------------------------
 // Held by the caller and stepped through; nothing commits until confirm.
-function makeAreaPlacement({ casterId, shape, sizeFt, rangeFt = null, angle = 0,
+// v26.95: `area` is the spell's area record, so the placement starts from
+// its printed dimensions and anchor; `dims` is the caster's edit of them.
+// `sizeFt` alone (the old call) still works. (CONTRACT 11mm)
+function makeAreaPlacement({ casterId, shape, sizeFt, area = null, dims = null, rangeFt = null, angle = 0,
   requiresSight = true, requiresLineOfEffect = true, sourceName = null, slotLevel = null } = {}) {
+  const sh = shape || area?.shape || null;
+  const printed = area ? areaDimsOf({ ...area, shape: sh }) : areaDimsOf({ shape: sh, size: sizeFt });
+  const d = sanitizeAreaDims(sh, dims || printed, printed);
+  const primary = AREA_DIM_FIELDS[sh]?.[0];
   return {
-    casterId, shape, sizeFt: Number(sizeFt) || 0, rangeFt,
+    casterId, shape: sh, sizeFt: primary ? (Number(d[primary]) || 0) : (Number(sizeFt) || 0),
+    dims: d, printedDims: printed, dimsEdited: !!dims, anchor: area?.anchor || null, rangeFt,
     angle: Number(angle) || 0, origin: null, confirmed: false,
     requiresSight, requiresLineOfEffect, sourceName, slotLevel,
   };
 }
+// The same placement with edited dimensions (checked); `null` restores the
+// spell's printed ones.
+function areaPlacementWithDims(placement, dims) {
+  if (!placement?.shape) return placement;
+  const printed = placement.printedDims || areaDimsOf({ shape: placement.shape, size: placement.sizeFt });
+  const d = sanitizeAreaDims(placement.shape, dims ? { ...placement.dims, ...dims } : printed, printed);
+  const primary = AREA_DIM_FIELDS[placement.shape]?.[0];
+  return { ...placement, dims: d, dimsEdited: !!dims, sizeFt: primary ? d[primary] : placement.sizeFt };
+}
+// A placement's dimensions, for one written before v26.95 too.
+const placementDims = (p) => (p?.dims && typeof p.dims === 'object') ? sanitizeAreaDims(p.shape, p.dims, areaDimsOf({ shape: p.shape, size: p.sizeFt })) : areaDimsOf({ shape: p?.shape, size: p?.sizeFt });
 // A map click MOVES the preview; it never commits. That is the whole point of
 // the workflow - the first click used to be the cast.
 function areaPlacementAt(placement, point) {
   return { ...placement, origin: { x: point.x, y: point.y }, confirmed: false };
 }
 function areaRotate(placement, steps = 1) {
-  if (!AREA_SHAPES[placement?.shape]?.rotatable) return placement;
+  if (!areaSpecOf(placement?.shape, placement?.anchor)?.rotatable) return placement;
   return { ...placement, angle: (placement.angle || 0) + steps * ROTATION_STEP };
 }
 function areaRotateTo(placement, angle) {
-  if (!AREA_SHAPES[placement?.shape]?.rotatable) return placement;
+  if (!areaSpecOf(placement?.shape, placement?.anchor)?.rotatable) return placement;
   return { ...placement, angle: Number(angle) || 0 };
 }
 // Everything the preview panel shows.
 function areaPreview(state, placement) {
   if (!placement) return null;
-  const spec = AREA_SHAPES[placement.shape];
+  const spec = areaSpecOf(placement.shape, placement.anchor);
+  const dims = placementDims(placement);
+  const dimensions = areaDimsLabel(placement.shape, dims) || `${placement.sizeFt} ft ${spec?.sizeLabel || ''}`.trim();
   const casterTok = Object.values(state?.tokens || {})
     .find(t => t.entityId === placement.casterId && t.mapId === state.currentMapId) || null;
   // a caster-origin shape follows the caster rather than the cursor
@@ -11984,20 +12176,21 @@ function areaPreview(state, placement) {
     : placement.origin;
   if (!origin) {
     return { placed: false, shape: placement.shape, label: spec?.label || placement.shape,
-      dimensions: `${placement.sizeFt} ft ${spec?.sizeLabel || ''}`.trim(),
+      dimensions, dims, printedDims: placement.printedDims || null,
       rotatable: !!spec?.rotatable, canConfirm: false, hint: 'Choose where to place it.' };
   }
   const legal = areaOriginLegal(state, {
     casterId: placement.casterId, shape: placement.shape, origin,
     rangeFt: placement.rangeFt, requiresSight: placement.requiresSight,
-    requiresLineOfEffect: placement.requiresLineOfEffect,
+    requiresLineOfEffect: placement.requiresLineOfEffect, anchor: placement.anchor,
   });
   const tokens = areaAffectedTokens(state, {
-    shape: placement.shape, sizeFt: placement.sizeFt, origin, angle: placement.angle,
+    shape: placement.shape, dims, origin, angle: placement.angle,
+    anchor: placement.anchor, casterId: placement.casterId,
   });
   return {
     placed: true, origin, shape: placement.shape, label: spec?.label || placement.shape,
-    dimensions: `${placement.sizeFt} ft ${spec?.sizeLabel || ''}`.trim(),
+    dimensions, dims, printedDims: placement.printedDims || null, anchor: spec?.anchor || null,
     sizeFt: placement.sizeFt, angle: placement.angle,
     angleDegrees: Math.round(((placement.angle || 0) * 180 / Math.PI) % 360),
     rotatable: !!spec?.rotatable, fixedToCaster: !!spec?.originAtCaster,
@@ -12015,10 +12208,16 @@ function areaPreview(state, placement) {
 // caster, so pointing at a spot sets the FACING rather than the origin -
 // which is the gesture a drag on the map should produce.
 function areaAimAt(state, placement, point) {
-  const spec = AREA_SHAPES[placement?.shape];
+  const spec = areaSpecOf(placement?.shape, placement?.anchor);
   // NOTE: defensive rather than load-bearing - `areaRotateTo` guards on
   // `rotatable` too, so removing this changes nothing. Kept for the early exit.
   if (!spec?.rotatable) return placement;
+  // v26.95: a wall placed at a point turns about that point (CONTRACT 11mm)
+  if (!spec.originAtCaster) {
+    const o = placement.origin;
+    if (!o || !point || (point.x === o.x && point.y === o.y)) return placement;
+    return areaRotateTo(placement, Math.atan2(point.y - o.y, point.x - o.x));
+  }
   const casterTok = Object.values(state?.tokens || {})
     .find(t => t.entityId === placement.casterId && t.mapId === state.currentMapId);
   if (!casterTok || !point) return placement;
@@ -12026,6 +12225,31 @@ function areaAimAt(state, placement, point) {
   if (dx === 0 && dy === 0) return placement;   // no direction in a zero vector
   return areaRotateTo({ ...placement, origin: { x: casterTok.x, y: casterTok.y } },
     Math.atan2(dy, dx));
+}
+// v26.95: THE placement of an open area workflow, built from the workflow's
+// own state: where it was put, where it was aimed, its turn and its edited
+// dimensions. The flow's panel and the map's preview both call this, so the
+// outline on the map is the one the panel describes and the payload sends.
+// The map used to build its own placement from the size alone, so it never
+// showed a rotation made with the panel's buttons. (CONTRACT 11mm)
+function workflowAreaPlacement(state, casterId, wf) {
+  if (!wf || wf.flow !== 'area') return null;
+  const spell = wf.props?.spell || null;
+  const shape = wf.props?.shape || spell?.area?.shape || null;
+  const mm = wf.metamagicChoice?.key ? [wf.metamagicChoice.key] : [];
+  // the printed size at the level being cast: an upcast Fog Cloud previews
+  // at 40 ft, as the host will place it
+  const lvl = wf.castLevel ?? wf.props?.castLevel ?? spell?.level;
+  const scaled = spell ? scaleSpell(spell, { slotLevel: lvl, casterLevel: state?.entities?.[casterId]?.level || 1 }) : null;
+  let p = makeAreaPlacement({
+    casterId, shape, sizeFt: wf.props?.sizeFt,
+    area: scaled?.area ? { ...scaled.area, shape } : null, dims: wf.areaDims || null,
+    rangeFt: spell ? spellReachFt(applyMetamagic(spell, mm)) : null,
+    sourceName: spell?.name, slotLevel: spell?.level });
+  if (wf.pointer) p = areaPlacementAt(p, wf.pointer);
+  if (wf.destination) p = areaAimAt(state, p, wf.destination);
+  if (wf.areaAngle != null && Number.isFinite(Number(wf.areaAngle))) p = areaRotateTo(p, Number(wf.areaAngle));
+  return p;
 }
 // --- Host revalidation --------------------------------------------------------------
 // The host recomputes from its own state and reports any DIFFERENCE, so a
@@ -16565,6 +16789,7 @@ function migrateState(raw) {
     entities[id] = markLiveArmouryAttacks(entities[id]);   // v26.48 (11kq)
     entities[id] = migrateInitiativeBonus(entities[id]);    // v26.91 (11mi)
     entities[id] = migrateSpellZones(entities[id]);        // v26.75 (11lr)
+    entities[id] = migrateSpellAreas(entities[id]);        // v26.95 (11mm)
     // v9.04: the condition profile is entity-scoped but variant encumbrance is a
     // CAMPAIGN rule, so the rules ride along on the entity. Stamped here and by
     // CAMPAIGN_RULES_SET, so `moveBudget` applies the penalty without every
@@ -20535,7 +20760,8 @@ function reducerCore(state, action) {
         if (sp?.zone?.kind) {
           const req = action.request || {};
           const mapId = req.mapId || out.currentMapId;
-          const hz = mapId ? spellZoneHazard(sp, out.entities[res.plan.casterId], req.origin, req.angle, out.clockHours) : null;
+          // v26.95: at the dimensions the caster placed (CONTRACT 11mm)
+          const hz = mapId ? spellZoneHazard(spellWithAreaDims(sp, req.areaDims || null), out.entities[res.plan.casterId], req.origin, req.angle, out.clockHours) : null;
           if (hz) {
             out = { ...out, hazards: { ...(out.hazards || {}), [mapId]: [...((out.hazards || {})[mapId] || []), hz] } };
           } else {
@@ -24125,7 +24351,9 @@ function MapCanvas({
     if (aimSpell) {
       const world = screenToWorld(e.clientX, e.clientY);
       const shape = aimSpell.area?.shape;
-      if (shape === 'line') {
+      // v26.95: every shape that turns (a cone too, which was always aimed
+      // due east) takes an origin and then a direction (CONTRACT 11mm)
+      if (areaSpecOf(shape, aimSpell.area?.anchor)?.rotatable) {
         if (!aimOrigin) {
           // first click sets the origin (may be the caster's own token spot)
           setAimOrigin({ x: world.x, y: world.y });
@@ -24638,26 +24866,21 @@ function MapCanvas({
           <AreaPreviewOverlay state={state} placement={areaPlacementPreview} bounds={mapBounds} />
         )}
         {aimSpell && aimCursor && (() => {
-          const sz = Math.max(0, Number(aimSpell.area?.size) || 0) * PX_PER_FOOT;
           const shape = aimSpell.area?.shape;
           const col = '#c98bff';
           const common = { fill: col, fillOpacity: 0.22, stroke: col, strokeWidth: 2, strokeDasharray: '6 4' };
+          // v26.95: a shape that turns is drawn from the first click toward
+          // the pointer; one outline for every shape (CONTRACT 11mm)
+          const turns = !!areaSpecOf(shape, aimSpell.area?.anchor)?.rotatable;
+          const origin = turns ? (aimOrigin || aimCursor) : aimCursor;
+          const angle = turns && aimOrigin ? Math.atan2(aimCursor.y - origin.y, aimCursor.x - origin.x) : 0;
+          const geom = areaGeometry(shape, areaDimsOf(aimSpell.area), origin.x, origin.y, angle, aimSpell.area?.anchor);
           return (
             <svg className="spell-aim-layer" xmlns="http://www.w3.org/2000/svg"
               style={{ position: 'absolute', left: -mapBounds.OFF, top: -mapBounds.OFF, width: mapBounds.W, height: mapBounds.H, pointerEvents: 'none', zIndex: 9, overflow: 'visible' }}
               viewBox={`${-mapBounds.OFF} ${-mapBounds.OFF} ${mapBounds.W} ${mapBounds.H}`}>
-              {shape === 'line' ? (() => {
-                const origin = aimOrigin || aimCursor;
-                const angle = aimOrigin ? Math.atan2(aimCursor.y - origin.y, aimCursor.x - origin.x) : 0;
-                return (
-                  <g transform={`translate(${origin.x},${origin.y}) rotate(${angle * 180 / Math.PI})`}>
-                    <rect x={0} y={-2.5 * PX_PER_FOOT} width={sz} height={5 * PX_PER_FOOT} {...common} />
-                    <circle cx={0} cy={0} r={5} fill={col} />
-                  </g>
-                );
-              })() : (shape === 'cube'
-                ? <rect x={aimCursor.x - sz / 2} y={aimCursor.y - sz / 2} width={sz} height={sz} {...common} />
-                : <circle cx={aimCursor.x} cy={aimCursor.y} r={sz} {...common} />)}
+              <AreaShapeSvg geom={geom} {...common} />
+              {turns && <circle cx={origin.x} cy={origin.y} r={5} fill={col} />}
             </svg>
           );
         })()}
@@ -24665,6 +24888,9 @@ function MapCanvas({
         {spellTemplate && spellTemplate.mapId === map?.id && (() => {
           const sz = Math.max(0, Number(spellTemplate.size) || 0) * PX_PER_FOOT;
           const { x, y, shape } = spellTemplate;
+          // v26.95: the cast's own dimensions (a template from before has
+          // only `size`) (CONTRACT 11mm)
+          const tgeom = areaGeometry(shape, spellTemplate.dims || spellTemplate.size, x, y, spellTemplate.angle || 0, spellTemplate.anchor || null);
           const col = spellTemplate.color || '#b06bd6';
           const boomKey = spellTemplate.ts || 0; // remounts the burst on each new cast
           return (
@@ -24677,17 +24903,7 @@ function MapCanvas({
                 <circle cx={x} cy={y} r={Math.max(sz, 26)} fill={col} className="spell-boom-fill" />
                 <circle cx={x} cy={y} r={Math.max(sz, 26)} fill="none" stroke={col} strokeWidth="5" className="spell-boom-ring" />
               </g>
-              {(shape === 'sphere' || shape === 'cylinder') && (
-                <circle cx={x} cy={y} r={sz} fill={col} fillOpacity="0.18" stroke={col} strokeWidth="2" strokeDasharray="8 5" />
-              )}
-              {shape === 'cube' && (
-                <rect x={x - sz / 2} y={y - sz / 2} width={sz} height={sz} fill={col} fillOpacity="0.18" stroke={col} strokeWidth="2" strokeDasharray="8 5" />
-              )}
-              {shape === 'line' && (
-                <g transform={`translate(${x},${y}) rotate(${(spellTemplate.angle || 0) * 180 / Math.PI})`}>
-                  <rect x={0} y={-2.5 * PX_PER_FOOT} width={sz} height={5 * PX_PER_FOOT} fill={col} fillOpacity="0.18" stroke={col} strokeWidth="2" strokeDasharray="8 5" />
-                </g>
-              )}
+              <AreaShapeSvg geom={tgeom} fill={col} fillOpacity="0.18" stroke={col} strokeWidth="2" strokeDasharray="8 5" />
             </svg>
           );
         })()}
@@ -31307,7 +31523,7 @@ function castBlockReason(entity, spell) {
 // size is its radius, a cube's is its side length, a line's is its length (aimed
 // along +x with a 5 ft width when no direction is given), a cylinder matches a
 // sphere's footprint. PX_PER_FOOT converts to the world grid.
-function spellAreaContains(spell, cx, cy, tx, ty, angle = 0) {
+function spellAreaContains(spell, cx, cy, tx, ty, angle = 0, elevationFt = 0) {
   // v9.31 MIGRATION: this now delegates to `areaContains` (v9.30), which is the
   // single geometry implementation. That makes CONE and EMANATION reachable
   // from a real cast - previously this function knew only sphere, cylinder,
@@ -31316,11 +31532,13 @@ function spellAreaContains(spell, cx, cy, tx, ty, angle = 0) {
   // The signature is kept because several call sites pass a spell and loose
   // coordinates; the shapes that already worked behave identically, which the
   // migration test asserts case by case.
+  // v26.95: the spell's full dimensions (a line's width, a cylinder's
+  // height), not only its size (CONTRACT 11mm)
   return areaContains(
     spell?.area?.shape || 'none',
-    Number(spell?.area?.size) || 0,
+    areaDimsOf(spell?.area),
     { x: cx, y: cy }, { x: tx, y: ty },
-    angle, TOKEN_HIT_BUFFER,
+    angle, TOKEN_HIT_BUFFER, { anchor: spell?.area?.anchor || null, elevationFt },
   );
 }
 // v25.8: the hand-off from a host-validated area cast to the resolver that
@@ -31344,6 +31562,7 @@ function areaResolvePresetFrom(pend) {
     angle: pend.angle || 0, mapId: pend.mapId,
     castAtLevel: pend.castAtLevel ?? null,
     metamagic: normalizeMetamagic(pend.metamagic), castTx: pend.castTx || null,
+    areaDims: pend.areaDims || null,   // v26.95 (CONTRACT 11mm)
     auto: true, fromPlayer: true,
   };
 }
@@ -31361,7 +31580,7 @@ function areaResolvePresetFrom(pend) {
 // then the resolver, opened at the level that cast actually spent.
 // Returns the actions to dispatch and the preset, or a refusal to show.
 // (CONTRACT 11iw)
-function dmAreaCastPlan(state, { casterId, spellId, center, angle = 0, mapId, continuationId = null, metamagic = null } = {}) {
+function dmAreaCastPlan(state, { casterId, spellId, center, angle = 0, mapId, continuationId = null, metamagic = null, areaDims = null } = {}) {
   // v26.39: a readied area spell is placed as a continuation of the cast that
   // paid for it (CONTRACT 11kh)
   // v26.60: the DM's own Metamagic choice rides on a new cast (CONTRACT 11lc)
@@ -31374,15 +31593,21 @@ function dmAreaCastPlan(state, { casterId, spellId, center, angle = 0, mapId, co
   const castAtLevel = chk.plan?.castLevel ?? null;
   return {
     ok: true,
-    actions: [{ type: 'SPELL_CAST', request: { ...request, mapId: mapId || undefined, castAtLevel: castAtLevel || undefined } }],
+    // v26.95: the dimensions the GM aimed, for the zone and the resolver (11mm)
+    actions: [{ type: 'SPELL_CAST', request: { ...request, mapId: mapId || undefined, castAtLevel: castAtLevel || undefined, ...(areaDims ? { areaDims } : {}) } }],
     // v26.75: no resolver for a zone with nothing to roll (CONTRACT 11lr)
     preset: spellIsZoneOnly(chk.plan?.scaledSpell) ? null : { casterId, spellId, center, angle: angle || 0, mapId, castAtLevel,
-      metamagic: mm, castTx: continuationId || request.mintTransactionId || null },
+      metamagic: mm, castTx: continuationId || request.mintTransactionId || null, areaDims: areaDims || null },
     castAtLevel,
   };
 }
-function tokensInSpellArea(spell, center, tokensOnMap, angle = 0) {
-  return (tokensOnMap || []).filter(t => spellAreaContains(spell, center.x, center.y, t.x, t.y, angle));
+// v26.95: `state`, when given, supplies each creature's elevation (a
+// cylinder's height) and leaves the caster out of an area that starts at
+// them (CONTRACT 11mm)
+function tokensInSpellArea(spell, center, tokensOnMap, angle = 0, { state = null, casterId = null } = {}) {
+  const fromCaster = !!(casterId && areaSpecOf(spell?.area?.shape, spell?.area?.anchor)?.originAtCaster);
+  return (tokensOnMap || []).filter(t => !(fromCaster && t.entityId === casterId)
+    && spellAreaContains(spell, center.x, center.y, t.x, t.y, angle, state?.entities?.[t.entityId]?.elevation));
 }
 // v8.13: a spell's damage can now be several typed components (2d6 fire +
 // 1d8 radiant). Reads both the new `parts` array and the legacy single shape.
@@ -33641,7 +33866,7 @@ function parseAttacksFromAbilities(text) {
 // (reset on a long rest) and sets concentration.
 const SPELL_LEVELS = ['Cantrip', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 const SPELL_SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
-const SPELL_AREAS = [['none', 'Single target'], ['sphere', 'Sphere / radius'], ['cube', 'Cube'], ['line', 'Line / beam'], ['cylinder', 'Cylinder']];
+const SPELL_AREAS = [['none', 'Single target'], ['sphere', 'Sphere / radius'], ['cube', 'Cube'], ['line', 'Line / beam'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['emanation', 'Emanation (around the caster)']];  // v26.95: cone and emanation could not be chosen (11mm)
 const SPELL_DURATIONS = [['instant', 'Instant (once)'], ['startTurn', 'Each turn (start)'], ['endTurn', 'Each turn (end)']];
 // v8.26: SUMMONING. A spell may conjure one or more GROUPS of creatures, each
 // with its own quantity and stat block (either an inline custom sheet, or a DM
@@ -33925,23 +34150,15 @@ function circlePolygon(cx, cy, radiusPx, segments = 28) {
 // v8.42: a polygon matching the spell's area SHAPE (circle / cube / line), so a
 // lingering zone collides with exactly the squares the spell covers - a Wall of
 // Fire leaves a long thin rectangle, not a circle.
+// v26.95: drawn by `areaGeometry`, so a zone is the shape the hit test
+// tests, at the dimensions it was cast with. A cone zone was a circle and a
+// line zone was 5 ft wide whatever the spell said. (CONTRACT 11mm)
 function spellAreaPolygon(spell, cx, cy, angle = 0) {
-  const shape = spell?.area?.shape || 'sphere';
-  const sizePx = Math.max(0, Number(spell?.area?.size) || 0) * PX_PER_FOOT;
-  if (sizePx <= 0) return null;
-  if (shape === 'line') {
-    const halfW = 2.5 * PX_PER_FOOT; // 5 ft wide beam, matching spellAreaContains
-    const c = Math.cos(angle), s = Math.sin(angle);
-    // corners in local space (along = 0..sizePx, across = +/-halfW) rotated by angle
-    const local = [[0, -halfW], [sizePx, -halfW], [sizePx, halfW], [0, halfW]];
-    return local.map(([lx, ly]) => [Math.round(cx + lx * c - ly * s), Math.round(cy + lx * s + ly * c)]);
-  }
-  if (shape === 'cube') {
-    const h = sizePx / 2;
-    return [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]].map(([x, y]) => [Math.round(x), Math.round(y)]);
-  }
-  // sphere / cylinder / fallback: a circle of the given radius
-  return circlePolygon(cx, cy, sizePx);
+  const area = spell?.area || {};
+  const shape = AREA_DIM_FIELDS[area.shape] ? area.shape : 'sphere';
+  const g = areaGeometry(shape, areaDimsOf({ ...area, shape }), cx, cy, angle, area.anchor || null);
+  if (!g) return null;
+  return g.kind === 'circle' ? circlePolygon(cx, cy, g.r) : g.points;
 }
 // Build a lingering hazard zone from a cast spell. The zone matches the spell's
 // shape, damages on the triggers the spell specifies (on entry / start of turn /
@@ -34014,6 +34231,38 @@ function migrateSpellZones(e) {
   });
   return changed ? { ...e, spellbook: next } : e;
 }
+// v26.95: six library spells had the wrong 2014 area (CONTRACT 11mm). A
+// spellbook copy that still holds the OLD printed area gains the corrected
+// one; a copy whose area was edited (any other shape or size, or a width,
+// height or anchor already set) is left alone.
+const SPELL_AREA_CORRECTIONS = {
+  'create bonfire':   { was: { shape: 'sphere', size: 5 } },
+  'thunderwave':      { was: { shape: 'cube', size: 15 } },
+  'spirit guardians': { was: { shape: 'sphere', size: 15 } },
+  'wall of fire':     { was: { shape: 'line', size: 60 } },
+  'ice storm':        { was: { shape: 'sphere', size: 20 } },
+  'flame strike':     { was: { shape: 'sphere', size: 10 } },
+};
+function migrateSpellAreas(e) {
+  const book = e?.spellbook;
+  if (!Array.isArray(book) || !book.length) return e;
+  const lib = typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : [];
+  let changed = false;
+  const next = book.map(sp => {
+    const key = String(sp?.name || '').toLowerCase();
+    const fix = SPELL_AREA_CORRECTIONS[key];
+    const a = sp?.area;
+    if (!fix || !a || a.shape !== fix.was.shape || Number(a.size) !== fix.was.size
+      || 'width' in a || 'height' in a || 'anchor' in a) return sp;
+    const l = lib.find(x => String(x?.name || '').toLowerCase() === key);
+    if (!l?.area) return sp;
+    changed = true;
+    const { shape, size, width, height, anchor } = l.area;
+    return { ...sp, area: { ...a, shape, size,
+      ...(width != null ? { width } : {}), ...(height != null ? { height } : {}), ...(anchor ? { anchor } : {}) } };
+  });
+  return changed ? { ...e, spellbook: next } : e;
+}
 // v26.75: a zone is ALL the spell does - nothing for the area resolver to
 // roll, so neither cast path opens it (CONTRACT 11lr)
 function spellIsZoneOnly(spell) {
@@ -34033,7 +34282,14 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
   // the player cast.
   // v26.60: as the cast's Metamagic changed it - an Extended zone lingered
   // for its printed turns, because this read the spellbook's copy (11lc)
-  const spell = applyMetamagic(areaSpells.find(s => s.id === spellId || s.name === spellId) || areaSpells[0], preset?.metamagic);
+  // v26.95: at the dimensions the caster placed, or the GM's override of
+  // them below (CONTRACT 11mm)
+  const [gmDims, setGmDims] = useState(null);
+  const spell0 = applyMetamagic(areaSpells.find(s => s.id === spellId || s.name === spellId) || areaSpells[0], preset?.metamagic);
+  // the size at the cast level (an upcast Fog Cloud is 40 ft), unless the
+  // caster or the GM set one
+  const scaledArea = spell0 ? scaleSpell(spell0, { slotLevel: Number(preset?.castAtLevel) || spell0.level || 0, casterLevel: state.entities[casterId]?.level || 1 })?.area : null;
+  const spell = spellWithAreaDims(spell0, gmDims || preset?.areaDims || (scaledArea ? areaDimsOf(scaledArea) : null));
   // v9.72: the level the HOST authorized, so an upcast rolls its upcast dice.
   // Without it the resolver used the spell's base level and an upcast Fireball
   // did 8d6 after paying for a level 5 slot.
@@ -34071,13 +34327,13 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
     // would have made it say "shielded" about a creature this then hit, so
     // both ask `areaTokenShielded` now and cannot disagree. (CONTRACT 11is)
     const caught = [], covered = [];
-    for (const t of tokensInSpellArea(spell, center, onMap, angle)) {
+    for (const t of tokensInSpellArea(spell, center, onMap, angle, { state, casterId })) {
       (areaTokenShielded(state, mapId, center, t).blocked ? covered : caught).push(t);
     }
     setShielded(covered.map(t => ({ tokenId: t.id, name: state.entities[t.entityId]?.name || '?' })));
     const inArea = caught;
     // v8.12: show the templated area on the map (synced to everyone on it).
-    dispatch({ type: 'SPELL_TEMPLATE_SET', template: { shape: spell.area.shape, size: spell.area.size, x: center.x, y: center.y, angle, mapId, color: spell.color || caster?.color || '#b06bd6', ts: Date.now(), linger: spellLingers(spell) } });
+    dispatch({ type: 'SPELL_TEMPLATE_SET', template: { shape: spell.area.shape, size: spell.area.size, dims: areaDimsOf(spell.area), anchor: spell.area.anchor || null, x: center.x, y: center.y, angle, mapId, color: spell.color || caster?.color || '#b06bd6', ts: Date.now(), linger: spellLingers(spell) } });
     setDoneIds(new Set());
     setQIndex(-1);
     setHits(inArea.map(t => {
@@ -34091,6 +34347,12 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
   };
   // v8.14: when opened from click-to-place aiming, find targets immediately.
   useEffect(() => { if (preset && spell && center) roll(); /* eslint-disable-next-line */ }, []);
+  // v26.95: the GM's size override finds the targets again, until the
+  // rolling starts (CONTRACT 11mm)
+  useEffect(() => {
+    if (gmDims && hits !== null && qIndex === -1 && doneIds.size === 0) roll();
+    // eslint-disable-next-line
+  }, [gmDims]);
   const close = () => { dispatch({ type: 'SPELL_TEMPLATE_CLEAR' }); onClose(); };
 
   // Targets that need a roll (cinematic) vs. those applied directly (heal / auto).
@@ -34219,14 +34481,21 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
                 </select>
               </label>
               <label>Spell
-                <select value={spell?.id || ''} onChange={e => { setSpellId(e.target.value); setHits(null); setQIndex(-1); }}>
-                  {areaSpells.map(s => <option key={s.id} value={s.id}>{s.name} ({s.area.shape} {s.area.size}ft)</option>)}
+                <select value={spell?.id || ''} onChange={e => { setSpellId(e.target.value); setGmDims(null); setHits(null); setQIndex(-1); }}>
+                  {areaSpells.map(s => <option key={s.id} value={s.id}>{s.name} ({s.area.shape} {areaDimsLabel(s.area.shape, areaDimsOf(s.area))})</option>)}
                 </select>
               </label>
             </div>
             <div className="settings-hint" style={{ marginBottom: 8 }}>
               {preset ? 'Aimed area' : <>Centered on <b>{state.entities[centerToken?.entityId]?.name || 'this token'}</b></>} · save DC {spellSaveDcOf(caster)}
             </div>
+            {/* v26.95: the GM overrides the area's size (11mm) */}
+            {spell?.area && (
+              <AreaDimsEditor shape={spell.area.shape} dims={areaDimsOf(spell.area)}
+                printed={scaledArea ? areaDimsOf(scaledArea) : null}
+                disabled={qIndex >= 0 || doneIds.size > 0}
+                onChange={setGmDims} />
+            )}
             {!hits && <button className="btn primary" onClick={roll} disabled={!spell}>◎ Find targets</button>}
             {hits && (
               <>
@@ -34817,7 +35086,11 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
                 <div className="spell-row">
                   <label>When<select value={s.duration} onChange={e => patch(s.id, { duration: e.target.value })}>{SPELL_DURATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
                   <label>Area<select value={s.area?.shape || 'none'} onChange={e => patchSub(s.id, 'area', { shape: e.target.value })}>{SPELL_AREAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                  {s.area?.shape !== 'none' && <label>Size ft<input className="spell-num" type="number" min="0" max="200" value={s.area.size} onChange={e => patchSub(s.id, 'area', { size: Math.max(0, Number(e.target.value) || 0) })} /></label>}
+                  {s.area?.shape !== 'none' && <label>Size ft<input className="spell-num" type="number" min="0" max="1000" value={s.area.size} onChange={e => patchSub(s.id, 'area', { size: Math.max(0, Number(e.target.value) || 0) })} /></label>}
+                  {/* v26.95: a line's width and a cylinder's height are the
+                      spell's printed defaults too (CONTRACT 11mm) */}
+                  {s.area?.shape === 'line' && <label>Width ft<input className="spell-num" type="number" min="1" max="1000" value={s.area.width ?? AREA_LINE_WIDTH_FT} onChange={e => patchSub(s.id, 'area', { width: Math.max(1, Number(e.target.value) || AREA_LINE_WIDTH_FT) })} /></label>}
+                  {s.area?.shape === 'cylinder' && <label>Height ft<input className="spell-num" type="number" min="0" max="1000" placeholder="any" value={s.area.height ?? ''} onChange={e => patchSub(s.id, 'area', { height: Number(e.target.value) > 0 ? Number(e.target.value) : null })} /></label>}
                 </div>
                 {/* v8.32: a damaging area can be left as a persistent zone (Summon Flame). */}
                 {s.area?.shape !== 'none' && Number(s.area?.size) > 0 && s.dmg?.on && (
@@ -43733,7 +44006,8 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
     const preset = areaResolvePresetFrom(state.pendingAreaResolve);
     if (preset) setAreaResolvePreset(preset);
   }, [state.pendingAreaResolve?.ts]);
-  const aimSpellObj = aimingSpell ? (state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId) : null;
+  // v26.95: at the dimensions chosen in the aiming banner (CONTRACT 11mm)
+  const aimSpellObj = aimingSpell ? spellWithAreaDims((state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId), aimingSpell.areaDims || null) : null;
   // v8.14: single-target casting - {casterId, spellId} while picking a target token.
   const [castTargeting, setCastTargeting] = useState(null);
   const [interactingId, setInteractingId] = useState(null); // v8.17: DM object interaction
@@ -45516,52 +45790,64 @@ function MovementOverlay({ state, tokenId, preview = null, region = null, bounds
   );
 }
 
+// v26.95: THE area-size control: one field per dimension of the shape, the
+// spell's printed values as the defaults and a reset back to them. Used by
+// the caster's placement step, the GM's aiming banner and the GM's area
+// resolver. (CONTRACT 11mm)
+function AreaDimsEditor({ shape, dims, printed = null, onChange, disabled = false }) {
+  const fields = AREA_DIM_FIELDS[shape];
+  if (!fields || typeof onChange !== 'function') return null;
+  const base = printed || dims;
+  const edited = fields.some(f => (dims?.[f] ?? null) !== (base?.[f] ?? null));
+  const set = (f, raw) => {
+    const v = String(raw).trim();
+    if (f === 'height' && v === '') { onChange(sanitizeAreaDims(shape, { ...dims, height: null }, base)); return; }
+    onChange(sanitizeAreaDims(shape, { ...dims, [f]: v }, base));
+  };
+  return (
+    <div className="area-dims" role="group" aria-label="Area size">
+      {fields.map(f => (
+        <label key={f} className="area-dims-field">
+          <span>{f === 'height' ? 'Height' : f[0].toUpperCase() + f.slice(1)}</span>
+          {disabled
+            ? <span className="mono">{dims?.[f] ?? '-'}</span>
+            : <LiveInput type="number" className="area-dims-input" value={dims?.[f] ?? ''}
+                placeholder={f === 'height' ? 'any' : ''}
+                aria-label={`${f === 'height' ? 'Height' : f[0].toUpperCase() + f.slice(1)} in feet`}
+                onCommit={(v) => set(f, v)} />}
+          <span className="area-dims-unit">ft</span>
+        </label>
+      ))}
+      {edited && !disabled && (
+        <button type="button" className="btn xs ghost" onClick={() => onChange(sanitizeAreaDims(shape, base, base))}
+          title="Back to the spell's printed size">Reset</button>
+      )}
+    </div>
+  );
+}
+// v26.95: one SVG element for an `areaGeometry` outline, so every layer that
+// draws an area draws the same shape. (CONTRACT 11mm)
+function AreaShapeSvg({ geom, ...rest }) {
+  if (!geom) return null;
+  if (geom.kind === 'circle') return <circle cx={geom.cx} cy={geom.cy} r={geom.r} {...rest} />;
+  return <polygon points={geom.points.map(p => p.join(',')).join(' ')} {...rest} />;
+}
 function AreaPreviewOverlay({ state, placement, bounds }) {
   if (!placement || !bounds) return null;
   const pv = areaPreview(state, placement);
   if (!pv?.placed) return null;
 
   const { x, y } = pv.origin;
-  const sizePx = (Number(placement.sizeFt) || 0) * PX_PER_FOOT;
-  const deg = (placement.angle || 0) * 180 / Math.PI;
   // an illegal placement is drawn in warning colours rather than hidden - the
   // player should see where they aimed and why it is refused
-  const stroke = pv.legal ? '#c9a34a' : '#b43c3c';
-  const fill = pv.legal ? 'rgba(201,163,74,0.18)' : 'rgba(180,60,60,0.16)';
-
-  const shapeEl = () => {
-    switch (placement.shape) {
-      case 'sphere': case 'cylinder': case 'emanation':
-        return <circle cx={x} cy={y} r={sizePx} fill={fill} stroke={stroke} strokeWidth="2"
-          strokeDasharray={placement.shape === 'emanation' ? '6 4' : undefined} />;
-      case 'cube':
-        return <rect x={x - sizePx / 2} y={y - sizePx / 2} width={sizePx} height={sizePx}
-          fill={fill} stroke={stroke} strokeWidth="2" />;
-      case 'line': {
-        const halfW = 2.5 * PX_PER_FOOT;
-        return (
-          <g transform={`translate(${x},${y}) rotate(${deg})`}>
-            <rect x={0} y={-halfW} width={sizePx} height={halfW * 2}
-              fill={fill} stroke={stroke} strokeWidth="2" />
-          </g>
-        );
-      }
-      case 'cone': {
-        // the wedge the geometry actually tests: half-angle either side
-        const half = CONE_HALF_ANGLE;
-        const ax = sizePx * Math.cos(-half), ay = sizePx * Math.sin(-half);
-        const bx = sizePx * Math.cos(half), by = sizePx * Math.sin(half);
-        return (
-          <g transform={`translate(${x},${y}) rotate(${deg})`}>
-            <path d={`M 0 0 L ${ax} ${ay} A ${sizePx} ${sizePx} 0 0 1 ${bx} ${by} Z`}
-              fill={fill} stroke={stroke} strokeWidth="2" />
-          </g>
-        );
-      }
-      default:
-        return null;
-    }
-  };
+  const stroke = pv.legal ? 'var(--accent)' : 'var(--critical)';
+  const fill = pv.legal ? 'color-mix(in srgb, var(--accent) 18%, transparent)' : 'color-mix(in srgb, var(--critical) 16%, transparent)';
+  // v26.95: the outline `areaContains` tests, at the placement's dimensions
+  const geom = areaGeometry(placement.shape, pv.dims, x, y, placement.angle || 0, placement.anchor);
+  const shapeEl = () => (
+    <AreaShapeSvg geom={geom} style={{ fill, stroke }} strokeWidth="2"
+      strokeDasharray={placement.shape === 'emanation' ? '6 4' : undefined} />
+  );
 
   return (
     <svg className="area-preview-layer" xmlns="http://www.w3.org/2000/svg"
@@ -45571,7 +45857,7 @@ function AreaPreviewOverlay({ state, placement, bounds }) {
       aria-hidden="true">
       {shapeEl()}
       {/* the origin, so a caster-centred shape is not ambiguous */}
-      <circle cx={x} cy={y} r={4} fill={stroke} />
+      <circle cx={x} cy={y} r={4} style={{ fill: stroke }} />
       {/* every token the AREA SERVICE says is caught, ringed. Reading this from
           the service rather than re-testing the geometry is what keeps the
           highlight honest. */}
@@ -46719,9 +47005,13 @@ function DmCastBanner({ state, targeting = null, aiming = null, spell, onChange,
   if (!aiming) return null;
   return (
     <div className="aim-banner">
-      🪄 Aiming <b>{spell.name || 'spell'}</b> ({spell.area?.shape} {spell.area?.size}ft):
-      {spell.area?.shape === 'line' ? ' click an origin, then click a direction.' : ' click the centre point.'}
+      🪄 Aiming <b>{spell.name || 'spell'}</b> ({spell.area?.shape} {areaDimsLabel(spell.area?.shape, areaDimsOf(spell.area))}):
+      {areaSpecOf(spell.area?.shape, spell.area?.anchor)?.rotatable ? ' click an origin, then click a direction.' : ' click the centre point.'}
       <button className="btn sm ghost" onClick={onCancel}>Cancel</button>
+      {/* v26.95: the GM sets the area's size before placing it (11mm) */}
+      <AreaDimsEditor shape={spell.area?.shape} dims={areaDimsOf(spell.area)}
+        printed={aiming.printedDims || null}
+        onChange={(d) => onChange?.({ ...aiming, areaDims: d, printedDims: aiming.printedDims || areaDimsOf(spell.area) })} />
       {!aiming.continuationId && (
         <MetamagicPicker state={state} casterId={aiming.casterId} spell={spell} castLevel={spell.level}
           value={aiming.metamagic || null} onChange={(v) => onChange?.({ ...aiming, metamagic: v })} />
@@ -46920,7 +47210,7 @@ function CastFlow({ state, casterId, spell: baseSpell, onSubmit, onCancel, pendi
   );
 }
 // --- The area placement overlay --------------------------------------------------
-function AreaFlow({ state, placement, onMove, onRotate, onConfirm, onCancel, pending = false, result = null, metamagic = null }) {
+function AreaFlow({ state, placement, onMove, onRotate, onDims = null, onConfirm, onCancel, pending = false, result = null, metamagic = null }) {
   const pv = areaPreview(state, placement);
   if (!pv) return null;
   const onKeyDown = (e) => {
@@ -46939,6 +47229,8 @@ function AreaFlow({ state, placement, onMove, onRotate, onConfirm, onCancel, pen
         onConfirm={onConfirm} confirmLabel="Cast here"
         canConfirm={!!pv.canConfirm} confirmHint={pv.hint}
       >
+        {/* v26.95: the size, the spell's printed one by default (11mm) */}
+        <AreaDimsEditor shape={placement.shape} dims={pv.dims} printed={pv.printedDims} onChange={onDims} disabled={pending} />
         {!pv.placed ? (
           <div className="wf-empty">{pv.hint}</div>
         ) : (
@@ -47424,7 +47716,6 @@ function WorkflowHost({ state, entityId, peerId, active, onSubmit, onCancel,
   // v9.45: the movement preview, so the confirmed payload can carry the real
   // destination rather than nothing at all
   movePreviewOf = null }) {
-  const [areaPlacement, setAreaPlacement] = useState(null);
   const [contestMode, setContestMode] = useState('prone');
   if (!active) return null;
   // v9.41: every flow receives the host's answer and the pending flag, so a
@@ -47458,16 +47749,10 @@ function WorkflowHost({ state, entityId, peerId, active, onSubmit, onCancel,
         slotId: active.slotId || active.props?.slotId || null,
         ...(mmChoice?.key ? { metamagic: [mmChoice.key], metamagicTargets: [...(mmChoice.ids || [])] } : {}),
       };
-      const base = areaPlacement || makeAreaPlacement({
-        casterId: entityId, shape: active.props.shape, sizeFt: active.props.sizeFt,
-        rangeFt: spellReachFt(applyMetamagic(active.props.spell, mmChoice?.key ? [mmChoice.key] : [])),
-        sourceName: active.props.spell?.name, slotLevel: active.props.spell?.level });
-      // v9.35: a map click positions the preview. The clicked point wins over
-      // the stored origin, so dragging around the map keeps updating it - and
-      // still commits only on Confirm.
-      // a rotatable shape is aimed; everything else is positioned
-      const placed = areaPoint ? areaPlacementAt(base, areaPoint) : base;
-      const p = areaAim ? areaAimAt(state, placed, areaAim) : placed;
+      // v9.35: a map click positions the preview; it commits only on Confirm.
+      // v26.95: one builder for this panel and the map (CONTRACT 11mm)
+      const p = workflowAreaPlacement(state, entityId,
+        { ...active, pointer: areaPoint || active.pointer || null, destination: areaAim || active.destination || null });
       // v9.45: the payload carries the SPELL and its casting choices, not
       // just where the circle sits. Without them the host had nothing to cast.
       const affected = areaSpell ? areaPreview(state, p)?.affected?.map(t => t.tokenId) || [] : [];
@@ -47481,8 +47766,9 @@ function WorkflowHost({ state, entityId, peerId, active, onSubmit, onCancel,
       return <AreaFlow {...common} placement={p}
         metamagic={areaSpell ? { state, casterId: entityId, spell: areaSpell, castLevel: plan.castLevel ?? areaSpell.level,
           value: mmChoice, onChange: (choice) => onSubmit?.({ kind: '__metamagicChoice', choice }) } : null}
-        onMove={(pt) => setAreaPlacement(areaPlacementAt(p, pt))}
-        onRotate={(n) => setAreaPlacement(areaRotate(p, n))}
+        onMove={(pt) => onSubmit?.({ kind: '__areaPoint', point: pt })}
+        onRotate={(n) => onSubmit?.({ kind: '__areaAngle', angle: areaRotate(p, n).angle })}
+        onDims={(d) => onSubmit?.({ kind: '__areaDims', dims: d })}
         onConfirm={() => onSubmit?.(isTeleportFlow
           ? { kind: 'cast', ...plan, point: p.origin ? { x: p.origin.x, y: p.origin.y } : null,
               txVersion: TRANSACTION_VERSIONS.spell }
@@ -48202,7 +48488,8 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
   const areaPoint = ui.workflow?.flow === 'area' ? ui.workflow.pointer : null;
   const setAreaPoint = (pt) => uiDispatch({ type: 'UI_WORKFLOW_POINTER', point: pt });
   const areaAim = ui.workflow?.flow === 'area' ? ui.workflow.destination : null;
-  const setAreaAim = (pt) => uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { destination: pt } });
+  // v26.95: aiming on the map replaces a turn made with the buttons (11mm)
+  const setAreaAim = (pt) => uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { destination: pt, areaAngle: null } });
   const movePoint = ui.workflow?.flow === 'movement' ? ui.workflow.pointer : null;
   const setMovePoint = (pt) => {
     // v9.51: record the ACCEPTED destination alongside the cursor, so a
@@ -48245,7 +48532,8 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
     : { type: 'UI_CLOSE_MODAL' });
   const [showRequestCheck, setShowRequestCheck] = useState(false); // v8.19: player check request
   // v8.20: players can now aim their own area spells (resolved by the host).
-  const aimSpellObj = aimingSpell ? (state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId) : null;
+  // v26.95: at the dimensions chosen in the aiming banner (CONTRACT 11mm)
+  const aimSpellObj = aimingSpell ? spellWithAreaDims((state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId), aimingSpell.areaDims || null) : null;
   const castTargetSpell = castTargeting ? (state.entities[castTargeting.casterId]?.spellbook || []).find(s => s.id === castTargeting.spellId) : null;
   // v8.27: ask the host to conjure this spell's creatures (it validates + builds).
   const doSummon = (casterId, spellId) => {
@@ -48742,6 +49030,20 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
       return;
     }
     // v26.53: the area flow's Metamagic choice is kept on the workflow (11kv)
+    // v26.95: the area flow's size, turn and point live on the workflow, so
+    // the map preview reads the same placement (CONTRACT 11mm)
+    if (payload.kind === '__areaDims') {
+      uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { areaDims: payload.dims || null } });
+      return;
+    }
+    if (payload.kind === '__areaAngle') {
+      uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { areaAngle: Number(payload.angle) || 0 } });
+      return;
+    }
+    if (payload.kind === '__areaPoint') {
+      uiDispatch({ type: 'UI_WORKFLOW_POINTER', point: payload.point || null });
+      return;
+    }
     if (payload.kind === '__metamagicChoice') {
       uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { metamagicChoice: payload.choice || null } });
       return;
@@ -49121,16 +49423,14 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
                   mode: activeWorkflow.props?.mode || 'walk',
                   actorPeerId: myPeerId, withRegion: true, stepFt: 5, maxRings: 8 })
               : null}
-            areaPlacementPreview={activeWorkflow?.flow === 'area' && areaPoint
-              ? areaPlacementAt(makeAreaPlacement({
-                  casterId: claimedEntity?.id, shape: activeWorkflow.props.shape,
-                  sizeFt: activeWorkflow.props.sizeFt,
-                  rangeFt: spellReachFt(activeWorkflow.props.spell) }), areaPoint)
+            areaPlacementPreview={activeWorkflow?.flow === 'area' && claimedEntity
+              ? workflowAreaPlacement(state, claimedEntity.id, activeWorkflow)
               : null}
             /* v9.37: a rotatable shape is AIMED by the click, not moved -
                its origin is the caster. */
             onAimArea={activeWorkflow?.flow === 'area'
-              && AREA_SHAPES[activeWorkflow.props.shape]?.rotatable
+              && areaSpecOf(activeWorkflow.props.shape, activeWorkflow.props.spell?.area?.anchor)?.originAtCaster
+              && areaSpecOf(activeWorkflow.props.shape, activeWorkflow.props.spell?.area?.anchor)?.rotatable
               ? (pt) => setAreaAim(pt)
               : null}
             onPlaceToken={activeWorkflow?.flow === 'placement'
@@ -49183,7 +49483,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
             rangeHighlight={state.rangeHighlight}
             aimSpell={aimSpellObj}
             aimCasterPos={aimingSpell ? (() => { const t = Object.values(state.tokens || {}).find(tk => tk.entityId === aimingSpell.casterId && tk.mapId === currentMapId); return t ? { x: t.x, y: t.y } : null; })() : null}
-            onAimResolve={({ center, angle }) => { playerActionSender?.({ type: 'cast_area', payload: { casterId: aimingSpell.casterId, spellId: aimingSpell.spellId, center, angle, mapId: currentMapId } }); setAimingSpell(null); }}
+            onAimResolve={({ center, angle }) => { playerActionSender?.({ type: 'cast_area', payload: { casterId: aimingSpell.casterId, spellId: aimingSpell.spellId, center, angle, mapId: currentMapId, areaDims: aimingSpell.areaDims || null } }); setAimingSpell(null); }}
             onAimCancel={() => setAimingSpell(null)}
             pickTargetMode={!!castTargeting}
             onPickTarget={(entityId) => {
@@ -49369,9 +49669,13 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
           )}
           {aimingSpell && aimSpellObj && (
             <div className="aim-banner">
-              🪄 Aiming <b>{aimSpellObj.name || 'spell'}</b> ({aimSpellObj.area.shape} {aimSpellObj.area.size}ft):
-              {aimSpellObj.area.shape === 'line' ? ' click an origin, then a direction.' : ' click the centre point.'}
+              🪄 Aiming <b>{aimSpellObj.name || 'spell'}</b> ({aimSpellObj.area.shape} {areaDimsLabel(aimSpellObj.area.shape, areaDimsOf(aimSpellObj.area))}):
+              {areaSpecOf(aimSpellObj.area.shape, aimSpellObj.area.anchor)?.rotatable ? ' click an origin, then a direction.' : ' click the centre point.'}
               <button className="btn sm ghost" onClick={() => setAimingSpell(null)}>Cancel</button>
+              {/* v26.95 (11mm) */}
+              <AreaDimsEditor shape={aimSpellObj.area.shape} dims={areaDimsOf(aimSpellObj.area)}
+                printed={aimingSpell.printedDims || null}
+                onChange={(d) => setAimingSpell({ ...aimingSpell, areaDims: d, printedDims: aimingSpell.printedDims || areaDimsOf(aimSpellObj.area) })} />
             </div>
           )}
 
@@ -51441,7 +51745,9 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
           pushSoon();
           return;
         }
-        dispatch({ type: 'AREA_RESOLVE_SET', pending: { casterId, spellId, center: { x: center.x, y: center.y }, angle: angle || 0, mapId, ts: Date.now() } });
+        // v26.95: the aimed dimensions, clamped to this spell's shape (11mm)
+        const areaDims = action.payload?.areaDims ? sanitizeAreaDims(spell.area.shape, action.payload.areaDims, areaDimsOf(spell.area)) : null;
+        dispatch({ type: 'AREA_RESOLVE_SET', pending: { casterId, spellId, center: { x: center.x, y: center.y }, angle: angle || 0, mapId, areaDims, ts: Date.now() } });
         pushSoon();
         return;
       }
