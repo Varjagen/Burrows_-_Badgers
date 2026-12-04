@@ -42427,7 +42427,7 @@ function requestSummary(state, r) {
   // v26.99 (CONTRACT 11mq)
   if (r.kind === 'familiar_control') {
     const nm = state.entities?.[r.payload?.entityId]?.name || r.payload?.entityName || 'a familiar';
-    return { icon: '\u2726', title: 'Familiar control', detail: `wants to control ${nm}`, acceptLabel: 'Approve', rejectLabel: 'Deny' };
+    return { icon: '\u2726', title: 'Familiar', detail: `wants to control ${nm}`, acceptLabel: 'Approve', rejectLabel: 'Deny' };
   }
   // v26.96: the whole sheet is shown with it (CONTRACT 11mn)
   if (r.kind === 'character_review') {

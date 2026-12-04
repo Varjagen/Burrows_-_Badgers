@@ -145,7 +145,7 @@ describe('The GM approves or denies', () => {
     const { s } = pending();
     const m = mount(s);
     try {
-      assert.match(m.html, /Familiar control/);
+      assert.match(m.html, /"Familiar"/);
       assert.match(m.html, /wants to control Squeak/);
       assert.ok(m.byText('Approve') && m.byText('Deny'));
     } finally { m.unmount(); }
@@ -176,7 +176,7 @@ describe('The player sees how their ask stands', () => {
     const r = { ...Object.values(s.pendingRequests)[0], status };
     return A.playerRequestRow(s, r);
   };
-  test('pending', () => { const r = row('submitted'); assert.equal(r.answer, 'Waiting'); assert.match(r.label, /Squeak/); assert.equal(r.withdrawable, true); });
+  test('pending', () => { const r = row('submitted'); assert.equal(r.answer, 'Waiting'); assert.equal(r.label, 'Familiar: control Squeak'); assert.equal(r.withdrawable, true); });
   test('approved', () => assert.equal(row('accepted').answer, 'Approved'));
   test('denied', () => assert.equal(row('rejected').answer, 'Declined'));
   test('the player’s own copy carries their request, and nobody else’s', () => {

@@ -352,7 +352,7 @@ checked either.
 - `claim_familiar` -> `hostFamiliarClaimActions`: a `familiar_control`
   request (`payload: { entityId, entityName }`), or a whisper with the
   reason. A repeat while one is live sends nothing. The GM is toasted.
-- `DMRequestsOverlay` shows it as a corner card, Approve / Deny.
+- `DMRequestsOverlay` shows it as a corner card titled "Familiar", Approve / Deny.
   Approve -> `familiarControlApproveActions`: the check runs again against
   the state now; it passes -> `CLAIM_FAMILIAR` + accepted, fails ->
   rejected with the reason toasted to the GM.
