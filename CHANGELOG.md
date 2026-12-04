@@ -3,6 +3,32 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.96 - characters entered by hand
+
+### Added
+- **Enter a character by hand.** Character creation offers "Enter by hand"
+  next to the rolled path. The player types the final ability scores, hit
+  point maximum, level, class, race, background and story. Each number is
+  checked against its range (scores 1 to 30, level 1 to 20, hit points 1 to
+  999); rolling rules such as 4d6 or the hit-die band are not applied.
+  (CONTRACT 11mn)
+- **The GM reviews the whole sheet first.** A hand-entered character is not
+  created when the player presses Send. The GM gets a centred review showing
+  the full character sheet, read only, with every tab, and chooses "Approve
+  and create" or "Send back". Approving creates exactly that sheet and gives
+  it to the player; sending it back keeps the player's approval to make a
+  character, so they can fix it and send it again. The player sees whether
+  the sheet is waiting, sent back or timed out, and can withdraw it to edit.
+  (11mn)
+- **Hand-entered characters are marked.** The GM sees a "Hand-entered" note
+  on the sheet from then on. The player can see the field but only the GM
+  can change it. (11mn)
+
+### Unchanged
+- The GM still approves a new character before the builder opens, and the
+  host refuses a hand-entered sheet without that approval, from a player who
+  already has a character, or with numbers out of range. The rolled path is
+  unchanged.
 ## v26.95 - area shapes are freely sized
 
 ### Changed

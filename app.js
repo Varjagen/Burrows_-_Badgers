@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.95";
+const APP_VERSION = "26.96";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -6195,7 +6195,7 @@ function expiredRequests(pendingRequests, now = Date.now(), ttlMs = null) {
 // v26.61: a question for the GM is answered when the table reaches it, not
 // within two minutes; it lasts ten (CONTRACT 11ld)
 const RULING_TTL_MS = 10 * 60 * 1000;
-function requestTtlMs(kind) { return kind === 'ruling' ? RULING_TTL_MS : REQUEST_TTL_MS; }
+function requestTtlMs(kind) { return kind === 'ruling' ? RULING_TTL_MS : kind === 'character_review' ? CHARACTER_REVIEW_TTL_MS : REQUEST_TTL_MS; }
 // v26.61: "Ask the GM": a player's free-text question for a ruling - can I
 // swing from the chandelier, does the guard see me - the manual path for
 // everything the rules engine does not decide. Validated on the host: text
@@ -6222,13 +6222,17 @@ function rulingRequestData(state, peerId, data) {
 // A join request is not the player's to withdraw, and a damage, healing or
 // condition request has already started its scene. (CONTRACT 11le)
 const WITHDRAWABLE_REQUEST_KINDS = ['ruling', 'stat_change', 'level_change', 'place_token', 'hp_change',
-  'build_change', 'new_character', 'turn_correction', 'end_turn'];
+  'build_change', 'new_character', 'turn_correction', 'end_turn', 'character_review'];
 function playerWithdrawActions(state, peerId, { id = null, kind = null } = {}) {
   const mine = Object.values(state?.pendingRequests || {}).filter(r => r && r.peerId === peerId);
   const r = id ? mine.find(x => x.id === id) : mine.filter(x => x.kind === kind).sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
   if (!r || !WITHDRAWABLE_REQUEST_KINDS.includes(r.kind)) return [];
   const status = normalizeRequestStatus(r.status);
-  if (r.kind === 'new_character' && status === REQUEST_STATUS.ACCEPTED) return [{ type: 'REQUEST_REMOVE', id: r.id }];
+  if (r.kind === 'new_character' && status === REQUEST_STATUS.ACCEPTED) {
+    // v26.96: and a hand-entered sheet waiting on it is withdrawn too (11mn)
+    const review = liveCharacterReview(state, peerId);
+    return [{ type: 'REQUEST_REMOVE', id: r.id }, ...(review ? [{ type: 'REQUEST_RESOLVE', id: review.id, status: REQUEST_STATUS.CANCELLED }] : [])];
+  }
   if (requestStatusIsTerminal(status)) return [];
   const who = r.playerName || 'A player';
   return [
@@ -6290,6 +6294,172 @@ function newCharacterGrantView(request, opts = {}) {
       return { state: NEW_CHARACTER_GRANT.WAITING,
         text: 'Sent to the DM - waiting for approval\u2026', canAsk: false, busy: true };
   }
+}
+
+// ============================================================================
+// v26.96: A CHARACTER ENTERED BY HAND (CONTRACT 11mn)
+// ----------------------------------------------------------------------------
+// Players with a character on paper type its numbers in. The GM's approval of
+// the new-character request still opens the builder (the grant), and the
+// finished numbers go back to the GM, who sees the whole sheet and approves
+// it or sends it back, before anything is created. Ranges are checked; the
+// rolling rules (4d6 drop lowest, the HP band) are not. The character is
+// marked `handEntered`, a field only the GM can change.
+// ============================================================================
+const MANUAL_CHARACTER_LIMITS = { score: [1, 30], level: [1, 20], hp: [1, 999], speed: [0, 200] };
+const CHARACTER_REVIEW_TTL_MS = 60 * 60 * 1000;   // the GM reads a whole sheet
+// What is wrong with a hand-entered payload, in words; [] when it is fine.
+function manualCharacterProblems(p) {
+  const out = [];
+  const L = MANUAL_CHARACTER_LIMITS;
+  const whole = (v) => Number.isFinite(Number(v)) && String(v).trim() !== '' && Math.round(Number(v)) === Number(v);
+  const inRange = (v, [lo, hi]) => whole(v) && Number(v) >= lo && Number(v) <= hi;
+  if (!String(p?.class || '').trim()) out.push('Choose a class.');
+  if (!String(p?.race || '').trim()) out.push('Choose a race.');
+  if (!inRange(p?.level, L.level)) out.push(`Level must be a whole number from ${L.level[0]} to ${L.level[1]}.`);
+  for (const k of ABILITY_KEYS) {
+    if (!inRange(p?.stats?.[k], L.score)) out.push(`${k.toUpperCase()} must be a whole number from ${L.score[0]} to ${L.score[1]}.`);
+  }
+  if (!inRange(p?.hp, L.hp)) out.push(`Hit point maximum must be a whole number from ${L.hp[0]} to ${L.hp[1]}.`);
+  if (p?.speed != null && p.speed !== '' && !inRange(p.speed, L.speed)) out.push(`Speed must be a whole number from ${L.speed[0]} to ${L.speed[1]} ft.`);
+  return out;
+}
+// THE new character, from the builder's payload: the rolled path (ability
+// scores from the HOST's pool, HP held to the band its dice allow) and the
+// hand-entered path (the player's own numbers, range-checked). One builder
+// for both, so the two cannot drift. Pure; the caller dispatches.
+function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName = '' } = {}) {
+  const ABIL = ABILITY_KEYS;
+  const name = (String(p.name || '').trim().slice(0, 60)) || 'New Hero';
+  const cls = String(p.class || '').slice(0, 40);
+  const race = String(p.race || '').slice(0, 40);
+  const level = Math.min(20, Math.max(1, Math.round(Number(p.level)) || 1));
+  const stats = {};
+  const hostPool = !manual && Array.isArray(grant?.statPool) && grant.statPool.length === 6 ? grant.statPool : null;
+  if (hostPool) {
+    // v8.22 SECURITY: the six scores come from the HOST's rolled pool plus the
+    // client's assignment and a validated background improvement - never the
+    // client's raw stats.
+    const assign = (p.assign && typeof p.assign === 'object') ? p.assign : {};
+    const rawBg = (p.bgBonuses && typeof p.bgBonuses === 'object') ? p.bgBonuses : {};
+    const bg = {}; let bgTotal = 0;
+    for (const k of ABIL) { const v = Math.max(0, Math.min(2, Math.round(Number(rawBg[k]) || 0))); if (v) { bg[k] = v; bgTotal += v; } }
+    if (bgTotal > 3) for (const k of Object.keys(bg)) delete bg[k];
+    const usedIdx = new Set();
+    for (const k of ABIL) {
+      const idx = Math.round(Number(assign[k]));
+      let base = 10;
+      if (Number.isInteger(idx) && idx >= 0 && idx < 6 && !usedIdx.has(idx)) { base = hostPool[idx]; usedIdx.add(idx); }
+      stats[k] = Math.min(30, Math.max(1, base + (bg[k] || 0)));
+    }
+  } else {
+    for (const k of ABIL) {
+      const n = Math.round(Number((p.stats || {})[k]));
+      stats[k] = Number.isFinite(n) ? Math.min(30, Math.max(1, n)) : 10;
+    }
+  }
+  const die = CLASS_HIT_DIE[cls] || 8;
+  const conMod = Math.floor((stats.con - 10) / 2);
+  let hpMax = Math.round(Number(p.hp));
+  if (manual) {
+    // the player's own number, in range; no band from the dice
+    hpMax = Number.isFinite(hpMax) ? Math.min(MANUAL_CHARACTER_LIMITS.hp[1], Math.max(1, hpMax)) : Math.max(1, die + conMod);
+  } else {
+    // Trust the builder's rolled HP but clamp to a plausible band for the
+    // level (level-1 is fixed max die; higher levels could roll high).
+    const hpFloor = Math.max(1, level + level * conMod);
+    const hpCeil = (die + conMod) + (level - 1) * (die + conMod);
+    if (!Number.isFinite(hpMax)) hpMax = die + conMod;
+    hpMax = Math.min(Math.max(hpMax, Math.max(1, hpFloor)), Math.max(hpCeil, die + conMod));
+    hpMax = Math.max(1, hpMax);
+  }
+  const raceData = DND_RACES.find(r => r.name === race);
+  // v7.8: accept a custom speed from the builder (homebrew races); clamp
+  // to a sane band, else fall back to the known race's speed or 30.
+  const reqSpeed = Math.round(Number(p.speed));
+  const speed = (Number.isFinite(reqSpeed) && reqSpeed >= 0 && reqSpeed <= 200)
+    ? reqSpeed : (raceData?.speed || 30);
+  // v7.8: carry every race element onto the sheet.
+  const desc = raceData
+    ? { size: raceData.size, height: raceData.height, traits: raceData.bonus }
+    : { size: String(p.size || '').slice(0, 20),
+        height: String(p.raceHeight || '').slice(0, 40),
+        traits: String(p.raceTraits || '').slice(0, 500) };
+  const raceLines = [];
+  if (race) raceLines.push(`Race: ${race}`);
+  const meta = [];
+  if (desc.size) meta.push(`Size: ${desc.size}`);
+  meta.push(`Speed: ${speed} ft`);
+  if (desc.height) meta.push(`Typical height: ${desc.height}`);
+  if (meta.length) raceLines.push(meta.join(' · '));
+  if (desc.traits) raceLines.push(String(desc.traits).trim());
+  const clip = (v, n) => String(v || '').slice(0, n);
+  return makeEntity({
+    type: 'PC', name, class: cls, level, stats, race,
+    speed,
+    features: raceLines.join('\n'),
+    background: clip(p.background, 40),
+    languages: clip(p.languages, 200), // v8.38 FIX: languages picked at creation were dropped
+    traits: clip(p.traits, 400),
+    ideals: clip(p.ideals, 300),
+    bonds: clip(p.bonds, 300),
+    flaws: clip(p.flaws, 300),
+    backstory: clip(p.backstory, 1000),
+    hp: { current: hpMax, max: hpMax },
+    proficiencyBonus: 2 + Math.floor((level - 1) / 4),
+    hitDice: `${level}d${die}`,
+    playerName: playerName || grant?.playerName || '',
+    ...(manual ? { handEntered: true } : {}),
+  });
+}
+// The live review this player has waiting, if any.
+function liveCharacterReview(state, peerId) {
+  return Object.values(state?.pendingRequests || {}).find(r => r && r.peerId === peerId
+    && r.kind === 'character_review' && !requestStatusIsTerminal(normalizeRequestStatus(r.status))) || null;
+}
+// The player's most recent review in any state: the builder shows "waiting",
+// "sent back" or "timed out" from it.
+function latestCharacterReview(state, peerId) {
+  return Object.values(state?.pendingRequests || {}).filter(r => r && r.peerId === peerId && r.kind === 'character_review')
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0))[0] || null;
+}
+// The host's answer to a hand-entered character: { request } to queue for the
+// GM, or { refused } with the reason. Needs the player's accepted grant and no
+// character already claimed; a second send of the same submission, or one
+// while a review is waiting, is ignored ({ duplicate: true }).
+function manualCharacterSubmission(state, peerId, payload = {}, { now = Date.now(), playerName = '' } = {}) {
+  if (state?.claims?.[peerId]?.pc) return { refused: 'You already have a character.' };
+  const grant = Object.values(state?.pendingRequests || {}).find(
+    r => r && r.peerId === peerId && r.kind === 'new_character' && normalizeRequestStatus(r.status) === REQUEST_STATUS.ACCEPTED);
+  if (!grant) return { refused: 'The GM has not approved a new character for you.' };
+  if (liveCharacterReview(state, peerId)) return { duplicate: true };
+  const problems = manualCharacterProblems(payload);
+  if (problems.length) return { refused: problems.join(' ') };
+  const draft = newCharacterEntityFrom(payload, grant, { manual: true, playerName: playerName || grant.playerName || '' });
+  return { request: {
+    id: uid('req_'), peerId, playerName: playerName || grant.playerName || '',
+    kind: 'character_review', payload: { draft, grantId: grant.id, submissionId: String(payload.submissionId || '').slice(0, 40) || null },
+    ts: now, status: REQUEST_STATUS.SUBMITTED, resolvedTs: null,
+  } };
+}
+// The GM approves: the reviewed sheet is created exactly as reviewed, claimed
+// by the player, and the grant is used up. [] when it can no longer happen
+// (the player has a character, or the grant is gone).
+function characterReviewApproveActions(state, reviewId) {
+  const r = state?.pendingRequests?.[reviewId];
+  if (!r || r.kind !== 'character_review' || normalizeRequestStatus(r.status) !== REQUEST_STATUS.SUBMITTED) return [];
+  if (state.claims?.[r.peerId]?.pc) return [];
+  const grant = state.pendingRequests?.[r.payload?.grantId];
+  if (!grant || grant.kind !== 'new_character' || grant.peerId !== r.peerId) return [];
+  const draft = r.payload?.draft;
+  if (!draft || draft.type !== 'PC') return [];
+  const ent = { ...draft, id: uid('ent_'), handEntered: true };
+  return [
+    { type: 'REQUEST_RESOLVE', id: r.id, status: REQUEST_STATUS.ACCEPTED },
+    { type: 'ENTITY_UPSERT', entity: ent },
+    { type: 'CLAIM_PC', peerId: r.peerId, entityId: ent.id, playerName: ent.playerName },
+    { type: 'REQUEST_REMOVE', id: grant.id },
+  ];
 }
 
 // --- The LOCAL slice ---------------------------------------------------------------
@@ -6901,6 +7071,8 @@ const DM_FIELDS = new Set([
   // the GM's private note on their own character. (CONTRACT 11lv)
   'notes',
   'acOverride', 'attacksPerAction', 'proficiencyBonus', 'preparedLimit',
+  // v26.96: a character typed in from paper; only the GM can clear it (11mn)
+  'handEntered',
   // v26.90: the GM overrides for spells known and cantrips known; the player
   // sees them (the sheet shows the limit) but cannot set them (CONTRACT 11mh)
   'knownLimit', 'cantripsKnownLimit',
@@ -38659,7 +38831,7 @@ function effectDurationLabel(t) {
   if (Number.isFinite(Number(t?.expiresAtRound))) return `to round ${Number(t.expiresAtRound)}`;
   return 'until removed';
 }
-function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = null, onField, onHpAdjust, onToggleCondition, initialTab,
+function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = null, readOnly = false, onField, onHpAdjust, onToggleCondition, initialTab,
   // v9.58: `requestMode` was a PARALLEL permission model - a boolean deciding
   // whether edits became requests, sitting beside `canPlayerWriteField`, which
   // decides the same thing per field and knows about denials the boolean could
@@ -38774,7 +38946,10 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
         ))}
       </div>
 
+      {/* v26.96: a sheet only to read, such as a hand-entered character in
+          the GM's review: the tabs still switch, nothing in the body edits */}
       <div className="csheet-body">
+      <fieldset className="csheet-lock" disabled={readOnly}>
         {/* ---------------- CORE ---------------- */}
         {tab === 'overview' && (
           <>
@@ -38805,6 +38980,13 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+            {/* v26.96: the GM can always tell a character typed in from paper (11mn) */}
+            {viewerIsDM && entity.handEntered && (
+              <div className="csheet-hand-entered" role="note">
+                <span className="csheet-hand-entered-tag">✎ Hand-entered</span>
+                <span>The player typed in these ability scores and hit points; they were not rolled here.</span>
               </div>
             )}
             <div className="csheet-identity">
@@ -39248,6 +39430,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             {textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…')}
           </>
         )}
+      </fieldset>
       </div>
     </div>
   );
@@ -39788,8 +39971,17 @@ const BACKGROUNDS = [
   { name: 'Forager', blurb: 'Knows every root, track, and hiding place.' },
 ];
 
-function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, statPool = null, worlds = null }) {
+function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, statPool = null, worlds = null,
+  review = null, onWithdrawReview = () => {} }) {
   const saved = useRef(loadCreation()).current || {};
+  // v26.96: 'rolled' (the DM's dice) or 'manual' (the player types the final
+  // numbers from paper; the GM reviews the whole sheet first). (CONTRACT 11mn)
+  const [entryMode, setEntryMode] = useState(saved.entryMode === 'manual' ? 'manual' : 'rolled');
+  const manual = entryMode === 'manual';
+  const [manualStats, setManualStats] = useState(saved.manualStats || { str: '', dex: '', con: '', int: '', wis: '', cha: '' });
+  const [manualHp, setManualHp] = useState(saved.manualHp ?? '');
+  // the submission this builder sent, until the host's review shows up
+  const [sentId, setSentId] = useState(saved.sentId || null);
   const hostRolled = Array.isArray(statPool) && statPool.length === 6;
   const [phase, setPhase] = useState(saved.phase || 1);
   const [name, setName] = useState(saved.name || '');
@@ -39823,8 +40015,13 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
   const [languages, setLanguages] = useState(saved.languages || 'Common'); // v8.21
 
   // persist on every meaningful change
-  useEffect(() => { saveCreation({ phase, name, race, level, pool, assign, revealed, cls, classLocked, hp, hbSpeed, hbSize, hbHeight, hbTraits, background, bgMode, bgPlus2, bgPlus1, bgTriple, story, languages }); },
-    [phase, name, race, level, pool, assign, revealed, cls, classLocked, hp, hbSpeed, hbSize, hbHeight, hbTraits, background, bgMode, bgPlus2, bgPlus1, bgTriple, story, languages]);
+  useEffect(() => { saveCreation({ phase, name, race, level, pool, assign, revealed, cls, classLocked, hp, hbSpeed, hbSize, hbHeight, hbTraits, background, bgMode, bgPlus2, bgPlus1, bgTriple, story, languages, entryMode, manualStats, manualHp, sentId }); },
+    [phase, name, race, level, pool, assign, revealed, cls, classLocked, hp, hbSpeed, hbSize, hbHeight, hbTraits, background, bgMode, bgPlus2, bgPlus1, bgTriple, story, languages, entryMode, manualStats, manualHp, sentId]);
+  // v26.96: where this player's hand-entered sheet stands with the GM
+  const reviewStatus = review ? normalizeRequestStatus(review.status) : null;
+  const inReview = reviewStatus === REQUEST_STATUS.SUBMITTED;
+  const awaitingEcho = !!sentId && !review;
+  const reviewLocked = inReview || awaitingEcho;
 
   const raceData = DND_RACES.find(r => r.name === race);
   const isHomebrewRace = !!race && !raceData;
@@ -39854,6 +40051,9 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
     : (bgTriple.length === 3 && new Set(bgTriple).size === 3));
   const finalStats = {};
   for (const k of ABILITY_KEYS) finalStats[k] = (stats[k] != null ? stats[k] : 10) + (bgBonuses[k] || 0);
+  // v26.96: hand entry - the player's final numbers, as typed. No dice, no
+  // boost on top; the range check is the only rule (manualCharacterProblems).
+  if (manual) for (const k of ABILITY_KEYS) finalStats[k] = manualStats[k] === '' ? null : Number(manualStats[k]);
   const conMod = finalStats.con != null ? abilityMod(finalStats.con) : 0;
   const die = CLASS_HIT_DIE[cls] || null;
 
@@ -39870,7 +40070,36 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
     });
   };
 
+  // v26.96: the hand-entered payload, and what is wrong with it
+  const manualPayload = manual ? {
+    manual: true, name: name.trim() || `${race} ${cls}`, race, class: cls, level,
+    stats: finalStats, hp: manualHp === '' ? null : Number(manualHp),
+    speed: effSpeed, size: raceDesc.size, raceHeight: raceDesc.height, raceTraits: raceDesc.traits,
+    background,
+    traits: story.traits, ideals: story.ideals, bonds: story.bonds, flaws: story.flaws, backstory: story.backstory,
+    languages, playerName,
+  } : null;
+  const manualProblems = manual ? manualCharacterProblems(manualPayload) : [];
+  const scoreProblems = manual ? manualProblems.filter(t => /^(STR|DEX|CON|INT|WIS|CHA) /.test(t)) : [];
+  const hpProblems = manual ? manualProblems.filter(t => /^Hit point/.test(t)) : [];
+  const sendForReview = () => {
+    if (busy || reviewLocked || manualProblems.length) return;
+    const submissionId = uid('sub_');
+    setSentId(submissionId);
+    onCreate({ ...manualPayload, submissionId });
+  };
+  // resend until the host's review appears; give up so the player can retry
+  useEffect(() => {
+    if (!awaitingEcho || !manualPayload) return undefined;
+    const payload = { ...manualPayload, submissionId: sentId };
+    const iv = setInterval(() => onCreate(payload), TUNING.claimResendMs || 2500);
+    const giveUp = setTimeout(() => setSentId(null), TUNING.claimGiveUpMs || 12000);
+    return () => { clearInterval(iv); clearTimeout(giveUp); };
+  }, [awaitingEcho, sentId]);
+  // once the host has answered, the local marker has done its job
+  useEffect(() => { if (review && sentId && !inReview) setSentId(null); }, [review?.id, reviewStatus]);
   const finish = () => {
+    if (manual) { sendForReview(); return; }
     if (busy || hp == null) return;
     onCreate({
       name: name.trim() || `${race} ${cls}`, race, class: cls, level, stats: finalStats, hp,
@@ -39888,7 +40117,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
   // ---- Phase chrome ----
   const Stepper = (
     <div className="cc-steps">
-      {['Class', 'Race', 'Stats', 'Background', 'Health', 'Story'].map((s, i) => (
+      {['Class', 'Race', manual ? 'Scores' : 'Stats', 'Background', 'Health', 'Story'].map((s, i) => (
         <div key={s} className={`cc-step ${phase === i + 1 ? 'on' : ''} ${phase > i + 1 ? 'done' : ''}`}>{i + 1}. {s}</div>
       ))}
     </div>
@@ -39902,9 +40131,39 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
       </div>
       {Stepper}
 
+      {/* v26.96: where a hand-entered sheet stands with the GM */}
+      {manual && (reviewLocked || reviewStatus === REQUEST_STATUS.REJECTED || reviewStatus === REQUEST_STATUS.EXPIRED) && (
+        <div className={`grant-status cc-review ${inReview || awaitingEcho ? 'pending' : 'rejected'}`} role="status" aria-live="polite">
+          {reviewLocked ? (
+            <>
+              <span className="grant-status-spinner" aria-hidden="true" />
+              <span>{awaitingEcho ? 'Sending your character to the GM…' : 'Waiting for the GM to review your character.'}</span>
+              {inReview && <button type="button" className="btn sm" onClick={() => onWithdrawReview(review.id)}>Withdraw and edit</button>}
+            </>
+          ) : (
+            <span>{reviewStatus === REQUEST_STATUS.REJECTED
+              ? 'The GM sent your character back. Make your changes and send it again.'
+              : 'The GM did not answer in time. Send it again when they are ready.'}</span>
+          )}
+        </div>
+      )}
+
+      {/* v26.96: nothing here changes while the GM is reading the sheet */}
+      <fieldset className="cc-lock" disabled={manual && reviewLocked}>
       {/* Phase 1 - Class (name + level + class) */}
       {phase === 1 && (
         <div className="cc-body">
+          {/* v26.96: rolled or typed in by hand. Both end with the GM. */}
+          <fieldset className="cc-entry-mode" disabled={classLocked || reviewLocked}>
+            <legend>Ability scores and hit points</legend>
+            <div className="cc-bg-mode" role="radiogroup" aria-label="How to make this character">
+              <button type="button" role="radio" aria-checked={!manual}
+                className={`btn sm ${!manual ? 'primary' : 'ghost'}`} onClick={() => setEntryMode('rolled')}>🎲 Roll them</button>
+              <button type="button" role="radio" aria-checked={manual}
+                className={`btn sm ${manual ? 'primary' : 'ghost'}`} onClick={() => setEntryMode('manual')}>✎ Enter by hand</button>
+            </div>
+            {manual && <div className="cc-sub">Type in the numbers you already have, such as a character from paper. The GM sees the whole sheet and approves it before it is created.</div>}
+          </fieldset>
           <div className="builder-field grow">
             <label>Name</label>
             <input value={name} maxLength={60} placeholder="Your hero's name" onChange={e => setName(e.target.value)} />
@@ -40014,8 +40273,40 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
         </div>
       )}
 
+      {/* v26.96: Phase 3, by hand - the six final scores, as typed */}
+      {phase === 3 && manual && (
+        <div className="cc-body">
+          <div className="cc-sub">Enter your six final ability scores, with every racial and background bonus already added. Each is a whole number from {MANUAL_CHARACTER_LIMITS.score[0]} to {MANUAL_CHARACTER_LIMITS.score[1]}.</div>
+          <div className="cc-assign cc-manual-scores">
+            {ABILITY_KEYS.map(k => {
+              const v = manualStats[k];
+              const n = v === '' ? null : Number(v);
+              const bad = scoreProblems.some(t => t.startsWith(k.toUpperCase() + ' '));
+              const m = n != null && Number.isFinite(n) ? abilityMod(n) : null;
+              return (
+                <div key={k} className="cc-assign-row">
+                  <label className="cc-assign-label" htmlFor={`cc-score-${k}`}>{k.toUpperCase()}</label>
+                  <input id={`cc-score-${k}`} className="cc-score-input mono" type="text" inputMode="numeric"
+                    aria-label={`${ABILITY_FULL_NAME[k]} score`} aria-invalid={v !== '' && bad}
+                    value={v} maxLength={2}
+                    onChange={e => { const t = e.target.value.replace(/[^0-9]/g, '').slice(0, 2); setManualStats(st => ({ ...st, [k]: t })); }} />
+                  <span className="cc-assign-mod">{m != null && !bad ? `${m >= 0 ? '+' : ''}${m}` : ''}</span>
+                </div>
+              );
+            })}
+          </div>
+          {ABILITY_KEYS.some(k => manualStats[k] !== '') && scoreProblems.length > 0 && (
+            <ul className="cc-problems" aria-live="polite">{scoreProblems.map(t => <li key={t}>{t}</li>)}</ul>
+          )}
+          <div className="builder-actions">
+            <button className="btn ghost" onClick={() => setPhase(2)}>← Race</button>
+            <button className="btn primary" disabled={scoreProblems.length > 0} onClick={() => setPhase(4)}>Next: Background →</button>
+          </div>
+        </div>
+      )}
+
       {/* Phase 3 - Stats */}
-      {phase === 3 && (
+      {phase === 3 && !manual && (
         <div className="cc-body">
           {hostRolled ? (
             <>
@@ -40084,6 +40375,9 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
             ))}
           </div>
 
+          {manual ? (
+            <div className="cc-sub">Your scores are already final, so no boost is added here.</div>
+          ) : (
           <div className="cc-bg-bonus">
             <div className="cc-sub">Ability boost</div>
             <div className="cc-bg-mode">
@@ -40118,8 +40412,9 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
               </div>
             )}
           </div>
+          )}
 
-          {bgValid && (
+          {bgValid && !manual && (
             <div className="cc-summary">
               <div className="cc-summary-stats">
                 {ABILITY_KEYS.map(k => (
@@ -40131,13 +40426,37 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
 
           <div className="builder-actions">
             <button className="btn ghost" onClick={() => setPhase(3)}>← Stats</button>
-            <button className="btn primary" disabled={!bgValid} onClick={() => setPhase(5)}>Next: Health →</button>
+            <button className="btn primary" disabled={manual ? !background : !bgValid} onClick={() => setPhase(5)}>Next: Health →</button>
+          </div>
+        </div>
+      )}
+
+      {/* v26.96: Phase 5, by hand - the hit point maximum, as typed */}
+      {phase === 5 && manual && (
+        <div className="cc-body">
+          <div className="builder-field">
+            <label htmlFor="cc-manual-hp">Hit point maximum</label>
+            <input id="cc-manual-hp" className="cc-score-input mono" type="text" inputMode="numeric"
+              aria-invalid={manualHp !== '' && hpProblems.length > 0} value={manualHp} maxLength={3}
+              onChange={e => setManualHp(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
+            <div className="settings-hint">A whole number from {MANUAL_CHARACTER_LIMITS.hp[0]} to {MANUAL_CHARACTER_LIMITS.hp[1]}. A level {level} {cls} has d{die || 8} hit dice.</div>
+          </div>
+          {manualHp !== '' && hpProblems.length > 0 && <ul className="cc-problems" aria-live="polite">{hpProblems.map(t => <li key={t}>{t}</li>)}</ul>}
+          <div className="cc-summary">
+            <b>{name || `${race} ${cls}`}</b> - {race} {cls}, level {level}{background ? `, ${background}` : ''}
+            <div className="cc-summary-stats">
+              {ABILITY_KEYS.map(k => <span key={k}>{k.toUpperCase()} {finalStats[k] ?? '-'}</span>)}
+            </div>
+          </div>
+          <div className="builder-actions">
+            <button className="btn ghost" onClick={() => setPhase(4)}>← Background</button>
+            <button className="btn primary" disabled={hpProblems.length > 0} onClick={() => setPhase(6)}>Next: Story →</button>
           </div>
         </div>
       )}
 
       {/* Phase 5 - lock-in warning, then HP roll */}
-      {phase === 5 && (
+      {phase === 5 && !manual && (
         <div className="cc-body">
           {!classLocked ? (
             <>
@@ -40219,10 +40538,16 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
           </div>
           <div className="builder-actions">
             <button className="btn ghost" onClick={() => setPhase(5)}>← Health</button>
-            <button className="btn primary" disabled={hp == null || busy} onClick={finish}>✓ Create &amp; play</button>
+            {manual ? (
+              <button className="btn primary" disabled={busy || reviewLocked || manualProblems.length > 0} onClick={finish}>{reviewLocked ? '\u23F3 Waiting for the GM' : '\u2709 Send to the GM for review'}</button>
+            ) : (
+              <button className="btn primary" disabled={hp == null || busy} onClick={finish}>✓ Create &amp; play</button>
+            )}
           </div>
+          {manual && manualProblems.length > 0 && <ul className="cc-problems" aria-live="polite">{manualProblems.map(t => <li key={t}>{t}</li>)}</ul>}
         </div>
       )}
+      </fieldset>
     </div>
   );
 }
@@ -40273,6 +40598,9 @@ function PlayerOnboardingGate({ state, myPeerId, playerName, playerActionSender,
     toast?.('Request sent to the DM', 'info', 4000);
   };
   const createCharacter = (payload) => {
+    // v26.96: a hand-entered sheet goes to the GM; nothing is created or
+    // claimed yet, so the draft stays saved until the GM approves (11mn)
+    if (payload?.manual) { playerActionSender({ type: 'create_and_claim_pc', payload }); return; }
     if (claiming) return;
     setClaiming({ kind: 'new', label: payload.name, payload });
     clearCreation();
@@ -40311,6 +40639,8 @@ function PlayerOnboardingGate({ state, myPeerId, playerName, playerActionSender,
             onCancel={() => playerActionSender({ type: 'withdraw_request', payload: { kind: 'new_character' } })}
             onCreate={createCharacter}
             onRoll={logRoll}
+            review={latestCharacterReview(state, myPeerId)}
+            onWithdrawReview={(id) => playerActionSender({ type: 'withdraw_request', payload: { id } })}
             statPool={myNewCharReq?.statPool}
             worlds={state.table?.worlds || null}
           />
@@ -42109,6 +42439,13 @@ function requestSummary(state, r) {
       acceptLabel: 'Yes', rejectLabel: 'No' };
   }
   if (r.kind === 'new_character') return { icon: '✨', title: 'New character', detail: 'wants to create a new PC' };
+  // v26.96: the whole sheet is shown with it (CONTRACT 11mn)
+  if (r.kind === 'character_review') {
+    const d = r.payload?.draft || {};
+    return { icon: '\u270D', title: 'Hand-entered character',
+      detail: `${d.name || 'A character'}: level ${d.level || 1} ${d.race || ''} ${d.class || ''}, ${d.hp?.max ?? '?'} HP. Review the sheet below.`.replace(/\s+/g, ' '),
+      acceptLabel: 'Approve and create', rejectLabel: 'Send back', sheet: d };
+  }
   if (r.kind === 'join_request') return { icon: '🚪', title: 'Player wants to join', detail: 'is asking to enter your session' };
   if (r.kind === 'hp_change') {
     const d = r.payload?.delta || 0;
@@ -43314,7 +43651,17 @@ function DMRequestsOverlay({ state, dispatch, toast, onApproveJoin, onRejectJoin
   });
   if (pending.length === 0) return null;
   const resolve = (r, status) => {
+    // v26.96: approving a hand-entered character creates it exactly as the
+    // GM reviewed it (CONTRACT 11mn)
+    if (r.kind === 'character_review' && status === 'accepted') {
+      const acts = characterReviewApproveActions(state, r.id);
+      if (!acts.length) { dispatch({ type: 'REQUEST_RESOLVE', id: r.id, status: 'rejected' }); toast('That character can no longer be created', 'error'); return; }
+      acts.forEach(dispatch);
+      toast(`${r.payload?.draft?.name || 'The character'} created and claimed`, 'success');
+      return;
+    }
     dispatch({ type: 'REQUEST_RESOLVE', id: r.id, status });
+    if (r.kind === 'character_review') { toast('Sent back to the player to edit', 'info'); return; }
     if (r.kind === 'join_request') {
       // v8.9: admitting/kicking runs on the host (needs the live connections
       // and the approved/held peer sets), so defer to the callbacks.
@@ -43451,7 +43798,7 @@ function DMRequestsOverlay({ state, dispatch, toast, onApproveJoin, onRejectJoin
   const otherReqs = pending.filter(r => !ACTION_KINDS.includes(r.kind));
   // v8.5: new-character and token-placement requests get a centered modal so
   // the DM can't miss them; stat/level tweaks stay as corner toasts.
-  const CENTERED_KINDS = ['new_character', 'place_token', 'join_request'];
+  const CENTERED_KINDS = ['new_character', 'place_token', 'join_request', 'character_review'];
   const centeredReqs = otherReqs.filter(r => CENTERED_KINDS.includes(r.kind));
   const cornerReqs = otherReqs.filter(r => !CENTERED_KINDS.includes(r.kind));
   const popupReqs = pending.filter(r => r.kind === 'apply_heal' || r.kind === 'apply_condition');
@@ -43502,7 +43849,7 @@ function DMRequestsOverlay({ state, dispatch, toast, onApproveJoin, onRejectJoin
     <>
       {centeredReqs.length > 0 && (
         <div className="req-center-overlay">
-          <div className="req-center-card">
+          <div className={`req-center-card${centeredReqs.some(r => r.kind === 'character_review') ? ' wide' : ''}`}>
             <div className="req-center-title">⚑ Player request{centeredReqs.length > 1 ? `s (${centeredReqs.length})` : ''}</div>
             {centeredReqs.map(r => {
               const s = requestSummary(state, r);
@@ -43518,11 +43865,17 @@ function DMRequestsOverlay({ state, dispatch, toast, onApproveJoin, onRejectJoin
                     <div className="req-center-who">{r.playerName}</div>
                     <div className="req-center-detail">{s.detail}</div>
                     {s.because && <div className="req-center-because">{s.because}</div>}
-                    <div className="req-card-timer">Auto-declines in {left}s</div>
+                    {/* v26.96: the full sheet of a hand-entered character, read only (11mn) */}
+                    {s.sheet && (
+                      <div className="req-review-sheet" aria-label="Character sheet for review">
+                        <CharacterSheet entity={s.sheet} readOnly canEdit={false} isDM sheetMode="view" campaignState={state} onField={() => {}} />
+                      </div>
+                    )}
+                    <div className="req-card-timer">Auto-declines in {left >= 120 ? `${Math.ceil(left / 60)} min` : `${left}s`}</div>
                   </div>
                   <div className="req-center-actions">
-                    <button className="btn sm primary" onClick={() => resolve(r, 'accepted')}>Accept</button>
-                    <button className="btn sm danger" onClick={() => resolve(r, 'rejected')}>Refuse</button>
+                    <button className="btn sm primary" onClick={() => resolve(r, 'accepted')}>{s.acceptLabel || 'Accept'}</button>
+                    <button className="btn sm danger" onClick={() => resolve(r, 'rejected')}>{s.rejectLabel || 'Refuse'}</button>
                   </div>
                 </div>
               );
@@ -49423,7 +49776,11 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
     playerActionSender({ type: 'submit_request', payload: { kind: 'new_character' } });
     toast('Request sent to the DM', 'info', 4000);
   };
+  // v26.96: a hand-entered draft is kept until the GM approves it; once this
+  // player holds a character, the saved draft has done its job (11mn)
+  useEffect(() => { if (claimedEntityId && loadCreation()?.entryMode === 'manual') clearCreation(); }, [claimedEntityId]);
   const createNewCharacter = (payload) => {
+    if (payload?.manual) { playerActionSender({ type: 'create_and_claim_pc', payload }); return; } // v26.96: to the GM first
     setCreatingChar(true);
     setCreatingPayload(payload);
     clearCreation();
@@ -49940,6 +50297,8 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
                   onCancel={() => setBuilderDismissed(true)}
                   onCreate={createNewCharacter}
                   onRoll={(text) => playerActionSender({ type: 'creation_roll', payload: { text } })}
+                  review={latestCharacterReview(state, myPeerId)}
+                  onWithdrawReview={(id) => playerActionSender({ type: 'withdraw_request', payload: { id } })}
                   statPool={myNewCharReq?.statPool}
                   worlds={state.table?.worlds || null}
                 />
@@ -51618,6 +51977,30 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
       case 'create_and_claim_pc': {
         const existing0 = curr.claims?.[peerId];
         if (existing0 && existing0.pc) return;
+        // v26.96: a hand-entered character is not created here. It goes to
+        // the GM for review, with the whole sheet; the grant stays until the
+        // GM approves, so a character sent back can be fixed and sent again.
+        // (CONTRACT 11mn)
+        if (action.payload?.manual) {
+          // the builder re-sends until the review syncs back; as with the
+          // grant below, a ref drops the repeats before state has caught up
+          const subKey = `sub:${peerId}:${String(action.payload.submissionId || '')}`;
+          if (action.payload.submissionId && consumedGrantsRef.current.has(subKey)) return;
+          const sub = manualCharacterSubmission(curr, peerId, action.payload,
+            { playerName: existing0?.playerName || displayNameForPeer(curr, peerId) });
+          if (sub.duplicate) return;
+          if (action.payload.submissionId) consumedGrantsRef.current.add(subKey);
+          if (sub.refused) {
+            dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '\u26A0 New character',
+              text: `Not sent for review: ${sub.refused}`, whisperTo: peerId, whisperToName: displayNameForPeer(curr, peerId) } });
+            pushSoon();
+            return;
+          }
+          dispatch({ type: 'REQUEST_ADD', request: sub.request });
+          toast(`${sub.request.playerName || 'A player'} sent a hand-entered character for review`, 'info');
+          pushSoon();
+          return;
+        }
         // Gate: there must be an accepted new_character grant for this peer.
         const grant = Object.values(curr.pendingRequests || {}).find(
           r => r.peerId === peerId && r.kind === 'new_character' && r.status === 'accepted');
@@ -51631,95 +52014,14 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         // the same grant after the first is dropped here.
         if (consumedGrantsRef.current.has(grant.id)) return;
         consumedGrantsRef.current.add(grant.id);
-        const p = action.payload || {};
-        const name = (String(p.name || '').trim().slice(0, 60)) || 'New Hero';
-        const cls = String(p.class || '').slice(0, 40);
-        const race = String(p.race || '').slice(0, 40);
-        const level = Math.min(20, Math.max(1, Math.round(Number(p.level)) || 1));
-        // v8.22 SECURITY: compute the six ability scores from the HOST's rolled
-        // pool (attached to the grant) plus the client's assignment + a validated
-        // background improvement - never the client's raw stats. If the grant has
-        // no pool (legacy), fall back to the clamped client stats.
-        const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-        const stats = {};
-        const hostPool = Array.isArray(grant.statPool) && grant.statPool.length === 6 ? grant.statPool : null;
-        if (hostPool) {
-          const assign = (p.assign && typeof p.assign === 'object') ? p.assign : {};
-          // validate a legal background improvement: total <= 3, each 0..2.
-          const rawBg = (p.bgBonuses && typeof p.bgBonuses === 'object') ? p.bgBonuses : {};
-          const bg = {}; let bgTotal = 0;
-          for (const k of ABIL) { const v = Math.max(0, Math.min(2, Math.round(Number(rawBg[k]) || 0))); if (v) { bg[k] = v; bgTotal += v; } }
-          if (bgTotal > 3) { // strip the improvement if it exceeds the allowance
-            for (const k of Object.keys(bg)) delete bg[k];
-          }
-          const usedIdx = new Set();
-          for (const k of ABIL) {
-            const idx = Math.round(Number(assign[k]));
-            let base = 10;
-            if (Number.isInteger(idx) && idx >= 0 && idx < 6 && !usedIdx.has(idx)) { base = hostPool[idx]; usedIdx.add(idx); }
-            stats[k] = Math.min(30, Math.max(1, base + (bg[k] || 0)));
-          }
-        } else {
-          for (const k of ABIL) {
-            const n = Math.round(Number((p.stats || {})[k]));
-            stats[k] = Number.isFinite(n) ? Math.min(30, Math.max(1, n)) : 10;
-          }
-        }
-        const die = CLASS_HIT_DIE[cls] || 8;
-        const conMod = Math.floor((stats.con - 10) / 2);
-        // Trust the builder's rolled HP but clamp to a plausible band for the
-        // level (level-1 is fixed max die; higher levels could roll high).
-        const hpFloor = Math.max(1, level + level * conMod);
-        const hpCeil = (die + conMod) + (level - 1) * (die + conMod);
-        let hpMax = Math.round(Number(p.hp));
-        if (!Number.isFinite(hpMax)) hpMax = die + conMod;
-        hpMax = Math.min(Math.max(hpMax, Math.max(1, hpFloor)), Math.max(hpCeil, die + conMod));
-        hpMax = Math.max(1, hpMax);
-        const raceData = DND_RACES.find(r => r.name === race);
-        // v7.8: accept a custom speed from the builder (homebrew races); clamp
-        // to a sane band, else fall back to the known race's speed or 30.
-        const reqSpeed = Math.round(Number(p.speed));
-        const speed = (Number.isFinite(reqSpeed) && reqSpeed >= 0 && reqSpeed <= 200)
-          ? reqSpeed : (raceData?.speed || 30);
-        // v7.8: carry every race element onto the sheet. Standard races draw
-        // their size/height/traits from the authoritative table; homebrew races
-        // bring theirs from the (clamped) builder payload. The result is written
-        // into Features & Traits so a custom race is as complete as a stock one.
-        const desc = raceData
-          ? { size: raceData.size, height: raceData.height, traits: raceData.bonus }
-          : { size: String(p.size || '').slice(0, 20),
-              height: String(p.raceHeight || '').slice(0, 40),
-              traits: String(p.raceTraits || '').slice(0, 500) };
-        const raceLines = [];
-        if (race) raceLines.push(`Race: ${race}`);
-        const meta = [];
-        if (desc.size) meta.push(`Size: ${desc.size}`);
-        meta.push(`Speed: ${speed} ft`);
-        if (desc.height) meta.push(`Typical height: ${desc.height}`);
-        if (meta.length) raceLines.push(meta.join(' · '));
-        if (desc.traits) raceLines.push(String(desc.traits).trim());
-        const features = raceLines.join('\n');
-        const clip = (v, n) => String(v || '').slice(0, n);
-        const ent = makeEntity({
-          type: 'PC', name, class: cls, level, stats, race,
-          speed,
-          features,
-          background: clip(p.background, 40),
-          languages: clip(p.languages, 200), // v8.38 FIX: languages picked at creation were dropped
-          traits: clip(p.traits, 400),
-          ideals: clip(p.ideals, 300),
-          bonds: clip(p.bonds, 300),
-          flaws: clip(p.flaws, 300),
-          backstory: clip(p.backstory, 1000),
-          hp: { current: hpMax, max: hpMax },
-          proficiencyBonus: 2 + Math.floor((level - 1) / 4),
-          hitDice: `${level}d${die}`,
-          playerName: existing0?.playerName || grant.playerName || '',
-        });
+        // v26.96: built by `newCharacterEntityFrom`, the one builder the
+        // hand-entered path shares (CONTRACT 11mn)
+        const ent = newCharacterEntityFrom(action.payload || {}, grant,
+          { playerName: existing0?.playerName || grant.playerName || '' });
         dispatch({ type: 'ENTITY_UPSERT', entity: ent });
         dispatch({ type: 'CLAIM_PC', peerId, entityId: ent.id, playerName: ent.playerName });
         dispatch({ type: 'REQUEST_REMOVE', id: grant.id }); // consume the grant
-        toast(`${name} (${race} ${cls} ${level}) created & claimed`, 'success');
+        toast(`${ent.name} (${ent.race} ${ent.class} ${ent.level}) created & claimed`, 'success');
         pushSoon();
         return;
       }
