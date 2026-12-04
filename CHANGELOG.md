@@ -1,0 +1,56 @@
+# Changelog
+
+Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
+v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
+
+## v26.89 - consolidation and design system
+
+### Fixed
+- **Standing up cost too much when slowed.** Standing from prone charged half
+  the base walking speed instead of half the current speed, so a creature at
+  exhaustion 2 paid 15 ft instead of 7. (CONTRACT 11mf)
+- **The GM's vision overlay ignored magic items.** Darkvision from Goggles of
+  Night drew no sight radius on the GM's map. (11mf)
+- **The floating chat covered the mobile nav** on phones and tablets, hiding
+  Tools and Chat. It now sits above the nav. (11mg)
+- **Magic Missile's recorded concentration ruling** said one save against the
+  combined damage, while play asks for one save per dart (the published
+  ruling). The record now matches play. (11mf)
+- **The roll breakdown was invisible on phones and tablets.** It now shows
+  under each skill and save row at every width. (11mg)
+- **Low-contrast text found by an axe audit**, all 12 themes: the HUD's
+  initiative figure drew black on a dark panel (a button does not inherit
+  text colour); text on the accent colour read 2.6 to 3.4:1 in the six light
+  themes (it is white there now, through `--on-accent`); tertiary text and
+  breadcrumbs in the two paper themes were below 4.5:1. (11mg)
+- **Keyboard focus was hard to see** on fields and many controls. Every
+  control now shows a clear focus ring. (11mg)
+
+### Changed
+- Text is never smaller than 12px. (11mg)
+- One set of spacing, radius and shadow tokens; six breakpoints instead of
+  eleven. See DESIGN-SYSTEM.md. (11mg)
+- Standing up now logs "Pib stands up (15 ft of movement)." (11mf)
+- Branding is **Burrows & Badgers**, with a new paw favicon. Saved sessions and
+  settings are untouched: storage keys keep their `plagues-call.*` names.
+- `package.json` is `burrows-and-badgers-vtt` at version 26.89.0, matching the
+  app. `npm run e2e:two-browsers` runs the two-browser multiplayer check.
+- README deployment notes corrected: React, ReactDOM and PeerJS are served from
+  `vendor/`, not a CDN; fonts come from Google Fonts; Node 22.18+ or 24.11+
+  builds.
+
+### Removed (unreachable, each diffed against the live path first)
+- `SpellCastSection_UNUSED`, `RevealedMonstersSidebar` and its stylesheet, the
+  `legacySpellsNode` prop.
+- Reducer cases `STAND_UP`, `SPELL_MAGIC_MISSILE`, the `EXHAUSTION_SET` label.
+- Helpers `rollMagicMissile`, `auraClauses`, `makeReminder`, `makeBlockZone`,
+  `rollAbilitySet`, `level1HpForClass`, `timeOfDayGlyph`.
+
+LEGACY-REGISTER.md lists every item, what replaced it, and the 79 functions
+only tests call, each classified.
+
+### Tooling
+- The orphan checker understands `type: cond ? 'A' : 'B'` dispatch, and
+  declares class hooks with reasons instead of reporting them.
+- The dead-action triage tool can be pointed at a fixture project, so its
+  rules stay tested after their live examples are gone.

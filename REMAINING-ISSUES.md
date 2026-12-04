@@ -1,0 +1,64 @@
+# Remaining issues (v26.89)
+
+What the v26.89 consolidation found and did not finish, most important first.
+Each has a manual path a GM can use today.
+
+## Gameplay
+
+1. **Delayed Blast Fireball resolves at once.** No cast schedules the bead, so
+   it never grows and cannot be held. `SPELL_DELAYED_BLAST_GROW` and
+   `SPELL_DELAYED_BLAST_DETONATE` and the Hazards panel's Grow button are
+   built and wait on that bead. *To build:* on cast, schedule a bead with
+   `customResolution: 'delayed-blast-fireball'`, grow it at the end of the
+   caster's turn while concentration holds, detonate on concentration end,
+   touch or expiry, and add a Detonate button beside Grow. *Today:* the GM
+   delays the cast and applies the damage by hand.
+2. **An uneven Magic Missile split has no picker.** The engine resolves a
+   repeated target id (two darts at one creature, one at another), but the
+   target picker cannot choose one creature twice, so darts are dealt
+   round-robin over the chosen targets. *Today:* the GM adjusts HP.
+3. **Thirty-nine rules have an engine and no door** (LEGACY-REGISTER.md section
+   3, "Engine, no door"): suffocation, hiding preconditions, encumbrance,
+   finesse ability choice, improvised weapons, contest skill choice, Hold
+   Person's humanoid check, background equipment and languages, armour
+   proficiency on equip, and more. Each is GM-adjudicated today. Before
+   building any door, check for a sibling path (TRIAGE-DEAD-ACTIONS.md
+   lesson 1).
+4. **Twenty-five test-only functions are "superseded (likely)".** They were
+   read against a live counterpart but not diffed clause by clause. Diff each
+   before deleting; two of v26.89's diffs found live defects.
+5. **`migrateSpell` is not called by `migrateState`.** A session saved before
+   the spell schema keeps its older spell records. Nothing is lost, but the
+   records are not normalised.
+
+## Interface
+
+6. **The topbar wraps to several rows on a phone.** At 375px the player's
+   topbar takes about a third of the screen, and the GM's about a quarter.
+   Every control still fits on screen (no horizontal overflow in any of 144
+   views checked), but the map gets less room. A collapsed "more" menu below
+   640px is the likely fix.
+7. **Spacing tokens are adopted for new rules only.** Most padding and margin
+   values in `styles.css` are still literal pixels. Radii and type are fully
+   converted.
+8. **363 inline style objects remain in app.js.** The six most repeated
+   were named (`.u-row`, `.u-row-end`, `.u-stack`, `.u-note`,
+   `.dock-content`, `.settings-label-sub`). The rest are one-offs or
+   computed (positions, colours from data).
+9. **Contrast was audited on the main table views only.** axe-core 4.10.2
+   ran colour-contrast, button-name, label, image-alt and ARIA-value rules on
+   the GM's and the player's table at 1440px in all 12 themes. It found 32
+   failures in 4 causes, all fixed (CHANGELOG), and none after. Dialogs, the
+   character sheet, the bestiary and the cast workflow were not opened in that
+   pass.
+10. **Touch targets were not measured everywhere.** Dock tabs, roster actions
+    and the party Place button grow at 768px and below; other small buttons
+    (`.btn.xs` outside the roster) were not audited.
+
+## Tooling
+
+11. **`tools/enrich-spells.js` is not wired into `package.json`**, on purpose:
+    it rewrites `game-data.js`. The orphan checker notes it on every run.
+12. **The two-browser e2e is outside `npm test`.** It needs Playwright, a local
+    PeerJS server and a browser. Run it with `npm run e2e:two-browsers` after
+    the setup in its header.
