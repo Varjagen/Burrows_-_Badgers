@@ -67846,7 +67846,7 @@ function requestSummary(state, r) {
     const nm = state.entities?.[r.payload?.entityId]?.name || r.payload?.entityName || 'a familiar';
     return {
       icon: '\u2726',
-      title: 'Familiar control',
+      title: 'Familiar',
       detail: `wants to control ${nm}`,
       acceptLabel: 'Approve',
       rejectLabel: 'Deny'
