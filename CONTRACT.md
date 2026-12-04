@@ -308,6 +308,29 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mr. Familiar control: free or approved (v26.100)
+
+**The setting.** `playerPermissions.familiarApproval`, boolean, default
+`true` (`PLAYER_PERMISSIONS_DEFAULT`). Player-visible (`playerPermissions`
+is public), so the player's familiar window can say "Ask the GM" or "Take
+control". Written by the GM's `PLAYER_PERMS_SET`, which logs "familiar
+control is free / needs your approval". `migrateState` reads anything but
+`false` as `true`, so an old save, or a junk value, never turns approval
+off. Export is the whole state; import is `REPLACE`, which runs
+`migrateState`.
+
+**The rule.** `familiarApprovalRequired(state)`. `hostFamiliarClaimActions`
+(11mq) is the only path for both modes: the same `familiarClaimCheck` runs
+first, then with approval off the answer is `CLAIM_FAMILIAR` plus a chat
+line whispered to the GM instead of a `familiar_control` request.
+
+**The door.** `SettingsModal`, Gameplay tab, a "Familiars" section after
+"Player sheet edits": one checkbox, "Familiar control requires GM approval".
+
+**Tests.** `tests/familiar-approval-setting.test.js` (14).
+
+---
+
 ## 11mq. Familiar control is a request the GM answers (v26.99)
 
 **What was wrong.** `case 'claim_familiar'` in `handlePlayerAction`

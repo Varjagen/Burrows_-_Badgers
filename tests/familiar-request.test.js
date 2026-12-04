@@ -83,7 +83,7 @@ describe('Asking for a familiar sends the GM a request, never a grant', () => {
   test('the host handler builds its answer from hostFamiliarClaimActions and grants nothing itself', () => {
     const body = SRC.slice(SRC.indexOf("case 'claim_familiar': {"), SRC.indexOf("case 'unclaim_familiar':"));
     assert.match(body, /hostFamiliarClaimActions\(/);
-    assert.doesNotMatch(body, /CLAIM_FAMILIAR/);
+    assert.doesNotMatch(body, /type: 'CLAIM_FAMILIAR'/);
   });
 });
 

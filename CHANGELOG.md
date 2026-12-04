@@ -3,6 +3,18 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.100 - familiar control: free or approved
+
+### Added
+- **"Familiar control requires GM approval".** A table setting in
+  Settings, Gameplay, under the player sheet permissions. On by default:
+  a player's ask for a familiar waits for the GM. Off: the player takes it
+  at once, and the GM is told in a whisper. Either way the host checks
+  first that the familiar is revealed, that nobody controls it, and that
+  the player has claimed a character. The player's button says "Ask the
+  GM" or "Take control" to match. The setting is saved with the session,
+  goes with an export, and an older save loads with it on. (CONTRACT 11mr)
+
 ## v26.99 - the GM approves familiar control
 
 ### Fixed

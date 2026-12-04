@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.99";
+const APP_VERSION = "26.100";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -10173,6 +10173,12 @@ function familiarHolder(state, entityId) {
   if (ent.bondedPeerId && state?.claims?.[ent.bondedPeerId]) return ent.bondedPeerId;
   return null;
 }
+// v26.100: the table setting "Familiar control requires GM approval", on by
+// default. Off: a player's ask is granted at once, after the same checks.
+// (CONTRACT 11mr)
+function familiarApprovalRequired(state) {
+  return playerPermissions(state).familiarApproval !== false;
+}
 // May this player ask for this familiar? `reason` is said to the player.
 // `onPlayerCopy`: the state is a player's filtered copy, which holds a
 // familiar only if it is revealed but drops tokens on other maps, so being in
@@ -10231,6 +10237,26 @@ function hostFamiliarClaimActions(state, peerId, payload, {
   }
   if (liveFamiliarRequest(state, peerId, entityId)) return [];
   const ent = state.entities[entityId];
+  const who = playerName || state.claims?.[peerId]?.playerName || 'Player';
+  // v26.100: the table lets players take a familiar without asking (11mr)
+  if (!familiarApprovalRequired(state)) {
+    return [{
+      type: 'CLAIM_FAMILIAR',
+      peerId,
+      entityId
+    }, {
+      type: 'CHAT_ADD',
+      message: {
+        id: uid('msg_'),
+        ts: now,
+        senderId: 'system',
+        senderName: '\u2726 Familiar',
+        text: `${who} took control of ${ent.name}.`,
+        whisperTo: 'dm',
+        whisperToName: 'DM'
+      }
+    }];
+  }
   return [{
     type: 'REQUEST_ADD',
     request: {
@@ -11574,7 +11600,9 @@ const PLAYER_PERMISSIONS_DEFAULT = {
   inventory: 'allow',
   derivedOverrides: false,
   // may a player override a DERIVED stat? almost never
-  dmDelegated: [] // explicit DM fields delegated to players
+  dmDelegated: [],
+  // explicit DM fields delegated to players
+  familiarApproval: true // v26.100: does taking control of a familiar need the GM? (11mr)
 };
 // The build areas a GM can set independently, in the order the settings panel
 // shows them. Each is 'allow' | 'request' | 'deny', so a table can let players
@@ -28036,6 +28064,14 @@ function migrateState(raw) {
   if (!Array.isArray(state.table.worlds)) state.table.worlds = ['dnd', 'bnb'];
   // v8.82: every table declares its ruleset; legacy saves migrate to 2014.
   if (!state.table.rulesVersion) state.table.rulesVersion = 'dnd5e-2014';
+  // v26.100: "Familiar control requires GM approval" is on unless a save
+  // turned it off; anything but a boolean is read as on (CONTRACT 11mr)
+  if (raw.playerPermissions && typeof raw.playerPermissions === 'object') {
+    state.playerPermissions = {
+      ...raw.playerPermissions,
+      familiarApproval: raw.playerPermissions.familiarApproval !== false
+    };
+  }
 
   // Ensure entities object
   state.entities = state.entities || {};
@@ -32185,6 +32221,7 @@ function reducerCore(state, action) {
         const label = (k, v) => {
           if (k === 'buildEditing') return `sheet editing ${v ? 'on' : 'off'}`;
           if (k === 'derivedOverrides') return `derived overrides ${v ? 'on' : 'off'}`;
+          if (k === 'familiarApproval') return `familiar control ${v ? 'needs your approval' : 'is free'}`;
           return `${PLAYER_PERM_LABELS[k] || k}: ${v}`;
         };
         const changed = Object.entries(action.patch || {}).map(([k, v]) => label(k, v)).join(', ');
@@ -47994,7 +48031,21 @@ function SettingsModal({
     })
   }, short)))))), /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, "\"Ask\" sends the change to you as a request rather than refusing it.")), mode === 'dm' && /*#__PURE__*/React.createElement("div", {
+  }, "\"Ask\" sends the change to you as a request rather than refusing it.")), mode === 'dm' && perms && onPermsChange && /*#__PURE__*/React.createElement("div", {
+    className: "settings-section"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "settings-label"
+  }, "Familiars"), /*#__PURE__*/React.createElement("label", {
+    className: "toggle-row"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: perms.familiarApproval !== false,
+    onChange: e => onPermsChange({
+      familiarApproval: e.target.checked
+    })
+  }), /*#__PURE__*/React.createElement("span", null, "Familiar control requires GM approval")), /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint"
+  }, perms.familiarApproval !== false ? 'A player who asks for a familiar waits for you to approve or deny it.' : 'A player takes a familiar at once. It must still be revealed, controlled by nobody, and the player must have a character.')), mode === 'dm' && /*#__PURE__*/React.createElement("div", {
     className: "settings-section"
   }, /*#__PURE__*/React.createElement("label", {
     className: "settings-label"
@@ -78054,7 +78105,7 @@ function PlayerInterface({
       },
       peerId: myPeerId
     });
-    toast('Asked the GM for control of the familiar', 'info');
+    toast(familiarApprovalRequired(state) ? 'Asked the GM for control of the familiar' : 'Taking control of the familiar', 'info');
   });
   const unclaimFamiliar = entityId => {
     sync.sendPlayerAction({
@@ -78909,7 +78960,7 @@ function PlayerInterface({
     className: "btn primary sm"
   }, "Claim"))))), availableFamiliars.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", null, "Familiars ", /*#__PURE__*/React.createElement("span", {
     className: "settings-label-sub"
-  }, "- the GM approves each")), /*#__PURE__*/React.createElement("div", {
+  }, familiarApprovalRequired(state) ? '- the GM approves each' : '- yours to take')), /*#__PURE__*/React.createElement("div", {
     className: "u-stack"
   }, availableFamiliars.map(e => {
     const asked = liveFamiliarRequest(state, myPeerId, e.id);
@@ -78966,7 +79017,7 @@ function PlayerInterface({
       className: "u-note"
     }, "Familiar ", e.faction ? `· bonded to ${e.faction}` : '')), /*#__PURE__*/React.createElement("button", {
       className: "btn sm"
-    }, "Ask the GM"));
+    }, familiarApprovalRequired(state) ? 'Ask the GM' : 'Take control'));
   }))), familiarAsks.some(r => requestStatusIsTerminal(normalizeRequestStatus(r.status))) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
     style: {
       marginTop: 14
@@ -81201,12 +81252,13 @@ function Session({
             playerName: curr.claims?.[peerId]?.playerName || name0
           });
           acts.forEach(dispatch);
-          if (name0 && curr.claims?.[peerId] && acts.some(a => a.type === 'REQUEST_ADD')) dispatch({
+          if (name0 && curr.claims?.[peerId] && acts.some(a => a.type === 'REQUEST_ADD' || a.type === 'CLAIM_FAMILIAR')) dispatch({
             type: 'SET_PLAYER_NAME',
             peerId,
             playerName: name0
           });
           if (acts.some(a => a.type === 'REQUEST_ADD')) toast(`${acts[0].request.playerName} asks to control ${acts[0].request.payload.entityName}`, 'info');
+          if (acts.some(a => a.type === 'CLAIM_FAMILIAR')) toast(acts[1].message.text, 'info');
           if (acts.length) pushSoon();
           break;
         }
