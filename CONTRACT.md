@@ -308,6 +308,38 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mp. The HP pulse: hits animate under hidden HP (v26.98)
+
+**What was wrong.** `TokenView` played its damage or heal flash by diffing
+`entity.hp.current` between renders. With HP obfuscation on,
+`sanitizeEntityForPlayer` sends a creature the player does not own as a
+band (`bandHpForPlayer`: 0, 15, 50 or 85 of 100), so a hit or heal that
+stayed inside a band left the player's copy unchanged and no flash played.
+A player's own creature, sent exactly, always animated. With obfuscation
+off every creature animated.
+
+**The rule now.**
+- `reducer` ends with `stampHpPulses(prev, next)`: every change of a
+  creature's `hp.current`, on any path, sets `hpPulse = { n, kind }` (a
+  running count and `damage` or `heal`). `HYDRATE` and `REPLACE` are not
+  changes and are not stamped, so a loaded save does not flash and a
+  player's copy of the broadcast keeps the host's pulse as sent.
+- `hpPulse` is DM-written (`DM_FIELDS`): a player cannot set it.
+- **Player-visible, filtered.** `sanitizeEntityForPlayer` always drops the
+  raw pulse. It sends `hpPulse = { id, kind }` only when the creature's HP
+  is banded for this viewer (`hideHp`) and `opts.seen` is true: the
+  creature has a token in the player's vision-filtered `finalTokens`, or
+  in the spectator's `specTokens`. `id` is `hpPulseToken(n)`, a scrambled
+  value that changes with each pulse and does not reveal the count. No
+  amount is sent. A creature whose token the player cannot see gets no
+  pulse, so its hits leave no event in the payload.
+- `TokenView` asks `tokenHpFx(prev, cur)`: a visible HP change decides the
+  flash; otherwise a new pulse id does. One flash per update either way.
+
+**Tests.** `tests/hp-pulse.test.js` (16).
+
+---
+
 ## 11mo. One entity editor, one door; the GM-only block (v26.97)
 
 **What was wrong.** v14.5 moved `EntityForm` into the sheet as an Entity tab
