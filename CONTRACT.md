@@ -308,6 +308,58 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mn. Characters entered by hand, reviewed by the GM (v26.96)
+
+**What was missing.** A player with a character on paper had no way in: the
+builder only rolled (the host's 4d6 pool, then the hit-die band), and the
+only alternative was asking the GM to build it on the DM side.
+
+**The rule now.** `NewCharacterBuilder` has an entry mode, `rolled` or
+`manual`, chosen on the first step and saved with the draft. In manual mode
+the score step is six inputs, the background step adds no boost, and the
+health step takes a typed maximum with no lock-in. `manualCharacterProblems`
+checks ranges (`MANUAL_CHARACTER_LIMITS`: scores 1 to 30, level 1 to 20, HP 1
+to 999, speed 0 to 200) and nothing else; the form shows the same messages
+the host uses.
+
+**The path, extended rather than duplicated.** The player still sends
+`create_and_claim_pc`, now with `manual: true` and a `submissionId`. The host
+handler's manual branch calls `manualCharacterSubmission`, which requires
+the player's accepted `new_character` grant and no claimed PC, ignores a
+second send while a review waits, re-checks the ranges, and builds the
+draft with `newCharacterEntityFrom`: the one builder both paths now use (the
+rolled path's body was moved into it unchanged). The result is a
+`character_review` request (TTL `CHARACTER_REVIEW_TTL_MS`, one hour) carrying
+the draft and the grant id; nothing is created and the grant is kept. A
+repeat of the same submission is dropped by the handler's ref before state
+catches up, as the grant already was (v8.3).
+
+**The GM's review.** `character_review` is a centred request kind. The card
+widens and shows the draft in `CharacterSheet` with the new `readOnly` prop:
+the tabs switch, and the body sits in a disabled fieldset. "Approve and
+create" dispatches `characterReviewApproveActions`: the request accepted,
+the draft upserted with a new id and `handEntered: true`, `CLAIM_PC`, and the
+grant removed. It returns nothing (and the review is declined with a toast)
+if the player has since claimed a character or the grant is gone. "Send
+back" rejects the review only; the grant stays.
+
+**Fields.** `handEntered` is a new entity field: player-visible (it is not
+in any player filter) and GM-write-only (`DM_FIELDS`). The draft carries only
+the fields `newCharacterEntityFrom` copies, so a client cannot add GM notes,
+`hidden` or its own `handEntered: false`. The review request reaches only its
+own player, like every request.
+
+**Player side.** Both builder mounts pass `latestCharacterReview` and a
+withdraw callback. While a review waits the builder is locked and says so,
+with "Withdraw and edit"; sent back or expired, it says that and allows a
+new send. The builder resends until the review appears. A manual payload is
+not cleared from local storage on send; it is cleared once the player holds
+a character. Withdrawing the grant also cancels a waiting review
+(`playerWithdrawActions`).
+
+**Tests.** `tests/manual-character.test.js` (40), each assertion group proven
+by breaking the code it guards (35 mutations).
+
 ## 11ml. Counters, badges and pips follow the theme (v26.94)
 
 **What was wrong.** Players reported counters that kept their colours

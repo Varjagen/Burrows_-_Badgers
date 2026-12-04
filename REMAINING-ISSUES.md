@@ -31,6 +31,14 @@ Each has a manual path a GM can use today.
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
 
+### Added in v26.96
+
+- **The GM cannot edit a hand-entered sheet in the review.** The review is
+  read only: the GM approves or sends it back. A small correction means a
+  round trip to the player, or approving and then editing the sheet.
+- **The review does not say why a sheet was sent back.** The player sees
+  that it was; the reason has to come through chat.
+
 ### Added in v26.94
 
 - **Map-layer and resistance-chip colours are still literals.** v26.94 moved
