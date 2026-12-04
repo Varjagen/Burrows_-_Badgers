@@ -3,6 +3,35 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.91 - one initiative number
+
+### Fixed
+- **The initiative in the HUD did not match the tracker.** Roll All, a
+  creature joining mid-combat and the tie-break rolled with the stored
+  `initBonus`, written once at creation, while the HUD and the sheet showed
+  DEX + Jack of All Trades + feats. A PC whose DEX changed after creation
+  rolled with one number and showed another. Every surface now reads
+  `initiativeModifierOf`: the tracker, the HUD, the sheet, the compact sheet,
+  the statblock and the bestiary card. (CONTRACT 11mi)
+- **The HUD showed the modifier beside a tracker showing the roll.** In
+  combat it now shows the roll with the modifier after it, "14 (+3)". (11mi)
+
+### Added
+- **A player's initiative roll reaches the tracker.** Rolling from the HUD
+  or the sheet asks the host for a place in the order. The host keeps the
+  d20 face and adds its own modifier. The roll fills a creature not yet in
+  the order or replaces one the app rolled; it never replaces a roll the GM
+  typed, and a player rolls once per combat. A refused roll is explained to
+  that player in chat. (11mi)
+- **The GM's initiative override.** The sheet and the entity tab take an
+  explicit initiative modifier; blank follows DEX and feats again. (11mi)
+
+### Changed
+- Saved sessions: a PC's stored `initBonus` is dropped (it had drifted); a
+  creature's that differs from its DEX becomes its override. Three built-in
+  presets (Marta, Child, Horse) printed an initiative that did not match
+  their DEX and now do. (11mi)
+
 ## v26.90 - spells known and cantrips known
 
 ### Added

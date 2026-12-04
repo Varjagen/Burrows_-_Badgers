@@ -308,6 +308,63 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mi. One initiative number (v26.91)
+
+**What was wrong.** Players reported that the initiative in the HUD did not
+match the tracker. Reproduced with two browsers: a PC with DEX 16 and a
+stored `initBonus` of 0 showed "INIT +3" in the HUD while Roll All placed it
+at 11 on a pinned d20 of 11. Two numbers: `InitiativeTracker.rollAll`,
+`initiativeWithEntity` and both tie-breaks read `entity.initBonus`, a value
+written at creation (`makeEntity` default 0, the builder's DEX modifier) and
+only rewritten by a DEX stat request; `CompactSheet`, the statblock and the
+bestiary card read it too. `rollOptionsFor`, behind the HUD and the sheet's
+roll buttons, derived DEX + Jack of All Trades + feats. And two meanings: the
+HUD showed the modifier, the tracker the rolled total, and a player's HUD
+roll went to chat and never reached the order. `initBonus` was already listed
+as DERIVED ("writable by nobody") while two editors wrote it.
+
+**The rule now.**
+- `initiativeModifierOf(entity)` is the one modifier: `initiativeOverride`
+  when the GM set one, else `abilityCheckMod(dex)` + `featInitiativeBonus`.
+  `sortInitiativeEntries` sorts by roll, then that modifier, then name.
+  `rollOptionsFor` and `rollBreakdownFor` use it; an override is reported as
+  "Set by the GM" in the breakdown.
+- `initiativeOverride` is a DM field (player-visible, GM-written). The sheet's
+  Init box is an override input for the GM (blank = derived, the derived value
+  as placeholder) and a read-only number for a player; `EntityForm` likewise.
+- Tracker entries carry `auto: true` when the app rolled them (Roll All, an
+  insert without a value). A GM edit in the tracker clears it.
+- `initiative_roll` (player_action): `performPlayerRoll` sends
+  `{ entityId, nat, modifier, total }` for an initiative roll. The host runs
+  `adjudicateInitiativeRoll(state, ownedByPeer, payload)`, which is pure:
+  refuses a creature the sender does not own, no running combat, a face
+  outside 1..20, an entry the GM typed (`!auto`) and a second player roll
+  (`playerRolled`). The value is the face + the HOST's modifier + the client's
+  extra (total - face - modifier, a bonus die it accepted) clamped to -4..+10.
+  It inserts or replaces, re-anchoring the turn pointer to whoever was acting.
+  A refusal is whispered to that player by the system.
+- `StickyCombatHUD` shows `initiativeRollOf` when the creature is in the
+  order, "14 (+3)", else the modifier.
+- `migrateState` runs `migrateInitiativeBonus`: a PC's `initBonus` is dropped;
+  a creature's that differs from its derived modifier and is not 0 becomes
+  `initiativeOverride`; otherwise dropped. `makeEntity` and the builder no
+  longer write it. The three presets whose printed value did not match DEX
+  (Marta, Child, Horse) were corrected so a spawned creature is not given an
+  override on its next load.
+
+**Not covered.** A player roll before combat starts stays in chat (the host
+says so). A GM's own sheet roll does not enter the tracker; the GM types it.
+
+**Tests.** `tests/initiative-one-source.test.js` (20). Proven by 21 mutations
+(the helper reading `initBonus`, dropping feats, ignoring the override, Roll
+All and the insert reading `initBonus`, the tie-break, the HUD, the compact
+sheet, the override box shown to a player, the DM field, the host trusting the
+client modifier, replacing a GM roll, a second roll, ownership, the turn
+anchor, the GM edit staying auto, the migration and the breakdown); each made
+at least one test fail. Checked in two browsers: Roll All placed the DEX 16 PC
+at 14 with the HUD showing "14 (+3)", and the player's HUD roll of 18 moved it
+to 21 on the GM's tracker.
+
 ## 11mh. Spells known and cantrips known (v26.90)
 
 **What was wrong.** `knownLimitOf` read only a hand-set `knownLimit`, and no
