@@ -62,24 +62,31 @@ describe('Each shape is drawn as the geometry defines it', () => {
     assert.ok(circle, 'a circle of the right radius');
     m.done();
   });
+  // v26.95: every shape but a circle is one polygon from `areaGeometry`, the
+  // outline `areaContains` tests (CONTRACT 11mm)
+  const pts = (m) => String(m.nodes('polygon')[0]?.props.points || '').split(' ').filter(Boolean).map(p => p.split(',').map(Number));
   test('a cube draws a square of its side, centred', () => {
     const m = mount(place({ shape: 'cube', sizeFt: 20 }));
-    const rect = m.nodes('rect')[0];
-    assert.equal(rect.props.width, 20 * PX);
-    assert.equal(rect.props.x, -10 * PX, 'centred, not corner-anchored');
+    const p = pts(m);
+    assert.equal(p.length, 4);
+    assert.equal(Math.min(...p.map(q => q[0])), -10 * PX, 'centred, not corner-anchored');
+    assert.equal(Math.max(...p.map(q => q[0])), 10 * PX);
     m.done();
   });
-  test('a line draws a beam of its length', () => {
+  test('a line draws a beam of its length, 5 ft wide by default', () => {
     const m = mount(place({ shape: 'line', sizeFt: 30 }));
-    const rect = m.nodes('rect')[0];
-    assert.equal(rect.props.width, 30 * PX);
-    assert.equal(rect.props.x, 0, 'it starts at the origin');
+    const p = pts(m);
+    assert.equal(Math.min(...p.map(q => q[0])), 0, 'it starts at the origin');
+    assert.equal(Math.max(...p.map(q => q[0])), 30 * PX);
+    assert.equal(Math.max(...p.map(q => q[1])) - Math.min(...p.map(q => q[1])), 5 * PX);
     m.done();
   });
-  test('a cone draws a wedge, not a circle', () => {
+  test('a cone draws a triangle as wide at its end as it is long, not a circle', () => {
     const m = mount(place({ shape: 'cone', sizeFt: 15 }));
-    assert.ok(m.nodes('path').length, 'a path, not a circle');
-    isEmpty(m.nodes('rect'));
+    const p = pts(m);
+    assert.equal(p.length, 3, 'a triangle');
+    assert.equal(Math.max(...p.map(q => q[1])) - Math.min(...p.map(q => q[1])), 15 * PX, 'width = length');
+    isEmpty(m.nodes('circle').filter(c => c.props.r === 15 * PX));
     m.done();
   });
   test('an emanation is distinguished from a sphere', () => {
@@ -90,12 +97,11 @@ describe('Each shape is drawn as the geometry defines it', () => {
     sphere.done(); eman.done();
   });
   test('a rotated shape carries its rotation', () => {
-    const p = get('areaRotate')(place({ shape: 'cone', sizeFt: 15 }), 3);
-    const m = mount(p);
-    const g = m.nodes('g')[0];
-    assert.match(String(g.props.transform), /rotate\(/);
-    assert.equal(/rotate\(0\)/.test(String(g.props.transform)), false, 'a real angle');
-    m.done();
+    const flat = mount(place({ shape: 'cone', sizeFt: 15 }));
+    const turned = mount(get('areaRotate')(place({ shape: 'cone', sizeFt: 15 }), 3));
+    const a = flat.nodes('polygon')[0].props.points, b = turned.nodes('polygon')[0].props.points;
+    assert.notEqual(a, b, 'a real angle moves the outline');
+    flat.done(); turned.done();
   });
   test('an unplaced area draws nothing', () => {
     const m = mount(get('makeAreaPlacement')({ casterId: 'pc', shape: 'sphere', sizeFt: 20 }));
@@ -143,11 +149,13 @@ describe('The highlight matches what the rules will hit', () => {
     const p = place({ rangeFt: 5, at: { x: ft(400), y: 0 } });
     const m = mount(p);
     assert.notEqual(m.json, JSON.stringify(''), 'still drawn, so the player sees where they aimed');
-    assert.match(m.json, /b43c3c/, 'in a refusal colour');
+    assert.match(m.json, /var\(--critical\)/, 'in a refusal colour');
     m.done();
   });
   test('a legal placement is drawn in the normal colour', () => {
-    assert.match(mount(place()).json, /c9a34a/);
+    const j = mount(place()).json;
+    assert.match(j, /var\(--accent\)/);
+    assert.equal(/--critical/.test(j), false);
   });
   test('the origin is marked', () => {
     const m = mount(place({ at: { x: ft(30), y: 0 } }));
