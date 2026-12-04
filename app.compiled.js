@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.92";
+const APP_VERSION = "26.93";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -40091,6 +40091,7 @@ function MapCanvas({
       onPointerDown: () => setEditingReminder(null)
     }), /*#__PURE__*/React.createElement("div", {
       className: "reminder-edit-pop",
+      ref: viewportFitRef,
       style: {
         left,
         top
@@ -47043,38 +47044,43 @@ function TokenTooltip({
   const label = hpLabel(hpPct);
   const description = isDM ? ent.notes || ent.playerDescription || '' : ent.playerDescription || '';
   const sicknessLabel = SICKNESS_DESCRIPTORS[ent.sickness || 0] || '';
-  return /*#__PURE__*/React.createElement("div", {
-    className: "token-tooltip",
-    style: {
-      left: x + 16,
-      top: y + 16
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "token-tooltip-header"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "token-tooltip-name"
-  }, ent.name), /*#__PURE__*/React.createElement("span", {
-    className: `token-tooltip-type type-${TOKEN_SHAPE_CLASS[ent.type] || 'npc'}`
-  }, ent.type)), ent.hp.max > 0 && (showExactHp ? /*#__PURE__*/React.createElement("div", {
-    className: "token-tooltip-hp mono"
-  }, "HP ", ent.hp.current, "/", ent.hp.max, ent.tempHp > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "temp-hp-badge",
-    title: "Temporary HP"
-  }, "+", ent.tempHp)) : /*#__PURE__*/React.createElement("div", {
-    className: `status-label status-${label.text.toLowerCase()}`
-  }, label.text)), sicknessLabel && /*#__PURE__*/React.createElement("div", {
-    className: `token-tooltip-sickness sick-level-${ent.sickness}`
-  }, /*#__PURE__*/React.createElement("em", null, sicknessLabel.toLowerCase())), description && /*#__PURE__*/React.createElement("div", {
-    className: "token-tooltip-desc"
-  }, description), ent.conditions.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "token-tooltip-conds"
-  }, ent.conditions.map(c => /*#__PURE__*/React.createElement("span", {
-    key: c,
-    className: "party-cond-pill",
-    style: {
-      background: CONDITION_COLORS[c] || '#555'
-    }
-  }, c))));
+  return (
+    /*#__PURE__*/
+    // a fresh ref each render, so it refits as it follows the pointer (11mk)
+    React.createElement("div", {
+      className: "token-tooltip",
+      ref: el => viewportFitRef(el),
+      style: {
+        left: x + 16,
+        top: y + 16
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "token-tooltip-header"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "token-tooltip-name"
+    }, ent.name), /*#__PURE__*/React.createElement("span", {
+      className: `token-tooltip-type type-${TOKEN_SHAPE_CLASS[ent.type] || 'npc'}`
+    }, ent.type)), ent.hp.max > 0 && (showExactHp ? /*#__PURE__*/React.createElement("div", {
+      className: "token-tooltip-hp mono"
+    }, "HP ", ent.hp.current, "/", ent.hp.max, ent.tempHp > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "temp-hp-badge",
+      title: "Temporary HP"
+    }, "+", ent.tempHp)) : /*#__PURE__*/React.createElement("div", {
+      className: `status-label status-${label.text.toLowerCase()}`
+    }, label.text)), sicknessLabel && /*#__PURE__*/React.createElement("div", {
+      className: `token-tooltip-sickness sick-level-${ent.sickness}`
+    }, /*#__PURE__*/React.createElement("em", null, sicknessLabel.toLowerCase())), description && /*#__PURE__*/React.createElement("div", {
+      className: "token-tooltip-desc"
+    }, description), ent.conditions.length > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "token-tooltip-conds"
+    }, ent.conditions.map(c => /*#__PURE__*/React.createElement("span", {
+      key: c,
+      className: "party-cond-pill",
+      style: {
+        background: CONDITION_COLORS[c] || '#555'
+      }
+    }, c))))
+  );
 }
 
 // ====================================================================
@@ -48257,6 +48263,106 @@ function useDraggable(ref, opts = {}) {
   };
 }
 
+// ====================================================================
+// v26.93: KEEP EVERY MENU AND PANEL INSIDE THE VIEWPORT (CONTRACT 11mk)
+// ====================================================================
+// Players reported the Tools menu running off small screens. Reproduced at
+// every width down to 320 and even at 1440: `.tools-menu-pop` is 280px wide
+// and pinned to its button's RIGHT edge, so a button near the left edge put
+// the menu at x = -181. Each surface positioned itself its own way (menus by
+// CSS, the token menu with a right/bottom-only clamp, floating panels by a
+// cascade slot), and none checked the left or top edge. This is the one
+// rule they all use now: measure after layout, shift the box back inside an
+// 8px margin, and cap its height so it scrolls instead of running off.
+const VIEWPORT_MARGIN = 8;
+// Below this much room under its top edge, a box moves up rather than
+// shrinking to a sliver.
+const VIEWPORT_FIT_MIN_HEIGHT = 160;
+// Pure: how far to move a box, and what to cap, so it fits.
+function fitBoxToViewport(rect, vw, vh, margin = VIEWPORT_MARGIN) {
+  const out = {
+    dx: 0,
+    dy: 0,
+    maxWidth: null,
+    maxHeight: null
+  };
+  if (!rect || !(vw > 0) || !(vh > 0)) return out;
+  const availW = Math.max(0, vw - 2 * margin);
+  const availH = Math.max(0, vh - 2 * margin);
+  const width = Math.min(rect.width, availW);
+  if (rect.width > availW) out.maxWidth = availW;
+  if (rect.left + width > vw - margin) out.dx = vw - margin - (rect.left + width);
+  if (rect.left + out.dx < margin) out.dx = margin - rect.left;
+  let height = Math.min(rect.height, availH);
+  if (rect.height > availH) out.maxHeight = availH;
+  if (rect.top < margin) out.dy = margin - rect.top;
+  const top = rect.top + out.dy;
+  if (top + height > vh - margin) {
+    const room = vh - margin - top;
+    if (room >= Math.min(height, VIEWPORT_FIT_MIN_HEIGHT)) {
+      out.maxHeight = room; // shrink and scroll
+    } else {
+      out.dy += vh - margin - (top + height); // move up
+      if (rect.top + out.dy < margin) out.dy = margin - rect.top;
+      out.maxHeight = Math.min(height, vh - margin - (rect.top + out.dy));
+    }
+  }
+  return out;
+}
+// Measure one element and apply its fit. Clears the previous fit first, so a
+// box that now fits is not left shifted.
+function applyViewportFit(el, {
+  scrollSelf = true
+} = {}) {
+  el.style.translate = '';
+  el.style.maxHeight = '';
+  el.style.maxWidth = '';
+  const fit = fitBoxToViewport(el.getBoundingClientRect(), window.innerWidth, window.innerHeight);
+  if (fit.dx || fit.dy) el.style.translate = `${Math.round(fit.dx)}px ${Math.round(fit.dy)}px`;
+  if (fit.maxWidth != null) el.style.maxWidth = `${Math.floor(fit.maxWidth)}px`;
+  if (fit.maxHeight != null) {
+    el.style.maxHeight = `${Math.floor(fit.maxHeight)}px`;
+    if (scrollSelf) el.style.overflowY = 'auto';
+  }
+  return fit;
+}
+// The hook every menu, dropdown and floating panel calls. `scrollSelf`: the
+// box scrolls itself when capped (a menu); a panel with its own scrolling body
+// passes false. Uses the `translate` property, which composes with a panel's
+// drag `transform` instead of replacing it.
+function useViewportFit(ref, active = true, deps = [], {
+  scrollSelf = true
+} = {}) {
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!active || !el || typeof window === 'undefined') return undefined;
+    const apply = () => applyViewportFit(el, {
+      scrollSelf
+    });
+    apply();
+    window.addEventListener('resize', apply);
+    return () => window.removeEventListener('resize', apply);
+  }, [active, ...deps]);
+}
+
+// The same rule as a callback ref, for a popover rendered inline inside a
+// larger component: `<div ref={viewportFitRef}>`. Fitted on mount; one shared
+// resize listener refits every one still on the page.
+const viewportFitMounted = new Set();
+function viewportFitRef(el) {
+  if (!el || typeof window === 'undefined') return;
+  applyViewportFit(el);
+  viewportFitMounted.add(el);
+  if (viewportFitMounted.size === 1) {
+    window.addEventListener('resize', function refit() {
+      for (const x of [...viewportFitMounted]) {
+        if (x.isConnected) applyViewportFit(x);else viewportFitMounted.delete(x);
+      }
+      if (!viewportFitMounted.size) window.removeEventListener('resize', refit);
+    });
+  }
+}
+
 // Wrapper that makes a float panel draggable automatically. Swap
 // `<div className="float-panel">` for `<FloatPanel>` at the root of
 // each panel component and it inherits the drag behavior.
@@ -48328,6 +48434,10 @@ function FloatPanel({
   const managedZ = ctx && id ? PANEL_Z_BASE + (zi < 0 ? 0 : zi) : undefined;
   const z = style?.zIndex ?? managedZ;
   dragRef.current = drag;
+  // v26.93: inside the viewport, re-fitted when its place changes (11mk)
+  useViewportFit(ref, !inDrawer, [JSON.stringify(place || null), JSON.stringify(style || null)], {
+    scrollSelf: false
+  });
   // v15.8: inside a mobile drawer this is just a section. No cascade, no drag,
   // no z-index - all three fight a fixed, scrolling surface, and an absolutely
   // positioned child at right:16+/top:80+ lands on top of the drawer's own
@@ -64848,6 +64958,8 @@ function TopbarMenu({
     };
   }, [open]);
   const shown = items.filter(Boolean);
+  const popRef = useRef(null);
+  useViewportFit(popRef, open); // v26.93 (11mk)
   return /*#__PURE__*/React.createElement("div", {
     className: "tools-menu-wrap topbar-menu",
     ref: wrapRef,
@@ -64866,7 +64978,8 @@ function TopbarMenu({
     className: "topbar-menu-badge"
   }, badge) : null), open && /*#__PURE__*/React.createElement("div", {
     className: "tools-menu-pop",
-    role: "menu"
+    role: "menu",
+    ref: popRef
   }, shown.map((it, i) => it.separator ? /*#__PURE__*/React.createElement("div", {
     key: `sep${i}`,
     className: "tools-sep"
@@ -64919,6 +65032,8 @@ function ToolsMenu({
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
+  const popRef = useRef(null);
+  useViewportFit(popRef, open); // v26.93 (11mk)
   // Close on outside click + Esc
   useEffect(() => {
     if (!open) return;
@@ -64974,7 +65089,8 @@ function ToolsMenu({
   }, "🧰 Tools", activeLabel ? /*#__PURE__*/React.createElement("span", {
     className: "tools-active-suffix"
   }, " ", activeLabel) : ''), open && /*#__PURE__*/React.createElement("div", {
-    className: "tools-menu-pop"
+    className: "tools-menu-pop",
+    ref: popRef
   }, /*#__PURE__*/React.createElement("div", {
     className: "tools-section"
   }, /*#__PURE__*/React.createElement("div", {
@@ -66626,7 +66742,8 @@ function ChatPanel({
   }, error), /*#__PURE__*/React.createElement("div", {
     className: "chat-input-row"
   }, isDM && showSpeaker && /*#__PURE__*/React.createElement("div", {
-    className: "chat-speaker-pop"
+    className: "chat-speaker-pop",
+    ref: viewportFitRef
   }, /*#__PURE__*/React.createElement("div", {
     className: "chat-speaker-head"
   }, "Speak as…"), /*#__PURE__*/React.createElement("button", {
@@ -69169,26 +69286,13 @@ function TokenContextMenu({
 }) {
   const [amt, setAmt] = useState('');
   const ref = useRef(null);
-  const [pos, setPos] = useState({
+  const pos = {
     left: x,
     top: y
-  });
-
-  // Clamp into the viewport once measured.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const pad = 8;
-    let left = x,
-      top = y;
-    if (left + r.width + pad > window.innerWidth) left = Math.max(pad, window.innerWidth - r.width - pad);
-    if (top + r.height + pad > window.innerHeight) top = Math.max(pad, window.innerHeight - r.height - pad);
-    setPos({
-      left,
-      top
-    });
-  }, [x, y]);
+  };
+  // v26.93: the shared fit, which also checks the left and top edges and caps
+  // the height; this menu had its own right/bottom-only clamp (CONTRACT 11mk)
+  useViewportFit(ref, true, [x, y]);
   if (!token) return null;
   const conditions = entity?.conditions || [];
   const applyHp = sign => {

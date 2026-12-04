@@ -308,6 +308,47 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mk. Every menu and panel stays inside the viewport (v26.93)
+
+**What was wrong.** Players reported the Tools menu extending past the screen
+edge. Reproduced in two browsers: `.tools-menu-pop` (every `TopbarMenu` and
+`ToolsMenu`) is 280px, `position: absolute; right: 0` under its button, so a
+button near the left edge put the menu off the left edge: the GM's Combat,
+Tools, Table, Players and Session menus at 320 and 375, the GM's Session menu
+at 1440 (x = -159) and the player's Tools menu at 1440 (x = -181), because
+the player's top bar wraps Tools to the left of the second row. Floating
+panels (`FloatPanel`) are placed by a cascade slot with `max-height: 80vh`,
+which ran off the bottom at short heights (29 of 146 surfaces opened from the
+top-bar menus were out of bounds across seven sizes). `TokenContextMenu` had
+its own clamp that checked only the right and bottom edges.
+
+**The rule now.** `fitBoxToViewport(rect, vw, vh, margin = 8)` is pure: it
+returns the shift (`dx`, `dy`) and caps (`maxWidth`, `maxHeight`) that bring a
+box inside the margin. A box taller than the room below its top is capped so
+it scrolls, unless less than `VIEWPORT_FIT_MIN_HEIGHT` (160px) remains, in
+which case it moves up. `applyViewportFit(el)` measures after layout, clears
+the previous fit, and writes the CSS `translate` property (which composes
+with a panel's drag `transform`) plus `max-width` / `max-height`.
+`useViewportFit(ref, active, deps, { scrollSelf })` runs it in a layout
+effect and on resize: `TopbarMenu`, `ToolsMenu`, `TokenContextMenu` (its
+private clamp removed) and `FloatPanel` (not inside a mobile drawer; its body
+scrolls, so `scrollSelf: false`). `viewportFitRef` is the callback-ref form
+for popovers rendered inline: the chat speaker picker, the reminder editor
+and the token tooltip (a fresh ref per render, so it refits as it follows the
+pointer). One shared resize listener refits those.
+
+**Tests.** `tests/viewport-fit.test.js` (13): the rule's cases, every surface
+calling it, the token menu's old clamp gone, and a scan that every class the
+stylesheet positions as a menu, popover or tooltip is rendered with a fit
+ref. Proven by 15 mutations (each clause of the rule, each surface unfitted,
+the drawer exemption, the resize listener); each failed a test. Two-browser
+check: every top-bar menu at 320x640, 375x667, 768x1024, 1024x768, 1440x900,
+1024x420 and 375x420, and every panel reachable from them (146 surfaces), GM
+and player: 29 out of bounds before, none after.
+
+**Not covered.** `RadialTokenMenu` keeps its own clamp (it centres on the
+token); modals are full-screen overlays and were inside the viewport already.
+
 ## 11mj. Roster stats do not collide (v26.92)
 
 **What was wrong.** Players reported overlapping roster stats. Reproduced in

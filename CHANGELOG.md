@@ -3,6 +3,18 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.93 - menus and panels stay on screen
+
+### Fixed
+- **Menus and panels ran off small screens.** The top-bar menus were pinned
+  to their button's right edge, so a button near the left edge put the menu
+  off screen: the GM's Combat, Tools, Table, Players and Session menus at 320
+  and 375, and the player's Tools menu even at 1440. Floating panels (World,
+  Environment, Initiative, Dice, Layers, Hazards, Claims...) ran off the
+  bottom at short heights. Every menu, floating panel, the token menu and
+  the inline popovers now use one shared rule: shift back inside an 8px
+  margin, and cap the height so the content scrolls. (CONTRACT 11mk)
+
 ## v26.92 - roster stats no longer collide
 
 ### Fixed
