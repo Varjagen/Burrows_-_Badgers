@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.92";
+const APP_VERSION = "26.94";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -418,20 +418,25 @@ function speaksLanguage(entity, language) {
 }
 
 const CONDITION_COLORS = {
-  'Poisoned': '#6b8e3f', 'Stunned': '#c9b03a', 'Blinded': '#444',
-  'Paralyzed': '#7a4bc4', 'Charmed': '#c46ab8', 'Frightened': '#b56a3a',
-  'Prone': '#6b7280', 'Restrained': '#8b5a2b', 'Unconscious': '#4a4a6a',
-  'Dead': '#8b2020', 'Invisible': '#4a7cbd', 'Blessed': '#d4a574',
-  'Concentrating': '#9b6ac4', 'Raging': '#c43e3e', 'Hasted': '#4ab0c4',
-  // v5: "Broken" gets a dusty grey-brown to distinguish from Dead's blood red
-  'Broken': '#7a6455',
-  // v7.6: new status effects
-  'On Fire': '#e2632a', 'Bleeding': '#a82828', 'Cursed': '#6a2a8a',
-  'Slowed': '#5f74a0', 'Marked': '#c43e7a', 'Guidance': '#d9c36a',
-  'Inspired': '#b46ad0', 'Shielded': '#5a8ec9', 'Resistant': '#3fa3a0',
-  'Hidden': '#5a5a66',
-  'Dodging': '#3f7a8e', 'Disengaging': '#8e7a3f',
+  // v26.94: design tokens, not hex: each theme mixes its own (styles.css,
+  // `--cond-*`). The names are the 2014 conditions and the app's status effects.
+  'Poisoned': 'var(--cond-poisoned)', 'Stunned': 'var(--cond-stunned)',
+  'Blinded': 'var(--cond-blinded)', 'Paralyzed': 'var(--cond-paralyzed)',
+  'Charmed': 'var(--cond-charmed)', 'Frightened': 'var(--cond-frightened)',
+  'Prone': 'var(--cond-prone)', 'Restrained': 'var(--cond-restrained)',
+  'Unconscious': 'var(--cond-unconscious)', 'Dead': 'var(--cond-dead)',
+  'Invisible': 'var(--cond-invisible)', 'Blessed': 'var(--cond-blessed)',
+  'Concentrating': 'var(--cond-concentrating)', 'Raging': 'var(--cond-raging)',
+  'Hasted': 'var(--cond-hasted)', 'Broken': 'var(--cond-broken)',
+  'On Fire': 'var(--cond-on-fire)', 'Bleeding': 'var(--cond-bleeding)',
+  'Cursed': 'var(--cond-cursed)', 'Slowed': 'var(--cond-slowed)',
+  'Marked': 'var(--cond-marked)', 'Guidance': 'var(--cond-guidance)',
+  'Inspired': 'var(--cond-inspired)', 'Shielded': 'var(--cond-shielded)',
+  'Resistant': 'var(--cond-resistant)', 'Hidden': 'var(--cond-hidden)',
+  'Dodging': 'var(--cond-dodging)', 'Disengaging': 'var(--cond-disengaging)',
 };
+// Any condition without its own colour.
+const CONDITION_COLOR_OTHER = 'var(--cond-other)';
 
 // ============================================================================
 // CONDITION MECHANICS (2014) - THE data table  (v8.90)
@@ -22469,12 +22474,12 @@ function TokenView({
     const adds = [];
     if (typeof prev.hp === 'number' && typeof curHpFx === 'number' && curHpFx !== prev.hp) {
       adds.push(curHpFx < prev.hp
-        ? { kind: 'damage', color: '#e0463c' }
-        : { kind: 'heal', color: '#3fb84f' });
+        ? { kind: 'damage', color: 'var(--fx-damage)' }
+        : { kind: 'heal', color: 'var(--fx-heal)' });
     }
     const prevSet = new Set(prev.conds || []);
     for (const c of curConds) {
-      if (!prevSet.has(c)) adds.push({ kind: 'status', color: CONDITION_COLORS[c] || '#9b6ac4' });
+      if (!prevSet.has(c)) adds.push({ kind: 'status', color: CONDITION_COLORS[c] || CONDITION_COLOR_OTHER });
     }
     if (adds.length) {
       setFlashes(f => [...f, ...adds.map(a => ({ ...a, id: ++fxIdRef.current }))]);
@@ -22676,7 +22681,7 @@ function TokenView({
           <div className="token-status-stack">
             {statusItems.map(c => (
               <span key={c} className="token-status-chip" title={c}
-                style={{ background: CONDITION_COLORS[c] || 'rgba(120,120,120,0.85)' }}>
+                style={{ '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER }}>
                 {c}
               </span>
             ))}
@@ -24406,7 +24411,7 @@ function MapCanvas({
           return ReactDOM.createPortal(
             <>
               <div className="reminder-edit-backdrop" onPointerDown={() => setEditingReminder(null)} />
-              <div className="reminder-edit-pop" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
+              <div className="reminder-edit-pop" ref={viewportFitRef} style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
                 <div className="reminder-edit-head">
                   <span style={{ color: er.color }}>◆</span> Reminder
                   <button className="reminder-edit-x" onClick={() => setEditingReminder(null)}>×</button>
@@ -28989,7 +28994,8 @@ function TokenTooltip({ hovered, entities, mode, x, y, obfuscateHp, ownedEntityI
     : (ent.playerDescription || '');
   const sicknessLabel = SICKNESS_DESCRIPTORS[ent.sickness || 0] || '';
   return (
-    <div className="token-tooltip" style={{ left: x + 16, top: y + 16 }}>
+    // a fresh ref each render, so it refits as it follows the pointer (11mk)
+    <div className="token-tooltip" ref={(el) => viewportFitRef(el)} style={{ left: x + 16, top: y + 16 }}>
       <div className="token-tooltip-header">
         <span className="token-tooltip-name">{ent.name}</span>
         <span className={`token-tooltip-type type-${TOKEN_SHAPE_CLASS[ent.type] || 'npc'}`}>{ent.type}</span>
@@ -29008,7 +29014,7 @@ function TokenTooltip({ hovered, entities, mode, x, y, obfuscateHp, ownedEntityI
       {ent.conditions.length > 0 && (
         <div className="token-tooltip-conds">
           {ent.conditions.map(c => (
-            <span key={c} className="party-cond-pill" style={{ background: CONDITION_COLORS[c] || '#555' }}>{c}</span>
+            <span key={c} className="party-cond-pill" style={{ '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER }}>{c}</span>
           ))}
         </div>
       )}
@@ -29921,6 +29927,91 @@ function useDraggable(ref, opts = {}) {
   };
 }
 
+// ====================================================================
+// v26.93: KEEP EVERY MENU AND PANEL INSIDE THE VIEWPORT (CONTRACT 11mk)
+// ====================================================================
+// Players reported the Tools menu running off small screens. Reproduced at
+// every width down to 320 and even at 1440: `.tools-menu-pop` is 280px wide
+// and pinned to its button's RIGHT edge, so a button near the left edge put
+// the menu at x = -181. Each surface positioned itself its own way (menus by
+// CSS, the token menu with a right/bottom-only clamp, floating panels by a
+// cascade slot), and none checked the left or top edge. This is the one
+// rule they all use now: measure after layout, shift the box back inside an
+// 8px margin, and cap its height so it scrolls instead of running off.
+const VIEWPORT_MARGIN = 8;
+// Below this much room under its top edge, a box moves up rather than
+// shrinking to a sliver.
+const VIEWPORT_FIT_MIN_HEIGHT = 160;
+// Pure: how far to move a box, and what to cap, so it fits.
+function fitBoxToViewport(rect, vw, vh, margin = VIEWPORT_MARGIN) {
+  const out = { dx: 0, dy: 0, maxWidth: null, maxHeight: null };
+  if (!rect || !(vw > 0) || !(vh > 0)) return out;
+  const availW = Math.max(0, vw - 2 * margin);
+  const availH = Math.max(0, vh - 2 * margin);
+  const width = Math.min(rect.width, availW);
+  if (rect.width > availW) out.maxWidth = availW;
+  if (rect.left + width > vw - margin) out.dx = (vw - margin) - (rect.left + width);
+  if (rect.left + out.dx < margin) out.dx = margin - rect.left;
+  let height = Math.min(rect.height, availH);
+  if (rect.height > availH) out.maxHeight = availH;
+  if (rect.top < margin) out.dy = margin - rect.top;
+  const top = rect.top + out.dy;
+  if (top + height > vh - margin) {
+    const room = (vh - margin) - top;
+    if (room >= Math.min(height, VIEWPORT_FIT_MIN_HEIGHT)) {
+      out.maxHeight = room;                                  // shrink and scroll
+    } else {
+      out.dy += (vh - margin) - (top + height);              // move up
+      if (rect.top + out.dy < margin) out.dy = margin - rect.top;
+      out.maxHeight = Math.min(height, (vh - margin) - (rect.top + out.dy));
+    }
+  }
+  return out;
+}
+// Measure one element and apply its fit. Clears the previous fit first, so a
+// box that now fits is not left shifted.
+function applyViewportFit(el, { scrollSelf = true } = {}) {
+  el.style.translate = ''; el.style.maxHeight = ''; el.style.maxWidth = '';
+  const fit = fitBoxToViewport(el.getBoundingClientRect(), window.innerWidth, window.innerHeight);
+  if (fit.dx || fit.dy) el.style.translate = `${Math.round(fit.dx)}px ${Math.round(fit.dy)}px`;
+  if (fit.maxWidth != null) el.style.maxWidth = `${Math.floor(fit.maxWidth)}px`;
+  if (fit.maxHeight != null) {
+    el.style.maxHeight = `${Math.floor(fit.maxHeight)}px`;
+    if (scrollSelf) el.style.overflowY = 'auto';
+  }
+  return fit;
+}
+// The hook every menu, dropdown and floating panel calls. `scrollSelf`: the
+// box scrolls itself when capped (a menu); a panel with its own scrolling body
+// passes false. Uses the `translate` property, which composes with a panel's
+// drag `transform` instead of replacing it.
+function useViewportFit(ref, active = true, deps = [], { scrollSelf = true } = {}) {
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!active || !el || typeof window === 'undefined') return undefined;
+    const apply = () => applyViewportFit(el, { scrollSelf });
+    apply();
+    window.addEventListener('resize', apply);
+    return () => window.removeEventListener('resize', apply);
+  }, [active, ...deps]);
+}
+
+// The same rule as a callback ref, for a popover rendered inline inside a
+// larger component: `<div ref={viewportFitRef}>`. Fitted on mount; one shared
+// resize listener refits every one still on the page.
+const viewportFitMounted = new Set();
+function viewportFitRef(el) {
+  if (!el || typeof window === 'undefined') return;
+  applyViewportFit(el);
+  viewportFitMounted.add(el);
+  if (viewportFitMounted.size === 1) {
+    window.addEventListener('resize', function refit() {
+      for (const x of [...viewportFitMounted]) { if (x.isConnected) applyViewportFit(x); else viewportFitMounted.delete(x); }
+      if (!viewportFitMounted.size) window.removeEventListener('resize', refit);
+    });
+  }
+}
+
 // Wrapper that makes a float panel draggable automatically. Swap
 // `<div className="float-panel">` for `<FloatPanel>` at the root of
 // each panel component and it inherits the drag behavior.
@@ -29982,6 +30073,8 @@ function FloatPanel({ id = null, className = '', style, children, ...rest }) {
   const managedZ = (ctx && id) ? PANEL_Z_BASE + (zi < 0 ? 0 : zi) : undefined;
   const z = style?.zIndex ?? managedZ;
   dragRef.current = drag;
+  // v26.93: inside the viewport, re-fitted when its place changes (11mk)
+  useViewportFit(ref, !inDrawer, [JSON.stringify(place || null), JSON.stringify(style || null)], { scrollSelf: false });
   // v15.8: inside a mobile drawer this is just a section. No cascade, no drag,
   // no z-index - all three fight a fixed, scrolling surface, and an absolutely
   // positioned child at right:16+/top:80+ lands on top of the drawer's own
@@ -40326,6 +40419,8 @@ function TopbarMenu({ label, title, items = [], active = false, badge = null, ic
     };
   }, [open]);
   const shown = items.filter(Boolean);
+  const popRef = useRef(null);
+  useViewportFit(popRef, open);   // v26.93 (11mk)
   return (
     <div className="tools-menu-wrap topbar-menu" ref={wrapRef} style={{ position: 'relative' }}>
       <button className={`btn ${open || active ? 'active' : ''}`} title={title}
@@ -40335,7 +40430,7 @@ function TopbarMenu({ label, title, items = [], active = false, badge = null, ic
         {badge ? <span className="topbar-menu-badge">{badge}</span> : null}
       </button>
       {open && (
-        <div className="tools-menu-pop" role="menu">
+        <div className="tools-menu-pop" role="menu" ref={popRef}>
           {shown.map((it, i) => (
             it.separator
               ? <div key={`sep${i}`} className="tools-sep" />
@@ -40379,6 +40474,8 @@ function ToolsMenu({
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
+  const popRef = useRef(null);
+  useViewportFit(popRef, open);   // v26.93 (11mk)
   // Close on outside click + Esc
   useEffect(() => {
     if (!open) return;
@@ -40432,7 +40529,7 @@ function ToolsMenu({
         🧰 Tools{activeLabel ? <span className="tools-active-suffix"> {activeLabel}</span> : ''}
       </button>
       {open && (
-        <div className="tools-menu-pop">
+        <div className="tools-menu-pop" ref={popRef}>
           {/* MEASURE */}
           <div className="tools-section">
             <div className="tools-section-title">Measure</div>
@@ -41666,7 +41763,7 @@ function ChatPanel({ messages, isDM, myPeerId, defaultName, tokensOnMap = [], re
           {error && <div className="chat-error">{error}</div>}
           <div className="chat-input-row">
             {isDM && showSpeaker && (
-              <div className="chat-speaker-pop">
+              <div className="chat-speaker-pop" ref={viewportFitRef}>
                 <div className="chat-speaker-head">Speak as…</div>
                 <button className={`chat-speaker-opt ${!speakAs ? 'active' : ''}`} onClick={() => pickSpeaker('')}>♛ Dungeon Master</button>
                 {tokensOnMap.length > 0 && <div className="chat-speaker-label">Tokens on this map</div>}
@@ -41973,7 +42070,7 @@ function ActionRequestCard({ r, state, onApply, onReject, queued }) {
         <div className="ar-body">
           {isCond ? (
             <div className="ar-cond">
-              <span className="ar-cond-chip" style={{ background: CONDITION_COLORS[p.condition] || '#9b6ac4' }}>{p.condition}</span>
+              <span className="ar-cond-chip" style={{ '--chip': CONDITION_COLORS[p.condition] || CONDITION_COLOR_OTHER }}>{p.condition}</span>
               <span className="ar-cond-text">to be applied to {tgt?.name || 'the target'}</span>
             </div>
           ) : (
@@ -43362,19 +43459,10 @@ function TokenContextMenu({ token, entity, x, y, dispatch, onClose, onOpenDetail
   selectedTokens = [], onUnleashSpell = null, corrections = [] }) {
   const [amt, setAmt] = useState('');
   const ref = useRef(null);
-  const [pos, setPos] = useState({ left: x, top: y });
-
-  // Clamp into the viewport once measured.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const pad = 8;
-    let left = x, top = y;
-    if (left + r.width + pad > window.innerWidth) left = Math.max(pad, window.innerWidth - r.width - pad);
-    if (top + r.height + pad > window.innerHeight) top = Math.max(pad, window.innerHeight - r.height - pad);
-    setPos({ left, top });
-  }, [x, y]);
+  const pos = { left: x, top: y };
+  // v26.93: the shared fit, which also checks the left and top edges and caps
+  // the height; this menu had its own right/bottom-only clamp (CONTRACT 11mk)
+  useViewportFit(ref, true, [x, y]);
 
   if (!token) return null;
   const conditions = entity?.conditions || [];
@@ -43456,7 +43544,7 @@ function TokenContextMenu({ token, entity, x, y, dispatch, onClose, onOpenDetail
             <button
               key={c}
               className={`ctx-cond ${conditions.includes(c) ? 'active' : ''}`}
-              style={conditions.includes(c) ? { '--cc': (CONDITION_COLORS[c] || '#9b6ac4') } : undefined}
+              style={conditions.includes(c) ? { '--cc': (CONDITION_COLORS[c] || CONDITION_COLOR_OTHER) } : undefined}
               onClick={() => toggle(c)}
               title={conditions.includes(c) ? `Remove ${c}` : `Apply ${c}`}
             >{c}</button>
@@ -45215,7 +45303,7 @@ function PartySidebar({ onUseItem = null, state, claimedEntityId, ownedFamiliarI
                   {e.conditions.length > 0 && (
                     <div className="party-conditions">
                       {e.conditions.slice(0, 6).map(c => (
-                        <span key={c} className="party-cond-pill" style={{ background: CONDITION_COLORS[c] || '#555' }}>
+                        <span key={c} className="party-cond-pill" style={{ '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER }}>
                           {c}
                         </span>
                       ))}
@@ -45363,7 +45451,7 @@ function CompactSheet({ entity, onOpenFull, onQuickCast }) {
       {(entity.conditions || []).length > 0 && (
         <div className="csc-conditions">
           {entity.conditions.map(c => (
-            <span key={c} className="party-cond-pill" style={{ background: CONDITION_COLORS[c] || '#555' }}>{c}</span>
+            <span key={c} className="party-cond-pill" style={{ '--chip': CONDITION_COLORS[c] || CONDITION_COLOR_OTHER }}>{c}</span>
           ))}
         </div>
       )}
@@ -47965,7 +48053,7 @@ function StickyCombatHUD({ state, peerId, entityId = null, ui = null, onCorrect 
     <div className={`combat-hud ${s.turn.isMyTurn ? 'my-turn' : ''} ${s.hp.down ? 'down' : ''}`}>
       {/* identity + turn ------------------------------------------------ */}
       <div className="hud-row hud-identity">
-        <div className="hud-avatar" style={{ background: s.tokenColor || '#555' }}>
+        <div className="hud-avatar" style={{ background: s.tokenColor || 'var(--ink-mute)' }}>
           {s.portrait ? <img src={s.portrait} alt="" draggable="false" /> : (s.name[0] || '?').toUpperCase()}
         </div>
         <div className="hud-who">

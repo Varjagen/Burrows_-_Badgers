@@ -308,6 +308,100 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ml. Counters, badges and pips follow the theme (v26.94)
+
+**What was wrong.** Players reported counters that kept their colours
+whatever theme they picked. Reproduced in two browsers by reading the
+computed colours of every counter, badge, pip, pill and chip in all 12
+themes: condition pills and token chips (`CONDITION_COLORS` was 28 hex
+values, set inline), the HUD action pips, the temp-HP, concentration and
+exhaustion badges, the dock badges, the HP status pills and the HP bars were
+identical in every theme, and the white text on a fixed hex fell below 3:1 in
+the light themes. The floating damage and heal numbers were hex too.
+
+**The rule now.** The semantic layer gains `--cond-*` (one per condition plus
+`--cond-other`), `--fx-damage`, `--fx-heal` and `--on-status` (text on a
+solid status colour). Each is mixed from the theme palette, never a literal.
+`CONDITION_COLORS` values are `var(--cond-*)`; a pill or chip receives its
+token as the custom property `--chip` and draws
+`color-mix(in srgb, var(--chip) 40%, var(--bg-0))` with a `--chip` border and
+`--ink` text. About 180 colour declarations in counter rules became
+`--critical`, `--warning`, `--positive`, `--info`, `--amethyst`,
+`--ink-mute` or a `color-mix` of one with `transparent`; `var(--x, #hex)`
+fallbacks there were removed. Black depth in shadows stays.
+
+**The check.** `tools/check-design-tokens.js` section 4 refuses a colour
+literal in any rule whose selector names a counter (hp, slot, pip, cond,
+badge, exh, conc, temp, hud-, status-, roster- and the rest; see
+`COUNTER_SELECTOR`), except black in a shadow or a rule marked
+`/* token-exempt: why */`. Section 5 refuses a `CONDITION_COLORS` value that
+is not a `--cond-*` token styles.css defines, and a colour literal in the
+inline style of a counter element in app.js. `DESIGN_TOKENS_CSS` and
+`DESIGN_TOKENS_APP` point it at copies for the tests.
+
+**Tests.** `tests/counter-tokens.test.js` (23): the shipped files pass; eight
+planted literals (HP bar, slot pip, condition pill, HUD pip, status pill, a
+var() fallback, a literal inside color-mix, a coloured shadow) fail; black
+shadows, exempt rules and non-counter rules pass; condition colours are
+defined tokens derived from the palette; the chips use `--chip`; a planted
+inline literal fails. Proven by 17 mutations (the token data, the CSS, and
+each branch of the checker), each caught.
+
+**Checked in a browser.** The two-browser audit read every counter in the
+GM view, the GM tracker, the player view, the player tracker and the player
+sheet in all 12 themes. Before: condition pills and chips, HUD pips, temp-HP,
+exhaustion and concentration badges, dock badges and HP bars were fixed
+across themes. After: only the GM/player mode badge is fixed, by design.
+Below 3:1: the `dmgmod-chip.none` resistance chips in the dark theme (2.69),
+which are not counters and were already so (REMAINING-ISSUES).
+
+**Not changed.** Map-layer colours (hazard fills, vision rings, range
+highlights) and entity data colours in app.js are still literals; they are
+not counters and are recorded in REMAINING-ISSUES.
+
+---
+
+## 11mk. Every menu and panel stays inside the viewport (v26.93)
+
+**What was wrong.** Players reported the Tools menu extending past the screen
+edge. Reproduced in two browsers: `.tools-menu-pop` (every `TopbarMenu` and
+`ToolsMenu`) is 280px, `position: absolute; right: 0` under its button, so a
+button near the left edge put the menu off the left edge: the GM's Combat,
+Tools, Table, Players and Session menus at 320 and 375, the GM's Session menu
+at 1440 (x = -159) and the player's Tools menu at 1440 (x = -181), because
+the player's top bar wraps Tools to the left of the second row. Floating
+panels (`FloatPanel`) are placed by a cascade slot with `max-height: 80vh`,
+which ran off the bottom at short heights (29 of 146 surfaces opened from the
+top-bar menus were out of bounds across seven sizes). `TokenContextMenu` had
+its own clamp that checked only the right and bottom edges.
+
+**The rule now.** `fitBoxToViewport(rect, vw, vh, margin = 8)` is pure: it
+returns the shift (`dx`, `dy`) and caps (`maxWidth`, `maxHeight`) that bring a
+box inside the margin. A box taller than the room below its top is capped so
+it scrolls, unless less than `VIEWPORT_FIT_MIN_HEIGHT` (160px) remains, in
+which case it moves up. `applyViewportFit(el)` measures after layout, clears
+the previous fit, and writes the CSS `translate` property (which composes
+with a panel's drag `transform`) plus `max-width` / `max-height`.
+`useViewportFit(ref, active, deps, { scrollSelf })` runs it in a layout
+effect and on resize: `TopbarMenu`, `ToolsMenu`, `TokenContextMenu` (its
+private clamp removed) and `FloatPanel` (not inside a mobile drawer; its body
+scrolls, so `scrollSelf: false`). `viewportFitRef` is the callback-ref form
+for popovers rendered inline: the chat speaker picker, the reminder editor
+and the token tooltip (a fresh ref per render, so it refits as it follows the
+pointer). One shared resize listener refits those.
+
+**Tests.** `tests/viewport-fit.test.js` (13): the rule's cases, every surface
+calling it, the token menu's old clamp gone, and a scan that every class the
+stylesheet positions as a menu, popover or tooltip is rendered with a fit
+ref. Proven by 15 mutations (each clause of the rule, each surface unfitted,
+the drawer exemption, the resize listener); each failed a test. Two-browser
+check: every top-bar menu at 320x640, 375x667, 768x1024, 1024x768, 1440x900,
+1024x420 and 375x420, and every panel reachable from them (146 surfaces), GM
+and player: 29 out of bounds before, none after.
+
+**Not covered.** `RadialTokenMenu` keeps its own clamp (it centres on the
+token); modals are full-screen overlays and were inside the viewport already.
+
 ## 11mj. Roster stats do not collide (v26.92)
 
 **What was wrong.** Players reported overlapping roster stats. Reproduced in
