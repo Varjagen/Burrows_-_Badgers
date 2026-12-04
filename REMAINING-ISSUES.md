@@ -1,4 +1,4 @@
-# Remaining issues (v26.90)
+# Remaining issues (v26.91)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,6 +30,12 @@ Each has a manual path a GM can use today.
 5. **`migrateSpell` is not called by `migrateState`.** A session saved before
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
+
+### Added in v26.91
+
+- **A player's initiative roll before combat stays in chat.** The host
+  places a player's roll only while initiative is running. *Today:* the GM
+  starts initiative first, or types the roll.
 
 ### Added in v26.90
 

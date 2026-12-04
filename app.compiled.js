@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.90";
+const APP_VERSION = "26.91";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -1541,12 +1541,15 @@ function initiativeWithEntity(initiative, entities, entityId, rollValue) {
   const ent = entities[entityId];
   if (!ent) return initiative;
   const currentEntityId = initiative.entries[initiative.turn]?.entityId;
-  const r = typeof rollValue === 'number' && isFinite(rollValue) ? rollValue : roll(20) + (ent.initBonus || 0);
-  const entries = [...initiative.entries, {
+  const r = typeof rollValue === 'number' && isFinite(rollValue) ? rollValue : roll(20) + initiativeModifierOf(ent);
+  // an entry the app rolled is `auto`: the player may still roll their own
+  const entries = sortInitiativeEntries([...initiative.entries, {
     entityId,
-    roll: r
-  }];
-  entries.sort((a, b) => b.roll - a.roll || (entities[b.entityId]?.initBonus || 0) - (entities[a.entityId]?.initBonus || 0) || (entities[a.entityId]?.name || '').localeCompare(entities[b.entityId]?.name || ''));
+    roll: r,
+    ...(typeof rollValue === 'number' && isFinite(rollValue) ? {} : {
+      auto: true
+    })
+  }], entities);
   let turn = initiative.turn;
   if (currentEntityId) {
     const idx = entries.findIndex(e => e.entityId === currentEntityId);
@@ -1556,6 +1559,75 @@ function initiativeWithEntity(initiative, entities, entityId, rollValue) {
     ...initiative,
     entries,
     turn
+  };
+}
+// v26.91: a player's own initiative roll, from the HUD or the sheet, as a
+// request the host decides. Only the d20 face is the player's: the host adds
+// its OWN modifier, so a modified client cannot claim +20. A bonus die the
+// player accepted (Guidance, Bane) is taken within -4..+10. The roll fills
+// the creature's place in the order when it has none, or replaces one the
+// app rolled (`auto`); never a roll the GM typed, and once per combat.
+// Pure: returns { ok, initiative, value, reason }. (CONTRACT 11mi)
+function adjudicateInitiativeRoll(state, ownedIds, payload = {}) {
+  const entityId = payload?.entityId;
+  const ent = state?.entities?.[entityId];
+  if (!ent || !ownedIds || !ownedIds.has(entityId)) return {
+    ok: false,
+    reason: 'not your creature'
+  };
+  const init = state.initiative;
+  if (!init?.active) return {
+    ok: false,
+    reason: 'No combat is running, so the roll stays in chat.'
+  };
+  const nat = Math.round(Number(payload.nat));
+  if (!Number.isFinite(nat) || nat < 1 || nat > 20) return {
+    ok: false,
+    reason: 'that is not a d20 result'
+  };
+  const claimed = Number(payload.total) - nat - Number(payload.modifier);
+  const extra = Number.isFinite(claimed) ? Math.max(-4, Math.min(10, Math.round(claimed))) : 0;
+  const value = nat + initiativeModifierOf(ent) + extra;
+  const at = (init.entries || []).findIndex(e => e.entityId === entityId);
+  if (at < 0) {
+    const next = initiativeWithEntity(init, state.entities, entityId, value);
+    return {
+      ok: true,
+      value,
+      initiative: {
+        ...next,
+        entries: next.entries.map(e => e.entityId === entityId ? {
+          ...e,
+          playerRolled: true
+        } : e)
+      }
+    };
+  }
+  const entry = init.entries[at];
+  if (entry.playerRolled) return {
+    ok: false,
+    reason: `${ent.name} already rolled ${entry.roll} this combat.`
+  };
+  if (!entry.auto) return {
+    ok: false,
+    reason: `The GM set ${ent.name}'s initiative to ${entry.roll}.`
+  };
+  const currentEntityId = init.entries[init.turn]?.entityId;
+  const entries = sortInitiativeEntries(init.entries.map((e, i) => i === at ? {
+    ...e,
+    roll: value,
+    auto: false,
+    playerRolled: true
+  } : e), state.entities);
+  const idx = currentEntityId ? entries.findIndex(e => e.entityId === currentEntityId) : -1;
+  return {
+    ok: true,
+    value,
+    initiative: {
+      ...init,
+      entries,
+      turn: idx >= 0 ? idx : init.turn
+    }
   };
 }
 
@@ -7317,6 +7389,54 @@ function featureHpMaxBonus(entity) {
 function featInitiativeBonus(entity) {
   return featsOf(entity).reduce((n, f) => n + (Number(f.effects?.initiative) || 0), 0);
 }
+// v26.91: THE initiative modifier. Every surface that shows or rolls one reads
+// this: the tracker's Roll All, a mid-combat insert, the tie-break, the HUD,
+// the sheet, the statblock and the bestiary card. Before, the tracker rolled
+// d20 + the stored `initBonus` (written once at creation and never again),
+// while the HUD and the sheet derived DEX + Jack of All Trades + feats, so a
+// PC whose DEX changed rolled with one number and showed another.
+// A GM's explicit `initiativeOverride` beats the derivation. (CONTRACT 11mi)
+function initiativeOverrideOf(entity) {
+  const v = entity?.initiativeOverride;
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n) : null;
+}
+function initiativeModifierOf(entity) {
+  if (!entity) return 0;
+  const o = initiativeOverrideOf(entity);
+  if (o != null) return o;
+  return abilityCheckMod(entity, 'dex') + (featInitiativeBonus(entity) || 0);
+}
+// v26.91: `initBonus` was a cache written at creation. A PC's drifted from its
+// DEX, which is the mismatch this fixes, so a PC's is dropped. A creature's
+// stat block value that differs from its DEX was set on purpose (by the GM or
+// the book), so it becomes the explicit override; 0 is makeEntity's old default
+// and is dropped rather than pinning the creature to +0. (CONTRACT 11mi)
+function migrateInitiativeBonus(e) {
+  if (!e || typeof e !== 'object' || !('initBonus' in e)) return e;
+  const {
+    initBonus,
+    ...rest
+  } = e;
+  const stored = Number(initBonus);
+  if (rest.type === 'PC' || initiativeOverrideOf(rest) != null || !Number.isFinite(stored) || stored === 0) return rest;
+  return stored === initiativeModifierOf(rest) ? rest : {
+    ...rest,
+    initiativeOverride: Math.round(stored)
+  };
+}
+// The roll a creature holds in the running order, or null.
+function initiativeRollOf(state, entityId) {
+  const init = state?.initiative;
+  if (!init?.active || !entityId) return null;
+  const e = (init.entries || []).find(x => x.entityId === entityId);
+  return e && Number.isFinite(Number(e.roll)) ? Number(e.roll) : null;
+}
+// Sort an initiative order: roll, then modifier, then name.
+function sortInitiativeEntries(entries, entities) {
+  return [...entries].sort((a, b) => (Number(b.roll) || 0) - (Number(a.roll) || 0) || initiativeModifierOf(entities?.[b.entityId]) - initiativeModifierOf(entities?.[a.entityId]) || (entities?.[a.entityId]?.name || '').localeCompare(entities?.[b.entityId]?.name || ''));
+}
 // Progression features emit clauses, so a feature that changes movement, saves
 // or advantage flows through conditionProfile like everything else.
 function progressionClauses(entity) {
@@ -10996,7 +11116,9 @@ const LIVE_FIELDS = {
 // --- BUILD: character construction, edit mode only ---------------------------
 const BUILD_FIELDS = new Set(['classes', 'class', 'subclass', 'level', 'stats', 'saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs', 'armorProfs', 'toolProfs', 'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'proficiencyReplacements', 'feats', 'asiChoices', 'featureChoices', 'spellbook', 'preparedSpells', 'spellcastingAbility', 'casterProgression', 'spellSlotsMax', 'pactSlots', 'hitDicePools', 'hitDice', 'race', 'raceProfs', 'languages', 'speeds', 'unarmoredDefense', 'halfProficiency', 'weapons', 'armor', 'shield', 'handsTotal', 'items', 'inventory', 'money']);
 // --- DM: secrets and rules overrides ----------------------------------------
-const DM_FIELDS = new Set(['resist', 'immune', 'vulnerable',
+const DM_FIELDS = new Set([
+// v26.91: the GM's initiative override; `initBonus` is derived (CONTRACT 11mi)
+'initiativeOverride', 'resist', 'immune', 'vulnerable',
 // arbitrary damage mods
 'conditionImmunities', 'immunities', 'dmNotes', 'secretNotes', 'hidden', 'hiddenConditions',
 // v26.79: the GM's notes. They were COSMETIC, so a player could overwrite
@@ -11024,7 +11146,7 @@ const DERIVED_FIELDS = new Set(['ac',
 'passivePerception',
 // passivePerceptionOf  (a MONSTER's printed value is a DM field)
 'initBonus',
-// derived from DEX unless a monster override
+// legacy: `initiativeModifierOf` derives it; the override is `initiativeOverride`
 'speed',
 // legacy scalar; `speeds` is the real input
 'extraAttacks',
@@ -26842,7 +26964,6 @@ const makeEntity = (overrides = {}) => ({
   tempHp: 0,
   // v8.50: temporary hit points (absorbed first by the HP pipeline)
   speed: 30,
-  initBonus: 0,
   passivePerception: 10,
   passiveHiding: 0,
   // v7.5: stealth threshold; players see this token only if their passive perception >= this (0 = always visible)
@@ -27194,6 +27315,7 @@ function migrateState(raw) {
     // v26.42: Armoury weapons regain their rules (CONTRACT 11kk)
     entities[id] = migrateArmouryWeapons(entities[id]);
     entities[id] = markLiveArmouryAttacks(entities[id]); // v26.48 (11kq)
+    entities[id] = migrateInitiativeBonus(entities[id]); // v26.91 (11mi)
     entities[id] = migrateSpellZones(entities[id]); // v26.75 (11lr)
     // v9.04: the condition profile is entity-scoped but variant encumbrance is a
     // CAMPAIGN rule, so the rules ride along on the entity. Stamped here and by
@@ -41193,12 +41315,17 @@ function EntityForm({
     type: "number",
     value: entity.hp.max,
     onChange: e => updateHp('max', e.target.value)
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Init Bonus"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Init Bonus",
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Initiative"), /*#__PURE__*/React.createElement("input", {
+    "aria-label": "Initiative override",
     type: "number",
-    value: entity.initBonus,
+    value: initiativeOverrideOf(entity) ?? '',
+    placeholder: `${fmtMod(initiativeModifierOf({
+      ...entity,
+      initiativeOverride: null
+    }))} from DEX`,
+    title: "Blank follows DEX and feats. A number here overrides it.",
     onChange: e => update({
-      initBonus: Number(e.target.value) || 0
+      initiativeOverride: e.target.value === '' ? null : Math.max(-10, Math.min(20, Math.round(Number(e.target.value) || 0)))
     })
   }))), ['PC', 'Monster', 'NPC', 'Familiar', 'Neutral Beast'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
     className: "form-row-2"
@@ -41222,13 +41349,18 @@ function EntityForm({
     onChange: e => update({
       rollsInitiative: e.target.checked
     })
-  }), /*#__PURE__*/React.createElement("span", null, entity.rollsInitiative ? 'Included in initiative' : 'Static object - skipped'))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Init Bonus"), /*#__PURE__*/React.createElement("input", {
-    "aria-label": "Init Bonus",
+  }), /*#__PURE__*/React.createElement("span", null, entity.rollsInitiative ? 'Included in initiative' : 'Static object - skipped'))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Initiative"), /*#__PURE__*/React.createElement("input", {
+    "aria-label": "Initiative override",
     type: "number",
-    value: entity.initBonus,
     disabled: !entity.rollsInitiative,
+    value: initiativeOverrideOf(entity) ?? '',
+    placeholder: `${fmtMod(initiativeModifierOf({
+      ...entity,
+      initiativeOverride: null
+    }))} from DEX`,
+    title: "Blank follows DEX and feats. A number here overrides it.",
     onChange: e => update({
-      initBonus: Number(e.target.value) || 0
+      initiativeOverride: e.target.value === '' ? null : Math.max(-10, Math.min(20, Math.round(Number(e.target.value) || 0)))
     })
   }))), ['PC', 'Monster', 'NPC', 'Familiar', 'Neutral Beast'].includes(entity.type) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "Ability Scores"), /*#__PURE__*/React.createElement("div", {
     className: "form-row-6"
@@ -41793,7 +41925,7 @@ function EntityStatBlock({
     className: "statblock-label"
   }, "Init"), /*#__PURE__*/React.createElement("div", {
     className: "statblock-value mono"
-  }, e.initBonus >= 0 ? `+${e.initBonus}` : e.initBonus))), /*#__PURE__*/React.createElement("div", {
+  }, fmtMod(initiativeModifierOf(e))))), /*#__PURE__*/React.createElement("div", {
     className: "statblock-hp-bar"
   }, /*#__PURE__*/React.createElement("div", {
     className: `statblock-hp-fill ${hpClass}`,
@@ -41870,17 +42002,18 @@ function InitiativeTracker({
       const e = entities[t.entityId];
       if (!e || seen.has(e.id)) continue;
       seen.add(e.id);
+      // `auto`: the app rolled it, so the player may replace it with their own
       entries.push({
         entityId: e.id,
-        roll: roll(20) + (e.initBonus || 0)
+        roll: roll(20) + initiativeModifierOf(e),
+        auto: true
       });
     }
-    entries.sort((a, b) => b.roll - a.roll || (entities[b.entityId]?.initBonus || 0) - (entities[a.entityId]?.initBonus || 0) || entities[a.entityId].name.localeCompare(entities[b.entityId].name));
     dispatch({
       type: 'INIT_SET',
       initiative: {
         active: true,
-        entries,
+        entries: sortInitiativeEntries(entries, entities),
         turn: 0,
         round: 1
       }
@@ -41899,11 +42032,13 @@ function InitiativeTracker({
     type: 'INIT_ADVANCE'
   });
   const updateRoll = (entityId, newRoll) => {
-    const entries = initiative.entries.map(e => e.entityId === entityId ? {
+    // a GM-typed roll is explicit: no longer `auto`, so no player roll replaces it
+    const entries = sortInitiativeEntries(initiative.entries.map(e => e.entityId === entityId ? {
       ...e,
-      roll: Number(newRoll) || 0
-    } : e);
-    entries.sort((a, b) => b.roll - a.roll);
+      roll: Number(newRoll) || 0,
+      auto: false,
+      playerRolled: false
+    } : e), entities);
     dispatch({
       type: 'INIT_SET',
       initiative: {
@@ -43647,7 +43782,7 @@ function BestiaryMenu({
       className: "bes-card-sub"
     }, e.type, p._category && p._category !== 'Other' ? ` · ${p._category}` : '', e.role ? ` · ${e.role}` : ''), /*#__PURE__*/React.createElement("div", {
       className: "bes-core"
-    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, e.ac ?? '-'), /*#__PURE__*/React.createElement("span", null, "AC")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, e.hp?.max ?? '-'), /*#__PURE__*/React.createElement("span", null, "HP")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, e.speed ?? '-'), /*#__PURE__*/React.createElement("span", null, "Speed")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, (e.initBonus >= 0 ? '+' : '') + (e.initBonus ?? 0)), /*#__PURE__*/React.createElement("span", null, "Init")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, e.passivePerception ?? '-'), /*#__PURE__*/React.createElement("span", null, "Pass."))), /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, e.ac ?? '-'), /*#__PURE__*/React.createElement("span", null, "AC")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, e.hp?.max ?? '-'), /*#__PURE__*/React.createElement("span", null, "HP")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, e.speed ?? '-'), /*#__PURE__*/React.createElement("span", null, "Speed")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, fmtMod(initiativeModifierOf(e))), /*#__PURE__*/React.createElement("span", null, "Init")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, e.passivePerception ?? '-'), /*#__PURE__*/React.createElement("span", null, "Pass."))), /*#__PURE__*/React.createElement("div", {
       className: "bes-stats"
     }, ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(k => /*#__PURE__*/React.createElement("div", {
       key: k,
@@ -47587,7 +47722,8 @@ function LiveInput({
   className,
   placeholder,
   type = 'text',
-  style
+  style,
+  'aria-label': ariaLabel
 }) {
   const [draft, setDraft] = useState(value ?? '');
   const [focused, setFocused] = useState(false);
@@ -47605,6 +47741,7 @@ function LiveInput({
     type: type,
     className: className,
     placeholder: placeholder,
+    "aria-label": ariaLabel,
     style: style,
     value: draft,
     onFocus: () => setFocused(true),
@@ -51808,6 +51945,19 @@ const ROLL_KINDS = ['check', 'save', 'skill', 'initiative'];
 // Where a modifier came from, in the order a player would read it.
 function rollBreakdownFor(entity, kind, key) {
   const parts = [];
+  // v26.91: a GM-set initiative is the whole modifier; say so (CONTRACT 11mi)
+  if (kind === 'initiative' && initiativeOverrideOf(entity) != null) {
+    parts.push({
+      source: 'override',
+      label: 'Set by the GM',
+      value: initiativeOverrideOf(entity)
+    });
+    return {
+      parts,
+      advMode: entityCheckAdvMode(entity, 'initiative', key),
+      ability: 'dex'
+    };
+  }
   const ab = kind === 'save' ? key : kind === 'skill' ? (CHECK_SKILLS.find(([k]) => k === key) || [null, 'dex'])[1] : kind === 'initiative' ? 'dex' : key;
   const abilMod = abilityCheckMod(entity, ab);
   parts.push({
@@ -51943,8 +52093,7 @@ function rollOptionsFor(state, entityId, {
     for (const sk of SKILL_NAMES || []) add('skill', sk, sk, skillCheckMod(e, sk));
   }
   if (kinds.includes('initiative')) {
-    const feat = featInitiativeBonus(e) || 0;
-    add('initiative', 'initiative', 'Initiative', abilityCheckMod(e, 'dex') + feat);
+    add('initiative', 'initiative', 'Initiative', initiativeModifierOf(e));
   }
   return out;
 }
@@ -61704,12 +61853,29 @@ function CharacterSheet({
     }
   })))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
-  }, (isObject ? [['AC', 'ac', 0, 40, 1]] : [['AC', 'ac', 0, 40, 1], ['Init', 'initBonus', -10, 20, 1], ['Passive', 'passivePerception', 0, 40, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => /*#__PURE__*/React.createElement("div", {
+  }, (isObject ? [['AC', 'ac', 0, 40, 1]] : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1], ['Passive', 'passivePerception', 0, 40, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => /*#__PURE__*/React.createElement("div", {
     key: f,
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatlbl"
-  }, lbl), /*#__PURE__*/React.createElement(LiveNumberInput, {
+  }, lbl), f === 'initiative' ? (
+  /* v26.91: derived from DEX and feats; only the GM may set an
+     override, and blank returns to the derivation (CONTRACT 11mi) */
+  viewerIsDM && canEdit ? /*#__PURE__*/React.createElement(LiveInput, {
+    className: "mono",
+    "aria-label": "Initiative override",
+    value: initiativeOverrideOf(entity) == null ? '' : String(initiativeOverrideOf(entity)),
+    placeholder: fmtMod(initiativeModifierOf({
+      ...entity,
+      initiativeOverride: null
+    })),
+    onCommit: v => onField({
+      initiativeOverride: String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Math.max(mn, Math.min(mx, Math.round(Number(v))))
+    })
+  }) : /*#__PURE__*/React.createElement("span", {
+    className: "csheet-combatval mono",
+    title: "DEX, Jack of All Trades and feats"
+  }, fmtMod(initiativeModifierOf(entity)))) : /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
     value: entity[f] ?? 0,
     onCommit: v => onField({
@@ -68497,7 +68663,6 @@ function DMRequestsOverlay({
             [r.payload.stat]: r.payload.to
           }
         };
-        if (r.payload.stat === 'dex') patch.initBonus = Math.floor((r.payload.to - 10) / 2);
         dispatch({
           type: 'ENTITY_PATCH',
           id: ent.id,
@@ -71687,7 +71852,7 @@ function CompactSheet({
   };
   const hpPct = hp.max > 0 ? Math.max(0, Math.min(100, hp.current / hp.max * 100)) : 0;
   const hpClass = hpPct <= 25 ? 'critical' : hpPct <= 50 ? 'low' : '';
-  const initB = entity.initBonus != null ? entity.initBonus : abilityMod(entity.stats?.dex);
+  const initB = initiativeModifierOf(entity);
   const fmt = n => (n >= 0 ? '+' : '') + n;
   const speeds = entity.speeds || {};
   const extraSpeeds = [['Fly', speeds.fly], ['Swim', speeds.swim], ['Climb', speeds.climb], ['Jump', speeds.jump]].filter(([, v]) => Number(v) > 0);
@@ -75272,6 +75437,9 @@ function StickyCombatHUD({
   const initiativeOption = onRoll && entityId ? rollOptionsFor(state, entityId, {
     kinds: ['initiative']
   })[0] || null : null;
+  // v26.91: the number in the order, when there is one. The HUD showed only
+  // the modifier, beside a tracker showing the roll. (CONTRACT 11mi)
+  const initiativeRoll = initiativeRollOf(state, entityId);
   const hpPct = Math.round(s.hp.fraction * 100);
   const hpClass = hpPct <= 25 ? 'critical' : hpPct <= 50 ? 'low' : '';
   const conditions = summaryConditionsToShow(s);
@@ -75337,13 +75505,15 @@ function StickyCombatHUD({
     onClick: () => onRoll(initiativeOption, {
       visibility: 'public'
     }),
-    title: `Roll initiative - ${initiativeOption.breakdown.map(p => `${p.label} ${p.value >= 0 ? '+' : ''}${p.value}`).join(' \u00b7 ')}`,
-    "aria-label": `Roll initiative, modifier ${initiativeOption.modifier >= 0 ? 'plus' : 'minus'} ${Math.abs(initiativeOption.modifier)}`
+    title: `${initiativeRoll != null ? `Initiative ${initiativeRoll} in the order. ` : ''}Roll initiative - ${initiativeOption.breakdown.map(p => `${p.label} ${p.value >= 0 ? '+' : ''}${p.value}`).join(' \u00b7 ')}`,
+    "aria-label": `${initiativeRoll != null ? `Initiative ${initiativeRoll}. ` : ''}Roll initiative, modifier ${initiativeOption.modifier >= 0 ? 'plus' : 'minus'} ${Math.abs(initiativeOption.modifier)}`
   }, /*#__PURE__*/React.createElement("span", {
     className: "hud-stat-label"
   }, "Init"), /*#__PURE__*/React.createElement("span", {
     className: "hud-stat-value mono"
-  }, initiativeOption.modifier >= 0 ? '+' : '', initiativeOption.modifier)), /*#__PURE__*/React.createElement("div", {
+  }, initiativeRoll != null ? initiativeRoll : fmtMod(initiativeOption.modifier), initiativeRoll != null && /*#__PURE__*/React.createElement("span", {
+    className: "hud-stat-sub"
+  }, " (", fmtMod(initiativeOption.modifier), ")"))), /*#__PURE__*/React.createElement("div", {
     className: "hud-stat",
     title: `Armour Class - ${s.ac.formula}`
   }, /*#__PURE__*/React.createElement("span", {
@@ -76438,6 +76608,18 @@ function PlayerInterface({
         whisperToDm: res.visibility === 'dm'
       }
     });
+    // v26.91: an initiative roll asks the host for a place in the order (11mi)
+    if (res.kind === 'initiative') {
+      playerActionSender({
+        type: 'initiative_roll',
+        payload: {
+          entityId: claimedEntity.id,
+          nat: res.nat,
+          modifier: res.modifier,
+          total: res.total
+        }
+      });
+    }
     // v26.9: tell the host what the roll spent (CONTRACT 11jd)
     if (res.usedModifierIds?.length) {
       playerActionSender({
@@ -79190,6 +79372,34 @@ function Session({
       // v7.6: a player sends a public chat message. The DM resolves the
       // sender's display name authoritatively (no name spoofing) and never
       // lets a player send a whisper.
+      case 'initiative_roll':
+        {
+          // v26.91: the host decides; the player's d20 face is all it takes from
+          // the request (CONTRACT 11mi)
+          const verdict = adjudicateInitiativeRoll(curr, ownedByPeer(curr, peerId), action.payload || {});
+          const who = curr.entities?.[action.payload?.entityId]?.name || 'Initiative';
+          if (verdict.ok) {
+            dispatch({
+              type: 'INIT_SET',
+              initiative: verdict.initiative
+            });
+          } else if (verdict.reason !== 'not your creature') {
+            dispatch({
+              type: 'CHAT_ADD',
+              message: {
+                id: uid('msg_'),
+                ts: Date.now(),
+                senderId: 'system',
+                senderName: '\u2694 Initiative',
+                text: `${who}: not placed in the order. ${verdict.reason}`,
+                whisperTo: peerId,
+                whisperToName: displayNameForPeer(curr, peerId)
+              }
+            });
+          }
+          pushSoon();
+          return;
+        }
       case 'roll_modifiers_spent':
         {
           // v26.9: only for a creature this peer controls; the reducer checks
@@ -79726,7 +79936,6 @@ function Session({
               current: hpMax,
               max: hpMax
             },
-            initBonus: Math.floor((stats.dex - 10) / 2),
             proficiencyBonus: 2 + Math.floor((level - 1) / 4),
             hitDice: `${level}d${die}`,
             playerName: existing0?.playerName || grant.playerName || ''
