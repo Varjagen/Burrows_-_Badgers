@@ -466,8 +466,12 @@ describe('What the generic spell path does and does not carry', () => {
   test('healing reaches a target generically', () => {
     // `buildSpellTargetAttack` is called by resolveTargetedSpellCast and puts
     // `spellHeal` on the cinematic, which the layer applies
-    const calls = (APP_SRC.match(/buildSpellTargetAttack\(/g) || []).length;
-    assert.ok(calls >= 3, 'the heal builder lost its live caller');
+    // v26.104: the targeted cast and the area screen reach it through ONE
+    // caller, `resolveSpell` (CONTRACT 11mv); the live route is checked by name
+    assert.match(APP_SRC, /buildSpellTargetAttack\(rolled, caster, ent, saveDc, \{ rng \}\)/,
+      'the heal builder lost its live caller');
+    assert.match(APP_SRC, /resolveSpell\(state, \{ casterId: caster\.id, spell, targetIds: ids, dc \}\)/,
+      'the targeted cast no longer builds through the one resolver');
     assert.match(APP_SRC, /atk\.spellHeal\) dispatch\(\{ type: 'ENTITY_HP_ADJUST'/);
   });
 
