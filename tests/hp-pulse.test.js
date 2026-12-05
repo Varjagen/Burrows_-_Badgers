@@ -88,7 +88,8 @@ describe('the reducer stamps a pulse on every change of current hit points', () 
 
 describe('the player is sent a pulse only for a banded creature they can see', () => {
   test('a hit inside a band: the band is unchanged and a damage pulse arrives', () => {
-    const w = world();
+    // v26.103: a full creature is its own band (Unhurt), so start it hurt
+    const w = hit(world(), 'orc', -5);
     const s = hit(w, 'orc', -3);
     const before = forPeer(w, 'p1').entities.orc, after = forPeer(s, 'p1').entities.orc;
     same(after.hp, before.hp);
@@ -133,7 +134,13 @@ describe('the player is sent a pulse only for a banded creature they can see', (
   test('the player\'s own creature: no pulse, they see the number', () => {
     const s = hit(world(), 'hero', -3);
     assert.equal(forPeer(s, 'p1').entities.hero.hpPulse, undefined);
-    assert.ok(forPeer(s, 'p2').entities.hero.hpPulse, 'the other player gets one');
+    // v26.103: a claimed PC is party, and party HP is exact by default, so
+    // the other player sees the number too; banding the party brings the
+    // pulse back (CONTRACT 11mu)
+    assert.equal(forPeer(s, 'p2').entities.hero.hpPulse, undefined);
+    assert.equal(forPeer(s, 'p2').entities.hero.hp.current, 27);
+    const banded = { ...s, table: { ...s.table, partyHpExact: false } };
+    assert.ok(forPeer(banded, 'p2').entities.hero.hpPulse, 'the other player gets one when the party is banded');
   });
   test('a spectator gets the pulse for a visible token and nothing for a hidden one', () => {
     let s = hit(world(), 'orc', -3);

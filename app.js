@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.102";
+const APP_VERSION = "26.103";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -645,7 +645,7 @@ const DEFAULT_COLORS = {
 };
 
 // Entity types whose HP bars/numbers players can see. Everything else is
-// abstracted to a Strong/Rough/Waning status label for players.
+// abstracted to a band label for players (hpBandOf: Unhurt, Hurt, Bloodied, Near death, Down).
 const PLAYER_HP_VISIBLE_TYPES = new Set(['PC', 'Familiar']);
 
 // Entity types that are player-claimable.
@@ -12981,7 +12981,9 @@ function partyRosterModel(state, { peerId, viewerId = null } = {}) {
       onMap: here.length > 0,
       instanceCount: here.length,
       hp: { current: Number(e.hp?.current) || 0, max: Number(e.hp?.max) || 0,
-        temp: Number(e.hp?.temp) || 0, down: (Number(e.hp?.current) || 0) <= 0 },
+        temp: Number(e.hp?.temp) || 0, down: (Number(e.hp?.current) || 0) <= 0,
+        // v26.103: a banded creature shows its band, never "85/100" (11mu)
+        banded: e.hpView === 'band', label: hpBandOf(e.hp?.current, e.hp?.max)?.label || '' },
       concentratingOn: e.concentratingOn || null,
       conditions,
       // an off-map creature you own can be placed; anyone else's cannot
@@ -16826,7 +16828,7 @@ const makeDefaultState = () => {
     // v8.37: table-wide DM choices that sync to every peer - the default theme
     // players inherit (unless they pick their own), whether teammate HP is
     // obscured, the dice mode, and which creature "worlds" the bestiary offers.
-    table: { theme: 'dark', obfuscateHp: false, diceMode: 'digital', worlds: ['dnd', 'bnb'], configured: false, rulesVersion: 'dnd5e-2014' },
+    table: { theme: 'dark', obfuscateHp: false, partyHpExact: true, diceMode: 'digital', worlds: ['dnd', 'bnb'], configured: false, rulesVersion: 'dnd5e-2014' },
     // v8.36: a transient weapon-range ring shown on the map when a player/DM taps
     // "Use" on a weapon attack. {mapId, x, y, radiusFt, color, label, ts} or null.
     rangeHighlight: null,
@@ -17120,6 +17122,8 @@ function migrateState(raw) {
     rulesVersion: 'dnd5e-2014',
     ...(raw.table && typeof raw.table === 'object' ? raw.table : {}),
   };
+  // v26.103: "Exact HP for the party" is on unless a save turned it off (11mu)
+  state.table.partyHpExact = state.table.partyHpExact !== false;
   if (!Array.isArray(state.table.worlds)) state.table.worlds = ['dnd', 'bnb'];
   // v8.82: every table declares its ruleset; legacy saves migrate to 2014.
   if (!state.table.rulesVersion) state.table.rulesVersion = 'dnd5e-2014';
@@ -22090,22 +22094,57 @@ class SyncManager {
 // the payload, readable via DevTools). Replace the real pool with a coarse
 // band that still lets the client render the same "healthy / bloodied / down"
 // estimate without leaking the true value.
+// v26.103: ONE health scale for players. A full creature was sent as 85 of
+// 100, so its bar drew with a chunk missing, and three label functions read
+// the banded value on three different scales (a full goblin was "hurt" in the
+// Foes list and "Strong" in its tooltip). Every band and label now comes from
+// `hpBandOf`, whose cut-offs are the wire bands, so a label read from the
+// band always equals the label read from the exact value. (CONTRACT 11mu)
+const HP_BANDS = {
+  unhurt: { key: 'unhurt', label: 'Unhurt', cls: '', wire: 100 },
+  hurt: { key: 'hurt', label: 'Hurt', cls: '', wire: 85 },
+  bloodied: { key: 'bloodied', label: 'Bloodied', cls: 'low', wire: 50 },
+  'near-death': { key: 'near-death', label: 'Near death', cls: 'critical', wire: 15 },
+  down: { key: 'down', label: 'Down', cls: 'critical', wire: 0 },
+};
+function hpBandOf(current, max) {
+  const cur = Number(current) || 0, mx = Number(max) || 0;
+  if (mx <= 0) return null;
+  if (cur <= 0) return HP_BANDS.down;
+  if (cur >= mx) return HP_BANDS.unhurt;
+  const pct = cur / mx;
+  if (pct < 0.30) return HP_BANDS['near-death'];
+  if (pct <= 0.70) return HP_BANDS.bloodied;
+  return HP_BANDS.hurt;
+}
 function bandHpForPlayer(hp) {
-  const cur = hp?.current ?? 0, max = hp?.max ?? 0;
-  const pct = max > 0 ? cur / max : 0;
-  let c;
-  if (cur <= 0) c = 0;
-  else if (pct < 0.30) c = 15;
-  else if (pct <= 0.70) c = 50;
-  else c = 85;
-  return { current: c, max: 100 };
+  const band = hpBandOf(hp?.current, hp?.max) || HP_BANDS.down;
+  return { current: band.wire, max: 100 };
+}
+// v26.103: "Exact HP for the party" (table.partyHpExact, on by default). The
+// party is every claimed PC and the familiars bonded to one; with HP
+// obfuscation on, everything else is sent as a band. (CONTRACT 11mu)
+function partyHpExactIds(state) {
+  if (state?.table?.partyHpExact === false) return new Set();
+  const claimed = new Set(Object.values(state?.claims || {})
+    .filter(c => c && !c.spectator && c.pc && state.entities?.[c.pc]?.type === 'PC').map(c => c.pc));
+  const out = new Set(claimed);
+  for (const e of Object.values(state?.entities || {})) {
+    if (e?.type === 'Familiar' && claimed.has(familiarOwnerPcId(state, e.id))) out.add(e.id);
+  }
+  return out;
 }
 function sanitizeEntityForPlayer(e, opts = {}) {
   if (!e) return e;
   const { obfuscateHp = false, isOwned = false, viewerLanguages = '', bookReads = null, viewerLiterate = true } = opts;
   const isMonsterOrBeast = e.type === 'Monster' || e.type === 'Neutral Beast';
   const isNpcOrObject = e.type === 'NPC' || e.type === 'Object';
-  const hideHp = obfuscateHp && !isOwned && e.hp;
+  // v26.103: a party member's HP is exact when the table says so (11mu)
+  const exactHp = opts.exactHp === true;
+  const hideHp = obfuscateHp && !isOwned && !exactHp && e.hp;
+  // how the player's screens show it: a band whenever it is banded, and for
+  // the player's own creature too when the party is not exact (as before)
+  const hpView = !obfuscateHp ? null : (hideHp || (isOwned && !exactHp)) ? 'band' : 'exact';
   // v8.18 SECURITY: a book's contents are DM-side. A player who can't read it
   // (wrong language, illiterate, or hasn't passed the decipher check) is sent
   // SCRAMBLED text - never the real words - so it can't be lifted from DevTools.
@@ -22167,6 +22206,7 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     ...rest,
     ...(kept || {}),
     ...(hideHp && { hp: bandHpForPlayer(e.hp) }),
+    ...(hpView && { hpView }),
     deathSaves: { successes: 0, failures: 0 },
     notes: '',
     ...(isMonsterOrBeast && { abilities: '' }),
@@ -22574,7 +22614,8 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
     for (const e of specInitEntries) specVisibleIds2.add(e.entityId);
     const sanitizedEntities2 = {};
     const specSeen = new Set(Object.values(specTokens).map(t => t.entityId));
-    for (const id of specVisibleIds2) { const e = state.entities[id]; if (e) sanitizedEntities2[id] = sanitizeEntityForPlayer(e, { obfuscateHp, isOwned: false, factionAliases: playerFactionAliases(state), seen: specSeen.has(id) }); }
+    const specExact = partyHpExactIds(state);   // v26.103 (11mu)
+    for (const id of specVisibleIds2) { const e = state.entities[id]; if (e) sanitizedEntities2[id] = sanitizeEntityForPlayer(e, { obfuscateHp, isOwned: false, exactHp: specExact.has(id), factionAliases: playerFactionAliases(state), seen: specSeen.has(id) }); }
     return gatePlayerSnapshot({
       ...state,
       entities: sanitizedEntities2,
@@ -22768,9 +22809,10 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
   const factionAliases = playerFactionAliases(state);
   // v26.98: entities behind a token this player can see right now (11mp)
   const seenEntityIds = new Set(Object.values(finalTokens).map(t => t.entityId));
+  const exactIds = partyHpExactIds(state);   // v26.103 (11mu)
   for (const id of visibleEntityIds) {
     const e = state.entities[id];
-    if (e) sanitizedEntities[id] = sanitizeEntityForPlayer(e, { obfuscateHp, isOwned: ownedIds.has(id), viewerLanguages, bookReads: myBookReads, viewerLiterate, factionAliases, seen: seenEntityIds.has(id) });
+    if (e) sanitizedEntities[id] = sanitizeEntityForPlayer(e, { obfuscateHp, isOwned: ownedIds.has(id), exactHp: exactIds.has(id), viewerLanguages, bookReads: myBookReads, viewerLiterate, factionAliases, seen: seenEntityIds.has(id) });
   }
 
   // Reminders are strictly private
@@ -26220,13 +26262,10 @@ function InitiativeTracker({ state, dispatch, mode, onClose }) {
             if (mode !== 'dm' && !playerHasToken(entry.entityId)) return null;
             const hiddenFromPlayers = mode === 'dm' && isHiddenFromPlayers(entry.entityId);
             // Players see HP only for PCs; monsters get a descriptor instead of numbers
-            const showExactHp = mode === 'dm' || e.type === 'PC';
+            // v26.103: a banded PC shows its band, not the band's number (11mu)
+            const showExactHp = mode === 'dm' || (e.type === 'PC' && e.hpView !== 'band');
             const hpPctRaw = e.hp.max > 0 ? (e.hp.current / e.hp.max) * 100 : 0;
-            const monsterStatus =
-              hpPctRaw <= 0 ? 'Down' :
-              hpPctRaw < 30 ? 'Waning' :
-              hpPctRaw <= 70 ? 'Rough' :
-              'Strong';
+            const monsterStatus = hpLabel(hpPctRaw);
             return (
               <div key={entry.entityId} className={`init-entry ${idx === initiative.turn ? 'current' : ''} ${hiddenFromPlayers ? 'init-hidden' : ''}`}>
                 {mode === 'dm' ? (
@@ -26255,7 +26294,7 @@ function InitiativeTracker({ state, dispatch, mode, onClose }) {
                 {showExactHp ? (
                   <div className="init-hp">{e.hp.current}/{e.hp.max}</div>
                 ) : (
-                  <div className={`init-status status-${monsterStatus.toLowerCase()}`}>{monsterStatus}</div>
+                  <div className={`init-status status-${monsterStatus.key}`}>{monsterStatus.text}</div>
                 )}
                 {mode === 'dm' && (
                   <button className="btn sm ghost" onClick={() => removeEntry(entry.entityId)} title="Remove from initiative">×</button>
@@ -28647,7 +28686,8 @@ function TokenDetailPanel({ state, token, entity, mode, dispatch, onClose, claim
   const isOwnPC = entity.id === claimedEntityId;
   const isOpaqueForPlayer = !isDM && !PLAYER_HP_VISIBLE_TYPES.has(entity.type);
   // obfuscateHp hides exact HP from players in all panels including this one
-  const showExactHp = isDM || (!obfuscateHp && !isOpaqueForPlayer);
+  // v26.103: the payload says how this creature's HP is shown (11mu)
+  const showExactHp = isDM || (!(obfuscateHp && entity.hpView !== 'exact') && !isOpaqueForPlayer);
   const hpPct = entity.hp.max > 0 ? (entity.hp.current / entity.hp.max) * 100 : 0;
 
   // DM edits via local dispatch. v8.11: a player editing their OWN hp now sends
@@ -28689,11 +28729,7 @@ function TokenDetailPanel({ state, token, entity, mode, dispatch, onClose, claim
 
   // HP descriptor for monsters viewed by players
   const hpPctRaw = entity.hp.max > 0 ? (entity.hp.current / entity.hp.max) * 100 : 0;
-  const monsterStatus =
-    hpPctRaw <= 0 ? 'Down' :
-    hpPctRaw < 30 ? 'Waning' :
-    hpPctRaw <= 70 ? 'Rough' :
-    'Strong';
+  const monsterStatus = hpLabel(hpPctRaw);   // v26.103: the one scale (11mu)
 
   // v6 fix #3: Label entities get a simple state descriptor derived
   // from HP percentage. No AC, Speed, Passive Perception, or conditions.
@@ -28874,11 +28910,11 @@ function TokenDetailPanel({ state, token, entity, mode, dispatch, onClose, claim
           <div style={{ textAlign: 'center', padding: 8, background: 'var(--bg-0)', borderRadius: 4, border: '1px solid var(--border-soft)' }}>
             <div style={{ fontSize: 12, color: 'var(--ink-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>HP</div>
             {isOpaqueForPlayer ? (
-              <div className={`status-label status-${monsterStatus.toLowerCase()}`}>{monsterStatus}</div>
+              <div className={`status-label status-${monsterStatus.key}`}>{monsterStatus.text}</div>
             ) : showExactHp ? (
               <div className="mono" style={{ fontSize: 18, fontWeight: 600 }}>{entity.hp.current}<span style={{ color: 'var(--ink-mute)', fontSize: 12 }}>/{entity.hp.max}</span>{entity.tempHp > 0 && <span className="temp-hp-badge" title="Temporary HP">+{entity.tempHp}</span>}</div>
             ) : (
-              <div className={`status-label status-${hpLabel(hpPct).text.toLowerCase()}`}>{hpLabel(hpPct).text}</div>
+              <div className={`status-label status-${hpLabel(hpPct).key}`}>{hpLabel(hpPct).text}</div>
             )}
           </div>
           {!isOpaqueForPlayer && (
@@ -29323,7 +29359,8 @@ function TokenTooltip({ hovered, entities, mode, x, y, obfuscateHp, ownedEntityI
   if (!ent) return null;
   const isDM = mode === 'dm';
   const isOwned = ownedEntityIds?.has(ent.id);
-  const showExactHp = isDM || (!obfuscateHp && (isOwned || PLAYER_HP_VISIBLE_TYPES.has(ent.type)));
+  // v26.103: banded or not is the payload's word (11mu)
+  const showExactHp = isDM || (!(obfuscateHp && ent.hpView !== 'exact') && (isOwned || PLAYER_HP_VISIBLE_TYPES.has(ent.type)));
   const hpPct = ent.hp.max > 0 ? (ent.hp.current / ent.hp.max) * 100 : 0;
   const label = hpLabel(hpPct);
   const description = isDM
@@ -29340,7 +29377,7 @@ function TokenTooltip({ hovered, entities, mode, x, y, obfuscateHp, ownedEntityI
       {ent.hp.max > 0 && (
         showExactHp
           ? <div className="token-tooltip-hp mono">HP {ent.hp.current}/{ent.hp.max}{ent.tempHp > 0 && <span className="temp-hp-badge" title="Temporary HP">+{ent.tempHp}</span>}</div>
-          : <div className={`status-label status-${label.text.toLowerCase()}`}>{label.text}</div>
+          : <div className={`status-label status-${label.key}`}>{label.text}</div>
       )}
       {sicknessLabel && (
         <div className={`token-tooltip-sickness sick-level-${ent.sickness}`}>
@@ -29364,11 +29401,10 @@ function TokenTooltip({ hovered, entities, mode, x, y, obfuscateHp, ownedEntityI
 // ====================================================================
 // Returns a rough health estimate label from an HP percentage.
 // Used when the DM enables obfuscateHp - players see these instead of numbers.
+// v26.103: from the one scale; `key` names the status-* class (11mu)
 function hpLabel(pct) {
-  if (pct <= 0)  return { text: 'Down',    cls: 'critical' };
-  if (pct <= 25) return { text: 'Waning',  cls: 'critical' };
-  if (pct <= 60) return { text: 'Rough',   cls: 'low' };
-  return            { text: 'Strong',  cls: '' };
+  const band = hpBandOf(pct, 100) || HP_BANDS.down;
+  return { text: band.label, cls: band.cls, key: band.key };
 }
 
 // v8.37: the DM's table-wide choices (default theme, HP obscuring, dice mode,
@@ -29395,8 +29431,13 @@ function TableConfigControls({ table, onChange }) {
         <div className="settings-hint">A creature cannot benefit from more than one long rest in 24 hours. You can still force one.</div>
       </div>
       <div className="tcfg-block">
-        <label className="tcfg-toggle"><input type="checkbox" checked={!!t.obfuscateHp} onChange={e => onChange({ obfuscateHp: e.target.checked })} /> Obscure teammates' health</label>
-        <div className="settings-hint">Players see a rough band (Healthy / Bloodied / …) instead of exact HP for creatures they don't control.</div>
+        <label className="tcfg-toggle"><input type="checkbox" checked={!!t.obfuscateHp} onChange={e => onChange({ obfuscateHp: e.target.checked })} /> Obscure health</label>
+        <div className="settings-hint">Players see a band (Unhurt, Hurt, Bloodied, Near death, Down) instead of exact hit points. Exact numbers are never sent for a banded creature.</div>
+      </div>
+      {/* v26.103: who the band applies to (CONTRACT 11mu) */}
+      <div className="tcfg-block">
+        <label className="tcfg-toggle"><input type="checkbox" checked={t.partyHpExact !== false} onChange={e => onChange({ partyHpExact: e.target.checked })} /> Exact HP for the party</label>
+        <div className="settings-hint">With health obscured, players still see exact hit points for every claimed character and the familiars bonded to one. Untick to band the party too.</div>
       </div>
       <div className="tcfg-block">
         <label className="tcfg-label">Dice rolling</label>
@@ -29428,7 +29469,7 @@ function TableConfigControls({ table, onChange }) {
 
 // v8.37: first-run wizard the DM sees when a fresh table has no config yet.
 function TableSetupModal({ table, onConfirm }) {
-  const [draft, setDraft] = useState(() => ({ theme: 'dark', obfuscateHp: false, diceMode: 'digital', worlds: ['dnd', 'bnb'], ...(table || {}) }));
+  const [draft, setDraft] = useState(() => ({ theme: 'dark', obfuscateHp: false, partyHpExact: true, diceMode: 'digital', worlds: ['dnd', 'bnb'], ...(table || {}) }));
   const change = (patch) => setDraft(d => ({ ...d, ...patch, ...(('worlds' in patch) ? { worlds: patch.worlds } : {}) }));
   return (
     <Modal label="Set up your table" className="tsetup-overlay">
@@ -39706,7 +39747,7 @@ function EditMySheetModal({ state, myPeerId, claim, playerActionSender, onClose,
               </div>
             </div>
           )}
-          <CharacterSheet entity={entity} canEdit isDM={false} obfuscateHp={obfuscateHp} inCombat={!!state?.initiative?.active}
+          <CharacterSheet entity={entity} canEdit isDM={false} obfuscateHp={!!obfuscateHp && entity.hpView !== 'exact'} inCombat={!!state?.initiative?.active}
             sheetMode={sheetMode} draft={draft} onTabChange={onTabChange}
             campaignState={state}
             onTempHp={(amount) => playerActionSender({ type: 'patch_own_entity',
@@ -40755,7 +40796,7 @@ function PlayerOnboardingGate({ state, myPeerId, playerName, playerActionSender,
                         <div style={{ flex: 1 }}>
                           <div style={{ fontWeight: 600, fontFamily: 'Cinzel, serif', fontSize: 14 }}>{e.name}</div>
                           <div className="u-note">
-                            Level {e.level} {e.class} · {obfuscateHp ? hpLabel(e.hp.max > 0 ? e.hp.current / e.hp.max * 100 : 0).text : `${e.hp.max} HP`} · AC {e.ac}
+                            Level {e.level} {e.class} · {(obfuscateHp && e.hpView !== 'exact') ? hpLabel(e.hp.max > 0 ? e.hp.current / e.hp.max * 100 : 0).text : `${e.hp.max} HP`} · AC {e.ac}
                           </div>
                         </div>
                         {claiming && claiming.entityId === e.id
@@ -45941,7 +45982,8 @@ function PartySidebar({ onUseItem = null, state, claimedEntityId, ownedFamiliarI
             const isFamiliar = e.type === 'Familiar';
             const isDown = card.hp.down;
             const onMap = entityIdsOnMap.has(e.id);
-            const obfuscate = !!state.obfuscateHp;
+            // v26.103: per creature, from the payload (11mu)
+            const obfuscate = !!state.obfuscateHp && e.hpView !== 'exact';
             const label = obfuscate ? hpLabel(hpPct) : null;
             return (
               <div
@@ -46761,16 +46803,10 @@ function chatMessageVisibleTo(m, { peerId, entityId = null } = {}) {
 function fmtMod(n) { const v = Number(n) || 0; return v >= 0 ? `+${v}` : String(v); }
 // v9.52: what a player is allowed to know about a foe's health. Players see a
 // BAND, not a number, unless the table has turned that off.
+// v26.103: from the one scale (11mu)
 function hpBandLabel(entity) {
-  const cur = Number(entity?.hp?.current) || 0;
-  const max = Number(entity?.hp?.max) || 0;
-  if (max <= 0) return '';
-  if (cur <= 0) return 'down';
-  const frac = cur / max;
-  if (frac >= 0.995) return 'unhurt';
-  if (frac > 0.5) return 'hurt';
-  if (frac > 0.25) return 'bloodied';
-  return 'near death';
+  const band = hpBandOf(entity?.hp?.current, entity?.hp?.max);
+  return band ? band.label.toLowerCase() : '';
 }
 // v9.54: a listbox, not a pile of clickable divs. The Party cards were
 // `<div onClick>` - no role, no name, no keyboard, invisible to a screen reader.
@@ -46830,7 +46866,9 @@ function PlayerPartyPanel({ state, peerId, viewerId = null, activeActorId = null
               {r.isFamiliar && <span className="roster-tag">familiar</span>}
             </span>
             <span className="roster-meta">
-              <span className="mono">{r.hp.current}/{r.hp.max}{r.hp.temp > 0 ? ` +${r.hp.temp}` : ''}</span>
+              {r.hp.banded
+                ? <span className="mono" title="HP shown as a band by the GM">{r.hp.label}</span>
+                : <span className="mono">{r.hp.current}/{r.hp.max}{r.hp.temp > 0 ? ` +${r.hp.temp}` : ''}</span>}
               {r.concentratingOn && (
                 <span className="roster-conc" title={`Concentrating on ${r.concentratingOn}`}>
                   ◈ {r.concentratingOn}
@@ -49963,7 +50001,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
             <div className="entity-swatch" style={{ background: claimedEntity.color, width: 12, height: 12 }} />
             <span style={{ fontSize: 13, fontWeight: 500 }}>{claimedEntity.name}</span>
             <span className="mono u-note">
-              {state.obfuscateHp
+              {(state.obfuscateHp && claimedEntity.hpView !== 'exact')
                 ? hpLabel(claimedEntity.hp.max > 0 ? claimedEntity.hp.current / claimedEntity.hp.max * 100 : 0).text + ' HP'
                 : `${claimedEntity.hp.current}/${claimedEntity.hp.max} HP`}
             </span>

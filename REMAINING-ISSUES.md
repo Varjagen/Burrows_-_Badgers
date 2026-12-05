@@ -1,4 +1,4 @@
-# Remaining issues (v26.102)
+# Remaining issues (v26.103)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,6 +30,15 @@ Each has a manual path a GM can use today.
 5. **`migrateSpell` is not called by `migrateState`.** A session saved before
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
+
+### Added in v26.103
+
+- **A player's own HUD shows exact numbers with the party banded.** With
+  "Exact HP for the party" off, the player's own creature is shown as a
+  band on the party card, the top bar and the sheet, as before, but the
+  combat HUD and action panel still print its numbers. They always have.
+- **Unclaimed PCs are banded.** The party is the CLAIMED characters; a PC
+  nobody has claimed yet is treated like any other creature.
 
 ### Added in v26.102
 
