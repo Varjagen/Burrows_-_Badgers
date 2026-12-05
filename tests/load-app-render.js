@@ -169,6 +169,7 @@ function loadRender() {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   const context = vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'spell-schema.js'), 'utf8'), context, { filename: 'spell-schema.js' });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'game-data.js'), 'utf8'), context, { filename: 'game-data.js' });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'app.compiled.js'), 'utf8'), context, { filename: 'app.compiled.js' });
 

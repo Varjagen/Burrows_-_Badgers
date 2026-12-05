@@ -76,9 +76,9 @@ describe('Roll modifiers reach a spell attack', () => {
     const r = roll(st);
     assert.equal(r.patch.advMode, 'advantage');
     assert.deepEqual(plain(r.modifierIds), ['help1']);
-    const acts = A.spellAttackSetActions(st, { id: 'a', attackerId: 'w', targetId: 'o', toHit: 6, components: [], isSpell: true }, { spell: BOLT });
-    assert.deepEqual(plain(acts.map(a => a.type)), ['ATTACK_SET', 'MODIFIER_REMOVE']);
-    assert.equal(acts[0].attack.advMode, 'advantage');
+    // v26.107: `spellAttackSetActions`, which turned this into the client
+    // paths' actions, is deleted with them; the shared cast spends the
+    // modifier from `modifierIds` (CONTRACT 11mw, 11my)
   });
 });
 

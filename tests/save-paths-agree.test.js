@@ -117,7 +117,8 @@ describe('Every path gives the same verdict', () => {
 describe('Magic Resistance reaches every save a spell asks for', () => {
   // the resolver only applies it when the save is marked as against magic, and
   // two spell-driven callers did not mark it: a repeat save to end a spell's
-  // lingering effect, and `rollSpellOutcome`'s spell save
+  // lingering effect, and the quick cast's spell save (since v26.105 the
+  // quick cast saves in the cinematic, so that is what is asked; v26.107)
   const resisting = () => hero({ magicResistance: true });
 
   test('a repeat save against a spell\'s lingering effect', () => {
@@ -134,17 +135,18 @@ describe('Magic Resistance reaches every save a spell asks for', () => {
       'Magic Resistance did not help against a spell\'s repeat save');
   });
 
-  test('rollSpellOutcome\'s spell save', () => {
+  test('a spell\'s save in the cinematic', () => {
     const fb = { ...A.STANDARD_SPELLS.find(s => s.name === 'Fireball'), id: 'fb' };
-    // alternating faces: whichever d20 is rolled first shows 1, the next 20.
-    // A plain creature must FAIL with these dice - that is the control that
-    // makes this discriminate, whatever else the spell path rolls first.
-    const alternating = () => { let n = 0; return () => (n++ % 2 === 0 ? 0 : 0.999); };
-    const plainOut = get('rollSpellOutcome')(fb, hero(), 15, alternating(), null, world(hero()));
-    assert.equal(plainOut.saved, false, `control: a plain creature passed with these dice (${plainOut.saveRolled})`);
-    const st = world(resisting());
-    const o = get('rollSpellOutcome')(fb, st.entities.h, 15, alternating(), null, st);
-    assert.equal(o.saved, true, `Magic Resistance did not apply to a spell save (rolled ${o.saveRolled})`);
+    // the dice 1 then 20: a plain creature keeps the first and FAILS - the
+    // control that makes this discriminate - and advantage keeps the 20
+    const saveOf = (st) => {
+      st.activeAttack = { ...get('buildSpellTargetAttack')(fb, st.entities.c, st.entities.h, 15).attack, id: 'a1' };
+      return A.reducer(st, { type: 'ATTACK_UPDATE', id: 'a1', patch: { saveResult: { d20a: 1, d20b: 20, advMode: 'normal' } } }).activeAttack.saveResult;
+    };
+    const plainSave = saveOf(world(hero()));
+    assert.equal(plainSave.success, false, `control: a plain creature passed with these dice (${plainSave.roll})`);
+    const sr = saveOf(world(resisting()));
+    assert.equal(sr.success, true, `Magic Resistance did not apply to a spell save (rolled ${sr.roll})`);
   });
 });
 

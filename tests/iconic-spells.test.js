@@ -65,7 +65,7 @@ describe('All six are in the shared library', () => {
     // `tools/validate-spells.js` runs in pretest; this pins the count
     for (const n of NEW) {
       const s = spell(n);
-      assert.equal(s.schemaVersion, 2, `${n} is not on the current schema`);
+      assert.equal(s.schemaVersion, 3, `${n} is not on the current schema`);   // v26.107: schema v3
       assert.ok(s.classes.length, `${n} belongs to no class list`);
       assert.ok(s.description.length > 20, `${n} has no description`);
     }

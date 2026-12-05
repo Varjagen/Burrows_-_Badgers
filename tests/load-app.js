@@ -100,6 +100,7 @@ function loadApp() {
   const context = vm.createContext(sandbox);
   const gameData = fs.readFileSync(path.join(ROOT, 'game-data.js'), 'utf8');
   const appBundle = fs.readFileSync(path.join(ROOT, 'app.compiled.js'), 'utf8');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'spell-schema.js'), 'utf8'), context, { filename: 'spell-schema.js' });
   vm.runInContext(gameData, context, { filename: 'game-data.js' });
   vm.runInContext(appBundle, context, { filename: 'app.compiled.js' });
   const need = ['filterStateForPlayer', 'sanitizeEntityForPlayer', 'effectiveMapIdForPeer', 'mapImageJobsForPeer', 'reducer', 'migrateState', 'initialState', 'ownedByPeer', 'entityOwnedByAnyPlayer',
@@ -158,7 +159,7 @@ function loadApp() {
     // v9.33: the workflow router
     'workflowForOption', 'optionToStandardAction', 'spellById', 'workflowForRadialCategory', 'RADIAL_CATEGORIES', 'RADIAL_CATEGORY_KEYS',
     'scaleSpell', 'applyEvasion', 'ATTACK_RANGE_BUFFER_FT', 'TOKEN_HIT_BUFFER', 'martialArtsDie', 'resolveProgression', 'CLASS_PROGRESSION', 'withCrit', 'offeredRollModifiers', 'activeRollModifiers', 'collectRollModifiers', 'makeRollModifier', 'applyRollModifiers', 'consumeRollModifiers', 'critComponents', 'CONDITION_RULES', 'rollOptionsFor', 'rollBreakdownFor', 'performRoll', 'manualAdvAllowed', 'ROLL_KINDS', 'resolveD20', 'parseAttacksFromAbilities', 'summonEntityTemplate', 'lookupPreset', 'WEAPON_PRESETS', 'weaponFromPreset', 'deriveSpeeds', 'makeEntity', 'cantripDiceMultiplier', 'totalCharacterLevel', 'castLevelFor', 'scaledSpellLabel',
-    'spellScaling', 'spellDamageLabel', 'spellDamageParts', 'rollSpellOutcome',
+    'spellScaling', 'spellDamageLabel', 'spellDamageParts',
     'rollEffectDamage', 'effectFireKey', 'hasEffectFired', 'effectFiredThisTurn',
     'scheduledEffects', 'effectsContaining', 'useAverageDamage',
     'prepareSpellCast', 'commitSpellCast', 'ownedByPeer', 'slotsRemainingAt', 'pactMagicFor', 'pactSlotsRemaining',
@@ -179,7 +180,7 @@ function loadApp() {
     'consumeRollModifiers', 'tickRollModifiers', 'benefitSuppressed', 'MODIFIER_KINDS', 'MODIFIER_TYPES',
     'spellModifierSpecs',
     'rollSleepPool', 'sleepPoolDice', 'resolveSleep', 'sleepOrder', 'sleepImmune', 'sleepIgnored',
-    'healingSpellAmount', 'healingExcluded', 'healBlockedNote', 'fightingStylesOf', 'aidBonusFor', 'hpMaxBonusTotal', 'applyHpMaxBonus',
+    'healingSpellAmount', 'healingExcluded', 'fightingStylesOf', 'aidBonusFor', 'hpMaxBonusTotal', 'applyHpMaxBonus',
     'removeHpMaxBonus', 'effectiveMaxHp', 'spellcastingAbilityOf',
     'isHumanoid', 'holdPersonEligible', 'areaSpeedMultiplier', 'webSupported', 'webCollapse', 'webBurnDamage',
     'magicMissileDarts', 'vampiricTouchHealing', 'delayedBlastGrow',
@@ -260,7 +261,7 @@ function loadApp() {
     // v9.08: player UI state model
     'UI_PANELS', 'UI_MOBILE_SECTIONS', 'UI_TARGETING_MODES', 'UI_MOVEMENT_MODES', 'UI_MODALS',
     'SHEET_MODES', 'REQUEST_STATUS', 'REQUEST_STATUSES', 'REQUEST_TRANSITIONS',
-    'requestStatusIsTerminal', 'canTransitionRequest', 'normalizeRequestStatus', 'expiredRequests', 'REQUEST_TTL_MS', 'PLAYER_REQUEST_KINDS', 'rulingRequestData', 'requestTtlMs', 'RULING_TTL_MS', 'RULING_MAX_CHARS', 'rulingChatMessage', 'playerWithdrawActions', 'playerRequestRow', 'invocationsKnownBy', 'applyCasterSpellFeatures', 'INVOCATION_OPTIONS', 'sightZonesBetween', 'terrainZonesAlong', 'isSubmerged', 'prepareMove', 'obscuringZonesFor', 'spellTargetProblem', 'spellIsHarmful', 'evaluateTarget', 'targetingContextForWeapon', 'targetingContextForWorkflow', 'zoneHidesTokenFrom', 'filterStateForPlayer', 'spellAttackRollFor', 'applySpellAttackRoll', 'spellAttackSetActions', 'hostileWithin5Of', 'makeRollModifier', 'resolveSaveWithConditions', 'conditionRollContext', 'selectActionDrawer', 'validateStandardAction', 'resolveArmorClass', 'canSeeCreature', 'perceivedLight', 'attacksPerAction', 'prepareSpellCast', 'PX_PER_FOOT', 'processIntentCancel', 'intentTrackerReducer', 'canCancelIntent', 'processIntent', 'makePlayerIntent', 'acceptIntent', 'selectPlayerCombatSummary', 'WITHDRAWABLE_REQUEST_KINDS', 'newCharacterGrantView', 'PLAYER_SNAPSHOT_RULES', 'gatePlayerSnapshot', 'hasNimbleEscape', 'featureEntries', 'applyConditionOnset', 'hazardLayerOpacity', 'DEFAULT_SETTINGS', 'turnResistanceOf', 'bakeNoteRules', 'presetsForPlayer', 'unknownToParty', 'spellZoneHazard', 'spellIsZoneOnly', 'migrateSpellZones', 'spellConditionActions', 'spellEscapeSpec', 'spellRestraintsOn', 'escapeRestraintFor', 'standardActionConfirmation', 'SPELL_ZONE_KINDS', 'dmAreaCastPlan', 'expireByClock', 'spellFromLibrary', 'spellEffectLines', 'migrateSpell', 'spellLibraryIndex', 'adjudicateIntent', 'endConcentration', 'commitSpellCast',
+    'requestStatusIsTerminal', 'canTransitionRequest', 'normalizeRequestStatus', 'expiredRequests', 'REQUEST_TTL_MS', 'PLAYER_REQUEST_KINDS', 'rulingRequestData', 'requestTtlMs', 'RULING_TTL_MS', 'RULING_MAX_CHARS', 'rulingChatMessage', 'playerWithdrawActions', 'playerRequestRow', 'invocationsKnownBy', 'applyCasterSpellFeatures', 'INVOCATION_OPTIONS', 'sightZonesBetween', 'terrainZonesAlong', 'isSubmerged', 'prepareMove', 'obscuringZonesFor', 'spellTargetProblem', 'spellIsHarmful', 'evaluateTarget', 'targetingContextForWeapon', 'targetingContextForWorkflow', 'zoneHidesTokenFrom', 'filterStateForPlayer', 'spellAttackRollFor', 'applySpellAttackRoll', 'hostileWithin5Of', 'makeRollModifier', 'resolveSaveWithConditions', 'conditionRollContext', 'selectActionDrawer', 'validateStandardAction', 'resolveArmorClass', 'canSeeCreature', 'perceivedLight', 'attacksPerAction', 'prepareSpellCast', 'PX_PER_FOOT', 'processIntentCancel', 'intentTrackerReducer', 'canCancelIntent', 'processIntent', 'makePlayerIntent', 'acceptIntent', 'selectPlayerCombatSummary', 'WITHDRAWABLE_REQUEST_KINDS', 'newCharacterGrantView', 'PLAYER_SNAPSHOT_RULES', 'gatePlayerSnapshot', 'hasNimbleEscape', 'featureEntries', 'applyConditionOnset', 'hazardLayerOpacity', 'DEFAULT_SETTINGS', 'turnResistanceOf', 'bakeNoteRules', 'presetsForPlayer', 'unknownToParty', 'spellZoneHazard', 'spellIsZoneOnly', 'migrateSpellZones', 'spellConditionActions', 'spellEscapeSpec', 'spellRestraintsOn', 'escapeRestraintFor', 'standardActionConfirmation', 'SPELL_ZONE_KINDS', 'dmAreaCastPlan', 'expireByClock', 'spellFromLibrary', 'spellEffectLines', 'migrateSpell', 'spellLibraryIndex', 'adjudicateIntent', 'endConcentration', 'commitSpellCast',
     'initialPlayerUiState', 'initialPlayerUiPrefs', 'playerUiReducer', 'prefersReducedMotion',
     'loadPlayerUiPrefs', 'savePlayerUiPrefs', 'selectPrimaryCharacter', 'selectOwnedEntityIds',
     'selectTurnStatus', 'selectActionResources', 'selectMovementRemaining', 'selectConcentration',

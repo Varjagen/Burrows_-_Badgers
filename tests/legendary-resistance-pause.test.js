@@ -217,50 +217,10 @@ describe('Two failures and one use left', () => {
   });
 });
 
-// ------------------------------------------------------------ the quick cast --
-describe('The quick pick-a-target cast', () => {
-  // a timed condition, so the decline list carries a timed effect record too
-  // Hold Monster is not in the library, so a homebrew stand-in: a timed
-  // condition, so the decline list carries a timed effect record too
-  const hold = () => ({ id: 'hm', name: 'Hold Monster', level: 5, dmg: { on: false, parts: [] }, heal: { on: false },
-    area: { shape: 'none', size: 0 }, effect: { on: true, ability: 'wis', condition: 'Paralyzed', turns: 10 } });
-  test('a failed save becomes a parking action whose decline lands the condition', () => {
-    const st = world();
-    const sp = hold();
-    const o = { saveRolled: 4, saved: false, saveAbility: 'wis', saveDc: 15, condition: 'Paralyzed', saveFailedAs: '4 vs DC 15' };
-    const park = get('quickCastLegendaryPark')(st, sp, st.entities.d, o);
-    assert.equal(park?.type, 'LEGENDARY_RESISTANCE_PARK');
-    let out = A.reducer(st, park);
-    assert.equal(pending(out).length, 1);
-    assert.ok(!out.entities.d.conditions.includes('Paralyzed'));
-    const declined = decide(out, false);
-    assert.ok(declined.entities.d.conditions.includes('Paralyzed'));
-    assert.ok((declined.entities.d.tempEffects || []).length >= 1, 'the timed effect did not come with the condition');
-    const used = decide(out, true);
-    assert.ok(!used.entities.d.conditions.includes('Paralyzed'));
-    assert.equal(lrUsed(used), 1);
-  });
-  test('no ruling for a passed save or a creature without the trait', () => {
-    const st = world(creature({ legendaryResistances: null }));
-    const o = { saveRolled: 4, saved: false, saveAbility: 'wis', saveDc: 15, condition: 'Paralyzed' };
-    assert.equal(get('quickCastLegendaryPark')(st, hold(), st.entities.d, o), null);
-    const st2 = world();
-    assert.equal(get('quickCastLegendaryPark')(st2, hold(), st2.entities.d, { ...o, saved: true }), null);
-  });
-  test('the reducer refuses a parked record for a creature that cannot resist', () => {
-    const st = world(creature({ legendaryResistances: null }));
-    const out = A.reducer(st, { type: 'LEGENDARY_RESISTANCE_PARK', record: { entityId: 'd', ability: 'wis', dc: 15,
-      onUse: [], onDecline: [] } });
-    assert.equal(pending(out).length, 0);
-  });
-  test('rollSpellOutcome says why a save failed', () => {
-    const st = world(creature({ conditions: ['Paralyzed'] }));
-    const sp = { ...hold(), effect: { ...hold().effect, ability: 'dex', condition: 'Restrained' } };
-    const o = A.rollSpellOutcome(sp, st.entities.d, 15, rngFor(20), null, st);
-    assert.equal(o.saved, false);
-    assert.match(o.saveFailedAs, /automatic failure/);
-  });
-});
+// v26.107: "The quick pick-a-target cast" tested `quickCastLegendaryPark` and
+// `rollSpellOutcome`, deleted with the quick cast's own resolution: since
+// v26.105 the quick cast goes through SPELL_CAST and the attack cinematic,
+// whose Legendary Resistance offer is tested there (CONTRACT 11mw, 11my).
 
 // --------------------------------------------------------- the hazard screen --
 describe('The hazard screen rules in place', () => {

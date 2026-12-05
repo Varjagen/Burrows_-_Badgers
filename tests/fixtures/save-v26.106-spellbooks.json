@@ -1,0 +1,2413 @@
+{
+ "_comment": "A session as v26.106 saved it: spellbooks of library copies (schema 2), a pre-schema copy, homebrew from the spell form, and the four non-SRD spells that left the built-ins in v26.107. Built by hand from the v26.106 library snapshot.",
+ "version": "26.106",
+ "table": {
+  "theme": "dark",
+  "configured": true,
+  "rulesVersion": "dnd5e-2014",
+  "worlds": [
+   "dnd"
+  ]
+ },
+ "currentMapId": "m",
+ "maps": {
+  "m": {
+   "id": "m",
+   "name": "Field",
+   "ambientLight": "bright",
+   "w": 8000,
+   "h": 8000
+  }
+ },
+ "entities": {
+  "wiz": {
+   "id": "wiz",
+   "name": "Wren",
+   "type": "PC",
+   "class": "Wizard",
+   "level": 9,
+   "classes": [
+    {
+     "class": "Wizard",
+     "level": 9
+    }
+   ],
+   "stats": {
+    "str": 8,
+    "dex": 14,
+    "con": 14,
+    "int": 18,
+    "wis": 12,
+    "cha": 10
+   },
+   "hp": {
+    "current": 50,
+    "max": 50
+   },
+   "ac": 12,
+   "conditions": [],
+   "tempEffects": [],
+   "spellSlotsUsed": {},
+   "items": [
+    {
+     "id": "f",
+     "name": "Component Pouch",
+     "equipped": true,
+     "isFocus": true
+    }
+   ],
+   "weapons": [],
+   "speeds": {
+    "walk": 30
+   },
+   "skillProfs": {},
+   "spellbook": [
+    {
+     "id": "spl_fx1",
+     "name": "Fire Bolt",
+     "level": 0,
+     "school": "Evocation",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 120,
+     "description": "A mote of fire streaks toward a target: a ranged spell attack for 1d10 fire.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialDesc": "",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Sorcerer",
+      "Wizard"
+     ],
+     "subclasses": [
+      "Arcane Trickster",
+      "Eldritch Knight"
+     ],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 1,
+     "color": "#e0662a",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 10,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "creature",
+     "requiresLineOfEffect": true
+    },
+    {
+     "id": "spl_fx2",
+     "name": "Magic Missile",
+     "level": 1,
+     "school": "Evocation",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 120,
+     "description": "Three darts of force strike unerringly for 1d4+1 each - they never miss.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialDesc": "",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Sorcerer",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 1,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 3,
+     "color": "#b06bd6",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 4,
+        "flat": 1,
+        "type": "Force"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": false
+      },
+      "toHit": false,
+      "autoHit": true
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "customResolution": "magic-missile",
+     "allowRepeatTargets": true,
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "creature",
+     "requiresLineOfEffect": true,
+     "darts": {
+      "base": 3,
+      "perSlot": 1,
+      "damage": {
+       "count": 1,
+       "sides": 4,
+       "flat": 1,
+       "type": "Force"
+      }
+     },
+     "concentrationRule": "each dart is a separate hit: a concentrating target makes one concentration save per dart"
+    },
+    {
+     "id": "spl_fx3",
+     "name": "Fireball",
+     "level": 3,
+     "school": "Evocation",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 150,
+     "description": "A roaring explosion in a 20-ft sphere: DEX save for half of 8d6 fire.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "materialDesc": "a tiny ball of bat guano and sulfur",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Sorcerer",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": {
+       "count": 1,
+       "sides": 6
+      },
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 1,
+     "color": "#e0662a",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 8,
+        "sides": 6,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": true,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": false,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "sphere",
+      "size": 20,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "area",
+     "requiresLineOfEffect": true
+    },
+    {
+     "id": "spl_fx4",
+     "name": "Hold Person",
+     "level": 2,
+     "school": "Enchantment",
+     "concentration": true,
+     "duration": "instant",
+     "prepared": true,
+     "range": 60,
+     "description": "A humanoid makes a WIS save or is Paralyzed while you concentrate.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "materialDesc": "a small, straight piece of iron",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 1,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "humanoid",
+     "requiresSight": true,
+     "targets": 1,
+     "color": "#8f86d6",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": false,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 6,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": true,
+      "condition": "Paralyzed",
+      "ability": "wis",
+      "dc": 0,
+      "unavoidable": false,
+      "turns": 10,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "creature",
+     "requiresLineOfEffect": true,
+     "humanoidOnly": true,
+     "repeatSave": {
+      "at": "end",
+      "ability": "wis"
+     }
+    },
+    {
+     "id": "spl_fx5",
+     "name": "Moonbeam",
+     "level": 2,
+     "school": "Evocation",
+     "concentration": true,
+     "duration": "instant",
+     "prepared": true,
+     "range": 120,
+     "description": "A silvery beam in a 5-ft area: a creature makes a CON save for half of 2d10 radiant when it first enters the light on a turn or starts its turn there. Lasts while you concentrate.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "materialDesc": "several seeds of any moonseed plant and a piece of opalescent feldspar",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Druid"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": {
+       "count": 1,
+       "sides": 10
+      },
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 1,
+     "color": "#d8e8ff",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 2,
+        "sides": 10,
+        "flat": 0,
+        "type": "Radiant"
+       }
+      ],
+      "save": {
+       "on": true,
+       "ability": "con",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "cylinder",
+      "size": 5,
+      "linger": true,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false,
+      "height": 40
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "area",
+     "requiresLineOfEffect": true,
+     "customResolution": "moonbeam",
+     "effectSchedule": [
+      {
+       "trigger": "enterArea",
+       "oncePerTurn": true
+      },
+      {
+       "trigger": "startTurnInArea",
+       "oncePerTurn": true
+      }
+     ],
+     "movableByAction": true,
+     "moveRangeFt": 60
+    },
+    {
+     "id": "spl_fx6",
+     "name": "Shield",
+     "level": 1,
+     "school": "Abjuration",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 0,
+     "description": "An invisible barrier of force protects you. Until the start of your next turn you have a +5 bonus to AC, including against the triggering attack, and you take no damage from magic missile.",
+     "castingTime": {
+      "type": "reaction",
+      "amount": 1,
+      "unit": "reaction",
+      "trigger": "when you are hit by an attack or targeted by magic missile"
+     },
+     "reactionTrigger": "when you are hit by an attack or targeted by magic missile",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false
+     },
+     "ritual": false,
+     "classes": [
+      "Sorcerer",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null,
+      "none": true,
+      "note": "The bonus does not increase at higher levels."
+     },
+     "targetRestriction": "",
+     "requiresSight": false,
+     "targets": 0,
+     "color": "#9ec8e0",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": false,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 6,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "self",
+     "requiresLineOfEffect": false,
+     "grantsBonus": {
+      "stat": "ac",
+      "value": 5,
+      "duration": "startOfNextTurn",
+      "optIn": false,
+      "selfOnly": true,
+      "label": "Shield"
+     }
+    },
+    {
+     "id": "spl_fx7",
+     "name": "Misty Step",
+     "level": 2,
+     "school": "Conjuration",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 0,
+     "description": "Briefly surrounded by silvery mist, you teleport up to 30 feet to an unoccupied space you can see.",
+     "castingTime": {
+      "type": "bonus",
+      "amount": 1,
+      "unit": "bonus action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": false,
+      "material": false
+     },
+     "ritual": false,
+     "classes": [
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null,
+      "none": true,
+      "note": "The distance does not increase at higher levels."
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 0,
+     "color": "#c9b6f0",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": false,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 6,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "point",
+     "requiresLineOfEffect": true,
+     "_comment_v25_6": "customResolution routes this to the `teleport` resolver. Without the key the spell was never routed at all: it cast, spent a 2nd-level slot and a bonus action, and left the caster standing where it was. The `teleport` block below was read only to PRINT a range label and a 'teleports the target' row.",
+     "customResolution": "teleport",
+     "teleport": {
+      "rangeFt": 30,
+      "self": true,
+      "requiresSight": true,
+      "requiresUnoccupied": true
+     }
+    },
+    {
+     "id": "spl_fx8",
+     "name": "Thunderwave",
+     "level": 1,
+     "school": "Evocation",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 5,
+     "description": "An old copy.",
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 2,
+        "sides": 8,
+        "flat": 0,
+        "type": "Thunder"
+       }
+      ],
+      "save": {
+       "on": true,
+       "ability": "con",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "turns": 0
+     },
+     "area": {
+      "shape": "cube",
+      "size": 15
+     },
+     "targets": 1,
+     "color": "#8f9bd6"
+    }
+   ]
+  },
+  "cle": {
+   "id": "cle",
+   "name": "Tamsin",
+   "type": "PC",
+   "class": "Cleric",
+   "level": 9,
+   "classes": [
+    {
+     "class": "Cleric",
+     "level": 9
+    }
+   ],
+   "stats": {
+    "str": 12,
+    "dex": 10,
+    "con": 14,
+    "int": 10,
+    "wis": 18,
+    "cha": 12
+   },
+   "hp": {
+    "current": 40,
+    "max": 60
+   },
+   "ac": 16,
+   "conditions": [],
+   "tempEffects": [],
+   "spellSlotsUsed": {},
+   "items": [
+    {
+     "id": "hs",
+     "name": "Holy Symbol",
+     "equipped": true,
+     "isFocus": true
+    }
+   ],
+   "weapons": [],
+   "speeds": {
+    "walk": 30
+   },
+   "skillProfs": {},
+   "spellbook": [
+    {
+     "id": "spl_fx9",
+     "name": "Cure Wounds",
+     "level": 1,
+     "school": "Evocation",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 5,
+     "description": "A touch of healing restores 1d8 + your spellcasting modifier hit points.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialDesc": "",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Artificer",
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Paladin",
+      "Ranger"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": {
+       "count": 1,
+       "sides": 8
+      },
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": false,
+     "targets": 1,
+     "color": "#7fd46a",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": false,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 6,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": true,
+      "count": 1,
+      "sides": 8,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "creature",
+     "requiresLineOfEffect": true
+    },
+    {
+     "id": "spl_fx10",
+     "name": "Bless",
+     "level": 1,
+     "school": "Enchantment",
+     "concentration": true,
+     "duration": "instant",
+     "prepared": true,
+     "range": 30,
+     "description": "Up to three creatures gain advantage on their saving throws while you concentrate.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "materialDesc": "a sprinkling of holy water",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Cleric",
+      "Paladin"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 1,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": false,
+     "targets": 3,
+     "color": "#fff1a8",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": false,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 6,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": true,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 10,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "creature",
+     "requiresLineOfEffect": true,
+     "modifiers": [
+      {
+       "applies": {
+        "kind": "attack"
+       },
+       "effect": {
+        "type": "die",
+        "dice": {
+         "count": 1,
+         "sides": 4
+        }
+       }
+      },
+      {
+       "applies": {
+        "kind": "save"
+       },
+       "effect": {
+        "type": "die",
+        "dice": {
+         "count": 1,
+         "sides": 4
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "spl_fx11",
+     "name": "Spirit Guardians",
+     "level": 3,
+     "school": "Conjuration",
+     "concentration": true,
+     "duration": "instant",
+     "prepared": true,
+     "range": 15,
+     "description": "Spectral guardians swirl in a 15-ft aura (WIS save): a creature takes 3d8 radiant and is slowed. Persists while you concentrate.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "materialDesc": "a holy symbol",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Cleric"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": {
+       "count": 1,
+       "sides": 8
+      },
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": false,
+     "targets": 1,
+     "color": "#fff1a8",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 3,
+        "sides": 8,
+        "flat": 0,
+        "type": "Radiant"
+       }
+      ],
+      "save": {
+       "on": true,
+       "ability": "wis",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "emanation",
+      "size": 15,
+      "linger": true,
+      "turns": 100,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "area",
+     "requiresLineOfEffect": true,
+     "effectSchedule": [
+      {
+       "trigger": "enterArea",
+       "oncePerTurn": true
+      },
+      {
+       "trigger": "startTurnInArea",
+       "oncePerTurn": true
+      }
+     ],
+     "halvesSpeed": true,
+     "casterChoosesExempt": true
+    },
+    {
+     "id": "spl_fx12",
+     "name": "Ember Lash",
+     "level": 1,
+     "school": "Evocation",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 30,
+     "description": "A whip of embers.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialDesc": "",
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": false,
+     "targets": 1,
+     "color": "#b06bd6",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 2,
+        "sides": 6,
+        "flat": 1,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     }
+    },
+    {
+     "id": "spl_fx13",
+     "name": "Gloom Ward",
+     "level": 2,
+     "school": "Evocation",
+     "concentration": true,
+     "duration": "instant",
+     "prepared": true,
+     "range": 60,
+     "description": "A shroud that frightens.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialDesc": "",
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": false,
+     "targets": 1,
+     "color": "#b06bd6",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": false,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 6,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": true,
+      "condition": "Frightened",
+      "ability": "wis",
+      "dc": 0,
+      "unavoidable": false,
+      "turns": 10,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     }
+    },
+    {
+     "id": "spl_fx14",
+     "name": "Hearthsong",
+     "level": 1,
+     "school": "Evocation",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 30,
+     "description": "A song that mends.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialDesc": "",
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": false,
+     "targets": 1,
+     "color": "#b06bd6",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": false,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 6,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": true,
+      "count": 1,
+      "sides": 6,
+      "flat": 2
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "homebrewNote": "sung, not spoken"
+    }
+   ]
+  },
+  "war": {
+   "id": "war",
+   "name": "Rook",
+   "type": "PC",
+   "class": "Wizard",
+   "level": 9,
+   "classes": [
+    {
+     "class": "Wizard",
+     "level": 9
+    }
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 12,
+    "con": 14,
+    "int": 18,
+    "wis": 10,
+    "cha": 10
+   },
+   "hp": {
+    "current": 50,
+    "max": 50
+   },
+   "ac": 13,
+   "conditions": [],
+   "tempEffects": [],
+   "spellSlotsUsed": {},
+   "items": [
+    {
+     "id": "af",
+     "name": "Arcane Focus",
+     "equipped": true,
+     "isFocus": true
+    },
+    {
+     "id": "dia",
+     "name": "Diamond",
+     "materialKey": "diamond",
+     "value": 50,
+     "qty": 1
+    }
+   ],
+   "weapons": [],
+   "speeds": {
+    "walk": 30
+   },
+   "skillProfs": {},
+   "spellbook": [
+    {
+     "id": "spl_fx15",
+     "name": "Toll the Dead",
+     "level": 0,
+     "school": "Necromancy",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 60,
+     "description": "A dolorous bell: WIS save or 1d8 (1d12 if wounded) necrotic.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialDesc": "",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Cleric",
+      "Warlock",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 1,
+     "color": "#8f86d6",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 8,
+        "flat": 0,
+        "type": "Necrotic"
+       }
+      ],
+      "save": {
+       "on": true,
+       "ability": "wis",
+       "dc": 0,
+       "half": false
+      },
+      "toHit": false,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "creature",
+     "requiresLineOfEffect": true,
+     "customResolution": "toll-the-dead"
+    },
+    {
+     "id": "spl_fx16",
+     "name": "Create Bonfire",
+     "level": 0,
+     "school": "Conjuration",
+     "concentration": true,
+     "duration": "instant",
+     "prepared": true,
+     "range": 60,
+     "description": "A bonfire ignites: a creature in the 5-ft area makes a DEX save or takes 1d8 fire. It flares on entry and at the start of a turn, and lasts while you concentrate.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialDesc": "",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Artificer",
+      "Druid",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 1,
+     "color": "#e0662a",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 8,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": true,
+       "ability": "dex",
+       "dc": 0,
+       "half": false
+      },
+      "toHit": false,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "cube",
+      "size": 5,
+      "linger": true,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "point",
+     "requiresLineOfEffect": true
+    },
+    {
+     "id": "spl_fx17",
+     "name": "Chromatic Orb",
+     "level": 1,
+     "school": "Evocation",
+     "concentration": false,
+     "duration": "instant",
+     "prepared": true,
+     "range": 90,
+     "description": "A sphere of energy (type of your choice): ranged spell attack for 3d8.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "materialDesc": "a diamond worth at least 50 gp",
+      "materialItem": {
+       "key": "diamond",
+       "value": 50,
+       "qty": 1
+      },
+      "goldCost": 50,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Sorcerer",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": {
+       "count": 1,
+       "sides": 8
+      },
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 1,
+     "color": "#e05ac0",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 3,
+        "sides": 8,
+        "flat": 0,
+        "type": "Fire"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "creature",
+     "requiresLineOfEffect": true
+    },
+    {
+     "id": "spl_fx18",
+     "name": "Witch Bolt",
+     "level": 1,
+     "school": "Evocation",
+     "concentration": true,
+     "duration": "startTurn",
+     "prepared": true,
+     "range": 30,
+     "description": "A beam of crackling energy: ranged spell attack for 1d12 lightning, then 1d12 each turn.",
+     "castingTime": {
+      "type": "action",
+      "amount": 1,
+      "unit": "action",
+      "trigger": ""
+     },
+     "reactionTrigger": "",
+     "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "materialDesc": "a twig from a tree struck by lightning",
+      "materialItem": null,
+      "goldCost": 0,
+      "consumed": false
+     },
+     "ritual": false,
+     "classes": [
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+     ],
+     "subclasses": [],
+     "scaling": {
+      "damagePerSlot": null,
+      "healPerSlot": null,
+      "targetsPerSlot": 0,
+      "durationHoursPerSlot": 0,
+      "sizePerSlot": 0,
+      "fn": null
+     },
+     "targetRestriction": "",
+     "requiresSight": true,
+     "targets": 1,
+     "color": "#ffe66a",
+     "uses": {
+      "max": 0,
+      "current": 0,
+      "per": ""
+     },
+     "consumes": {
+      "name": "",
+      "qty": 1
+     },
+     "summon": {
+      "on": false,
+      "groups": [],
+      "duration": {
+       "mode": "turns",
+       "turns": 3
+      }
+     },
+     "dmg": {
+      "on": true,
+      "parts": [
+       {
+        "count": 1,
+        "sides": 12,
+        "flat": 0,
+        "type": "Lightning"
+       }
+      ],
+      "save": {
+       "on": false,
+       "ability": "dex",
+       "dc": 0,
+       "half": true
+      },
+      "toHit": true,
+      "autoHit": false
+     },
+     "heal": {
+      "on": false,
+      "count": 0,
+      "sides": 0,
+      "flat": 0
+     },
+     "separateTargets": false,
+     "effect": {
+      "on": false,
+      "condition": "",
+      "ability": "wis",
+      "dc": 13,
+      "unavoidable": false,
+      "turns": 0,
+      "decay": false,
+      "tickDamage": 0,
+      "tickType": "Poison",
+      "speedDelta": 0,
+      "attackAdv": "none",
+      "saveAdv": "none"
+     },
+     "area": {
+      "shape": "none",
+      "size": 0,
+      "linger": false,
+      "turns": 10,
+      "onEntry": true,
+      "perTurn": true,
+      "endTurn": false
+     },
+     "schemaVersion": 2,
+     "rulesVersion": "2014",
+     "targetType": "creature",
+     "requiresLineOfEffect": true,
+     "customResolution": "witch-bolt"
+    }
+   ]
+  },
+  "g1": {
+   "id": "g1",
+   "name": "Goblin",
+   "type": "Monster",
+   "hp": {
+    "current": 40,
+    "max": 40
+   },
+   "ac": 13,
+   "conditions": [],
+   "tempEffects": [],
+   "stats": {
+    "str": 8,
+    "dex": 14,
+    "con": 10,
+    "int": 10,
+    "wis": 8,
+    "cha": 8
+   },
+   "speeds": {
+    "walk": 30
+   },
+   "skillProfs": {},
+   "items": [],
+   "weapons": [],
+   "spellbook": [],
+   "level": 2
+  },
+  "g2": {
+   "id": "g2",
+   "name": "Goblin Archer",
+   "type": "Monster",
+   "hp": {
+    "current": 40,
+    "max": 40
+   },
+   "ac": 13,
+   "conditions": [],
+   "tempEffects": [],
+   "stats": {
+    "str": 8,
+    "dex": 14,
+    "con": 10,
+    "int": 10,
+    "wis": 8,
+    "cha": 8
+   },
+   "speeds": {
+    "walk": 30
+   },
+   "skillProfs": {},
+   "items": [],
+   "weapons": [],
+   "spellbook": [],
+   "level": 2
+  },
+  "ally": {
+   "id": "ally",
+   "name": "Fen",
+   "type": "PC",
+   "hp": {
+    "current": 10,
+    "max": 40
+   },
+   "ac": 13,
+   "conditions": [],
+   "tempEffects": [],
+   "stats": {
+    "str": 8,
+    "dex": 14,
+    "con": 10,
+    "int": 10,
+    "wis": 8,
+    "cha": 8
+   },
+   "speeds": {
+    "walk": 30
+   },
+   "skillProfs": {},
+   "items": [],
+   "weapons": [],
+   "spellbook": [],
+   "level": 2
+  }
+ },
+ "entityOrder": [
+  "wiz",
+  "cle",
+  "war",
+  "g1",
+  "g2",
+  "ally"
+ ],
+ "tokens": {
+  "tw": {
+   "id": "tw",
+   "entityId": "wiz",
+   "mapId": "m",
+   "x": 0,
+   "y": 0,
+   "visible": true
+  },
+  "tc": {
+   "id": "tc",
+   "entityId": "cle",
+   "mapId": "m",
+   "x": 50,
+   "y": 0,
+   "visible": true
+  },
+  "tr": {
+   "id": "tr",
+   "entityId": "war",
+   "mapId": "m",
+   "x": 0,
+   "y": 50,
+   "visible": true
+  },
+  "t1": {
+   "id": "t1",
+   "entityId": "g1",
+   "mapId": "m",
+   "x": 300,
+   "y": 0,
+   "visible": true
+  },
+  "t2": {
+   "id": "t2",
+   "entityId": "g2",
+   "mapId": "m",
+   "x": 350,
+   "y": 50,
+   "visible": true
+  },
+  "ta": {
+   "id": "ta",
+   "entityId": "ally",
+   "mapId": "m",
+   "x": 100,
+   "y": 0,
+   "visible": true
+  }
+ },
+ "claims": {},
+ "chat": [],
+ "initiative": {
+  "active": false,
+  "entries": [],
+  "turn": 0,
+  "round": 1
+ },
+ "rollModifiers": [],
+ "castTransactions": {}
+}

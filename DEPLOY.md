@@ -13,6 +13,7 @@ Every one of these, **with the folder structure intact**:
 ```
 index.html
 app.compiled.js
+spell-schema.js                <- the spell record (v26.107)
 game-data.js
 styles.css
 .nojekyll                      <- easy to miss: dotfiles are hidden by default

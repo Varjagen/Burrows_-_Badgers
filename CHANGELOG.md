@@ -3,6 +3,44 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.107 - spells as data (schema v3)
+
+The fourth data-driven spell release. Every built-in spell is now a v3
+record: casting, targeting, areas, resolution, effects and upcast blocks.
+One pure function compiles a record into the fields the engine reads
+today, so the 52 SRD built-ins cast exactly as before. This changes
+behaviour in the ways listed below; every change and every edited test is
+listed in CONTRACT 11my.
+
+### Changed
+- **Spells are stored as v3 records.** `spell-schema.js` holds the schema,
+  the converter from the old format and `compileSpellV3`. Anything the
+  schema cannot act on is kept as a GM text step on the spell, never
+  dropped. (CONTRACT 11my)
+- **Saved sessions are migrated on load.** `migrateState` migrates every
+  creature's spellbook: old built-in copies, homebrew spells and the four
+  removed spells kept in spellbooks load without loss and cast as before.
+  Spells saved before the v2 schema get their missing fields filled from
+  the library. (11my)
+- **Malformed spells are refused**, not only warned about: a session import
+  with one is rejected with the spell named, and so is a player's request
+  that carries one. (11my)
+- **Toll the Dead, Create Bonfire, Chromatic Orb and Witch Bolt left the
+  built-in library** as not SRD 5.1. Spellbooks that hold them keep them.
+  (11my)
+
+### Added
+- **Import spells** in the spell library: load a spell pack file (yours,
+  kept outside the app) into a spellbook. Each spell is checked; a
+  malformed one is refused and named. (11my)
+- Tests for Poison Spray, Ray of Frost, Inflict Wounds, Shatter and Chain
+  Lightning, so every resolved built-in is tested. (11my)
+
+### Removed
+- Five cast helpers with no live caller and the unreachable
+  `LEGENDARY_RESISTANCE_PARK` case, with the tests that ran only against
+  them. (11my)
+
 ## v26.106 - one spell instance
 
 The third data-driven spell release. It changes no behaviour. Every

@@ -4316,32 +4316,26 @@ var SRD_FAMILIAR_PRESETS = [
 BUILTIN_TOKEN_PRESETS = BUILTIN_TOKEN_PRESETS.concat(SRD_FAMILIAR_PRESETS);
 
 // ============================================================================
-// STANDARD SPELL LIBRARY (v8.43) - a browsable list of common 5e-SRD-style
-// spells a player can add to their spellbook instead of building from scratch.
-// Only non-default fields are given; the app merges each over newSpell().
+// STANDARD SPELL LIBRARY (v8.43; schema v3 since v26.107, CONTRACT 11my)
+// ----------------------------------------------------------------------------
+// The SRD 5.1 spells a player can add to their spellbook instead of building
+// from scratch. Each is written in spell schema v3 (spell-schema.js): casting,
+// targeting, areas, resolution and a list of effects. STANDARD_SPELLS below is
+// what the engine reads today: each record compiled from its blocks by
+// spellRecordFromV3, the blocks kept beside the compiled fields. A clause the
+// engine does not yet act on is a `text` effect, a step the GM adjudicates.
+//
+// Toll the Dead, Create Bonfire, Chromatic Orb and Witch Bolt are not in SRD
+// 5.1 and left the built-ins in v26.107; a spellbook that holds one keeps it,
+// and the GM can import them as homebrew from the spell library.
 // ============================================================================
-var STANDARD_SPELLS = [
-  // v26.75: spells whose effect is a zone on the map (CONTRACT 11lr)
+var SPELL_LIBRARY = [
   {
     "name": "Fog Cloud",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 1,
     "school": "Conjuration",
-    "concentration": true,
-    "range": 120,
-    "description": "A 20-foot-radius sphere of fog that spreads around corners. Its area is heavily obscured. A wind of 10 mph or more disperses it. At higher levels the radius grows by 20 feet per slot level above 1st.",
-    "effect": {
-      "on": false
-    },
-    "area": {
-      "shape": "sphere",
-      "size": 20
-    },
-    "dmg": {
-      "on": false
-    },
-    "color": "#9aa0a8",
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
     "classes": [
       "Druid",
       "Ranger",
@@ -4349,459 +4343,557 @@ var STANDARD_SPELLS = [
       "Wizard"
     ],
     "subclasses": [],
-    "castingTime": {
-      "type": "action",
-      "amount": 1,
-      "unit": "action",
-      "trigger": ""
+    "description": "A 20-foot-radius sphere of fog that spreads around corners. Its area is heavily obscured. A wind of 10 mph or more disperses it. At higher levels the radius grows by 20 feet per slot level above 1st.",
+    "color": "#9aa0a8",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "duration": "1 hour",
+      "concentration": true
     },
-    "reactionTrigger": "",
-    "targetType": "area",
-    "targets": 1,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": true,
-      "somatic": true,
-      "material": false,
-      "materialDesc": "",
-      "materialItem": null,
-      "goldCost": 0,
-      "consumed": false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    "ritual": false,
-    "scaling": {
-      "sizePerSlot": 20
-    },
-    "duration": "1 hour",
-    "zone": {
-      "kind": "fog"
-    }
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 20,
+        "perSlot": 20
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "zone",
+        "zone": {
+          "kind": "fog"
+        }
+      }
+    ]
   },
   {
     "name": "Darkness",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 2,
     "school": "Evocation",
-    "concentration": true,
-    "range": 60,
-    "description": "Magical darkness fills a 15-foot-radius sphere. A creature with darkvision cannot see through it, and nonmagical light cannot illuminate it.",
-    "effect": {
-      "on": false
-    },
-    "area": {
-      "shape": "sphere",
-      "size": 15
-    },
-    "dmg": {
-      "on": false
-    },
-    "color": "#1c1830",
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
     "classes": [
       "Sorcerer",
       "Warlock",
       "Wizard"
     ],
     "subclasses": [],
-    "castingTime": {
-      "type": "action",
-      "amount": 1,
-      "unit": "action",
-      "trigger": ""
+    "description": "Magical darkness fills a 15-foot-radius sphere. A creature with darkvision cannot see through it, and nonmagical light cannot illuminate it.",
+    "color": "#1c1830",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "bat fur and a drop of pitch or piece of coal",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "duration": "10 minutes",
+      "concentration": true
     },
-    "reactionTrigger": "",
-    "targetType": "area",
-    "targets": 1,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": true,
-      "somatic": true,
-      "material": true,
-      "materialDesc": "bat fur and a drop of pitch or piece of coal",
-      "materialItem": null,
-      "goldCost": 0,
-      "consumed": false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    "ritual": false,
-    "scaling": {
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 15
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "zone",
+        "zone": {
+          "kind": "darkness"
+        }
+      }
+    ],
+    "upcast": {
       "none": true
-    },
-    "duration": "10 minutes",
-    "zone": {
-      "kind": "darkness"
     }
   },
   {
     "name": "Grease",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 1,
     "school": "Conjuration",
-    "concentration": false,
-    "range": 60,
-    "description": "Slick grease covers a 10-foot square, which becomes difficult terrain. Each creature standing in it when it appears must succeed on a Dexterity save or fall prone.",
-    "effect": {
-      "on": true,
-      "condition": "Prone",
-      "ability": "dex",
-      "dc": 0,
-      "turns": 0
-    },
-    "area": {
-      "shape": "cube",
-      "size": 10
-    },
-    "dmg": {
-      "on": false
-    },
-    "color": "#c9b46a",
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
     "classes": [
       "Artificer",
       "Wizard"
     ],
     "subclasses": [],
-    "castingTime": {
-      "type": "action",
-      "amount": 1,
-      "unit": "action",
-      "trigger": ""
+    "description": "Slick grease covers a 10-foot square, which becomes difficult terrain. Each creature standing in it when it appears must succeed on a Dexterity save or fall prone.",
+    "color": "#c9b46a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a bit of pork rind or butter",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "duration": "1 minute",
+      "concentration": false
     },
-    "reactionTrigger": "",
-    "targetType": "area",
-    "targets": 1,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": true,
-      "somatic": true,
-      "material": true,
-      "materialDesc": "a bit of pork rind or butter",
-      "materialItem": null,
-      "goldCost": 0,
-      "consumed": false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    "ritual": false,
-    "scaling": {
+    "areas": [
+      {
+        "shape": "cube",
+        "size": 10
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Prone",
+        "ability": "dex",
+        "dc": 0,
+        "turns": 0
+      },
+      {
+        "kind": "zone",
+        "zone": {
+          "kind": "difficult"
+        }
+      }
+    ],
+    "upcast": {
       "none": true
-    },
-    "duration": "1 minute",
-    "zone": {
-      "kind": "difficult"
     }
   },
   {
     "name": "Entangle",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 1,
     "school": "Conjuration",
-    "concentration": true,
-    "range": 90,
-    "description": "Grasping weeds and vines turn a 20-foot square into difficult terrain. A creature in the area when you cast the spell must succeed on a Strength save or be restrained while you concentrate. A restrained creature can use its action to make a Strength check against your spell save DC to free itself.",
-    "effect": {
-      "on": true,
-      "condition": "Restrained",
-      "ability": "str",
-      "dc": 0,
-      "turns": 10
-    },
-    "area": {
-      "shape": "cube",
-      "size": 20
-    },
-    "dmg": {
-      "on": false
-    },
-    "color": "#5f8a3a",
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
     "classes": [
       "Druid"
     ],
     "subclasses": [],
-    "castingTime": {
-      "type": "action",
-      "amount": 1,
-      "unit": "action",
-      "trigger": ""
+    "description": "Grasping weeds and vines turn a 20-foot square into difficult terrain. A creature in the area when you cast the spell must succeed on a Strength save or be restrained while you concentrate. A restrained creature can use its action to make a Strength check against your spell save DC to free itself.",
+    "color": "#5f8a3a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 90,
+      "duration": "1 minute",
+      "concentration": true
     },
-    "reactionTrigger": "",
-    "targetType": "area",
-    "targets": 1,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": true,
-      "somatic": true,
-      "material": false,
-      "materialDesc": "",
-      "materialItem": null,
-      "goldCost": 0,
-      "consumed": false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    "ritual": false,
-    "scaling": {
+    "areas": [
+      {
+        "shape": "cube",
+        "size": 20
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Restrained",
+        "ability": "str",
+        "dc": 0,
+        "turns": 10,
+        "escape": {
+          "action": true,
+          "ability": "str"
+        }
+      },
+      {
+        "kind": "zone",
+        "zone": {
+          "kind": "difficult"
+        }
+      }
+    ],
+    "upcast": {
       "none": true
-    },
-    "duration": "1 minute",
-    "zone": {
-      "kind": "difficult"
-    },
-    "escape": {
-      "action": true,
-      "ability": "str"
     }
   },
   {
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
-    "subclasses": [],
-    "castingTime": {
-      "type": "reaction",
-      "amount": 1,
-      "unit": "reaction",
-      "trigger": "when you are hit by an attack or targeted by magic missile"
-    },
-    "reactionTrigger": "when you are hit by an attack or targeted by magic missile",
-    "targetType": "self",
-    "targets": 0,
-    "requiresSight": false,
-    "requiresLineOfEffect": false,
-    "components": {
-      "verbal": true,
-      "somatic": true,
-      "material": false
-    },
-    "ritual": false,
-    "concentration": false,
     "name": "Shield",
-    "scaling": {"none": true, "note": "The bonus does not increase at higher levels."},
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 1,
     "school": "Abjuration",
-    "range": 0,
-    "description": "An invisible barrier of force protects you. Until the start of your next turn you have a +5 bonus to AC, including against the triggering attack, and you take no damage from magic missile.",
-    "color": "#9ec8e0",
     "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    "grantsBonus": {
-      "stat": "ac",
-      "value": 5,
-      "duration": "startOfNextTurn",
-      "optIn": false,
-      "selfOnly": true,
-      "label": "Shield"
+    "subclasses": [],
+    "description": "An invisible barrier of force protects you. Until the start of your next turn you have a +5 bonus to AC, including against the triggering attack, and you take no damage from magic missile.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "reaction",
+        "amount": 1,
+        "unit": "reaction",
+        "trigger": "when you are hit by an attack or targeted by magic missile"
+      },
+      "reactionTrigger": "when you are hit by an attack or targeted by magic missile",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false
+      },
+      "range": 0,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Shield: +5 AC. The GM applies it.",
+        "legacy": {
+          "grantsBonus": {
+            "stat": "ac",
+            "value": 5,
+            "duration": "startOfNextTurn",
+            "optIn": false,
+            "selfOnly": true,
+            "label": "Shield"
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "none": true,
+      "note": "The bonus does not increase at higher levels."
     }
   },
   {
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
-    "subclasses": [],
-    "castingTime": {
-      "type": "action",
-      "amount": 1,
-      "unit": "action",
-      "trigger": ""
-    },
-    "reactionTrigger": "",
-    "targetType": "creature",
-    "targets": 1,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": true,
-      "somatic": true,
-      "material": false
-    },
-    "ritual": false,
-    "concentration": true,
     "name": "Guidance",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 0,
     "school": "Divination",
-    "range": 5,
-    "description": "You touch one willing creature. Once before the spell ends, the target can roll a d4 and add the number to one ability check of its choice.",
-    "color": "#9edcc0",
     "classes": [
       "Cleric",
       "Druid",
       "Artificer"
     ],
-    "grantsBonus": {
-      "applies": "check",
-      "dice": {
-        "count": 1,
-        "sides": 4
+    "subclasses": [],
+    "description": "You touch one willing creature. Once before the spell ends, the target can roll a d4 and add the number to one ability check of its choice.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
       },
-      "consume": "once",
-      "optIn": true,
-      "duration": "concentration",
-      "label": "Guidance"
-    }
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Guidance: +1d4 to one ability check. The GM applies it.",
+        "legacy": {
+          "grantsBonus": {
+            "applies": "check",
+            "dice": {
+              "count": 1,
+              "sides": 4
+            },
+            "consume": "once",
+            "optIn": true,
+            "duration": "concentration",
+            "label": "Guidance"
+          }
+        }
+      }
+    ]
   },
   {
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
-    "subclasses": [],
-    "castingTime": {
-      "type": "bonus",
-      "amount": 1,
-      "unit": "bonus action",
-      "trigger": ""
-    },
-    "reactionTrigger": "",
-    "targetType": "point",
-    "targets": 0,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": true,
-      "somatic": false,
-      "material": false
-    },
-    "ritual": false,
-    "concentration": false,
     "name": "Misty Step",
-    "_comment_v25_6": "customResolution routes this to the `teleport` resolver. Without the key the spell was never routed at all: it cast, spent a 2nd-level slot and a bonus action, and left the caster standing where it was. The `teleport` block below was read only to PRINT a range label and a 'teleports the target' row.",
-    "customResolution": "teleport",
-    "scaling": {"none": true, "note": "The distance does not increase at higher levels."},
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 2,
     "school": "Conjuration",
-    "range": 0,
+    "classes": [
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
     "description": "Briefly surrounded by silvery mist, you teleport up to 30 feet to an unoccupied space you can see.",
     "color": "#c9b6f0",
-    "classes": [
-      "Sorcerer",
-      "Warlock",
-      "Wizard"
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false
+      },
+      "range": 0,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "point",
+      "count": 0,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "custom": "teleport"
+    },
+    "effects": [
+      {
+        "kind": "teleport",
+        "teleport": {
+          "rangeFt": 30,
+          "self": true,
+          "requiresSight": true,
+          "requiresUnoccupied": true
+        }
+      }
     ],
-    "teleport": {
-      "rangeFt": 30,
-      "self": true,
-      "requiresSight": true,
-      "requiresUnoccupied": true
+    "upcast": {
+      "none": true,
+      "note": "The distance does not increase at higher levels."
     }
   },
   {
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
-    "subclasses": [],
-    "castingTime": {
-      "type": "action",
-      "amount": 1,
-      "unit": "action",
-      "trigger": ""
-    },
-    "reactionTrigger": "",
-    "targetType": "creature",
-    "targets": 1,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": true,
-      "somatic": true,
-      "material": true,
-      "materialDesc": "a shaving of liquorice root",
-      "consumed": false
-    },
-    "ritual": false,
-    "concentration": true,
     "name": "Haste",
-    "scaling": {"none": true, "note": "Haste gains no benefit from a higher slot."},
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 3,
     "school": "Transmutation",
-    "range": 30,
-    "description": "The target's speed is doubled, it gains +2 AC, advantage on Dexterity saving throws, and an additional limited action each turn. When the spell ends the target cannot move or act until after its next turn.",
-    "color": "#f0d78a",
     "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    "grantsBonus": {
-      "stat": "ac",
-      "value": 2,
-      "duration": "concentration",
-      "optIn": false,
-      "speedMultiplier": 2,
-      "extraAction": "limited",
-      "saveAdv": {
-        "ability": "dex",
-        "mode": "adv"
+    "subclasses": [],
+    "description": "The target's speed is doubled, it gains +2 AC, advantage on Dexterity saving throws, and an additional limited action each turn. When the spell ends the target cannot move or act until after its next turn.",
+    "color": "#f0d78a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
       },
-      "label": "Haste"
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a shaving of liquorice root",
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Haste: +2 AC, speed x2, one extra limited action, advantage on DEX saves. The GM applies it.",
+        "legacy": {
+          "grantsBonus": {
+            "stat": "ac",
+            "value": 2,
+            "duration": "concentration",
+            "optIn": false,
+            "speedMultiplier": 2,
+            "extraAction": "limited",
+            "saveAdv": {
+              "ability": "dex",
+              "mode": "adv"
+            },
+            "label": "Haste"
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "none": true,
+      "note": "Haste gains no benefit from a higher slot."
     }
   },
   {
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
-    "subclasses": [],
-    "castingTime": {
-      "type": "reaction",
-      "amount": 1,
-      "unit": "reaction",
-      "trigger": "when a creature within 60 feet casts a spell"
-    },
-    "reactionTrigger": "when a creature within 60 feet casts a spell",
-    "targetType": "creature",
-    "targets": 1,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": false,
-      "somatic": true,
-      "material": false
-    },
-    "ritual": false,
-    "concentration": false,
     "name": "Counterspell",
-    "scaling": {"autoBelowSlotLevel": true, "note": "A higher slot automatically stops a spell of that level or lower."},
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 3,
     "school": "Abjuration",
-    "range": 60,
-    "description": "You attempt to interrupt a creature casting a spell. If the spell is level 3 or lower it fails; otherwise make an ability check with your spellcasting ability against DC 10 + the spell's level.",
-    "color": "#b46ad6",
     "classes": [
       "Sorcerer",
       "Warlock",
       "Wizard"
     ],
-    "interrupt": {
-      "kind": "spell",
-      "autoBelowLevel": 3,
-      "checkDc": "10+level",
-      "checkAbility": "spellcasting",
-      "scalesWithSlot": true
+    "subclasses": [],
+    "description": "You attempt to interrupt a creature casting a spell. If the spell is level 3 or lower it fails; otherwise make an ability check with your spellcasting ability against DC 10 + the spell's level.",
+    "color": "#b46ad6",
+    "casting": {
+      "time": {
+        "type": "reaction",
+        "amount": 1,
+        "unit": "reaction",
+        "trigger": "when a creature within 60 feet casts a spell"
+      },
+      "reactionTrigger": "when a creature within 60 feet casts a spell",
+      "ritual": false,
+      "components": {
+        "verbal": false,
+        "somatic": true,
+        "material": false
+      },
+      "range": 60,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Interrupts a spell being cast: one of level 3 or lower fails; a higher one needs a spellcasting check. The GM adjudicates.",
+        "legacy": {
+          "interrupt": {
+            "kind": "spell",
+            "autoBelowLevel": 3,
+            "checkDc": "10+level",
+            "checkAbility": "spellcasting",
+            "scalesWithSlot": true
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "autoBelowSlotLevel": true,
+      "note": "A higher slot automatically stops a spell of that level or lower."
     }
   },
   {
-    "schemaVersion": 2,
-    "rulesVersion": "2014",
-    "subclasses": [],
-    "castingTime": {
-      "type": "action",
-      "amount": 1,
-      "unit": "action",
-      "trigger": ""
-    },
-    "reactionTrigger": "",
-    "targetType": "creature",
-    "targets": 1,
-    "requiresSight": true,
-    "requiresLineOfEffect": true,
-    "components": {
-      "verbal": true,
-      "somatic": true,
-      "material": false
-    },
-    "ritual": false,
-    "concentration": false,
     "name": "Dispel Magic",
-    "scaling": {"autoBelowSlotLevel": true, "note": "A higher slot automatically ends a spell of that level or lower."},
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
     "level": 3,
     "school": "Abjuration",
-    "range": 120,
-    "description": "Choose one creature, object or magical effect. Any spell of level 3 or lower on the target ends. For higher-level spells make an ability check with your spellcasting ability against DC 10 + the spell's level.",
-    "color": "#b46ad6",
     "classes": [
       "Bard",
       "Cleric",
@@ -4811,977 +4903,936 @@ var STANDARD_SPELLS = [
       "Warlock",
       "Wizard"
     ],
-    "interrupt": {
-      "kind": "ongoing",
-      "autoBelowLevel": 3,
-      "checkDc": "10+level",
-      "checkAbility": "spellcasting",
-      "scalesWithSlot": true
+    "subclasses": [],
+    "description": "Choose one creature, object or magical effect. Any spell of level 3 or lower on the target ends. For higher-level spells make an ability check with your spellcasting ability against DC 10 + the spell's level.",
+    "color": "#b46ad6",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false
+      },
+      "range": 120,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Ends spells on a target: each of level 3 or lower ends; a higher one needs a spellcasting check. The GM adjudicates.",
+        "legacy": {
+          "interrupt": {
+            "kind": "ongoing",
+            "autoBelowLevel": 3,
+            "checkDc": "10+level",
+            "checkAbility": "spellcasting",
+            "scalesWithSlot": true
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "autoBelowSlotLevel": true,
+      "note": "A higher slot automatically ends a spell of that level or lower."
     }
   },
   {
-    name: "Fire Bolt",
-    level: 0,
-    school: "Evocation",
-    range: 120,
-    description: "A mote of fire streaks toward a target: a ranged spell attack for 1d10 fire.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 10,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: true
-    },
-    color: "#e0662a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Fire Bolt",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 0,
+    "school": "Evocation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [
+    "subclasses": [
       "Arcane Trickster",
       "Eldritch Knight"
     ],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "description": "A mote of fire streaks toward a target: a ranged spell attack for 1d10 fire.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false
-  },
-  {
-    name: "Ray of Frost",
-    level: 0,
-    school: "Evocation",
-    range: 60,
-    description: "A frigid beam: ranged attack for 1d8 cold; a hit also slows the target.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 8,
-          flat: 0,
-          type: "Cold"
-        }
-      ],
-      toHit: true
+    "areas": [],
+    "resolution": {
+      "attack": true
     },
-    effect: {
-      on: true,
-      condition: "",
-      speedDelta: -10,
-      turns: 1
-    },
-    color: "#7fd4ff",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Sorcerer",
-      "Wizard"
-    ],
-    subclasses: [
-      "Arcane Trickster",
-      "Eldritch Knight"
-    ],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false
-  },
-  {
-    name: "Shocking Grasp",
-    level: 0,
-    school: "Evocation",
-    range: 5,
-    description: "Lightning springs from your hand: melee spell attack for 1d8 lightning.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 8,
-          flat: 0,
-          type: "Lightning"
-        }
-      ],
-      toHit: true
-    },
-    color: "#ffe66a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Sorcerer",
-      "Wizard"
-    ],
-    subclasses: [
-      "Arcane Trickster",
-      "Eldritch Knight"
-    ],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false
-  },
-  {
-    name: "Sacred Flame",
-    level: 0,
-    school: "Evocation",
-    range: 60,
-    description: "Radiant flame descends: the target makes a DEX save or takes 1d8 radiant.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 8,
-          flat: 0,
-          type: "Radiant"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: false
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 10,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ]
       }
+    ]
+  },
+  {
+    "name": "Ray of Frost",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 0,
+    "school": "Evocation",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [
+      "Arcane Trickster",
+      "Eldritch Knight"
+    ],
+    "description": "A frigid beam: ranged attack for 1d8 cold; a hit also slows the target.",
+    "color": "#7fd4ff",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    color: "#fff1a8",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 8,
+            "flat": 0,
+            "type": "Cold"
+          }
+        ]
+      },
+      {
+        "kind": "status",
+        "condition": "",
+        "speedDelta": -10,
+        "turns": 1
+      }
+    ]
+  },
+  {
+    "name": "Shocking Grasp",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 0,
+    "school": "Evocation",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [
+      "Arcane Trickster",
+      "Eldritch Knight"
+    ],
+    "description": "Lightning springs from your hand: melee spell attack for 1d8 lightning.",
+    "color": "#ffe66a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 8,
+            "flat": 0,
+            "type": "Lightning"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Sacred Flame",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 0,
+    "school": "Evocation",
+    "classes": [
       "Cleric"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Radiant flame descends: the target makes a DEX save or takes 1d8 radiant.",
+    "color": "#fff1a8",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false
-  },
-  {
-    name: "Toll the Dead",
-    level: 0,
-    school: "Necromancy",
-    range: 60,
-    description: "A dolorous bell: WIS save or 1d8 (1d12 if wounded) necrotic.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 8,
-          flat: 0,
-          type: "Necrotic"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "wis",
-        dc: 0,
-        half: false
+    "areas": [],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": false
       }
     },
-    color: "#8f86d6",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Cleric",
-      "Warlock",
-      "Wizard"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false,
-    customResolution: "toll-the-dead"
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 8,
+            "flat": 0,
+            "type": "Radiant"
+          }
+        ]
+      }
+    ]
   },
   {
-    name: "Vicious Mockery",
-    level: 0,
-    school: "Enchantment",
-    range: 60,
-    description: "Insults laced with enchantment: WIS save or 1d4 psychic and disadvantage on its next attack.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 4,
-          flat: 0,
-          type: "Psychic"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "wis",
-        dc: 0,
-        half: false
-      }
-    },
-    effect: {
-      on: true,
-      condition: "",
-      attackAdv: "disadv",
-      turns: 1
-    },
-    color: "#d67fb0",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Vicious Mockery",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 0,
+    "school": "Enchantment",
+    "classes": [
       "Bard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Insults laced with enchantment: WIS save or 1d4 psychic and disadvantage on its next attack.",
+    "color": "#d67fb0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: false,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false
+    "areas": [],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "wis",
+        "dc": 0,
+        "half": false
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 4,
+            "flat": 0,
+            "type": "Psychic"
+          }
+        ]
+      },
+      {
+        "kind": "status",
+        "condition": "",
+        "attackAdv": "disadv",
+        "turns": 1
+      }
+    ]
   },
   {
-    name: "Eldritch Blast",
-    level: 0,
-    school: "Evocation",
-    range: 120,
-    description: "A beam of crackling energy: ranged spell attack for 1d10 force.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 10,
-          flat: 0,
-          type: "Force"
-        }
-      ],
-      toHit: true
-    },
-    color: "#b06bd6",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Eldritch Blast",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 0,
+    "school": "Evocation",
+    "classes": [
       "Warlock"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A beam of crackling energy: ranged spell attack for 1d10 force.",
+    "color": "#b06bd6",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    customResolution: "eldritch-blast"
+    "areas": [],
+    "resolution": {
+      "custom": "eldritch-blast",
+      "attack": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 10,
+            "flat": 0,
+            "type": "Force"
+          }
+        ]
+      }
+    ]
   },
   {
-    name: "Poison Spray",
-    level: 0,
-    school: "Conjuration",
-    range: 10,
-    description: "A puff of noxious gas: CON save or 1d12 poison.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 12,
-          flat: 0,
-          type: "Poison"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "con",
-        dc: 0,
-        half: false
-      }
-    },
-    color: "#7fd46a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Poison Spray",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 0,
+    "school": "Conjuration",
+    "classes": [
       "Artificer",
       "Druid",
       "Sorcerer",
       "Warlock",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A puff of noxious gas: CON save or 1d12 poison.",
+    "color": "#7fd46a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 10,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false
-  },
-  {
-    name: "Create Bonfire",
-    level: 0,
-    school: "Conjuration",
-    concentration: true,
-    range: 60,
-    description: "A bonfire ignites: a creature in the 5-ft area makes a DEX save or takes 1d8 fire. It flares on entry and at the start of a turn, and lasts while you concentrate.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 8,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: false
+    "areas": [],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": false
       }
     },
-    area: {
-      shape: "cube",
-      size: 5,
-      linger: true,
-      turns: 10,
-      onEntry: true,
-      perTurn: true,
-      endTurn: false
-    },
-    color: "#e0662a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Artificer",
-      "Druid",
-      "Sorcerer",
-      "Warlock",
-      "Wizard"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "point",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 12,
+            "flat": 0,
+            "type": "Poison"
+          }
+        ]
+      }
+    ]
   },
   {
-    name: "Produce Flame",
-    level: 0,
-    school: "Conjuration",
-    range: 30,
-    description: "A flame you can hurl: ranged spell attack for 1d8 fire.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 8,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: true
-    },
-    color: "#e0662a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Produce Flame",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 0,
+    "school": "Conjuration",
+    "classes": [
       "Druid"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "self",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false,
-    customResolution: "produce-flame"
-  },
-  {
-    name: "Magic Missile",
-    // v23.1: routes the dart rules (CONTRACT 11hr)
-    customResolution: "magic-missile",
-    level: 1,
-    school: "Evocation",
-    range: 120,
-    // v9.57: each dart is a SEPARATE projectile and may strike a creature
-    // already chosen. Without this the UI refused a second dart at the same
-    // goblin, which is the spell's most common use.
-    allowRepeatTargets: true,
-    description: "Three darts of force strike unerringly for 1d4+1 each - they never miss.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 4,
-          flat: 1,
-          type: "Force"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: false,
-        ability: "dex",
-        dc: 0,
-        half: false
+    "subclasses": [],
+    "description": "A flame you can hurl: ranged spell attack for 1d8 fire.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
       },
-      autoHit: true
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
     },
-    color: "#b06bd6",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "targeting": {
+      "kind": "self",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "custom": "produce-flame",
+      "attack": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 8,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Magic Missile",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Evocation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Three darts of force strike unerringly for 1d4+1 each - they never miss.",
+    "color": "#b06bd6",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 3,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 3,
+      "allowRepeat": true,
+      "mustSee": true,
+      "lineOfEffect": true,
+      "instances": {
+        "base": 3,
+        "perSlot": 1,
+        "damage": {
+          "count": 1,
+          "sides": 4,
+          "flat": 1,
+          "type": "Force"
+        }
+      },
+      "perSlot": 1
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      targetsPerSlot: 1
+    "areas": [],
+    "resolution": {
+      "custom": "magic-missile",
+      "attack": false,
+      "save": {
+        "on": false,
+        "ability": "dex",
+        "dc": 0,
+        "half": false
+      },
+      "auto": true
     },
-    customResolution: "magic-missile",
-    darts: {
-      base: 3,
-      perSlot: 1,
-      damage: {
-        count: 1,
-        sides: 4,
-        flat: 1,
-        type: "Force"
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 4,
+            "flat": 1,
+            "type": "Force"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "each dart is a separate hit: a concentrating target makes one concentration save per dart",
+        "legacy": {
+          "concentrationRule": "each dart is a separate hit: a concentrating target makes one concentration save per dart"
+        }
       }
-    },
-    concentrationRule: "each dart is a separate hit: a concentrating target makes one concentration save per dart"
+    ]
   },
   {
-    name: "Burning Hands",
-    level: 1,
-    school: "Evocation",
-    range: 15,
-    description: "A sheet of flame in a 15-ft cone: DEX save for half of 3d6 fire.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 3,
-          sides: 6,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "cone",
-      size: 15
-    },
-    color: "#e0662a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Burning Hands",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Evocation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A sheet of flame in a 15-ft cone: DEX save for half of 3d6 fire.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 15,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 6
+    "areas": [
+      {
+        "shape": "cone",
+        "size": 15
       }
-    }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      }
+    ]
   },
   {
-    name: "Thunderwave",
-    level: 1,
-    school: "Evocation",
-    range: 5,
-    description: "A wave of thunderous force in a 15-ft cube: CON save for half of 2d8 thunder.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 2,
-          sides: 8,
-          flat: 0,
-          type: "Thunder"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "con",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "cube",
-      size: 15,
-      anchor: "caster"
-    },
-    color: "#8f9bd6",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Thunderwave",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Evocation",
+    "classes": [
       "Bard",
       "Druid",
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
-      }
-    }
-  },
-  {
-    name: "Chromatic Orb",
-    level: 1,
-    school: "Evocation",
-    range: 90,
-    description: "A sphere of energy (type of your choice): ranged spell attack for 3d8.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 3,
-          sides: 8,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: true
-    },
-    color: "#e05ac0",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Sorcerer",
-      "Wizard"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a diamond worth at least 50 gp",
-      materialItem: {
-        key: "diamond",
-        value: 50,
-        qty: 1
+    "subclasses": [],
+    "description": "A wave of thunderous force in a 15-ft cube: CON save for half of 2d8 thunder.",
+    "color": "#8f9bd6",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
       },
-      goldCost: 50,
-      consumed: false
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
-      }
-    }
-  },
-  {
-    name: "Guiding Bolt",
-    level: 1,
-    school: "Evocation",
-    range: 120,
-    description: "A flash of light: ranged spell attack for 4d6 radiant; the next attacker has advantage.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 4,
-          sides: 6,
-          flat: 0,
-          type: "Radiant"
-        }
-      ],
-      toHit: true
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
     },
-    color: "#fff1a8",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Cleric"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 6
-      }
-    },
-    modifiers: [
+    "areas": [
       {
-        applies: {
-          kind: "attackedBy"
-        },
-        effect: {
-          type: "adv"
-        },
-        consume: "nextQualifying",
-        expiresIn: 1,
-        concentration: false,
-        requiresSightOfTarget: true
+        "shape": "cube",
+        "size": 15,
+        "anchor": "caster"
+      }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 8,
+            "flat": 0,
+            "type": "Thunder"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
       }
     ]
   },
   {
-    name: "Inflict Wounds",
-    level: 1,
-    school: "Necromancy",
-    range: 5,
-    description: "A necrotic touch: melee spell attack for 3d10 necrotic.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 3,
-          sides: 10,
-          flat: 0,
-          type: "Necrotic"
-        }
-      ],
-      toHit: true
-    },
-    color: "#6a6a8f",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Guiding Bolt",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Evocation",
+    "classes": [
       "Cleric"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A flash of light: ranged spell attack for 4d6 radiant; the next attacker has advantage.",
+    "color": "#fff1a8",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 10
+    "areas": [],
+    "resolution": {
+      "attack": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 4,
+            "sides": 6,
+            "flat": 0,
+            "type": "Radiant"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      },
+      {
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "attackedBy"
+          },
+          "effect": {
+            "type": "adv"
+          },
+          "consume": "nextQualifying",
+          "expiresIn": 1,
+          "concentration": false,
+          "requiresSightOfTarget": true
+        }
       }
-    }
+    ]
   },
   {
-    name: "Cure Wounds",
-    level: 1,
-    school: "Evocation",
-    range: 5,
-    description: "A touch of healing restores 1d8 + your spellcasting modifier hit points.",
-    heal: {
-      on: true,
-      count: 1,
-      sides: 8,
-      flat: 0
+    "name": "Inflict Wounds",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Necromancy",
+    "classes": [
+      "Cleric"
+    ],
+    "subclasses": [],
+    "description": "A necrotic touch: melee spell attack for 3d10 necrotic.",
+    "color": "#6a6a8f",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
     },
-    color: "#7fd46a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 10,
+            "flat": 0,
+            "type": "Necrotic"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 10
+        }
+      }
+    ]
+  },
+  {
+    "name": "Cure Wounds",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Evocation",
+    "classes": [
       "Artificer",
       "Bard",
       "Cleric",
@@ -5789,590 +5840,604 @@ var STANDARD_SPELLS = [
       "Paladin",
       "Ranger"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A touch of healing restores 1d8 + your spellcasting modifier hit points.",
+    "color": "#7fd46a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      healPerSlot: {
-        count: 1,
-        sides: 8
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "heal",
+        "count": 1,
+        "sides": 8,
+        "flat": 0,
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
       }
-    }
+    ]
   },
   {
-    name: "Healing Word",
-    level: 1,
-    school: "Evocation",
-    range: 60,
-    description: "A word of power heals a creature you can see for 1d4 + your spellcasting modifier.",
-    heal: {
-      on: true,
-      count: 1,
-      sides: 4,
-      flat: 0
-    },
-    color: "#7fd46a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Healing Word",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Evocation",
+    "classes": [
       "Bard",
       "Cleric",
       "Druid"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "bonus",
-      amount: 1,
-      unit: "bonus action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A word of power heals a creature you can see for 1d4 + your spellcasting modifier.",
+    "color": "#7fd46a",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: false,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      healPerSlot: {
-        count: 1,
-        sides: 4
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "heal",
+        "count": 1,
+        "sides": 4,
+        "flat": 0,
+        "perSlot": {
+          "count": 1,
+          "sides": 4
+        }
       }
-    }
+    ]
   },
   {
-    name: "Mage Armor",
-    // v22.8: routes to the `mage-armor` resolver. Without this key the spell was
-    // never routed at all - it cast, spent a slot, and granted no AC, because
-    // `mageArmor` is set only by a reducer case nothing dispatches.
-    // (CONTRACT 11ho)
-    customResolution: "mage-armor",
-    level: 1,
-    school: "Abjuration",
-    range: 0,
-    description: "A protective magical force surrounds an unarmoured creature, setting its AC to 13 + its Dexterity modifier for 8 hours. The spell ends if the target dons armour or dismisses it as an action.",
-    color: "#8fd3ff",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: ["Sorcerer", "Wizard"],
-    subclasses: [],
-    castingTime: { type: "action", amount: 1, unit: "action", trigger: "" },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true, somatic: true, material: true,
-      materialDesc: "a piece of cured leather",
-      materialItem: null, goldCost: 0, consumed: false
+    "name": "Mage Armor",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Abjuration",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A protective magical force surrounds an unarmoured creature, setting its AC to 13 + its Dexterity modifier for 8 hours. The spell ends if the target dons armour or dismisses it as an action.",
+    "color": "#8fd3ff",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a piece of cured leather",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "durationHours": 8,
+      "concentration": false
     },
-    ritual: false,
-    concentration: false,
-    durationHours: 8,
-    // v25.5: a `reducerAction: "SPELL_MAGE_ARMOR"` field stood here, naming the
-    // reducer case that set the `mageArmor` flag. Nothing ever read the field -
-    // it was not in the spell schema and no code looked it up - and the case it
-    // named was unreachable, so it described a route no cast took. Mage Armor
-    // routes through `customResolution` like every other special-cased spell.
-    // The flag is not a bonus: the AC formula REPLACES the unarmoured one, so
-    // it can never stack with worn armour. The `customResolution` key that
-    // does the routing is at the top of this record. (CONTRACT 11ip)
-    scaling: {}
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "custom": "mage-armor"
+    },
+    "effects": []
   },
   {
-    name: "Bless",
-    level: 1,
-    school: "Enchantment",
-    concentration: true,
-    range: 30,
-    description: "Up to three creatures gain advantage on their saving throws while you concentrate.",
-    effect: {
-      on: true,
-      condition: "",
-      turns: 10
-    },
-    color: "#fff1a8",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Bless",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Enchantment",
+    "classes": [
       "Cleric",
       "Paladin"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Up to three creatures gain advantage on their saving throws while you concentrate.",
+    "color": "#fff1a8",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a sprinkling of holy water",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": true
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 3,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a sprinkling of holy water",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 3,
+      "mustSee": false,
+      "lineOfEffect": true,
+      "perSlot": 1
     },
-    ritual: false,
-    scaling: {
-      targetsPerSlot: 1
-    },
-    modifiers: [
+    "areas": [],
+    "resolution": {},
+    "effects": [
       {
-        applies: {
-          kind: "attack"
-        },
-        effect: {
-          type: "die",
-          dice: {
-            count: 1,
-            sides: 4
+        "kind": "status",
+        "condition": "",
+        "turns": 10
+      },
+      {
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "attack"
+          },
+          "effect": {
+            "type": "die",
+            "dice": {
+              "count": 1,
+              "sides": 4
+            }
           }
         }
       },
       {
-        applies: {
-          kind: "save"
-        },
-        effect: {
-          type: "die",
-          dice: {
-            count: 1,
-            sides: 4
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "save"
+          },
+          "effect": {
+            "type": "die",
+            "dice": {
+              "count": 1,
+              "sides": 4
+            }
           }
         }
       }
     ]
   },
   {
-    name: "Bane",
-    level: 1,
-    school: "Enchantment",
-    concentration: true,
-    range: 30,
-    description: "Up to three creatures (CHA save) suffer disadvantage on their attack rolls and saves while you concentrate.",
-    effect: {
-      on: true,
-      condition: "",
-      ability: "cha",
-      dc: 0,
-      turns: 10
-    },
-    dmg: {
-      on: false
-    },
-    color: "#6a6a8f",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Bane",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Enchantment",
+    "classes": [
       "Bard",
       "Cleric"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Up to three creatures (CHA save) suffer disadvantage on their attack rolls and saves while you concentrate.",
+    "color": "#6a6a8f",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a drop of blood",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": true
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 3,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a drop of blood",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 3,
+      "mustSee": true,
+      "lineOfEffect": true,
+      "perSlot": 1
     },
-    ritual: false,
-    scaling: {
-      targetsPerSlot: 1
-    },
-    modifiers: [
+    "areas": [],
+    "resolution": {},
+    "effects": [
       {
-        applies: {
-          kind: "attack"
-        },
-        effect: {
-          type: "negDie",
-          dice: {
-            count: 1,
-            sides: 4
+        "kind": "status",
+        "condition": "",
+        "ability": "cha",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "attack"
+          },
+          "effect": {
+            "type": "negDie",
+            "dice": {
+              "count": 1,
+              "sides": 4
+            }
           }
         }
       },
       {
-        applies: {
-          kind: "save"
-        },
-        effect: {
-          type: "negDie",
-          dice: {
-            count: 1,
-            sides: 4
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "save"
+          },
+          "effect": {
+            "type": "negDie",
+            "dice": {
+              "count": 1,
+              "sides": 4
+            }
           }
         }
       }
     ]
   },
   {
-    name: "Faerie Fire",
-    scaling: {
-      none: true
-    },
-    level: 1,
-    school: "Evocation",
-    concentration: true,
-    range: 60,
-    description: "Outlines creatures in a 20-ft cube in light (DEX save): attackers have advantage against them while you concentrate.",
-    effect: {
-      on: true,
-      condition: "",
-      ability: "dex",
-      dc: 0,
-      turns: 10
-    },
-    area: {
-      shape: "cube",
-      size: 20
-    },
-    color: "#7fd4ff",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Faerie Fire",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Evocation",
+    "classes": [
       "Artificer",
       "Bard",
       "Druid"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Outlines creatures in a 20-ft cube in light (DEX save): attackers have advantage against them while you concentrate.",
+    "color": "#7fd4ff",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: false,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
     },
-    ritual: false,
-    modifiers: [
+    "areas": [
       {
-        applies: {
-          kind: "attackedBy"
-        },
-        effect: {
-          type: "adv"
-        },
-        requiresSightOfTarget: true
+        "shape": "cube",
+        "size": 20
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "",
+        "ability": "dex",
+        "dc": 0,
+        "turns": 10
       },
       {
-        applies: {
-          kind: "attackedBy"
-        },
-        effect: {
-          type: "suppress",
-          suppress: "invisibility"
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "attackedBy"
+          },
+          "effect": {
+            "type": "adv"
+          },
+          "requiresSightOfTarget": true
+        }
+      },
+      {
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "attackedBy"
+          },
+          "effect": {
+            "type": "suppress",
+            "suppress": "invisibility"
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Sleep",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 1,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Slumber rolls over creatures in a 20-ft area (lowest HP first) - falls Unconscious.",
+    "color": "#8f86d6",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a pinch of fine sand, rose petals, or a cricket",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 90,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 20
+      }
+    ],
+    "resolution": {
+      "custom": "sleep"
+    },
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Unconscious",
+        "unavoidable": true,
+        "turns": 10
+      }
+    ]
+  },
+  {
+    "name": "Scorching Ray",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Three rays of fire: a separate ranged spell attack each for 2d6 fire.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 3,
+      "mustSee": true,
+      "lineOfEffect": true,
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {
+      "custom": "scorching-ray",
+      "attack": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Shatter",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A ringing burst in a 10-ft sphere: CON save for half of 3d8 thunder.",
+    "color": "#8f9bd6",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a chip of mica",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 10
+      }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 8,
+            "flat": 0,
+            "type": "Thunder"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
         }
       }
     ]
   },
   {
-    name: "Sleep",
-    level: 1,
-    school: "Enchantment",
-    range: 90,
-    description: "Slumber rolls over creatures in a 20-ft area (lowest HP first) - falls Unconscious.",
-    effect: {
-      on: true,
-      condition: "Unconscious",
-      unavoidable: true,
-      turns: 10
-    },
-    area: {
-      shape: "sphere",
-      size: 20
-    },
-    dmg: {
-      on: false
-    },
-    color: "#8f86d6",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Bard",
-      "Sorcerer",
-      "Wizard"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a pinch of fine sand, rose petals, or a cricket",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false,
-    customResolution: "sleep"
-  },
-  {
-    name: "Witch Bolt",
-    level: 1,
-    school: "Evocation",
-    concentration: true,
-    range: 30,
-    description: "A beam of crackling energy: ranged spell attack for 1d12 lightning, then 1d12 each turn.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 1,
-          sides: 12,
-          flat: 0,
-          type: "Lightning"
-        }
-      ],
-      toHit: true
-    },
-    duration: "startTurn",
-    color: "#ffe66a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Sorcerer",
-      "Warlock",
-      "Wizard"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a twig from a tree struck by lightning",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    customResolution: "witch-bolt"
-  },
-  {
-    name: "Scorching Ray",
-    level: 2,
-    school: "Evocation",
-    range: 120,
-    description: "Three rays of fire: a separate ranged spell attack each for 2d6 fire.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 2,
-          sides: 6,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: true
-    },
-    targets: 3,
-    color: "#e0662a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Sorcerer",
-      "Wizard"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "creature",
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      targetsPerSlot: 1
-    },
-    customResolution: "scorching-ray"
-  },
-  {
-    name: "Shatter",
-    level: 2,
-    school: "Evocation",
-    range: 60,
-    description: "A ringing burst in a 10-ft sphere: CON save for half of 3d8 thunder.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 3,
-          sides: 8,
-          flat: 0,
-          type: "Thunder"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "con",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "sphere",
-      size: 10
-    },
-    color: "#8f9bd6",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Bard",
-      "Sorcerer",
-      "Warlock",
-      "Wizard"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a chip of mica",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
-      }
-    }
-  },
-  {
-    name: "Hold Person",
-    level: 2,
-    school: "Enchantment",
-    concentration: true,
-    range: 60,
-    description: "A humanoid makes a WIS save or is Paralyzed while you concentrate.",
-    effect: {
-      on: true,
-      condition: "Paralyzed",
-      ability: "wis",
-      dc: 0,
-      turns: 10
-    },
-    dmg: {
-      on: false
-    },
-    color: "#8f86d6",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Hold Person",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
       "Bard",
       "Cleric",
       "Druid",
@@ -6380,1307 +6445,1561 @@ var STANDARD_SPELLS = [
       "Warlock",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A humanoid makes a WIS save or is Paralyzed while you concentrate.",
+    "color": "#8f86d6",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a small, straight piece of iron",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a small, straight piece of iron",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true,
+      "restriction": "humanoid",
+      "perSlot": 1
     },
-    ritual: false,
-    scaling: {
-      targetsPerSlot: 1
-    },
-    targetRestriction: "humanoid",
-    humanoidOnly: true,
-    repeatSave: {
-      at: "end",
-      ability: "wis"
-    }
-  },
-  {
-    name: "Moonbeam",
-    level: 2,
-    school: "Evocation",
-    concentration: true,
-    range: 120,
-    description: "A silvery beam in a 5-ft area: a creature makes a CON save for half of 2d10 radiant when it first enters the light on a turn or starts its turn there. Lasts while you concentrate.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 2,
-          sides: 10,
-          flat: 0,
-          type: "Radiant"
-        }
-      ],
-      save: {
-        on: true,
-        ability: "con",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "cylinder",
-      size: 5,
-      height: 40,
-      linger: true,
-      turns: 10
-    },
-    color: "#d8e8ff",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
-      "Druid"
-    ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "several seeds of any moonseed plant and a piece of opalescent feldspar",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 10
-      }
-    },
-    customResolution: "moonbeam",
-    effectSchedule: [
+    "areas": [],
+    "resolution": {},
+    "effects": [
       {
-        trigger: "enterArea",
-        oncePerTurn: true
+        "kind": "status",
+        "condition": "Paralyzed",
+        "ability": "wis",
+        "dc": 0,
+        "turns": 10
       },
       {
-        trigger: "startTurnInArea",
-        oncePerTurn: true
+        "kind": "text",
+        "text": "Only a humanoid can be affected. The GM checks the target.",
+        "legacy": {
+          "humanoidOnly": true
+        }
+      },
+      {
+        "kind": "text",
+        "text": "The target repeats the WIS save at the end of each of its turns. The GM rolls it.",
+        "legacy": {
+          "repeatSave": {
+            "at": "end",
+            "ability": "wis"
+          }
+        }
       }
-    ],
-    movableByAction: true,
-    moveRangeFt: 60
+    ]
   },
   {
-    name: "Web",
-    scaling: {
-      none: true
+    "name": "Moonbeam",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Druid"
+    ],
+    "subclasses": [],
+    "description": "A silvery beam in a 5-ft area: a creature makes a CON save for half of 2d10 radiant when it first enters the light on a turn or starts its turn there. Lasts while you concentrate.",
+    "color": "#d8e8ff",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "several seeds of any moonseed plant and a piece of opalescent feldspar",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": true
     },
-    level: 2,
-    school: "Conjuration",
-    concentration: true,
-    range: 60,
-    description: "Webbing fills a 20-ft cube (DEX save) - a creature that fails is Restrained while you concentrate.",
-    effect: {
-      on: true,
-      condition: "Restrained",
-      ability: "dex",
-      dc: 0,
-      turns: 10
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    area: {
-      shape: "cube",
-      size: 20
+    "areas": [
+      {
+        "shape": "cylinder",
+        "size": 5,
+        "height": 40,
+        "movable": {
+          "byAction": true,
+          "rangeFt": 60
+        }
+      }
+    ],
+    "resolution": {
+      "custom": "moonbeam",
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
+      }
     },
-    dmg: {
-      on: false
-    },
-    color: "#dddddd",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 10,
+            "flat": 0,
+            "type": "Radiant"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 10
+        }
+      },
+      {
+        "kind": "hazard",
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "Triggers: enterArea, startTurnInArea.",
+        "legacy": {
+          "effectSchedule": [
+            {
+              "trigger": "enterArea",
+              "oncePerTurn": true
+            },
+            {
+              "trigger": "startTurnInArea",
+              "oncePerTurn": true
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "Web",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Conjuration",
+    "classes": [
       "Artificer",
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a bit of spiderweb",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    effectSchedule: [
-      {
-        trigger: "enterArea",
-        oncePerTurn: true
+    "subclasses": [],
+    "description": "Webbing fills a 20-ft cube (DEX save) - a creature that fails is Restrained while you concentrate.",
+    "color": "#dddddd",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
       },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a bit of spiderweb",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [
       {
-        trigger: "startTurnInArea",
-        oncePerTurn: true
+        "shape": "cube",
+        "size": 20
       }
     ],
-    difficultTerrain: true,
-    // v26.75: the webbing is a zone on the map (CONTRACT 11lr)
-    zone: { kind: "difficult" },
-    lightlyObscured: true,
-    // v26.76: a Strength check, as printed; no skill (CONTRACT 11ls)
-    escape: {
-      action: true,
-      ability: "str"
-    },
-    requiresAnchors: 2,
-    flammable: {
-      damage: {
-        count: 2,
-        sides: 4,
-        type: "Fire"
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Restrained",
+        "ability": "dex",
+        "dc": 0,
+        "turns": 10,
+        "escape": {
+          "action": true,
+          "ability": "str"
+        }
       },
-      burnsInRounds: 1
+      {
+        "kind": "zone",
+        "zone": {
+          "kind": "difficult"
+        }
+      },
+      {
+        "kind": "text",
+        "text": "Triggers: enterArea, startTurnInArea.",
+        "legacy": {
+          "effectSchedule": [
+            {
+              "trigger": "enterArea",
+              "oncePerTurn": true
+            },
+            {
+              "trigger": "startTurnInArea",
+              "oncePerTurn": true
+            }
+          ]
+        }
+      },
+      {
+        "kind": "text",
+        "text": "The area is difficult terrain. The GM applies it.",
+        "legacy": {
+          "difficultTerrain": true
+        }
+      },
+      {
+        "kind": "text",
+        "text": "The area is lightly obscured. The GM applies it.",
+        "legacy": {
+          "lightlyObscured": true
+        }
+      },
+      {
+        "kind": "text",
+        "text": "Needs 2 anchor points. The GM places them.",
+        "legacy": {
+          "requiresAnchors": 2
+        }
+      },
+      {
+        "kind": "text",
+        "text": "Flammable: fire burns it away, and a creature that starts its turn in the fire takes 2d4 fire. The GM applies it.",
+        "legacy": {
+          "flammable": {
+            "damage": {
+              "count": 2,
+              "sides": 4,
+              "type": "Fire"
+            },
+            "burnsInRounds": 1
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "none": true
     }
   },
   {
-    name: "Aid",
-    // v22.9: routes to the `aid` resolver (CONTRACT 11hp)
-    customResolution: "aid",
-    level: 2,
-    school: "Abjuration",
-    range: 30,
-    description: "Bolsters up to three allies, raising their hit points by 5.",
-    heal: {
-      on: false,
-      count: 0,
-      sides: 0,
-      flat: 0
-    },
-    targets: 3,
-    color: "#fff1a8",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Aid",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
       "Artificer",
       "Cleric",
       "Paladin"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Bolsters up to three allies, raising their hit points by 5.",
+    "color": "#fff1a8",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a tiny strip of white cloth",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "duration": "8 hours",
+      "durationHours": 8,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a tiny strip of white cloth",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 3,
+      "mustSee": false,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      none: true
+    "areas": [],
+    "resolution": {
+      "custom": "aid"
     },
-    duration: "8 hours",
-    durationHours: 8,
-    hpMaxBonus: {
-      base: 5,
-      perSlot: 5,
-      hours: 8
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Raises the hit point maximum by 5, 5 more per slot level above the spell's.",
+        "legacy": {
+          "hpMaxBonus": {
+            "base": 5,
+            "perSlot": 5,
+            "hours": 8
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "none": true
     }
   },
   {
-    name: "Fireball",
-    level: 3,
-    school: "Evocation",
-    range: 150,
-    description: "A roaring explosion in a 20-ft sphere: DEX save for half of 8d6 fire.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 8,
-          sides: 6,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "sphere",
-      size: 20
-    },
-    color: "#e0662a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Fireball",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 3,
+    "school": "Evocation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A roaring explosion in a 20-ft sphere: DEX save for half of 8d6 fire.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a tiny ball of bat guano and sulfur",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 150,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a tiny ball of bat guano and sulfur",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 6
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 20
       }
-    }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 8,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      }
+    ]
   },
   {
-    name: "Lightning Bolt",
-    level: 3,
-    school: "Evocation",
-    range: 100,
-    description: "A stroke of lightning in a 100-ft line: DEX save for half of 8d6 lightning.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 8,
-          sides: 6,
-          flat: 0,
-          type: "Lightning"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "line",
-      size: 100
-    },
-    color: "#ffe66a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Lightning Bolt",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 3,
+    "school": "Evocation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A stroke of lightning in a 100-ft line: DEX save for half of 8d6 lightning.",
+    "color": "#ffe66a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a bit of fur and a rod of amber, crystal, or glass",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 100,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a bit of fur and a rod of amber, crystal, or glass",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 6
+    "areas": [
+      {
+        "shape": "line",
+        "size": 100
       }
-    }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 8,
+            "sides": 6,
+            "flat": 0,
+            "type": "Lightning"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      }
+    ]
   },
   {
-    name: "Spirit Guardians",
-    level: 3,
-    school: "Conjuration",
-    concentration: true,
-    range: 15,
-    description: "Spectral guardians swirl in a 15-ft aura (WIS save): a creature takes 3d8 radiant and is slowed. Persists while you concentrate.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 3,
-          sides: 8,
-          flat: 0,
-          type: "Radiant"
-        }
-      ],
-      save: {
-        on: true,
-        ability: "wis",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "emanation",
-      size: 15,
-      linger: true,
-      turns: 100
-    },
-    color: "#fff1a8",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Spirit Guardians",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 3,
+    "school": "Conjuration",
+    "classes": [
       "Cleric"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
-    },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a holy symbol",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
-    },
-    ritual: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
-      }
-    },
-    effectSchedule: [
-      {
-        trigger: "enterArea",
-        oncePerTurn: true
+    "subclasses": [],
+    "description": "Spectral guardians swirl in a 15-ft aura (WIS save): a creature takes 3d8 radiant and is slowed. Persists while you concentrate.",
+    "color": "#fff1a8",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
       },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a holy symbol",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 15,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
       {
-        trigger: "startTurnInArea",
-        oncePerTurn: true
+        "shape": "emanation",
+        "size": 15
       }
     ],
-    halvesSpeed: true,
-    casterChoosesExempt: true
+    "resolution": {
+      "save": {
+        "on": true,
+        "ability": "wis",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 8,
+            "flat": 0,
+            "type": "Radiant"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      },
+      {
+        "kind": "hazard",
+        "turns": 100
+      },
+      {
+        "kind": "text",
+        "text": "Triggers: enterArea, startTurnInArea.",
+        "legacy": {
+          "effectSchedule": [
+            {
+              "trigger": "enterArea",
+              "oncePerTurn": true
+            },
+            {
+              "trigger": "startTurnInArea",
+              "oncePerTurn": true
+            }
+          ]
+        }
+      },
+      {
+        "kind": "text",
+        "text": "A creature in the area has its speed halved. The GM applies it.",
+        "legacy": {
+          "halvesSpeed": true
+        }
+      },
+      {
+        "kind": "text",
+        "text": "The caster may choose creatures in the area to be unaffected. The GM applies it.",
+        "legacy": {
+          "casterChoosesExempt": true
+        }
+      }
+    ]
   },
   {
-    name: "Vampiric Touch",
-    // v23.0: routes the half-healing clause (CONTRACT 11hq)
-    customResolution: "vampiric-touch",
-    level: 3,
-    school: "Necromancy",
-    concentration: true,
-    range: 5,
-    description: "A withering touch: melee spell attack for 3d6 necrotic, and you heal half.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 3,
-          sides: 6,
-          flat: 0,
-          type: "Necrotic"
-        }
-      ],
-      toHit: true,
-      save: {
-        on: false,
-        ability: "dex",
-        dc: 0,
-        half: false
-      },
-      spellMelee: true
-    },
-    color: "#6a6a8f",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Vampiric Touch",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 3,
+    "school": "Necromancy",
+    "classes": [
       "Sorcerer",
       "Warlock",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A withering touch: melee spell attack for 3d6 necrotic, and you heal half.",
+    "color": "#6a6a8f",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "duration": "1 minute",
+      "concentration": true
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 6
+    "areas": [],
+    "resolution": {
+      "custom": "vampiric-touch",
+      "attack": true,
+      "save": {
+        "on": false,
+        "ability": "dex",
+        "dc": 0,
+        "half": false
+      },
+      "melee": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 6,
+            "flat": 0,
+            "type": "Necrotic"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      },
+      {
+        "kind": "lifeSteal",
+        "fraction": 0.5,
+        "type": "Necrotic"
+      },
+      {
+        "kind": "text",
+        "text": "On a later turn, while concentrating, the caster may use an action to deal the damage again. The GM applies it.",
+        "legacy": {
+          "repeatableWhileConcentrating": true
+        }
       }
-    },
-    duration: "1 minute",
-    lifeSteal: {
-      fraction: 0.5,
-      type: "Necrotic"
-    },
-    repeatableWhileConcentrating: true
+    ]
   },
   {
-    name: "Mass Healing Word",
-    level: 3,
-    school: "Evocation",
-    range: 60,
-    description: "A word of restoration heals up to six creatures for 1d4 + your spellcasting modifier.",
-    heal: {
-      on: true,
-      count: 1,
-      sides: 4,
-      flat: 0
-    },
-    targets: 6,
-    color: "#7fd46a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Mass Healing Word",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 3,
+    "school": "Evocation",
+    "classes": [
       "Bard",
       "Cleric"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "bonus",
-      amount: 1,
-      unit: "bonus action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A word of restoration heals up to six creatures for 1d4 + your spellcasting modifier.",
+    "color": "#7fd46a",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: false,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 6,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      healPerSlot: {
-        count: 1,
-        sides: 4
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "heal",
+        "count": 1,
+        "sides": 4,
+        "flat": 0,
+        "perSlot": {
+          "count": 1,
+          "sides": 4
+        }
       }
-    }
+    ]
   },
   {
-    name: "Wall of Fire",
-    level: 4,
-    school: "Evocation",
-    concentration: true,
-    range: 120,
-    description: "A blazing wall up to 60 ft long: a creature (DEX save) takes 5d8 fire on entry and when it ends its turn there. Lasts while you concentrate.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 5,
-          sides: 8,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: false
-      }
-    },
-    area: {
-      shape: "line",
-      size: 60,
-      width: 1,
-      anchor: "point",
-      linger: true,
-      turns: 100,
-      onEntry: true,
-      perTurn: false,
-      endTurn: true
-    },
-    color: "#e0662a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Wall of Fire",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 4,
+    "school": "Evocation",
+    "classes": [
       "Druid",
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A blazing wall up to 60 ft long: a creature (DEX save) takes 5d8 fire on entry and when it ends its turn there. Lasts while you concentrate.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a small piece of phosphorus",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": true
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a small piece of phosphorus",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
+    "areas": [
+      {
+        "shape": "line",
+        "size": 60,
+        "width": 1,
+        "anchor": "point"
+      }
+    ],
+    "resolution": {
+      "custom": "wall-of-fire",
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": false
       }
     },
-    customResolution: "wall-of-fire"
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 5,
+            "sides": 8,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      },
+      {
+        "kind": "hazard",
+        "turns": 100,
+        "onEntry": true,
+        "perTurn": false,
+        "endTurn": true
+      }
+    ]
   },
   {
-    name: "Ice Storm",
-    level: 4,
-    school: "Evocation",
-    range: 300,
-    description: "Hail hammers a 20-ft area: DEX save for half of 2d8 bludgeoning + 4d6 cold.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 4,
-          sides: 6,
-          flat: 0,
-          type: "Cold"
-        },
-        {
-          count: 2,
-          sides: 8,
-          flat: 0,
-          type: "Bludgeoning"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "cylinder",
-      size: 20,
-      height: 40
-    },
-    color: "#7fd4ff",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Ice Storm",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 4,
+    "school": "Evocation",
+    "classes": [
       "Druid",
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Hail hammers a 20-ft area: DEX save for half of 2d8 bludgeoning + 4d6 cold.",
+    "color": "#7fd4ff",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a pinch of dust and a few drops of water",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 300,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a pinch of dust and a few drops of water",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
+    "areas": [
+      {
+        "shape": "cylinder",
+        "size": 20,
+        "height": 40
       }
-    }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 4,
+            "sides": 6,
+            "flat": 0,
+            "type": "Cold"
+          },
+          {
+            "count": 2,
+            "sides": 8,
+            "flat": 0,
+            "type": "Bludgeoning"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      }
+    ]
   },
   {
-    name: "Blight",
-    level: 4,
-    school: "Necromancy",
-    range: 30,
-    description: "Necromantic energy drains a creature: CON save for half of 8d8 necrotic.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 8,
-          sides: 8,
-          flat: 0,
-          type: "Necrotic"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "con",
-        dc: 0,
-        half: true
-      }
-    },
-    color: "#6a6a8f",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Blight",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 4,
+    "school": "Necromancy",
+    "classes": [
       "Druid",
       "Sorcerer",
       "Warlock",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "Necromantic energy drains a creature: CON save for half of 8d8 necrotic.",
+    "color": "#6a6a8f",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
+    "areas": [],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
       }
-    }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 8,
+            "sides": 8,
+            "flat": 0,
+            "type": "Necrotic"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      }
+    ]
   },
   {
-    name: "Cone of Cold",
-    level: 5,
-    school: "Evocation",
-    range: 60,
-    description: "A blast of frigid air in a 60-ft cone: CON save for half of 8d8 cold.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 8,
-          sides: 8,
-          flat: 0,
-          type: "Cold"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "con",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "cone",
-      size: 60
-    },
-    color: "#7fd4ff",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Cone of Cold",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 5,
+    "school": "Evocation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A blast of frigid air in a 60-ft cone: CON save for half of 8d8 cold.",
+    "color": "#7fd4ff",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a small crystal or glass cone",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: false,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a small crystal or glass cone",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
+    "areas": [
+      {
+        "shape": "cone",
+        "size": 60
       }
-    }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 8,
+            "sides": 8,
+            "flat": 0,
+            "type": "Cold"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      }
+    ]
   },
   {
-    name: "Flame Strike",
-    level: 5,
-    school: "Evocation",
-    range: 60,
-    description: "A column of divine fire in a 10-ft area: DEX save for half of 4d6 fire + 4d6 radiant.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 4,
-          sides: 6,
-          flat: 0,
-          type: "Fire"
-        },
-        {
-          count: 4,
-          sides: 6,
-          flat: 0,
-          type: "Radiant"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "cylinder",
-      size: 10,
-      height: 40
-    },
-    color: "#ffb45a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Flame Strike",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 5,
+    "school": "Evocation",
+    "classes": [
       "Cleric"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A column of divine fire in a 10-ft area: DEX save for half of 4d6 fire + 4d6 radiant.",
+    "color": "#ffb45a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "pinch of sulfur",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "pinch of sulfur",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 6
+    "areas": [
+      {
+        "shape": "cylinder",
+        "size": 10,
+        "height": 40
       }
-    }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 4,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          },
+          {
+            "count": 4,
+            "sides": 6,
+            "flat": 0,
+            "type": "Radiant"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      }
+    ]
   },
   {
-    name: "Cloudkill",
-    level: 5,
-    school: "Conjuration",
-    concentration: true,
-    range: 120,
-    description: "A 20-ft sphere of poisonous fog: CON save for half of 5d8 poison on entry and each turn. Lasts while you concentrate.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 5,
-          sides: 8,
-          flat: 0,
-          type: "Poison"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "con",
-        dc: 0,
-        half: true
-      }
-    },
-    area: {
-      shape: "sphere",
-      size: 20,
-      linger: true,
-      turns: 100,
-      onEntry: true,
-      perTurn: true,
-      endTurn: false
-    },
-    color: "#7fd46a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Cloudkill",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 5,
+    "school": "Conjuration",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A 20-ft sphere of poisonous fog: CON save for half of 5d8 poison on entry and each turn. Lasts while you concentrate.",
+    "color": "#7fd46a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": true
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 8
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 20
+      }
+    ],
+    "resolution": {
+      "custom": "cloudkill",
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
       }
     },
-    customResolution: "cloudkill"
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 5,
+            "sides": 8,
+            "flat": 0,
+            "type": "Poison"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      },
+      {
+        "kind": "hazard",
+        "turns": 100,
+        "onEntry": true,
+        "perTurn": true,
+        "endTurn": false
+      }
+    ]
   },
   {
-    name: "Mass Cure Wounds",
-    level: 5,
-    school: "Evocation",
-    range: 60,
-    description: "A wave of healing restores up to six creatures for 3d8 + your spellcasting modifier.",
-    heal: {
-      on: true,
-      count: 3,
-      sides: 8,
-      flat: 0
-    },
-    targets: 6,
-    color: "#7fd46a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Mass Cure Wounds",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 5,
+    "school": "Evocation",
+    "classes": [
       "Bard",
       "Cleric",
       "Druid"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A wave of healing restores up to six creatures for 3d8 + your spellcasting modifier.",
+    "color": "#7fd46a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "area",
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 6,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      healPerSlot: {
-        count: 1,
-        sides: 8
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 30
       }
-    },
-    area: {
-      shape: "sphere",
-      size: 30
-    }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "heal",
+        "count": 3,
+        "sides": 8,
+        "flat": 0,
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      }
+    ]
   },
   {
-    name: "Chain Lightning",
-    level: 6,
-    school: "Evocation",
-    range: 150,
-    description: "A bolt that leaps between up to four targets: DEX save for half of 10d8 lightning each.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 10,
-          sides: 8,
-          flat: 0,
-          type: "Lightning"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: true
-      }
-    },
-    targets: 4,
-    color: "#ffe66a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Chain Lightning",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 6,
+    "school": "Evocation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A bolt that leaps between up to four targets: DEX save for half of 10d8 lightning each.",
+    "color": "#ffe66a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a bit of fur, a piece of amber, glass, or a crystal rod, and three silver pins",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 150,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a bit of fur, a piece of amber, glass, or a crystal rod, and three silver pins",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 4,
+      "mustSee": true,
+      "lineOfEffect": true,
+      "perSlot": 1
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      targetsPerSlot: 1
-    },
-    customResolution: "chain-lightning"
-  },
-  {
-    name: "Disintegrate",
-    level: 6,
-    school: "Transmutation",
-    range: 60,
-    description: "A thin green ray: DEX save or 10d6+40 force.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 10,
-          sides: 6,
-          flat: 40,
-          type: "Force"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: false
+    "areas": [],
+    "resolution": {
+      "custom": "chain-lightning",
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
       }
     },
-    color: "#7fd46a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 10,
+            "sides": 8,
+            "flat": 0,
+            "type": "Lightning"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Disintegrate",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 6,
+    "school": "Transmutation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A thin green ray: DEX save or 10d6+40 force.",
+    "color": "#7fd46a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a lodestone and a pinch of dust",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a lodestone and a pinch of dust",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false,
-    scaling: {
-      damagePerSlot: {
-        count: 3,
-        sides: 6
+    "areas": [],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": false
       }
-    }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 10,
+            "sides": 6,
+            "flat": 40,
+            "type": "Force"
+          }
+        ],
+        "perSlot": {
+          "count": 3,
+          "sides": 6
+        }
+      }
+    ]
   },
   {
-    name: "Finger of Death",
-    scaling: {
-      none: true
-    },
-    level: 7,
-    school: "Necromancy",
-    range: 60,
-    description: "A wave of negative energy: CON save for half of 7d8+30 necrotic.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 7,
-          sides: 8,
-          flat: 30,
-          type: "Necrotic"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "con",
-        dc: 0,
-        half: true
-      }
-    },
-    color: "#6a6a8f",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "name": "Finger of Death",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 7,
+    "school": "Necromancy",
+    "classes": [
       "Sorcerer",
       "Warlock",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A wave of negative energy: CON save for half of 7d8+30 necrotic.",
+    "color": "#6a6a8f",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
     },
-    reactionTrigger: "",
-    targetType: "creature",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: false,
-      materialDesc: "",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    concentration: false
-  },
-  {
-    name: "Delayed Blast Fireball",
-    level: 7,
-    school: "Evocation",
-    concentration: true,
-    range: 150,
-    description: "A growing bead of fire: DEX save for half of 12d6 fire in a 20-ft sphere.",
-    dmg: {
-      on: true,
-      parts: [
-        {
-          count: 12,
-          sides: 6,
-          flat: 0,
-          type: "Fire"
-        }
-      ],
-      toHit: false,
-      save: {
-        on: true,
-        ability: "dex",
-        dc: 0,
-        half: true
+    "areas": [],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
       }
     },
-    area: {
-      shape: "sphere",
-      size: 20
-    },
-    color: "#e0662a",
-    schemaVersion: 2,
-    rulesVersion: "2014",
-    classes: [
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 7,
+            "sides": 8,
+            "flat": 30,
+            "type": "Necrotic"
+          }
+        ]
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Delayed Blast Fireball",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 7,
+    "school": "Evocation",
+    "classes": [
       "Sorcerer",
       "Wizard"
     ],
-    subclasses: [],
-    castingTime: {
-      type: "action",
-      amount: 1,
-      unit: "action",
-      trigger: ""
+    "subclasses": [],
+    "description": "A growing bead of fire: DEX save for half of 12d6 fire in a 20-ft sphere.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a tiny ball of bat guano and sulfur",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 150,
+      "concentration": true
     },
-    reactionTrigger: "",
-    targetType: "area",
-    targets: 1,
-    requiresSight: true,
-    requiresLineOfEffect: true,
-    components: {
-      verbal: true,
-      somatic: true,
-      material: true,
-      materialDesc: "a tiny ball of bat guano and sulfur",
-      materialItem: null,
-      goldCost: 0,
-      consumed: false
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
     },
-    ritual: false,
-    scaling: {
-      damagePerSlot: {
-        count: 1,
-        sides: 6
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 20
+      }
+    ],
+    "resolution": {
+      "custom": "delayed-blast-fireball",
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
       }
     },
-    customResolution: "delayed-blast-fireball",
-    delayedBlast: {
-      growPerTurn: 1,
-      growDie: 6,
-      maxDice: 24,
-      earlyDetonation: true,
-      beadTouchable: true
-    }
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 12,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      },
+      {
+        "kind": "text",
+        "text": "The bead grows by 1d6 each turn, to at most 24 dice, until it detonates. The GM applies it.",
+        "legacy": {
+          "delayedBlast": {
+            "growPerTurn": 1,
+            "growDie": 6,
+            "maxDice": 24,
+            "earlyDetonation": true,
+            "beadTouchable": true
+          }
+        }
+      }
+    ]
   }
 ];
+var STANDARD_SPELLS = SPELL_LIBRARY.map((typeof spellRecordFromV3 === 'function') ? spellRecordFromV3
+  : require('./spell-schema.js').spellRecordFromV3);
 
 
 // ============================================================================
@@ -7851,4 +8170,4 @@ BUILTIN_TOKEN_PRESETS = BUILTIN_TOKEN_PRESETS.map(function (p) {
   return m ? Object.assign({}, p, { entity: Object.assign({}, p.entity, m) }) : p;
 });
 
-if (typeof module !== 'undefined' && module.exports) { module.exports = { BNB_TOKEN_PRESETS: BNB_TOKEN_PRESETS, BUILTIN_TOKEN_PRESETS: BUILTIN_TOKEN_PRESETS, SRD_FAMILIAR_PRESETS: SRD_FAMILIAR_PRESETS, STANDARD_SPELLS: (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []) }; }
+if (typeof module !== 'undefined' && module.exports) { module.exports = { BNB_TOKEN_PRESETS: BNB_TOKEN_PRESETS, BUILTIN_TOKEN_PRESETS: BUILTIN_TOKEN_PRESETS, SRD_FAMILIAR_PRESETS: SRD_FAMILIAR_PRESETS, STANDARD_SPELLS: (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []), SPELL_LIBRARY: (typeof SPELL_LIBRARY !== 'undefined' ? SPELL_LIBRARY : []) }; }
