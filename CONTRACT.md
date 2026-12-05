@@ -353,7 +353,9 @@ the screen's former loop under the same dice, with and without a wall;
 chosen ids; `SPELL_DIRECT_APPLY` equals the former three steps for a heal,
 a condition and a speed and disadvantage change; the screen dispatches no
 creature write; a player's area cast and the GM's give equal rows and an
-equal first roll.
+equal first roll. `tests/fake-timers.test.js` (one edit, approved): the heal
+builder's live route is checked by name instead of by counting three call
+sites, which the merge reduced to two.
 
 ---
 
