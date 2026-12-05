@@ -308,6 +308,61 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mx. One spell instance (v26.106)
+
+The instance-store step of the data-driven spell plan. **No behaviour
+changes**: the full suite passes with no test edited, and the two-browser
+checks pass.
+
+**What a cast leaves behind is one instance.** The cast's transaction id
+(`plan.transactionId`) is written as `instanceId` on every lasting record
+the cast makes:
+
+| Record | Where it is set |
+| --- | --- |
+| zone on the map (`hazards[mapId]`) | `SPELL_CAST` (area zone), the area screen's `placeLingerZone` |
+| scheduled effect (`scheduledEffects`) | `migrateLegacyOngoingEffects` carries it from the old record |
+| ongoing effect (`activeSpellEffects`) | the area screen's `keepAsEffect` |
+| roll modifier (`rollModifiers`) | `makeRollModifier` via `spellModifierSpecs` and `SPELL_APPLY_MODIFIERS` |
+| timed effect on a creature (`tempEffects`) | `statusEffectRecord`, `spellConditionActions`, `SPELL_DIRECT_APPLY` |
+
+A concentrating caster records the instance it holds as
+`concentrationInstanceId`, set by `commitSpellCast` and `CONCENTRATION_SET`.
+`spellInstanceRecords(state, instanceId)` lists every record of one
+instance. `endConcentration` ends the records of the instance the caster
+holds, and, as before, any concentration record of that caster without an
+instance, so a record written by an older build still ends. It deletes
+`concentrationInstanceId` with `concentratingOn`.
+
+**The stores stay where they are.** `activeSpellEffects` is not folded
+into `scheduledEffects` here: seven test files build and read it, and this
+release edits no test. The move belongs to the effects release.
+
+**Migration.** `migrateState` ends with `legacyConcentrationInstances`: a
+creature saved holding concentration with no instance gets
+`inst_legacy_<creature id>`, and that caster's concentration zones,
+ongoing effects, roll modifiers and scheduled effects without an instance
+get the same id. Records that concentration does not hold are left alone.
+Migrating twice changes nothing more.
+
+**Visibility.** Players are not sent instance ids: `PLAYER_SNAPSHOT_RULES`
+strips `instanceId` from zones, scheduled effects and roll modifiers
+(`withoutInstanceId`), and `sanitizeEntityForPlayer` drops
+`concentrationInstanceId` and the id on each timed effect.
+
+**Tests.** `tests/spell-instances.test.js` loads
+`tests/fixtures/save-v26.104-mid-combat.json`, a round-2 save with five
+concentrations stored the five ways older builds stored them, migrates it,
+plays three rounds and ends each concentration, and compares every step
+with the same save stripped of ids. Proved by breaking: the migration, the
+carry in `migrateLegacyOngoingEffects`, the caster fallback in
+`endConcentration`, the player strip, the modifier stamp and the caster's
+instance each turn the file red.
+
+**Found, not changed.** An old per-turn effect moved to the scheduler has
+no area, so `fireTurnEffects` fires it on every creature that starts a
+turn, not only the creatures it was on (REMAINING-ISSUES, v26.106).
+
 ## 11mw. The GM's quick cast and a player's cast_spell on the one cast (v26.105)
 
 **What was wrong.** After 11mv two routes still resolved spells their own

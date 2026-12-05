@@ -1,0 +1,73 @@
+{
+  "_comment": "A session saved by v26.104, before spell instances (v26.106, CONTRACT 11mx). Round 2, the orc's turn. Five casters each hold one concentration spell, stored the ways that version stored them: a scheduler area (Moonbeam), a lingering concentration zone, a condition effect (Hold Person), a legacy per-turn tick and a concentration roll modifier (Bless). No record carries an instanceId.",
+  "version": "26.104",
+  "table": { "theme": "dark", "configured": true, "averageDamage": true, "rulesVersion": "dnd5e-2014", "worlds": ["dnd"] },
+  "currentMapId": "m1",
+  "maps": { "m1": { "id": "m1", "name": "Crypt", "ambientLight": "bright", "w": 2000, "h": 2000 } },
+  "entityOrder": ["dru", "orc", "gob1", "gob2", "sor", "wiz", "cle", "war"],
+  "entities": {
+    "dru": { "id": "dru", "name": "Fern", "type": "PC", "hp": { "current": 30, "max": 30 }, "conditions": [], "stats": { "str": 10, "dex": 12, "con": 14, "int": 10, "wis": 16, "cha": 10 }, "concentratingOn": "Moonbeam", "tempEffects": [] },
+    "sor": { "id": "sor", "name": "Ash", "type": "PC", "hp": { "current": 24, "max": 24 }, "conditions": [], "stats": { "str": 8, "dex": 14, "con": 14, "int": 10, "wis": 10, "cha": 16 }, "concentratingOn": "Cloud of Daggers", "tempEffects": [] },
+    "wiz": { "id": "wiz", "name": "Wren", "type": "PC", "hp": { "current": 22, "max": 22 }, "conditions": [], "stats": { "str": 8, "dex": 14, "con": 12, "int": 18, "wis": 12, "cha": 10 }, "concentratingOn": "Hold Person", "tempEffects": [] },
+    "cle": { "id": "cle", "name": "Tamsin", "type": "PC", "hp": { "current": 28, "max": 28 }, "conditions": [], "stats": { "str": 12, "dex": 10, "con": 14, "int": 10, "wis": 16, "cha": 12 }, "concentratingOn": "Bless", "tempEffects": [] },
+    "war": { "id": "war", "name": "Rook", "type": "PC", "hp": { "current": 26, "max": 26 }, "conditions": [], "stats": { "str": 10, "dex": 12, "con": 14, "int": 10, "wis": 10, "cha": 16 }, "concentratingOn": "Searing Light", "tempEffects": [] },
+    "orc": { "id": "orc", "name": "Orc", "type": "Monster", "hp": { "current": 60, "max": 60 }, "conditions": ["Paralyzed"], "stats": { "str": 16, "dex": 12, "con": 16, "int": 7, "wis": 11, "cha": 10 }, "tempEffects": [] },
+    "gob1": { "id": "gob1", "name": "Goblin", "type": "Monster", "hp": { "current": 60, "max": 60 }, "conditions": [], "stats": { "str": 8, "dex": 14, "con": 10, "int": 10, "wis": 8, "cha": 8 },
+      "tempEffects": [{ "id": "te_poison", "name": "Poison", "turnsLeft": 3, "tickDamage": 2 }] },
+    "gob2": { "id": "gob2", "name": "Goblin Archer", "type": "Monster", "hp": { "current": 60, "max": 60 }, "conditions": [], "stats": { "str": 8, "dex": 14, "con": 10, "int": 10, "wis": 8, "cha": 8 }, "tempEffects": [] }
+  },
+  "tokens": {
+    "t_dru": { "id": "t_dru", "entityId": "dru", "mapId": "m1", "x": 50, "y": 900, "visible": true },
+    "t_sor": { "id": "t_sor", "entityId": "sor", "mapId": "m1", "x": 100, "y": 900, "visible": true },
+    "t_wiz": { "id": "t_wiz", "entityId": "wiz", "mapId": "m1", "x": 150, "y": 900, "visible": true },
+    "t_cle": { "id": "t_cle", "entityId": "cle", "mapId": "m1", "x": 200, "y": 900, "visible": true },
+    "t_war": { "id": "t_war", "entityId": "war", "mapId": "m1", "x": 250, "y": 900, "visible": true },
+    "t_orc": { "id": "t_orc", "entityId": "orc", "mapId": "m1", "x": 600, "y": 600, "visible": true },
+    "t_gob1": { "id": "t_gob1", "entityId": "gob1", "mapId": "m1", "x": 150, "y": 150, "visible": true },
+    "t_gob2": { "id": "t_gob2", "entityId": "gob2", "mapId": "m1", "x": 1050, "y": 150, "visible": true }
+  },
+  "claims": {},
+  "chat": [],
+  "initiative": { "active": true, "round": 2, "turn": 1, "entries": [
+    { "entityId": "dru", "init": 18 }, { "entityId": "orc", "init": 15 }, { "entityId": "gob1", "init": 14 },
+    { "entityId": "gob2", "init": 12 }, { "entityId": "sor", "init": 11 }, { "entityId": "wiz", "init": 9 },
+    { "entityId": "cle", "init": 7 }, { "entityId": "war", "init": 5 } ] },
+  "scheduledEffects": [
+    { "id": "sch_moon", "casterId": "dru", "spellName": "Moonbeam", "mapId": "m1", "trigger": "startTurnInArea", "oncePerTurn": true,
+      "concentration": true, "movableByAction": true, "moveRangeFt": 60,
+      "points": [[100, 100], [200, 100], [200, 200], [100, 200]],
+      "damage": { "count": 2, "sides": 10, "flat": 0, "type": "Radiant" } }
+  ],
+  "effectFires": {},
+  "hazards": {
+    "m1": [
+      { "id": "hzd_daggers", "type": "polygon", "hazardKind": "slashing", "visible": true, "label": "Cloud of Daggers", "color": "#cccccc",
+        "points": [[1000, 100], [1100, 100], [1100, 200], [1000, 200]],
+        "damage": { "count": 4, "sides": 4, "flat": 0, "type": "Slashing", "onEntry": true, "perTurn": true, "endTurn": false, "save": null },
+        "spell": { "casterId": "sor", "casterName": "Ash", "spellName": "Cloud of Daggers", "concentration": true, "turnsLeft": 9, "maxTurns": 10 } },
+      { "id": "hzd_flame", "type": "polygon", "hazardKind": "fire", "visible": true, "label": "Flame", "color": "#e0662a",
+        "points": [[1500, 1500], [1600, 1500], [1600, 1600], [1500, 1600]],
+        "damage": { "count": 1, "sides": 8, "flat": 0, "type": "Fire", "onEntry": true, "perTurn": true, "endTurn": false, "save": null },
+        "spell": { "casterId": "dru", "casterName": "Fern", "spellName": "Produce Flame", "concentration": false, "turnsLeft": 3, "maxTurns": 10 } }
+    ]
+  },
+  "activeSpellEffects": [
+    { "id": "fx_hold", "name": "Hold Person", "casterId": "wiz", "concentration": true, "condition": "Paralyzed", "affectedEntityIds": ["orc"] },
+    { "id": "fx_sear", "name": "Searing Light", "casterId": "war", "concentration": true, "affectedEntityIds": ["gob2"],
+      "tick": { "when": "startTurn", "count": 1, "sides": 6, "flat": 0, "type": "Radiant" } }
+  ],
+  "rollModifiers": [
+    { "id": "mod_bless_dru", "sourceId": "bless", "sourceName": "Bless", "targetId": "dru",
+      "applies": { "kind": "attack", "ability": null, "againstId": null, "attackKind": null },
+      "effect": { "type": "dice", "dice": "1d4", "value": 0, "suppress": null }, "consume": null, "optIn": false,
+      "concentration": true, "casterId": "cle", "expiresAtRound": 11, "expiresAtHour": null, "expiresAtStartOfTurnOf": null, "usedThisTurn": false },
+    { "id": "mod_bless_sor", "sourceId": "bless", "sourceName": "Bless", "targetId": "sor",
+      "applies": { "kind": "save", "ability": null, "againstId": null, "attackKind": null },
+      "effect": { "type": "dice", "dice": "1d4", "value": 0, "suppress": null }, "consume": null, "optIn": false,
+      "concentration": true, "casterId": "cle", "expiresAtRound": 11, "expiresAtHour": null, "expiresAtStartOfTurnOf": null, "usedThisTurn": false },
+    { "id": "mod_guidance", "sourceId": "guid", "sourceName": "Lucky charm", "targetId": "wiz",
+      "applies": { "kind": "check", "ability": null, "againstId": null, "attackKind": null },
+      "effect": { "type": "flat", "dice": null, "value": 1, "suppress": null }, "consume": null, "optIn": false,
+      "concentration": false, "casterId": "cle", "expiresAtRound": 20, "expiresAtHour": null, "expiresAtStartOfTurnOf": null, "usedThisTurn": false }
+  ]
+}
