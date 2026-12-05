@@ -31,16 +31,27 @@ Each has a manual path a GM can use today.
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
 
+### Added in v26.105
+
+- **Five helpers have no live caller.** `rollSpellOutcome`,
+  `quickCastLegendaryPark`, `healBlockedNote`, `applySpellCondition` and
+  `spellAttackSetActions` served the two cast paths that now go through
+  `SPELL_CAST` (CONTRACT 11mw). Their own tests still run against them.
+  *To build:* delete them with those tests in the release that converts
+  the built-in spells, not in the instance-store release, which is meant
+  to edit no test.
+- **No player control opens the pick-a-creature banner with a caster.**
+  Nothing in the player view starts spell targeting with a `casterId`, so
+  the banner and its `cast_spell` message serve an older client or a
+  direct message only; players cast through the cast workflow
+  (`adjudicateIntent`). Kept, now on the one cast path, and it sends
+  nothing without a caster.
+
 ### Added in v26.104
 
-- **Two cast paths still resolve spells their own way.** The GM's quick
-  cast from the token menu (`applyCastAt`) and the host's `cast_spell`
-  player action build their own rolls instead of asking `resolveSpell`
-  (CONTRACT 11mv). Measured against the rules engine, they always halve
-  damage on a save (a spell with `half: false` too), neither gives
-  Vampiric Touch's caster its healing, and `cast_spell` does not tag the
-  attack with its cast, so Empowered Spell cannot find it. *To build:* route both through
-  `SPELL_CAST` and the resolver, listing each difference as a correction.
+- ~~**Two cast paths still resolve spells their own way.**~~ Fixed in
+  v26.105: the GM's quick cast and the host's `cast_spell` build
+  `SPELL_CAST` requests and resolve through `resolveSpell` (CONTRACT 11mw).
 
 ### Added in v26.103
 
