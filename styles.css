@@ -7476,6 +7476,8 @@ button.spellbook-row:focus-visible { outline: 2px solid var(--accent); outline-o
 .roster-row.down { opacity: 0.65; }
 .roster-row.target { border-color: var(--critical); }
 .roster-row.invalid { opacity: 0.45; }
+/* v26.102: a familiar sits under its owner in the party lists (CONTRACT 11mt) */
+.roster-row.nested, .party-card.nested { margin-left: 16px; border-left: 2px solid var(--border-soft); }
 .roster-main {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;
   text-align: left; padding: 5px 7px; cursor: pointer; color: inherit;

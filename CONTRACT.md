@@ -308,6 +308,89 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mt. A familiar is party, never a foe (v26.102)
+
+**What was wrong.** (1) A familiar's `faction` holds its bond (the sheet's
+"Bonded to", the master's name). `targetsAreAllied` and five inline copies
+of `(a.faction && b.faction) ? a.faction !== b.faction : (Monster) !==
+(Monster)` (`opportunityProvokersFor`, `hostileWithin5Of`, `prepareMove`
+twice, `sneakAttackFor`) read it as a side: two familiars of different
+masters were enemies, and a familiar was hostile to every NPC with a
+faction. `drainHealTarget` had a sixth rule, type only. (2) `foeRosterModel`
+excluded only PCs and the viewer's own creatures. (3) `PartySidebar` listed
+every familiar flat; `partyRosterModel` only the viewer's own. (4) The GM
+roster's type line fell back to "NPC" for a familiar.
+
+**The rule now.**
+- `allegianceFaction(e)`: `''` for a Familiar, else `e.faction`. The stored
+  field is not changed, so no migration.
+- `areHostile(a, b)`: THE hostility test. Both have an allegiance faction:
+  different factions. Otherwise a Monster is hostile to every non-Monster.
+  Every check above calls it; `targetsAreAllied` and `sameSide` read
+  `allegianceFaction`. The Monster rule is written once.
+- `familiarOwnerPcId(state, id)`: `bondedPcId` if it names a PC, else the
+  PC of `familiarHolder` (11mq). `familiarInParty`: owned or held.
+- `nestPartyMembers(state, list)`: each PC followed by its familiars
+  (`nestedUnder`), a party familiar whose owner is absent last. Used by
+  `partyRosterModel` and `PartySidebar` (`.nested`, indented). Unclaimed
+  familiars are not party.
+- `foeRosterModel` drops party familiars; an unclaimed one gets
+  `neutral: true` and a "neutral" tag. Works on the player's copy (claims
+  and `bondedPcId` are sent).
+- `rosterTypeLabel(state, e)`: "Familiar of <PC>" or "Familiar, unclaimed".
+- Initiative (`playerInitiativeModel`, the GM tracker) has no allegiance
+  logic and is unchanged.
+
+**Tests.** `tests/familiar-side.test.js` (18).
+
+---
+
+## 11ms. A player's requests follow them across a reconnect (v26.101)
+
+**What was wrong.** `pendingRequests` entries carry the requester's
+`peerId`. A reconnect gives the player a new peer id; `onPlayerHello` finds
+the old one by `playerId` and dispatches `CLAIM_MIGRATE`, which moved the
+claim, `bondedPeerId`, `forcedViewPerPeer` and `reminders`, and not the
+requests. The player's copy keeps only requests with its own `peerId`
+(`filterStateForPlayer`), so every request vanished from their view, and
+an answer applied to the dead id: `familiarControlApproveActions` claimed
+the familiar for the old peer. Confirmed in two browsers before the fix (a
+ruling and a familiar ask both gone after a reload; approving gave the
+familiar to nobody).
+
+**The rule now.** `CLAIM_MIGRATE` runs `rekeyRequests(pendingRequests,
+from, to)`: every request whose `peerId` is the old id, of every kind and
+status, gets the new id; nothing else in it changes. No old id, or nothing
+to move, returns the same object. One place, the shared mechanism, so a
+new request kind is covered without code of its own.
+
+**Tests.** `tests/request-reconnect.test.js` (8).
+
+---
+
+## 11mr. Familiar control: free or approved (v26.100)
+
+**The setting.** `playerPermissions.familiarApproval`, boolean, default
+`true` (`PLAYER_PERMISSIONS_DEFAULT`). Player-visible (`playerPermissions`
+is public), so the player's familiar window can say "Ask the GM" or "Take
+control". Written by the GM's `PLAYER_PERMS_SET`, which logs "familiar
+control is free / needs your approval". `migrateState` reads anything but
+`false` as `true`, so an old save, or a junk value, never turns approval
+off. Export is the whole state; import is `REPLACE`, which runs
+`migrateState`.
+
+**The rule.** `familiarApprovalRequired(state)`. `hostFamiliarClaimActions`
+(11mq) is the only path for both modes: the same `familiarClaimCheck` runs
+first, then with approval off the answer is `CLAIM_FAMILIAR` plus a chat
+line whispered to the GM instead of a `familiar_control` request.
+
+**The door.** `SettingsModal`, Gameplay tab, a "Familiars" section after
+"Player sheet edits": one checkbox, "Familiar control requires GM approval".
+
+**Tests.** `tests/familiar-approval-setting.test.js` (14).
+
+---
+
 ## 11mq. Familiar control is a request the GM answers (v26.99)
 
 **What was wrong.** `case 'claim_familiar'` in `handlePlayerAction`

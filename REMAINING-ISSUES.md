@@ -1,4 +1,4 @@
-# Remaining issues (v26.99)
+# Remaining issues (v26.102)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -31,13 +31,18 @@ Each has a manual path a GM can use today.
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
 
+### Added in v26.102
+
+- **A PC's faction still splits PCs.** `areHostile` keeps the faction rule
+  for creatures that both have one, so two PCs the GM gives different
+  factions are enemies, as before. A familiar has no faction of its own, so
+  it follows the type rule, like a PC without one.
+- **A drain's friendly target reads factions now.** `drainHealTarget` used
+  the type rule alone; through `areHostile`, two monsters of different
+  factions are no longer friends for a drain.
+
 ### Added in v26.99
 
-- **A waiting request does not follow a reconnecting player.** Requests are
-  filed under the peer id, and a reconnect does not move them, so a player
-  who reconnects no longer sees a familiar request (or any other) waiting,
-  and an approval lands on the old peer id. Fixed by the reconnect change
-  that follows. *Today:* the player asks again.
 - **A familiar with no token cannot be asked for.** Revealed means a shown
   token; a familiar the GM keeps off every map is the GM's to hand over
   from the familiar's sheet ("Bonded with").

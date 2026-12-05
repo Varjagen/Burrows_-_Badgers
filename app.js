@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.99";
+const APP_VERSION = "26.102";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -2665,8 +2665,7 @@ function sneakAttackFor(state, { attackerId, targetId, weapon, advMode, alreadyU
     const ally = state.entities?.[t.entityId];
     const target = state.entities?.[targetId];
     if (!ally || isIncapacitated(ally)) return false;
-    const hostileToTarget = (ally.faction && target?.faction) ? ally.faction !== target.faction
-      : (ally.type === 'Monster') !== (target?.type === 'Monster');
+    const hostileToTarget = areHostile(ally, target);   // v26.102 (11mt)
     return hostileToTarget && Math.hypot(t.x - tt.x, t.y - tt.y) / PX_PER_FOOT <= 5;
   });
   return allyAdjacent ? { eligible: true, dice, reason: 'an ally is adjacent to the target' } : no('no advantage and no adjacent ally');
@@ -6264,6 +6263,51 @@ function familiarHolder(state, entityId) {
   if (ent.bondedPeerId && state?.claims?.[ent.bondedPeerId]) return ent.bondedPeerId;
   return null;
 }
+// v26.100: the table setting "Familiar control requires GM approval", on by
+// default. Off: a player's ask is granted at once, after the same checks.
+// (CONTRACT 11mr)
+function familiarApprovalRequired(state) {
+  return playerPermissions(state).familiarApproval !== false;
+}
+// v26.102: whose familiar is it? The PC it is bonded to (`bondedPcId`), or
+// the PC of the player who controls it. null: nobody's, which a player sees as
+// a neutral creature, never a foe. (CONTRACT 11mt)
+function familiarOwnerPcId(state, entityId) {
+  const ent = state?.entities?.[entityId];
+  if (!ent || ent.type !== 'Familiar') return null;
+  if (ent.bondedPcId && state.entities?.[ent.bondedPcId]?.type === 'PC') return ent.bondedPcId;
+  const holder = familiarHolder(state, entityId);
+  const pc = holder ? state.claims?.[holder]?.pc : null;
+  return pc && state.entities?.[pc] ? pc : null;
+}
+// Is this familiar one of the party's: bonded to a PC, or controlled by a player?
+function familiarInParty(state, entityId) {
+  return !!(familiarOwnerPcId(state, entityId) || familiarHolder(state, entityId));
+}
+// The party in panel order: each PC followed by its familiars, each marked
+// with the PC it is nested under; a party familiar whose owner is not in the
+// list comes last, unnested. Unclaimed familiars are not party.
+function nestPartyMembers(state, members) {
+  const list = members || [];
+  const familiarsOf = new Map();
+  const placed = new Set();
+  for (const e of list) {
+    if (e?.type !== 'Familiar') continue;
+    const owner = familiarOwnerPcId(state, e.id);
+    if (owner && list.some(m => m.id === owner)) {
+      if (!familiarsOf.has(owner)) familiarsOf.set(owner, []);
+      familiarsOf.get(owner).push(e);
+    }
+  }
+  const out = [];
+  for (const e of list) {
+    if (e?.type === 'Familiar') continue;
+    out.push({ entity: e, nestedUnder: null }); placed.add(e.id);
+    for (const f of familiarsOf.get(e.id) || []) { out.push({ entity: f, nestedUnder: e.id }); placed.add(f.id); }
+  }
+  for (const e of list) if (!placed.has(e.id)) out.push({ entity: e, nestedUnder: null });
+  return out;
+}
 // May this player ask for this familiar? `reason` is said to the player.
 // `onPlayerCopy`: the state is a player's filtered copy, which holds a
 // familiar only if it is revealed but drops tokens on other maps, so being in
@@ -6303,6 +6347,15 @@ function hostFamiliarClaimActions(state, peerId, payload, { playerName = '', now
   }
   if (liveFamiliarRequest(state, peerId, entityId)) return [];
   const ent = state.entities[entityId];
+  const who = playerName || state.claims?.[peerId]?.playerName || 'Player';
+  // v26.100: the table lets players take a familiar without asking (11mr)
+  if (!familiarApprovalRequired(state)) {
+    return [
+      { type: 'CLAIM_FAMILIAR', peerId, entityId },
+      { type: 'CHAT_ADD', message: { id: uid('msg_'), ts: now, senderId: 'system', senderName: '\u2726 Familiar',
+        text: `${who} took control of ${ent.name}.`, whisperTo: 'dm', whisperToName: 'DM' } },
+    ];
+  }
   return [{ type: 'REQUEST_ADD', request: {
     id: id || uid('req_'), peerId, playerName: playerName || state.claims?.[peerId]?.playerName || 'Player',
     kind: 'familiar_control', payload: { entityId, entityName: ent.name },
@@ -6330,6 +6383,18 @@ function hostFamiliarReleaseActions(state, peerId, payload) {
   const claim = state?.claims?.[peerId];
   if (!claim || !(claim.familiars || []).includes(entityId)) return [];
   return [{ type: 'UNCLAIM_FAMILIAR', peerId, entityId }];
+}
+// v26.101: move a reconnecting player's requests from their old peer id to
+// the new one. Returns the same object when nothing moves. (CONTRACT 11ms)
+function rekeyRequests(pendingRequests, fromPeerId, toPeerId) {
+  if (!fromPeerId || !toPeerId || fromPeerId === toPeerId || !pendingRequests) return pendingRequests;
+  let moved = false;
+  const out = {};
+  for (const [id, r] of Object.entries(pendingRequests)) {
+    if (r && r.peerId === fromPeerId) { out[id] = { ...r, peerId: toPeerId }; moved = true; }
+    else out[id] = r;
+  }
+  return moved ? out : pendingRequests;
 }
 function canTransitionRequest(from, to) {
   if (!REQUEST_STATUSES.includes(to)) return { ok: false, reason: `unknown status "${to}"` };
@@ -7229,6 +7294,7 @@ const PLAYER_PERMISSIONS_DEFAULT = {
   inventory: 'allow',
   derivedOverrides: false,   // may a player override a DERIVED stat? almost never
   dmDelegated: [],           // explicit DM fields delegated to players
+  familiarApproval: true,    // v26.100: does taking control of a familiar need the GM? (11mr)
 };
 // The build areas a GM can set independently, in the order the settings panel
 // shows them. Each is 'allow' | 'request' | 'deny', so a table can let players
@@ -11842,7 +11908,9 @@ function makeTargetingContext({
 // character are; a monster and a PC are not. `faction` overrides both.
 function targetsAreAllied(a, b) {
   if (!a || !b) return false;
-  if (a.faction && b.faction) return a.faction === b.faction;
+  // v26.102: a familiar's bond is not a faction (11mt)
+  const fa = allegianceFaction(a), fb = allegianceFaction(b);
+  if (fa && fb) return fa === fb;
   const side = (e) => (e.type === 'PC' || e.type === 'Familiar' ? 'party' : 'other');
   return side(a) === side(b);
 }
@@ -12892,10 +12960,13 @@ function partyRosterModel(state, { peerId, viewerId = null } = {}) {
   const init = state?.initiative;
   const currentId = init?.active ? init.entries?.[init.turn]?.entityId : null;
 
+  // v26.102: every party familiar, each nested under its owner; an unclaimed
+  // familiar is not party (CONTRACT 11mt)
   const members = Object.values(state?.entities || {})
-    .filter(e => e.type === 'PC' || (e.type === 'Familiar' && owned.has(e.id)));
+    .filter(e => e.type === 'PC' || (e.type === 'Familiar' && (owned.has(e.id) || familiarInParty(state, e.id))))
+    .sort((a, b) => (owned.has(b.id) - owned.has(a.id)) || a.name.localeCompare(b.name));
 
-  return members.map(e => {
+  return nestPartyMembers(state, members).map(({ entity: e, nestedUnder }) => {
     const here = tokensForEntityHere(state, e.id);
     const conditions = visibleConditionsFor(state, { viewerId: viewerId || claim.pc, targetId: e.id });
     return {
@@ -12903,6 +12974,7 @@ function partyRosterModel(state, { peerId, viewerId = null } = {}) {
       name: e.name,
       isYou: owned.has(e.id),
       isFamiliar: e.type === 'Familiar',
+      nestedUnder,
       isCurrentTurn: currentId === e.id,
       // a LIST, so a creature with two instances offers both
       tokens: here.map(t => ({ tokenId: t.id, x: t.x, y: t.y })),
@@ -12921,7 +12993,7 @@ function partyRosterModel(state, { peerId, viewerId = null } = {}) {
       canReposition: owned.has(e.id) && here.length > 0,
       canWhisper: !owned.has(e.id),
     };
-  }).sort((a, b) => (b.isYou - a.isYou) || a.name.localeCompare(b.name));
+  });
 }
 // One foe row, per TOKEN. Never per creature type: two goblins are two rows,
 // because a player who hurt one needs to say which.
@@ -12933,7 +13005,9 @@ function foeRosterModel(state, { viewerId = null, actorId = null, ownedIds = nul
   const rows = Object.values(state?.tokens || {})
     .filter(t => t.mapId === state.currentMapId)
     .map(t => ({ token: t, entity: state.entities?.[t.entityId] }))
-    .filter(({ entity }) => entity && entity.type !== 'PC' && !owned.has(entity.id))
+    // v26.102: a party familiar is not a foe; an unclaimed one is neutral (11mt)
+    .filter(({ entity }) => entity && entity.type !== 'PC' && !owned.has(entity.id)
+      && !(entity.type === 'Familiar' && familiarInParty(state, entity.id)))
     // v9.54: a token the viewer cannot see is OMITTED entirely. Showing a row
     // with the position blanked out still tells the player something is there.
     .filter(({ token, entity }) => {
@@ -12973,6 +13047,7 @@ function foeRosterModel(state, { viewerId = null, actorId = null, ownedIds = nul
       entityId: entity.id,
       name: sameName > 1 ? `${entity.name} ${n}` : entity.name,
       baseName: entity.name,
+      neutral: entity.type === 'Familiar',
       instance: n, instancesOfName: sameName,
       // a BAND, never a number: exact hit points are the table's to reveal
       health: hpBandLabel(entity),
@@ -14542,7 +14617,7 @@ function hostileWithin5Of(state, attackerId) {
     // disadvantage - both facts come from the condition services.
     if (!oe || isIncapacitated(oe)) return false;
     if (!conditionCanSee(attacker, oe)) return false;
-    const hostile = (oe.faction && attacker.faction) ? oe.faction !== attacker.faction : (oe.type === 'Monster') !== (attacker.type === 'Monster');
+    const hostile = areHostile(oe, attacker);   // v26.102 (11mt)
     return hostile && Math.hypot(t.x - at.x, t.y - at.y) / PX_PER_FOOT <= 5;
   });
 }
@@ -14640,7 +14715,7 @@ function opportunityProvokersFor(state, moverId, from, to, opts = {}) {
   for (const t of Object.values(state.tokens || {})) {
     const oe = state.entities?.[t.entityId];
     if (!oe || t.entityId === moverId || exclude.has(t.entityId)) continue;
-    const hostile = (oe.faction && mover.faction) ? oe.faction !== mover.faction : (oe.type === 'Monster') !== (mover.type === 'Monster');
+    const hostile = areHostile(oe, mover);   // v26.102 (11mt)
     if (!hostile) continue;
     if (!canTakeReaction(oe)) continue;
     if (isIncapacitated(oe)) continue;
@@ -15610,6 +15685,37 @@ function itemStatBoosts(e) {
 // temp effect, and every existing consumer of `tempEffects` picks it up. The
 // alternative, threading map state into `activeItemEffects`, would have changed
 // fifty call sites that have no business knowing where anyone is standing.
+// v26.102: the GM roster's type line. A familiar read "NPC" (the fallback for
+// every type that was not a PC or a Monster); it now says whose it is. (11mt)
+function rosterTypeLabel(state, e) {
+  if (!e) return '';
+  if (e.type === 'PC') return `L${e.level} ${e.class || ''}`;
+  if (e.type === 'Monster') return (e.cr != null && e.cr !== '') ? `CR ${e.cr}` : 'Monster';
+  if (e.type === 'Familiar') {
+    const owner = state?.entities?.[familiarOwnerPcId(state, e.id)];
+    return owner ? `Familiar of ${owner.name}` : 'Familiar, unclaimed';
+  }
+  return e.role || 'NPC';
+}
+// v26.102: the faction a creature FIGHTS for. A familiar's `faction` holds its
+// bond, the master's name ("Bonded to"), which is not a side: compared as a
+// faction it made a familiar the enemy of every creature with a faction, its
+// fellow familiars included. A familiar fights as a party member with no
+// faction of its own, like a PC. The stored field is unchanged. (CONTRACT 11mt)
+function allegianceFaction(e) {
+  if (!e || e.type === 'Familiar') return '';
+  return e.faction || '';
+}
+// Are these two creatures enemies? THE hostility test: opportunity attacks,
+// ranged-in-melee, Sneak Attack's adjacent enemy, a move's provokers, a drain's
+// friendly target. Both with a faction: different factions. Otherwise a
+// Monster is hostile to everything that is not a Monster. (11mt)
+function areHostile(a, b) {
+  if (!a || !b) return false;
+  const fa = allegianceFaction(a), fb = allegianceFaction(b);
+  if (fa && fb) return fa !== fb;
+  return (a.type === 'Monster') !== (b.type === 'Monster');
+}
 // v13.4: there was no shared allegiance predicate - the faction comparison was
 // inlined wherever it was needed. PCs and Familiars count as one side; anything
 // else compares by `faction`, and two creatures with no faction set are treated
@@ -15617,7 +15723,7 @@ function itemStatBoosts(e) {
 // its banner refuse the party.
 function sameSide(a, b) {
   if (!a || !b) return false;
-  const side = (e) => (e.type === 'PC' || e.type === 'Familiar' ? 'party' : (e.faction || null));
+  const side = (e) => (e.type === 'PC' || e.type === 'Familiar' ? 'party' : (allegianceFaction(e) || null));
   const sa = side(a), sb = side(b);
   if (sa == null && sb == null) return true;
   return sa === sb;
@@ -16393,7 +16499,7 @@ function prepareMove(state, req = {}) {
   let collision = { blockedBy: null, sharedWith: [] };
   for (const b of blockers) {
     const oe = state.entities[b.entityId];
-    const hostile = (oe.faction && ent.faction) ? oe.faction !== ent.faction : (oe.type === 'Monster') !== (ent.type === 'Monster');
+    const hostile = areHostile(oe, ent);   // v26.102 (11mt)
     if (!canEndInSpace(ent, oe)) {
       // ending in an occupied space needs a big size difference
       if (!isForced && !isTeleport) {
@@ -16502,7 +16608,7 @@ function prepareMove(state, req = {}) {
     const leftReachTokens = others.filter(t => {
       const oe = state.entities?.[t.entityId];
       if (!oe) return false;
-      const hostile = (oe.faction && ent.faction) ? oe.faction !== ent.faction : (oe.type === 'Monster') !== (ent.type === 'Monster');
+      const hostile = areHostile(oe, ent);   // v26.102 (11mt)
       if (!hostile) return false;
       const reachPx = grappleReachFt(oe) * PX_PER_FOOT;
       return Math.hypot(t.x - from.x, t.y - from.y) <= reachPx && Math.hypot(t.x - dest.x, t.y - dest.y) > reachPx;
@@ -17017,6 +17123,12 @@ function migrateState(raw) {
   if (!Array.isArray(state.table.worlds)) state.table.worlds = ['dnd', 'bnb'];
   // v8.82: every table declares its ruleset; legacy saves migrate to 2014.
   if (!state.table.rulesVersion) state.table.rulesVersion = 'dnd5e-2014';
+  // v26.100: "Familiar control requires GM approval" is on unless a save
+  // turned it off; anything but a boolean is read as on (CONTRACT 11mr)
+  if (raw.playerPermissions && typeof raw.playerPermissions === 'object') {
+    state.playerPermissions = { ...raw.playerPermissions,
+      familiarApproval: raw.playerPermissions.familiarApproval !== false };
+  }
 
   // Ensure entities object
   state.entities = state.entities || {};
@@ -19384,6 +19496,7 @@ function reducerCore(state, action) {
       const label = (k, v) => {
         if (k === 'buildEditing') return `sheet editing ${v ? 'on' : 'off'}`;
         if (k === 'derivedOverrides') return `derived overrides ${v ? 'on' : 'off'}`;
+        if (k === 'familiarApproval') return `familiar control ${v ? 'needs your approval' : 'is free'}`;
         return `${PLAYER_PERM_LABELS[k] || k}: ${v}`;
       };
       const changed = Object.entries(action.patch || {}).map(([k, v]) => label(k, v)).join(', ');
@@ -21409,7 +21522,13 @@ function reducerCore(state, action) {
       if (fromPeerId && fvpp[fromPeerId] && fromPeerId !== toPeerId) { fvpp[toPeerId] = fvpp[fromPeerId]; delete fvpp[fromPeerId]; }
       const reminders = { ...(state.reminders || {}) };
       if (fromPeerId && reminders[fromPeerId] && fromPeerId !== toPeerId) { reminders[toPeerId] = reminders[fromPeerId]; delete reminders[fromPeerId]; }
-      return { ...state, claims, entities, forcedViewPerPeer: fvpp, reminders };
+      // v26.101: the player's requests come with them. They are filed under
+      // the peer id, which changes on every reconnect, so a waiting request
+      // vanished from the player's view and an approval landed on the old id
+      // (a familiar handed to nobody). Every kind, one place. (CONTRACT 11ms)
+      const pendingRequests = rekeyRequests(state.pendingRequests, fromPeerId, toPeerId);
+      return { ...state, claims, entities, forcedViewPerPeer: fvpp, reminders,
+        ...(pendingRequests !== state.pendingRequests ? { pendingRequests } : {}) };
     }
 
     // v4: DM kicks a peer. Clears their claim and any per-peer overlays.
@@ -25882,7 +26001,7 @@ function EntitySidebar({ state, dispatch, onNewEntity, onSelectEntity, selectedE
                   <div className="entity-info">
                     <div className="entity-name">{e.name}</div>
                     <div className="entity-meta">
-                      <span className="mono">{e.type === 'PC' ? `L${e.level} ${e.class||''}` : e.type === 'Monster' ? (e.cr != null && e.cr !== '' ? `CR ${e.cr}` : 'Monster') : e.role || 'NPC'}</span>
+                      <span className="mono">{rosterTypeLabel(state, e)}</span>
                       <span className={`entity-hp ${hpClass} mono`}>{e.hp.current}/{e.hp.max}{e.tempHp > 0 && <span className="temp-hp-badge" title="Temporary HP">+{e.tempHp}</span>}</span>
                       <span className="mono" style={{ color: 'var(--ink-mute)' }}>AC {e.ac}</span>
                     </div>
@@ -29575,6 +29694,23 @@ function SettingsModal({ settings, onChange, onClose, mode, mapScale, onMapScale
               )}
               <div className="settings-hint">
                 &quot;Ask&quot; sends the change to you as a request rather than refusing it.
+              </div>
+            </div>
+          )}
+          {/* v26.100: beside the other player permissions, saved with the
+              session (CONTRACT 11mr) */}
+          {mode === 'dm' && perms && onPermsChange && (
+            <div className="settings-section">
+              <label className="settings-label">Familiars</label>
+              <label className="toggle-row">
+                <input type="checkbox" checked={perms.familiarApproval !== false}
+                  onChange={(e) => onPermsChange({ familiarApproval: e.target.checked })} />
+                <span>Familiar control requires GM approval</span>
+              </label>
+              <div className="settings-hint">
+                {perms.familiarApproval !== false
+                  ? 'A player who asks for a familiar waits for you to approve or deny it.'
+                  : 'A player takes a familiar at once. It must still be revealed, controlled by nobody, and the player must have a character.'}
               </div>
             </div>
           )}
@@ -33639,7 +33775,7 @@ function drainHealTarget(state, attackerId, drain, rangeFt = 30) {
   const attacker = state?.entities?.[attackerId];
   const tok = Object.values(state?.tokens || {}).find(t => t.entityId === attackerId);
   if (!attacker || !tok) return attackerId;
-  const isFoe = (e) => (e.type === 'Monster') !== (attacker.type === 'Monster');
+  const isFoe = (e) => areHostile(e, attacker);   // v26.102 (11mt)
   const reach = rangeFt * (typeof PX_PER_FOOT !== 'undefined' ? PX_PER_FOOT : 10);
   let best = null;
   for (const t of Object.values(state.tokens || {})) {
@@ -45749,8 +45885,11 @@ function PartySidebar({ onUseItem = null, state, claimedEntityId, ownedFamiliarI
   // Party members on the current map, PLUS the player's own PC/familiars even
   // if they aren't placed yet (so they can be dragged onto the map to request
   // placement from the DM).
-  const partyMembers = Object.values(state.entities)
-    .filter(e => (e.type === 'PC' || e.type === 'Familiar') && (entityIdsOnMap.has(e.id) || isOwnedId(e.id)))
+  // v26.102: a familiar is shown only if it is the party's, nested under its
+  // owner; an unclaimed one is a neutral creature, not a party member (11mt)
+  const partyMembers0 = Object.values(state.entities)
+    .filter(e => (e.type === 'PC' || (e.type === 'Familiar' && (isOwnedId(e.id) || familiarInParty(state, e.id))))
+      && (entityIdsOnMap.has(e.id) || isOwnedId(e.id)))
     // Maintain DM-set order for stable presentation
     .sort((a, b) => {
       const order = state.entityOrder || [];
@@ -45761,6 +45900,9 @@ function PartySidebar({ onUseItem = null, state, claimedEntityId, ownedFamiliarI
       if (bi === -1) return -1;
       return ai - bi;
     });
+  const nested = nestPartyMembers(state, partyMembers0);
+  const partyMembers = nested.map(n => n.entity);
+  const nestedUnder = new Map(nested.map(n => [n.entity.id, n.nestedUnder]));
 
   // v11.4: the left sidebar gets a tab strip, matching the right dock. It was a
   // fixed party list, so a player checking what they were carrying had to open
@@ -45804,7 +45946,7 @@ function PartySidebar({ onUseItem = null, state, claimedEntityId, ownedFamiliarI
             return (
               <div
                 key={e.id}
-                className={`party-card ${isYou ? 'you' : ''} ${isDown ? 'down' : ''} ${isFamiliar ? 'familiar-card' : ''} ${isYou ? 'draggable' : ''} ${isYou && !onMap ? 'offmap' : ''}`}
+                className={`party-card ${isYou ? 'you' : ''} ${isDown ? 'down' : ''} ${isFamiliar ? 'familiar-card' : ''} ${nestedUnder.get(e.id) ? 'nested' : ''} ${isYou ? 'draggable' : ''} ${isYou && !onMap ? 'offmap' : ''}`}
                 draggable={isYou}
                 onDragStart={isYou ? (ev) => {
                   ev.dataTransfer.setData('text/entity-id', e.id);
@@ -46678,7 +46820,7 @@ function PlayerPartyPanel({ state, peerId, viewerId = null, activeActorId = null
           aria-selected={activeActorId === r.entityId}
           aria-label={`${r.name}${r.isYou ? ', yours' : ''}${r.isCurrentTurn ? ', taking its turn' : ''}${r.onMap ? '' : ', not on this map'}`}
           tabIndex={i === roving.index ? 0 : -1}
-          className={`roster-row ${r.isYou ? 'you' : ''} ${r.isCurrentTurn ? 'current' : ''} ${r.hp.down ? 'down' : ''}`}
+          className={`roster-row ${r.isYou ? 'you' : ''} ${r.isCurrentTurn ? 'current' : ''} ${r.hp.down ? 'down' : ''} ${r.nestedUnder ? 'nested' : ''}`}
         >
           <button className="roster-main" onClick={() => onSelectActor?.(r.entityId)}
             title={r.isYou ? `Act as ${r.name}` : `Look at ${r.name}`}>
@@ -47122,13 +47264,13 @@ function PlayerFoesPanel({ state, currentMapId, ownedEntityIds, peerId, viewerId
         return (
           <div key={r.tokenId}
             role="option" aria-selected={!!chosen}
-            aria-label={`${r.name}, ${r.health}${r.distFt != null ? `, ${r.distFt} feet away` : ''}${r.cover !== 'none' ? `, ${r.cover} cover` : ''}`}
+            aria-label={`${r.name}${r.neutral ? ', neutral' : ''}, ${r.health}${r.distFt != null ? `, ${r.distFt} feet away` : ''}${r.cover !== 'none' ? `, ${r.cover} cover` : ''}`}
             tabIndex={i === roving.index ? 0 : -1}
             className={`roster-row foe ${chosen ? 'target' : ''} ${verdict && !verdict.valid ? 'invalid' : ''}`}
           >
             <button className="roster-main" onClick={() => onInspect?.(r.tokenId)}
               title={`Inspect ${r.name}`}>
-              <span className="roster-name">{r.name}</span>
+              <span className="roster-name">{r.name}{r.neutral && <span className="roster-tag">neutral</span>}</span>
               <span className="roster-meta">
                 <span className="mono">{r.health}</span>
                 {r.distFt != null && <span className="mono">{r.distFt} ft</span>}
@@ -49669,7 +49811,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
       payload: { entityId, playerName },
       peerId: myPeerId,
     });
-    toast('Asked the GM for control of the familiar', 'info');
+    toast(familiarApprovalRequired(state) ? 'Asked the GM for control of the familiar' : 'Taking control of the familiar', 'info');
   });
 
   const unclaimFamiliar = (entityId) => {
@@ -50269,7 +50411,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
 
                   {availableFamiliars.length > 0 && (
                     <>
-                      <label>Familiars <span className="settings-label-sub">- the GM approves each</span></label>
+                      <label>Familiars <span className="settings-label-sub">{familiarApprovalRequired(state) ? '- the GM approves each' : '- yours to take'}</span></label>
                       <div className="u-stack">
                         {availableFamiliars.map(e => {
                           const asked = liveFamiliarRequest(state, myPeerId, e.id);
@@ -50296,7 +50438,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
                                 Familiar {e.faction ? `· bonded to ${e.faction}` : ''}
                               </div>
                             </div>
-                            <button className="btn sm">Ask the GM</button>
+                            <button className="btn sm">{familiarApprovalRequired(state) ? 'Ask the GM' : 'Take control'}</button>
                           </div>
                           );
                         })}
@@ -52003,8 +52145,9 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         const acts = hostFamiliarClaimActions(curr, peerId, action.payload,
           { playerName: curr.claims?.[peerId]?.playerName || name0 });
         acts.forEach(dispatch);
-        if (name0 && curr.claims?.[peerId] && acts.some(a => a.type === 'REQUEST_ADD')) dispatch({ type: 'SET_PLAYER_NAME', peerId, playerName: name0 });
+        if (name0 && curr.claims?.[peerId] && acts.some(a => a.type === 'REQUEST_ADD' || a.type === 'CLAIM_FAMILIAR')) dispatch({ type: 'SET_PLAYER_NAME', peerId, playerName: name0 });
         if (acts.some(a => a.type === 'REQUEST_ADD')) toast(`${acts[0].request.playerName} asks to control ${acts[0].request.payload.entityName}`, 'info');
+        if (acts.some(a => a.type === 'CLAIM_FAMILIAR')) toast(acts[1].message.text, 'info');
         if (acts.length) pushSoon();
         break;
       }

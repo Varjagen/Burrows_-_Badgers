@@ -3,6 +3,52 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.102 - familiars are party, never foes
+
+### Fixed
+- **Familiars were listed under Foes.** The Foes panel left out only PCs and
+  the player's own creatures, so another player's familiar and an unclaimed
+  one were listed as foes. A party familiar (bonded to a character, or
+  controlled by a player) is no longer listed there; an unclaimed familiar
+  the player can see is listed with a "neutral" tag. (CONTRACT 11mt)
+- **Familiars sit under their owner in the party lists.** The party sidebar
+  showed every familiar flat, unclaimed ones too, and the phone's party list
+  showed only the player's own. Both now list each character with its
+  familiars nested under it, and leave out unclaimed familiars. (11mt)
+- **Two familiars with different masters were enemies.** A familiar's
+  "Bonded to" name is stored in its faction field, and five rules compared
+  faction text, so familiars of different masters drew opportunity attacks
+  from each other, imposed ranged-in-melee disadvantage on each other and
+  failed ally targeting, and a familiar was hostile to any NPC with a
+  faction. One helper now decides hostility for all of them, and a
+  familiar's bond is not read as a side. Saved sessions are unchanged. (11mt)
+- **The GM roster called a familiar "NPC".** It now reads "Familiar of
+  Bram" or "Familiar, unclaimed". (11mt)
+
+## v26.101 - requests survive a reconnect
+
+### Fixed
+- **A player's requests vanished when they reconnected.** Requests are
+  filed under the player's connection, and a reconnect opens a new one.
+  The claim, familiar bonds, forced view and reminders moved to the new
+  connection; requests did not. A waiting question, familiar ask, token
+  placement or level-up disappeared from the player's view, and the GM's
+  approval landed on the old connection: an approved familiar went to
+  nobody. Every request of every kind now moves with the player, waiting
+  or answered. (CONTRACT 11ms)
+
+## v26.100 - familiar control: free or approved
+
+### Added
+- **"Familiar control requires GM approval".** A table setting in
+  Settings, Gameplay, under the player sheet permissions. On by default:
+  a player's ask for a familiar waits for the GM. Off: the player takes it
+  at once, and the GM is told in a whisper. Either way the host checks
+  first that the familiar is revealed, that nobody controls it, and that
+  the player has claimed a character. The player's button says "Ask the
+  GM" or "Take control" to match. The setting is saved with the session,
+  goes with an export, and an older save loads with it on. (CONTRACT 11mr)
+
 ## v26.99 - the GM approves familiar control
 
 ### Fixed
