@@ -308,6 +308,96 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mw. The GM's quick cast and a player's cast_spell on the one cast (v26.105)
+
+**What was wrong.** After 11mv two routes still resolved spells their own
+way. The GM's quick cast (`applyCastAt`, the token menu, the sheet's "needs
+a target" and a released readied spell) and the host's `cast_spell`
+handler each dispatched `SPELL_CAST` with no creatures, to pay, and then
+rolled the attack, the save and the outcome themselves, one click at a
+time. Read against the rules engine, they differed as listed below.
+
+**The rule now.**
+- `castPartRequests({ casterId, spellId, parts, continuationId, mintId,
+  base })` turns the creatures picked, `parts: [{ only, targetIds }]`, into
+  `SPELL_CAST` requests: the first pays and mints the transaction, the
+  others continue it (part key `only@ids`). `normalizeCastParts(spell,
+  parts)` first merges them to one entry per part the spell has: a spell
+  without `separateTargets` has one part, so a client cannot name a part
+  twice or split one part's creatures to pass its target cap.
+- `dmCastActions(state, { casterId, spellId, parts, continuationId,
+  metamagic })` validates the first request against the GM's state and
+  returns the actions; `applyCastAt(casterId, spellId, parts,
+  continuationId, metamagic)` dispatches them. `dmCastRequest` takes
+  `targetIds` (one `targetEntityId` still works).
+- `playerCastActions(state, peerId, payload)` does the same for the host:
+  null for a message that is not the sender's to send (dropped silently, as
+  before), else `{ ok, explanation, actions }`. The payload is `{ casterId,
+  spellId, parts, castAtLevel }`; the old `{ targetEntityId, only }` still
+  works. The transaction id is minted by the host.
+- Picking creatures on the map: `castTargetingPick(ct, entityId)` and
+  `castTargetingClose(ct)` return `{ next, send }`; nothing is cast until
+  the last part is closed, so Cancel spends nothing. The banner shows "Cast
+  now" (or "Next part") once one creature is picked.
+  `spellAllowsRepeatTargets(spell)`: darts, beams and rays (a damage spell
+  with several targets and no heal or effect part) may pick one creature
+  more than once; `repeatTargets` on the spell says so outright.
+- `targetOverride` on a GM request skips the range and sight check (rule
+  6: the GM's pick stands). A player's later part is checked as the first
+  is: a continuation returned before the target check.
+- `resolveTargetedSpellCast` applies a no-roll condition, speed change or
+  advantage through `SPELL_DIRECT_APPLY` (11mv), queues its cinematics
+  behind one already running, and reveals a hidden caster whose spell
+  attacks, as `ATTACK_SET` does. `SPELL_CAST` logs "casts" once per cast,
+  not once per part.
+- `enforceCastSlot` (a player's summon or placed area) decides on this
+  cast's own check. It read `lastCastResult` straight after dispatching,
+  which was still the PREVIOUS cast's result. The host's 8-second
+  multi-part session is gone.
+
+**Corrections** (behaviour changes, each tested):
+1. A save that deals nothing on a success (`half: false`) no longer
+   halves: the quick cast and `cast_spell` always set `saveForHalf`.
+2. Vampiric Touch heals its caster on both paths (`drainToCasterId`).
+3. A player's spell attacks name their cast (`castTx`), so Empowered
+   Spell covers the cast's later targets.
+4. A condition behind a save (Hold Person) goes through the save
+   cinematic, where Legendary Resistance is offered, instead of an
+   instant roll.
+5. A heal logs "X regains N HP (dice)".
+6. The host checks a player's creatures for range and sight; the GM's
+   pick is not checked.
+7. A spell's roll modifiers (Bless) apply on the quick cast.
+8. Mage Armor, Aid and the other spells with their own resolver land on
+   the creature picked: they were given no creatures and fell back to the
+   caster.
+9. A player's cast at several creatures spends one slot: the host
+   continued a transaction only for a separate-target part, so each
+   creature was a new cast.
+10. Darts, beams and rays picked at one creature hit it each time.
+11. A no-save condition from a targeted cast (the sheet too) keeps its
+    timer and its source, and a speed or advantage change with no
+    condition lands; it toggled the bare condition and dropped the rest.
+12. One "casts" line per cast.
+13. A player's summon or area is refused on its own slot check, not the
+    last cast's.
+14. A later part's cinematic waits in the queue instead of replacing the
+    first.
+15. A hidden caster whose spell attacks is revealed on every path.
+
+**Not changed.** The cinematic itself, the area screen, the zone a spell
+leaves. Five helpers the two old paths used now have no live caller
+(REMAINING-ISSUES).
+
+**Tests.** `tests/legacy-cast-paths.test.js` (29), the GM banner's "Cast now" among them. Proved by breaking:
+the direct-apply route (11), the continuation's target check, the part
+merge, the once-per-cast line (12), `targetOverride` (6), the repeat rule
+(10), the part filter, the queue (14) and the reveal (15) each fail their
+tests when undone. The other corrections are contrasts with code that is
+deleted; their tests guard the new path.
+
+---
+
 ## 11mv. One spell resolver (v26.104)
 
 **What was wrong.** Four routes resolved a spell's effect on creatures:

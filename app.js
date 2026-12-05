@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.104";
+const APP_VERSION = "26.105";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -21177,7 +21177,10 @@ function reducerCore(state, action) {
       // `ECONOMY_CAST_SPELL` was the only thing that ever reported a cast, and
       // nothing dispatched it. Added before the resolver branch so every return
       // path below carries it. (CONTRACT 11ie)
-      {
+      // v26.105: once per cast. A later part of the same cast (another
+      // creature, the heal of a spell that also harms) is not a second
+      // casting, and said so in the log. (CONTRACT 11mw)
+      if (!res.reused) {
         const sp = res.plan?.scaledSpell || null;
         const name = sp?.name || 'a spell';
         const lvl = Number(res.plan?.castLevel) || 0;
@@ -21260,7 +21263,8 @@ function reducerCore(state, action) {
         }
       }
       if (targetIds.length) {
-        const resolved = resolveTargetedSpellCast(out, { ...res.plan, targetIds });
+        const resolved = resolveTargetedSpellCast(out, { ...res.plan, targetIds,
+          only: SPELL_PARTS.includes(action.request?.only) ? action.request.only : null });   // v26.105 (11mw)
         out = resolved.state;
       }
       return { ...out, lastCastResult: { ok: true, plan: res.plan, audit: res.audit, reused: !!res.reused } };
@@ -30756,15 +30760,115 @@ function readiedReleaseMode(spell) {
   return 'target';
 }
 // v26.38: the request the DM's cast path sends for one target (CONTRACT 11kg)
-function dmCastRequest({ casterId, spellId, targetEntityId, only = null, continuationId = null, metamagic = null }) {
+function dmCastRequest({ casterId, spellId, targetEntityId = null, targetIds = null, only = null, continuationId = null, metamagic = null }) {
   // v26.60: the DM's Metamagic choice rides on the cast that pays; a
   // continuation inherits the transaction's own (CONTRACT 11lc)
+  // v26.105: the creatures picked ride on the request, so the reducer
+  // resolves them through the one resolver; one id still works (11mw)
+  const ids = Array.isArray(targetIds) ? targetIds : (targetEntityId ? [targetEntityId] : []);
+  const [request] = castPartRequests({ casterId, spellId, parts: [{ only, targetIds: ids }], continuationId,
+    base: { isDM: true, targetOverride: true }, keepEmpty: true });
   const mm = continuationId ? [] : normalizeMetamagic(metamagic?.key ? [metamagic.key] : metamagic);
-  return { casterId, spellId, isDM: true,
-    part: continuationId ? `${only || '_'}@${targetEntityId}` : (only || null),
-    transactionId: continuationId || undefined,
-    mintTransactionId: continuationId ? undefined : uid('cast_'),
-    ...(mm.length ? { metamagic: mm, metamagicTargets: [...(metamagic?.ids || [])] } : {}) };
+  return { ...request, ...(mm.length ? { metamagic: mm, metamagicTargets: [...(metamagic?.ids || [])] } : {}) };
+}
+// v26.105: the SPELL_CAST requests for one cast whose creatures were picked
+// on the map: one request per part of the spell (`separateTargets` puts its
+// damage, heal and effect on different creatures), each naming every creature
+// picked for that part. The first pays and mints the transaction; the others
+// continue it. The GM's quick cast and a player's `cast_spell` both build
+// their requests here, so neither rolls anything itself. (CONTRACT 11mw)
+// v26.105: the parts a cast may name, merged: one entry per part the spell
+// really has, so a client cannot name one part twice to resolve it twice, or
+// split one part's creatures across two entries to pass its target cap. A
+// spell without separate targets has one part, named null. (CONTRACT 11mw)
+function normalizeCastParts(spell, parts) {
+  const list = Array.isArray(parts) ? parts : [];
+  const idsOf = (p) => (Array.isArray(p?.targetIds) ? p.targetIds : []);
+  if (!spell?.separateTargets) return [{ only: null, targetIds: list.flatMap(idsOf) }];
+  const real = spellEffectParts(spell);
+  return real.map(only => ({ only, targetIds: list.filter(p => p?.only === only).flatMap(idsOf) }))
+    .filter(p => p.targetIds.length);
+}
+function castPartRequests({ casterId, spellId, parts, continuationId = null, mintId = null, base = {}, keepEmpty = false }) {
+  const list = (Array.isArray(parts) ? parts : []).map(p => ({
+    only: SPELL_PARTS.includes(p?.only) ? p.only : null,
+    targetIds: (Array.isArray(p?.targetIds) ? p.targetIds : []).filter(id => typeof id === 'string' && id).slice(0, 20),
+  })).filter(p => keepEmpty || p.targetIds.length).slice(0, SPELL_PARTS.length);
+  const tx = continuationId || mintId || uid('cast_');
+  return list.map((p, i) => {
+    const cont = !!continuationId || i > 0;
+    return { ...base, casterId, spellId, targetIds: p.targetIds, only: p.only,
+      part: cont ? `${p.only || '_'}@${p.targetIds.join(',')}` : (p.only || null),
+      ...(cont ? { transactionId: tx } : { mintTransactionId: tx }) };
+  });
+}
+// v26.105: the GM's quick cast, as the actions it dispatches: validated
+// against the state the GM sees, then one SPELL_CAST per part. Returns
+// { ok, explanation, transactionId, actions }. (CONTRACT 11mw)
+function dmCastActions(state, { casterId, spellId, parts, continuationId = null, metamagic = null }) {
+  const spell = (state?.entities?.[casterId]?.spellbook || []).find(s => s.id === spellId || s.name === spellId);
+  const reqs = castPartRequests({ casterId, spellId, parts: normalizeCastParts(spell, parts), continuationId, base: { isDM: true, targetOverride: true } });
+  if (!reqs.length) return { ok: false, explanation: 'Pick a creature first.', transactionId: null, actions: [] };
+  const mm = continuationId ? [] : normalizeMetamagic(metamagic?.key ? [metamagic.key] : metamagic);
+  if (mm.length) reqs[0] = { ...reqs[0], metamagic: mm, metamagicTargets: [...(metamagic?.ids || [])] };
+  const check = prepareSpellCast(state, reqs[0]);
+  if (!check.ok) return { ok: false, explanation: check.explanation, transactionId: null, actions: [] };
+  return { ok: true, explanation: '', transactionId: check.plan.transactionId,
+    actions: reqs.map(request => ({ type: 'SPELL_CAST', request })) };
+}
+// v26.105: a player's `cast_spell`, as the actions the host dispatches.
+// null when the message is not theirs to send (another's caster, an unknown
+// spell, an area spell, no creature): the host drops it silently, as before.
+// Otherwise { ok, explanation, actions }. (CONTRACT 11mw)
+function playerCastActions(state, peerId, payload) {
+  const p = payload || {};
+  const { casterId, spellId } = p;
+  if (!ownedByPeer(state, peerId).has(casterId)) return null;
+  const caster = state.entities?.[casterId];
+  const spell = (caster?.spellbook || []).find(s => s.id === spellId);
+  if (!caster || !spell) return null;
+  if ((spell.area?.shape || 'none') !== 'none' && Number(spell.area?.size) > 0) return null; // area casts are DM-resolved
+  const parts = Array.isArray(p.parts) ? p.parts : [{ only: p.only, targetIds: [p.targetEntityId] }];
+  const reqs = castPartRequests({ casterId, spellId, parts: normalizeCastParts(spell, parts),
+    base: { actorPeerId: peerId, isDM: false, ...(Number(p.castAtLevel) > 0 ? { castAtLevel: Number(p.castAtLevel) } : {}) } });
+  if (!reqs.length) return null;
+  const check = prepareSpellCast(state, reqs[0]);
+  if (!check.ok) return { ok: false, explanation: check.explanation, actions: [] };
+  return { ok: true, explanation: '', transactionId: check.plan.transactionId,
+    actions: reqs.map(request => ({ type: 'SPELL_CAST', request })) };
+}
+// v26.105: may one creature be picked more than once? Darts, beams and rays
+// (a damage spell with several attacks and nothing else), yes: three darts
+// may all strike one goblin. A blessing or a hold, no. `repeatTargets` on the
+// spell says so outright. (CONTRACT 11mw)
+function spellAllowsRepeatTargets(spell) {
+  if (!spell) return false;
+  if (typeof spell.repeatTargets === 'boolean') return spell.repeatTargets;
+  if (spell.twinned) return false;
+  return !!spell.dmg?.on && !spell.heal?.on && !spellEffectParts(spell).includes('effect')
+    && (Number(spell.targets) || 1) > 1 && (spell.area?.shape || 'none') === 'none';
+}
+// v26.105: one click while picking creatures for a cast. `ct` is the picking
+// state: { parts, partIdx, targets, hit, done, repeat }. Nothing is cast per
+// click any more; returns { next, send }: the picking state to keep, or null
+// once the last part is closed, and then `send`, the parts to cast as
+// [{ only, targetIds }]. (CONTRACT 11mw)
+function castTargetingPick(ct, entityId) {
+  if (!ct || !entityId) return { next: ct || null, send: null };
+  if (!ct.repeat && (ct.hit || []).includes(entityId)) return { next: ct, send: null };
+  const hit = [...(ct.hit || []), entityId];
+  if (hit.length < (ct.targets || 1)) return { next: { ...ct, hit }, send: null };
+  return castTargetingClose({ ...ct, hit });
+}
+// Close the part being picked (all its creatures chosen, or "Done picking"
+// with fewer). Returns the same { next, send } as a click.
+function castTargetingClose(ct) {
+  if (!ct) return { next: null, send: null };
+  const parts = (ct.parts && ct.parts.length) ? ct.parts : [null];
+  const idx = ct.partIdx || 0;
+  const done = [...(ct.done || []), ...((ct.hit || []).length ? [{ only: parts[idx] || null, targetIds: ct.hit }] : [])];
+  if (idx + 1 < parts.length) return { next: { ...ct, hit: [], partIdx: idx + 1, done }, send: null };
+  return { next: null, send: done };
 }
 // v26.71: does this spell harm the creatures it targets? Damage, a
 // condition, recurring damage, a slowing or a disadvantage, or a penalty
@@ -30821,6 +30925,13 @@ function prepareSpellCast(state, req = {}) {
     const partsUsed = (prior.partsUsed || []).slice();
     const partKey = req.part == null ? '_' : String(req.part);
     if (partsUsed.includes(partKey)) return fail('part-already-resolved', 'That part of the spell has already been resolved.');
+    // v26.105: a later part's creatures are checked as the first part's are.
+    // A continuation returned before the target check, so a player's second
+    // part reached any creature on the map. (CONTRACT 11mw)
+    if (!req.override && !(req.isDM && req.targetOverride) && Array.isArray(req.targetIds) && req.targetIds.length) {
+      const bad = spellTargetProblem(state, req.casterId, spell, req.targetIds, Number(prior.castLevel) || Number(spell.level) || 0);
+      if (bad) return fail('target-invalid', bad);
+    }
     step('reuse-transaction', req.transactionId);
     return {
       ok: true, reason: null, explanation: '', reused: true,
@@ -30897,7 +31008,9 @@ function prepareSpellCast(state, req = {}) {
   // slot was spent and the spell resolved. A GM override skips it, as it
   // skips the requirements. A creature with no token on this map (a cast
   // from a sheet, off the map) has no geometry to judge. (CONTRACT 11ln)
-  if (!req.override && Array.isArray(req.targetIds) && req.targetIds.length) {
+  // v26.105: `targetOverride` is the GM's own pick on the map, which the GM
+  // may place anywhere (rule 6); honoured for the GM only. (CONTRACT 11mw)
+  if (!req.override && !(req.isDM && req.targetOverride) && Array.isArray(req.targetIds) && req.targetIds.length) {
     const bad = spellTargetProblem(state, req.casterId, spell, req.targetIds, Number(req.castAtLevel) || Number(spell.level) || 0);
     if (bad) return fail('target-invalid', bad);
     step('targets', req.targetIds.length);
@@ -31095,11 +31208,27 @@ function resolveSpell(state, { casterId, spell, scaledSpell = null, area = null,
   }
   return { proposals, shielded };
 }
+// v26.105: one part of a spell whose parts land on different creatures
+// (`separateTargets`: the damage on one, the heal on another). The other
+// parts are switched off; roll modifiers travel with the effect part, or with
+// the first part when the spell has no effect part. (CONTRACT 11mw)
+const SPELL_PARTS = ['damage', 'heal', 'effect'];
+function spellPartOnly(spell, only) {
+  if (!spell || !SPELL_PARTS.includes(only)) return spell;
+  const parts = spellEffectParts(spell);
+  const keepMods = only === 'effect' || (!parts.includes('effect') && parts[0] === only);
+  return { ...spell,
+    dmg: only === 'damage' ? spell.dmg : { ...(spell.dmg || {}), on: false },
+    heal: only === 'heal' ? spell.heal : { ...(spell.heal || {}), on: false },
+    effect: only === 'effect' ? spell.effect : { ...(spell.effect || {}), on: false },
+    ...(keepMods ? {} : { modifiers: [] }) };
+}
 function resolveTargetedSpellCast(state, plan) {
   const caster = state?.entities?.[plan?.casterId];
   // `scaledSpell` is the plan's own field: the spell AT THE CAST LEVEL, so an
   // upcast resolves with its scaled dice rather than the base spell's.
-  const spell = plan?.scaledSpell || plan?.spell;
+  // v26.105: `plan.only` names one part of a separate-target spell (11mw)
+  const spell = spellPartOnly(plan?.scaledSpell || plan?.spell, plan?.only);
   let ids = Array.isArray(plan?.targetIds) ? plan.targetIds.filter(Boolean) : [];
   if (!caster || !spell || !ids.length) return { state, queue: [], direct: [] };
 
@@ -31226,10 +31355,13 @@ function resolveTargetedSpellCast(state, plan) {
         senderId: 'system', senderName: '\u271A Healing',
         text: `${who} is ${d.healBlocked} and cannot be healed by ${d.spellName || 'that spell'}.` }] };
     }
-    if (d.condition) {
-      // `ENTITY_TOGGLE_CONDITION` is the central path; `on: true` adds
-      out = reducer(out, { type: 'ENTITY_TOGGLE_CONDITION', id: d.targetId,
-        condition: d.condition, on: true });
+    // v26.105: the condition, its timer and its source, or a speed change or
+    // advantage with no condition, through the same case the area screen's
+    // "apply" uses. This toggled the bare condition: no timer, no source,
+    // and a speed change or advantage was dropped. (CONTRACT 11mw)
+    if (d.condition || d.speedDelta || ['adv', 'disadv'].includes(d.attackAdv) || ['adv', 'disadv'].includes(d.saveAdv)) {
+      out = reducer(out, { type: 'SPELL_DIRECT_APPLY', entityId: d.targetId,
+        direct: { ...d, heal: 0 }, spell, casterId: plan.casterId || null });
     }
   }
   // v24.5: a spell's declarative `modifiers` block, instantiated. The generic
@@ -31262,9 +31394,17 @@ function resolveTargetedSpellCast(state, plan) {
   }
   // the first cinematic becomes active; the rest wait their turn, resolved one
   // at a time exactly as the area-spell queue does
+  // v26.105: behind a cinematic already running (an earlier part of the same
+  // cast), not over it; and, as ATTACK_SET does, the caster is no longer
+  // hidden once its spell attacks. (CONTRACT 11mw)
   if (queue.length) {
-    out = { ...out, activeAttack: queue[0],
-      attackQueue: queue.length > 1 ? queue.slice(1) : [] };
+    if (out.activeAttack) {
+      out = { ...out, attackQueue: [...(out.attackQueue || []), ...queue] };
+    } else {
+      out = { ...out, activeAttack: empowerFromCast(out, queue[0], plan?.rng || Math.random),
+        attackQueue: queue.length > 1 ? queue.slice(1) : [] };
+    }
+    out = revealHidden(out, caster.id, 'they attacked');
   }
   return { state: out, queue, direct };
 }
@@ -44798,94 +44938,26 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
   // ('damage' | 'heal' | 'effect'); null applies everything, as before.
   // v8.71: `continuationId` names an ALREADY-AUTHORIZED transaction whose further
   // parts may resolve without paying again. It is never supplied by a client.
-  const applyCastAt = (casterId, spellId, targetEntityId, only = null, continuationId = null, metamagic = null) => {
-    const caster = state.entities[casterId], target = state.entities[targetEntityId];
+  // v26.105: `parts` is [{ only, targetIds }]: every creature picked, by
+  // part. One validated cast, resolved by the reducer through the shared
+  // resolver; nothing is rolled here any more. (CONTRACT 11mw)
+  const applyCastAt = (casterId, spellId, parts, continuationId = null, metamagic = null) => {
+    const caster = state.entities[casterId];
     const spell = (caster?.spellbook || []).find(s => s.id === spellId);
-    if (!caster || !target || !spell) return;
-    // v8.71: ONE authoritative transaction validates and spends everything.
-    // v26.38: a new cast mints its id here, so a continuation can name it; a
-    // continuation resolves this target's share as its own part - the same
-    // part key twice was refused as "already resolved", so a three-dart Magic
-    // Missile stopped after the first creature. (CONTRACT 11kg)
-    const request = dmCastRequest({ casterId, spellId, targetEntityId, only, continuationId, metamagic });
-    const check = prepareSpellCast(state, request);
-    if (!check.ok) { toast(check.explanation, 'error'); return; }
-    dispatch({ type: 'SPELL_CAST', request });
-    lastCastTxnRef.current = check.plan.transactionId;
-    // v8.73: EVERYTHING below resolves the transaction's scaledSpell - the exact
-    // spell the spent slot produced. The cast level is never recomputed here.
-    const cast = check.plan.scaledSpell;
-    const castLevel = check.plan.castLevel;
-    const spendSlot = () => {}; // v8.71: the transaction already spent everything
-    // v8.15: a DAMAGE spell now plays the full attack cinematic - roll to hit
-    // (d20 reveal) for spell-attack spells, or the target's save for save spells,
-    // then the "roll damage" reveal, then apply. Heal / effect-only spells still
-    // resolve instantly.
-    if (cast.dmg?.on && (!only || only === 'damage')) {
-      // v8.27: a damage spell rolls to hit UNLESS it calls for a save (its own
-      // damage save, or the effect's save) - then the target rolls instead.
-      const dmgSave = cast.dmg.save?.on ? cast.dmg.save : null;
-      const isSaveSpell = !!dmgSave || !!(cast.effect?.on && cast.effect.ability && !cast.effect.unavoidable);
-      const parts = spellDamageParts(cast.dmg);
-      const components = parts.map(p => {
-        const dice = [];
-        for (let i = 0; i < (Number(p.count) || 0); i++) dice.push({ sides: p.sides, result: 1 + Math.floor(Math.random() * p.sides) });
-        return { dice, diceSum: dice.reduce((x, d) => x + (d.result || 0), 0), modifier: 0, flat: Number(p.flat) || 0, type: p.type };
-      });
-      const needToHit = spellWantsToHit(spell); // v8.38: to-hit and save can coexist
-      const d20a = needToHit ? 1 + Math.floor(Math.random() * 20) : null;
-      const toHit = needToHit ? spellAttackOf(caster) : null;
-      const ac = typeof target.ac === 'number' ? target.ac : null;
-      const toHitTotal = d20a != null ? d20a + (toHit || 0) : null;
-      // v8.28: a natural 20 on a spell attack crits - dice doubled, always hits.
-      const critInfo = withCrit(components, 'normal', d20a, d20a);
-      const crit = critInfo.crit;
-      const hit = resolveHit(crit, d20a === 1, toHitTotal, ac);
-      const saveCfg = dmgSave
-        ? { ability: (dmgSave.ability || 'dex').toUpperCase(), dc: Number(dmgSave.dc) || spellSaveDcOf(caster) }
-        : (cast.effect?.on && cast.effect.ability && !cast.effect.unavoidable)
-          ? { ability: cast.effect.ability.toUpperCase(), dc: cast.effect.dc || spellSaveDcOf(caster) } : null;
-      // when the parts are targeted separately, the condition lands on its own target
-      const wantCond = cast.effect?.on && only !== 'damage';
-      const effect = (wantCond || dmgSave || (cast.effect?.on && !only))
-        ? { condition: wantCond ? cast.effect.condition : null, save: saveCfg, saveForHalf: true,
-            turns: cast.effect?.turns || 0, tickDamage: cast.effect?.tickDamage || 0, tickType: cast.effect?.tickType || 'Poison', decay: !!cast.effect?.decay }
-        : null;
-      // v26.69: through the attack rules (CONTRACT 11ll)
-      spellAttackSetActions(state, {
-        id: uid('atk_'), attackerId: caster.id, attackerName: caster.name, attackerColor: caster.color || '#888', attackerImg: caster.imageUrl || null,
-        targetId: target.id, targetName: target.name, targetColor: target.color, targetImg: target.imageUrl || null, targetAc: ac,
-        weaponName: spell.name, attackName: spell.name, toHit, toHitRoll: d20a, hit,
-        d20a, d20b: d20a, advMode: 'normal', effect, targetStats: target.stats || {}, targetSaveMods: saveModsFor(target), components: critInfo.components, crit, isSpell: true, startedTs: Date.now(),
-        castTx: check.plan.transactionId || null,   // v26.60 (CONTRACT 11lc)
-        eldritchBlast: isEldritchBlast(cast),         // v26.66 (CONTRACT 11li)
-      }, { spell: cast }).forEach(dispatch);
-      spendSlot();
-      return;
-    }
-    // non-damage: heal / condition / speed change applied directly
-    const o = rollSpellOutcome(spell, target, spellSaveDcOf(caster), Math.random, { casterLevel: totalCharacterLevel(caster), slotLevel: castLevelFor(caster, spell) }, state, caster);
-    const doHeal = o.heal && (!only || only === 'heal');
-    // v26.4: a failed save that a Legendary Resistance could refuse waits for
-    // the DM's ruling instead of landing. (CONTRACT 11iy)
-    const lrPark = (!only || only === 'effect') ? quickCastLegendaryPark(state, spell, target, o, caster.id) : null;
-    const doCond = !lrPark && o.condition && (!only || only === 'effect');
-    const spd = Number(cast.effect?.speedDelta) || 0;
-    const doSpeed = !lrPark && cast.effect?.on && spd && (!only || only === 'effect');
-    if (doHeal) dispatch({ type: 'ENTITY_HP_ADJUST', id: target.id, delta: o.heal });
-    if (lrPark) dispatch(lrPark);
-    if (doCond) applySpellCondition(dispatch, spell, target, o.condition, { state, sourceId: caster.id });
-    // v8.32/8.41: a movement nerf/buff and/or attack/save advantage with no
-    // condition still lands as a timed effect.
-    const advA1 = cast.effect?.on ? (cast.effect.attackAdv || 'none') : 'none';
-    const advS1 = cast.effect?.on ? (cast.effect.saveAdv || 'none') : 'none';
-    const hasAdv1 = advA1 === 'adv' || advA1 === 'disadv' || advS1 === 'adv' || advS1 === 'disadv';
-    if (!doCond && (doSpeed || hasAdv1) && (!only || only === 'effect')) {
-      const rec = statusEffectRecord(spell.name, { turns: cast.effect.turns, speedDelta: spd, attackAdv: advA1, saveAdv: advS1 });
-      if (rec) dispatch({ type: 'ENTITY_PATCH', id: target.id, patch: { tempEffects: [...(target.tempEffects || []), rec] } });
-    }
-    spendSlot();
-    toast(`${caster.name} casts ${spell.name} on ${target.name}${doHeal ? ` (+${o.heal})` : ''}${healBlockedNote(o)}${doCond ? ` - ${o.condition}` : ''}${doSpeed ? ` (${spd > 0 ? '+' : ''}${spd} ft)` : ''}`, 'success');
+    if (!caster || !spell) return null;
+    const plan = dmCastActions(state, { casterId, spellId, parts, continuationId, metamagic });
+    if (!plan.ok) { toast(plan.explanation, 'error'); return null; }
+    plan.actions.forEach(dispatch);
+    lastCastTxnRef.current = plan.transactionId;
+    const names = [...new Set((parts || []).flatMap(p => p?.targetIds || []))].map(id => state.entities[id]?.name).filter(Boolean);
+    toast(`${caster.name} casts ${spell.name}${names.length ? ` on ${names.join(', ')}` : ''}`, 'success');
+    return plan.transactionId;
+  };
+  // v26.105: after a pick, keep picking or cast what was picked (11mw)
+  const dmFinishPick = ({ next, send }) => {
+    const ct = castTargeting;
+    setCastTargeting(next);
+    if (send && ct) applyCastAt(ct.casterId, ct.spellId, send, ct.continuationId || null, ct.metamagic || null);
   };
   // v7.8 QoL: Escape dismisses the entity editor overlay.
   // v6 #12: multi-select. Shift-click to toggle, or drag-box on empty
@@ -45524,15 +45596,7 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
             pickTargetMode={!!castTargeting}
             onPickTarget={(entityId) => {
               if (!castTargeting) return;
-              const ct = castTargeting;
-              const parts = (ct.parts && ct.parts.length) ? ct.parts : [null];
-              const only = parts[ct.partIdx || 0] || null;
-              applyCastAt(ct.casterId, ct.spellId, entityId, only, ct.continuationId || (ct.spentSlot ? lastCastTxnRef.current : null), ct.metamagic || null);
-              const hit = [...(ct.hit || []), entityId];
-              if (hit.length < (ct.targets || 1)) { setCastTargeting({ ...ct, hit, spentSlot: true }); return; }
-              const nextIdx = (ct.partIdx || 0) + 1;
-              if (nextIdx < parts.length) setCastTargeting({ ...ct, hit: [], partIdx: nextIdx, spentSlot: true });
-              else setCastTargeting(null);
+              dmFinishPick(castTargetingPick(castTargeting, entityId));
             }}
             placingHazard={placingHazard}
             hazardVisibleDefault={hazardVisibleDefault}
@@ -45774,8 +45838,8 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
               onLongRest={longRestOne}
               onShortRest={shortRestOne}
               onCastArea={(payload) => { setAimingSpell(payload); setSelectedTokenId(null); }}
-              onCastTarget={(payload) => { const c = state.entities[payload.casterId]; const sp = (c?.spellbook || []).find(s => s.id === payload.spellId); if (spellSummons(sp)) doSummon(payload.casterId, payload.spellId); setCastTargeting({ ...payload, targets: Math.max(1, Number(sp?.targets) || 1), hit: [], parts: sp?.separateTargets ? spellEffectParts(sp) : [], partIdx: 0, spentSlot: false }); setSelectedTokenId(null); }}
-              onCastSelf={({ casterId, spellId }) => { applyCastAt(casterId, spellId, casterId); setSelectedTokenId(null); }}
+              onCastTarget={(payload) => { const c = state.entities[payload.casterId]; const sp = (c?.spellbook || []).find(s => s.id === payload.spellId); if (spellSummons(sp)) doSummon(payload.casterId, payload.spellId); setCastTargeting({ ...payload, targets: Math.max(1, Number(sp?.targets) || 1), hit: [], parts: sp?.separateTargets ? spellEffectParts(sp) : [], partIdx: 0, spentSlot: false, repeat: spellAllowsRepeatTargets(sp) }); setSelectedTokenId(null); }}
+              onCastSelf={({ casterId, spellId }) => { applyCastAt(casterId, spellId, [{ targetIds: [casterId] }]); setSelectedTokenId(null); }}
               onCastSummon={({ casterId, spellId }) => { doSummon(casterId, spellId); setSelectedTokenId(null); }}
               onInteract={(id) => { setInteractingId(id); setSelectedTokenId(null); }}
               onClose={() => setSelectedTokenId(null)}
@@ -45792,7 +45856,8 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
           <SummonTracker state={state} dispatch={dispatch} toast={toast} />
           {castTargeting && castTargetSpell && (
             <DmCastBanner state={state} targeting={castTargeting} spell={castTargetSpell}
-              onChange={setCastTargeting} onCancel={() => setCastTargeting(null)} />
+              onChange={setCastTargeting} onCancel={() => setCastTargeting(null)}
+              onDone={() => dmFinishPick(castTargetingClose(castTargeting))} />
           )}
           {aimingSpell && aimSpellObj && (
             <DmCastBanner state={state} aiming={aimingSpell} spell={aimSpellObj}
@@ -45825,11 +45890,11 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
                 const sp = (state.entities[casterId]?.spellbook || []).find(x => x.id === held.spellId);
                 if (!sp) return;
                 const how = readiedReleaseMode(sp);
-                if (how === 'self') { applyCastAt(casterId, held.spellId, casterId, null, held.transactionId); return; }
+                if (how === 'self') { applyCastAt(casterId, held.spellId, [{ targetIds: [casterId] }], held.transactionId); return; }
                 // v26.39: an area spell is placed, already paid for (11kh)
                 if (how === 'area') { setAimingSpell({ casterId, spellId: held.spellId, continuationId: held.transactionId }); return; }
                 setCastTargeting({ casterId, spellId: held.spellId, targets: Math.max(1, Number(sp.targets) || 1), hit: [],
-                  parts: sp.separateTargets ? spellEffectParts(sp) : [], partIdx: 0, spentSlot: true, continuationId: held.transactionId });
+                  parts: sp.separateTargets ? spellEffectParts(sp) : [], partIdx: 0, spentSlot: true, continuationId: held.transactionId, repeat: spellAllowsRepeatTargets(sp) });
               }}
             />
           );
@@ -45845,7 +45910,7 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
           onDeleteEntity={deleteEntityById} onDuplicateEntity={duplicateEntityById}
           onTabChange={(t) => setLastSheetTab(t)} onClose={() => { setSheetEntityId(null); setSheetTab(null); }}
           onNeedsTarget={(sp) => { setSheetEntityId(null); setCastTargeting({ casterId: sheetEntityId, spellId: sp.id,
-            targets: Math.max(1, Number(sp?.targets) || 1), hit: [], parts: [], partIdx: 0, spentSlot: false }); }} />
+            targets: Math.max(1, Number(sp?.targets) || 1), hit: [], parts: [], partIdx: 0, spentSlot: false, repeat: spellAllowsRepeatTargets(sp) }); }} />
       )}
 
       {showSettings && (
@@ -47748,13 +47813,15 @@ function AttackFlow({ state, attackerId, onSubmit, onCancel, pending = false,
 // centre point" - with the caster's Metamagic options, chosen before the
 // first target or the point, while the cast is still unpaid. The DM had no
 // way to cast a sorcerer's spell with Metamagic at all. (CONTRACT 11lc)
-function DmCastBanner({ state, targeting = null, aiming = null, spell, onChange, onCancel }) {
+function DmCastBanner({ state, targeting = null, aiming = null, spell, onChange, onCancel, onDone = null }) {
   if (targeting) {
     const ct = targeting;
     const parts = ct.parts || [];
     return (
       <div className="aim-banner">
         🪄 Casting <b>{spell.name || 'spell'}</b>{parts.length > 1 ? <> - <b>{parts[ct.partIdx || 0]}</b> ({(ct.partIdx || 0) + 1}/{parts.length})</> : ''}: click a target token{(ct.targets || 1) > 1 ? ` (${(ct.hit?.length || 0) + 1} of ${ct.targets})` : ''}.
+        {/* v26.105: cast at fewer creatures than the spell allows (11mw) */}
+        {onDone && (ct.hit?.length || 0) > 0 && <button className="btn sm primary" onClick={onDone}>{castTargetingDoneLabel(ct)}</button>}
         <button className="btn sm ghost" onClick={onCancel}>Cancel</button>
         {!ct.spentSlot && !ct.continuationId && (
           <MetamagicPicker state={state} casterId={ct.casterId} spell={spell} castLevel={spell.level}
@@ -47781,6 +47848,11 @@ function DmCastBanner({ state, targeting = null, aiming = null, spell, onChange,
       )}
     </div>
   );
+}
+// v26.105: "Done picking" casts, unless another part still needs its creatures
+function castTargetingDoneLabel(ct) {
+  const parts = (ct?.parts && ct.parts.length) ? ct.parts : [null];
+  return (ct?.partIdx || 0) + 1 < parts.length ? 'Next part' : 'Cast now';
 }
 function MetamagicPicker({ state, casterId, spell, castLevel, value, onChange }) {
   const caster = state?.entities?.[casterId];
@@ -49304,9 +49376,16 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
   };
   // v8.71 SECURITY: no client-supplied skipSlot. The host's SPELL_CAST
   // transaction alone decides whether a slot is spent.
-  const sendCast = (casterId, spellId, targetEntityId, only = null) => {
-    playerActionSender?.({ type: 'cast_spell', payload: { casterId, spellId, targetEntityId, only } });
+  // v26.105: one message for the whole cast: every creature picked, by part.
+  // One message per click spent a slot per click on the host. (CONTRACT 11mw)
+  const sendCast = (casterId, spellId, parts) => {
+    playerActionSender?.({ type: 'cast_spell', payload: { casterId, spellId, parts } });
     toast?.('Spell cast', 'success');
+  };
+  const finishCastPick = ({ next, send }) => {
+    const ct = castTargeting;
+    setCastTargeting(next);
+    if (send && ct?.casterId) sendCast(ct.casterId, ct.spellId, send);
   };
   // ---- v9.08: the player UI state model -----------------------------------
   // One reducer owns selection, panels, workflows, modals and focus. The
@@ -50251,15 +50330,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
             pickTargetMode={!!castTargeting}
             onPickTarget={(entityId) => {
               if (!castTargeting) return;
-              const ct = castTargeting;
-              const parts = (ct.parts && ct.parts.length) ? ct.parts : [null];
-              const only = parts[ct.partIdx || 0] || null;
-              sendCast(ct.casterId, ct.spellId, entityId, only, !!ct.spentSlot);
-              const hit = [...(ct.hit || []), entityId];
-              if (hit.length < (ct.targets || 1)) { setCastTargeting({ ...ct, hit, spentSlot: true }); return; }
-              const nextIdx = (ct.partIdx || 0) + 1;
-              if (nextIdx < parts.length) setCastTargeting({ ...ct, hit: [], partIdx: nextIdx, spentSlot: true });
-              else setCastTargeting(null);
+              finishCastPick(castTargetingPick(castTargeting, entityId));
             }}
             layers={state.layers?.[currentMapId] || []}
             onLayerTransform={(id, patch) => playerActionSender({ type: 'layer_transform', payload: { mapId: currentMapId, id, patch } })}
@@ -50427,6 +50498,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
           {castTargeting && castTargetSpell && (
             <div className="aim-banner">
               🪄 Casting <b>{castTargetSpell.name || 'spell'}</b>{castTargeting?.parts?.length > 1 ? <> - <b>{castTargeting.parts[castTargeting.partIdx || 0]}</b> ({(castTargeting.partIdx || 0) + 1}/{castTargeting.parts.length})</> : ''}: click a target token{(castTargeting?.targets || 1) > 1 ? ` (${(castTargeting.hit?.length || 0) + 1} of ${castTargeting.targets})` : ''}.
+              {(castTargeting.hit?.length || 0) > 0 && <button className="btn sm primary" onClick={() => finishCastPick(castTargetingClose(castTargeting))}>{castTargetingDoneLabel(castTargeting)}</button>}
               <button className="btn sm ghost" onClick={() => setCastTargeting(null)}>Cancel</button>
             </div>
           )}
@@ -51772,40 +51844,20 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
     return () => clearTimeout(t);
   }, [state.rangeHighlight?.ts, auth.mode]);
 
-  // v8.45: host-only (non-synced) tracking of in-progress multi-part casts, so a
-  // separate-target spell spends exactly ONE slot across its several part
-  // messages. Keyed by caster:spell -> { ts, partsLeft }. The host, not the
-  // client, decides when a slot is skipped, so a modified client can't send
-  // skipSlot to cast for free.
-  const castSessionRef = useRef({});
-  // Enforce the slot invariant for a host-processed cast. Returns true if the
-  // cast may proceed (spending a slot when needed), false if it must be rejected.
+  // Enforce the slot invariant for a host-processed cast (a summon, a placed
+  // area). Returns true if the cast may proceed (spending a slot when needed),
+  // false if it must be rejected.
   // v8.71: all casting authority now lives in the SPELL_CAST transaction. This
-  // helper only asks it to authorize a cast (optionally continuing an existing
-  // multipart transaction) and reports whether it succeeded. The host tracks the
-  // transaction id itself - a client can never ask for a free cast.
-  const enforceCastSlot = (caster, spell, only, castAtLevel, actorPeerId = null, isDM = true) => {
-    const key = `${caster.id}:${spell.id}`;
-    const sess = castSessionRef.current[key];
-    const now = Date.now();
-    const continuing = !!only && sess && (now - sess.ts < 8000) && sess.partsLeft > 0;
-    const request = {
-      casterId: caster.id, spellId: spell.id, castAtLevel,
-      actorPeerId, isDM, part: only || null,
-      transactionId: continuing ? sess.transactionId : undefined,
-    };
-    dispatch({ type: 'SPELL_CAST', request });
-    const res = stateRef.current?.lastCastResult;
-    // the dispatch is async w.r.t. this closure, so re-validate purely to decide
+  // helper only asks it to authorize a cast and reports whether it succeeded.
+  // v26.105: the host's 8-second multi-part session is gone: `cast_spell`
+  // sends every part in one message, and its later parts continue the
+  // transaction by id. (CONTRACT 11mw)
+  const enforceCastSlot = (caster, spell, castAtLevel, actorPeerId = null, isDM = true) => {
+    const request = { casterId: caster.id, spellId: spell.id, castAtLevel, actorPeerId, isDM };
+    // re-validated purely to decide: the dispatch is async to this closure
     const check = prepareSpellCast(stateRef.current, request);
-    const ok = continuing ? true : (res ? res.ok !== false : check.ok);
-    if (!ok) return false;
-    if (continuing) { sess.partsLeft -= 1; sess.ts = now; return true; }
-    if (only) {
-      const total = spellEffectParts(spell).length || 1;
-      castSessionRef.current[key] = { ts: now, partsLeft: Math.max(0, total - 1), transactionId: (check.plan && check.plan.transactionId) || uid('cast_') };
-    }
-    return true;
+    dispatch({ type: 'SPELL_CAST', request });
+    return check.ok;
   };
 
   // Handle player actions (DM side). All writes go through here so the DM
@@ -52392,7 +52444,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         const origin = tok ? { x: tok.x, y: tok.y } : { x: 200, y: 200 };
         // v8.45 SECURITY: enforce the slot BEFORE creating any creature - a
         // leveled summon with no slot is rejected outright.
-        if (!enforceCastSlot(caster, spell, null, null)) {
+        if (!enforceCastSlot(caster, spell, null)) {
           dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: `${caster.name} has no spell slot to summon with ${spell.name || 'that spell'}` } });
           pushSoon();
           return;
@@ -52474,7 +52526,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         if (!center || typeof center.x !== 'number') return;
         // v8.45 SECURITY: a leveled area spell with no slot is rejected before it
         // resolves - the host, not the client, decides. Ignores any client skipSlot.
-        if (!enforceCastSlot(caster, spell, null, action.payload?.castAtLevel)) {
+        if (!enforceCastSlot(caster, spell, action.payload?.castAtLevel)) {
           dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: `${caster.name} has no spell slot left for ${spell.name || 'that spell'}` } });
           pushSoon();
           return;
@@ -52502,89 +52554,23 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         return;
       }
       case 'cast_spell': {
-        // v8.13: a player casts one of their own caster's single-target spells at
-        // a target. The host rolls the outcome (so it can't be injected) and
-        // applies it, then spends the slot / sets concentration.
-        // v8.71: `skipSlot` from a client is IGNORED - the transaction decides.
-        const { casterId, spellId, targetEntityId, only: rawOnly } = action.payload || {};
-        if (!ownedByPeer(curr, peerId).has(casterId)) return;
-        const caster = curr.entities[casterId];
-        const target = curr.entities[targetEntityId];
-        if (!caster || !target) return;
-        const spell = (caster.spellbook || []).find(s => s.id === spellId);
-        if (!spell) return;
-        if (spell.area?.shape !== 'none' && Number(spell.area?.size) > 0) return; // area casts are DM-resolved
-        // v8.27: `only` restricts which part lands (separate-target spells)
-        const only = ['damage', 'heal', 'effect'].includes(rawOnly) ? rawOnly : null;
-        // v8.45 SECURITY: enforce the slot BEFORE resolving anything. A leveled
-        // spell with no slot is rejected outright, and the host - not the client's
-        // skipSlot flag - decides when a slot is skipped (only for a legitimate
-        // multi-part continuation it is itself tracking).
-        if (!enforceCastSlot(caster, spell, only, action.payload?.castAtLevel, peerId, false)) {
-          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: `${caster.name} has no spell slot left for ${spell.name || 'that spell'}` } });
+        // v8.13: a player casts one of their own caster's spells at creatures.
+        // v26.105: through SPELL_CAST, the transaction every other cast uses:
+        // it validates the slot, the components and the creatures picked
+        // (range, sight), and the reducer resolves them through the shared
+        // resolver. This handler rolled its own attacks and outcomes, spent
+        // a slot per creature, and checked no range. `parts` is
+        // [{ only, targetIds }]; the old one-creature shape still works.
+        // The transaction id is minted here, never taken from the client.
+        // (CONTRACT 11mw)
+        const res = playerCastActions(curr, peerId, action.payload);
+        if (!res) return;
+        if (!res.ok) {
+          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: res.explanation } });
           pushSoon();
           return;
         }
-        // v8.73: resolve the SCALED spell for the slot that was just spent. The
-        // level is taken from the authorized transaction, never recomputed.
-        const castPv = previewSpellCast(stateRef.current || curr, { casterId, spellId, actorPeerId: peerId, isDM: false, castAtLevel: action.payload?.castAtLevel });
-        const cast = castPv.scaledSpell || spell;
-        const castLevel = castPv.castLevel != null ? castPv.castLevel : (spell.level || 0);
-        // v8.15: a damage spell plays the attack cinematic on the DM's screen
-        // (roll to hit / save, then roll damage, then apply) just like a weapon.
-        if (cast.dmg?.on && (!only || only === 'damage')) {
-          // v8.27: a damage spell rolls to hit UNLESS it calls for a save (its own
-          // damage save, or the effect's save) - then the target rolls instead.
-          const dmgSave = cast.dmg.save?.on ? cast.dmg.save : null;
-          const isSaveSpell = !!dmgSave || !!(cast.effect?.on && cast.effect.ability && !cast.effect.unavoidable);
-          const components = spellDamageParts(cast.dmg).map(p => {
-            const dice = [];
-            for (let i = 0; i < (Number(p.count) || 0); i++) dice.push({ sides: p.sides, result: 1 + Math.floor(Math.random() * p.sides) });
-            return { dice, diceSum: dice.reduce((x, d) => x + (d.result || 0), 0), modifier: 0, flat: Number(p.flat) || 0, type: p.type };
-          });
-          const needToHit = spellWantsToHit(spell); // v8.38: to-hit and save can coexist
-          const d20a = needToHit ? 1 + Math.floor(Math.random() * 20) : null;
-          const toHit = needToHit ? spellAttackOf(caster) : null;
-          const ac = typeof target.ac === 'number' ? target.ac : null;
-          const critInfo = withCrit(components, 'normal', d20a, d20a);
-          const crit = critInfo.crit;
-          const hit = resolveHit(crit, d20a === 1, d20a != null ? d20a + (toHit || 0) : null, ac);
-          const saveCfg = dmgSave
-            ? { ability: (dmgSave.ability || 'dex').toUpperCase(), dc: Number(dmgSave.dc) || spellSaveDcOf(caster) }
-            : (cast.effect?.on && cast.effect.ability && !cast.effect.unavoidable)
-              ? { ability: cast.effect.ability.toUpperCase(), dc: cast.effect.dc || spellSaveDcOf(caster) } : null;
-          const effect = (cast.effect?.on || dmgSave)
-            ? { condition: cast.effect?.on ? cast.effect.condition : null, save: saveCfg, saveForHalf: true,
-                turns: cast.effect?.turns || 0, tickDamage: cast.effect?.tickDamage || 0, tickType: cast.effect?.tickType || 'Poison', decay: !!cast.effect?.decay }
-            : null;
-          // v26.69: through the attack rules (CONTRACT 11ll)
-          spellAttackSetActions(curr, {
-            id: uid('atk_'), attackerId: caster.id, attackerName: caster.name, attackerColor: caster.color || '#888', attackerImg: caster.imageUrl || null,
-            targetId: target.id, targetName: target.name, targetColor: target.color, targetImg: target.imageUrl || null, targetAc: ac,
-            weaponName: spell.name, attackName: spell.name, toHit, toHitRoll: d20a, hit,
-            d20a, d20b: d20a, advMode: 'normal', effect, targetStats: target.stats || {}, targetSaveMods: saveModsFor(target), components: critInfo.components, crit, isSpell: true, startedTs: Date.now(),
-          }, { spell: cast }).forEach(dispatch);
-          pushSoon();
-          return;
-        }
-        const o = rollSpellOutcome(spell, target, spellSaveDcOf(caster), Math.random, { casterLevel: totalCharacterLevel(caster), slotLevel: castLevelFor(caster, spell) }, state, caster);
-        const doHeal = o.heal && (!only || only === 'heal');
-        // v26.4: see the DM's quick cast - a resistible failure waits. (CONTRACT 11iy)
-        const lrPark = (!only || only === 'effect') ? quickCastLegendaryPark(curr, spell, target, o, caster.id) : null;
-        const doCond = !lrPark && o.condition && (!only || only === 'effect');
-        if (doHeal) dispatch({ type: 'ENTITY_HP_ADJUST', id: target.id, delta: o.heal });
-        if (lrPark) dispatch(lrPark);
-        if (doCond) applySpellCondition(dispatch, spell, target, o.condition, { state: curr, sourceId: caster.id });
-        const spd = Number(cast.effect?.speedDelta) || 0;
-        const doSpeed = !lrPark && cast.effect?.on && spd && (!only || only === 'effect');
-        const advA2 = cast.effect?.on ? (cast.effect.attackAdv || 'none') : 'none';
-        const advS2 = cast.effect?.on ? (cast.effect.saveAdv || 'none') : 'none';
-        const hasAdv2 = advA2 === 'adv' || advA2 === 'disadv' || advS2 === 'adv' || advS2 === 'disadv';
-        if (!doCond && (doSpeed || hasAdv2) && (!only || only === 'effect')) {
-          const rec = statusEffectRecord(spell.name, { turns: cast.effect.turns, speedDelta: spd, attackAdv: advA2, saveAdv: advS2 });
-          if (rec) dispatch({ type: 'ENTITY_PATCH', id: target.id, patch: { tempEffects: [...(target.tempEffects || []), rec] } });
-        }
-        dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: `${caster.name} casts ${spell.name} at ${target.name}${doHeal ? ` (+${o.heal})` : ''}${healBlockedNote(o)}${doCond ? ` - ${o.condition}` : ''}${doSpeed ? ` (${spd > 0 ? '+' : ''}${spd} ft)` : ''}` } });
+        res.actions.forEach(dispatch);
         pushSoon();
         return;
       }

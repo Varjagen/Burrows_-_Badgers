@@ -229,8 +229,8 @@ That is a deliberate design rule, not a per-feature accident.
 | | |
 | --- | --- |
 | **Implemented** | A spell resolves against at most its own `targets`, scaled by slot level (Hold Person 1 at 2nd, 3 at 4th; Magic Missile 3 at 1st, 5 at 3rd). The cap applies to targets that still exist, so a creature that left the map does not consume a slot of it, and anything trimmed is reported in the log. |
-| **Source** | `resolveTargetedSpellCast`, `scaleSpell` (the `targets` field) |
-| **Tests** | `combat-resolution`, `healing-spells` |
+| **Source** | `resolveTargetedSpellCast`, `scaleSpell` (the `targets` field). Since v26.105 the GM's quick cast and a player's `cast_spell` send every creature picked in one cast (`castPartRequests`), so the same cap applies to them; a client cannot split one part across messages to pass it (CONTRACT 11mw). Darts, beams and rays may pick one creature more than once (`spellAllowsRepeatTargets`). |
+| **Tests** | `combat-resolution`, `healing-spells`, `legacy-cast-paths` |
 | **Manual** | Which targets to drop when too many are aimed at: the first legal ones are kept. |
 | **Limitation** | Before v25.3 there was **no cap at all** on the live path - one slot resolved against as many creatures as were aimed at, so a single-target Hold Person paralysed three. The only enforcement in the codebase was in a reducer case nothing dispatched (CONTRACT 11in). |
 | **GM override** | A spell's `targets` is editable per cast. |

@@ -3,6 +3,40 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.105 - the GM's quick cast and a player's cast on the one cast
+
+The second data-driven spell release. The GM's quick cast and the old
+player `cast_spell` message now resolve through the rules engine and the
+shared resolver, so what a spell does no longer depends on which button
+cast it. This changes behaviour; every change is listed in CONTRACT 11mw.
+
+### Changed
+- **One cast for all the creatures picked.** Picking creatures on the map
+  casts once, when the last one is picked or "Cast now" is pressed. Cancel
+  spends nothing. A player's cast at several creatures spends one slot.
+  (CONTRACT 11mw)
+- **Darts and rays may strike one creature more than once.** Magic
+  Missile, Scorching Ray and Eldritch Blast accept the same creature again;
+  a blessing or a hold does not. (11mw)
+
+### Fixed
+- A save that deals no damage on a success no longer halves it on the
+  quick cast. (11mw)
+- Vampiric Touch heals its caster from the quick cast; a player's spell
+  attack names its cast, so Empowered Spell finds it. (11mw)
+- Hold Person and other conditions behind a save use the save screen,
+  with Legendary Resistance, on the quick cast. (11mw)
+- Bless and other roll modifiers apply from the quick cast; Mage Armor and
+  Aid land on the creature picked, not the caster. (11mw)
+- The host checks a player's creatures for range and sight, on every part
+  of the cast. (11mw)
+- A no-save condition keeps its timer and source, and a speed change with
+  no condition lands, from any targeted cast. (11mw)
+- One "casts" line per cast; a later part's attack screen waits its turn;
+  a hidden caster whose spell attacks is revealed. (11mw)
+- A player's summon or area spell is refused on its own slot check, not
+  the previous cast's result. (11mw)
+
 ## v26.104 - one spell resolver
 
 No change to what any spell does. This is the first of the data-driven
