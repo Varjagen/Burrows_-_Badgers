@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.100";
+const APP_VERSION = "26.101";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -10320,6 +10320,23 @@ function hostFamiliarReleaseActions(state, peerId, payload) {
     peerId,
     entityId
   }];
+}
+// v26.101: move a reconnecting player's requests from their old peer id to
+// the new one. Returns the same object when nothing moves. (CONTRACT 11ms)
+function rekeyRequests(pendingRequests, fromPeerId, toPeerId) {
+  if (!fromPeerId || !toPeerId || fromPeerId === toPeerId || !pendingRequests) return pendingRequests;
+  let moved = false;
+  const out = {};
+  for (const [id, r] of Object.entries(pendingRequests)) {
+    if (r && r.peerId === fromPeerId) {
+      out[id] = {
+        ...r,
+        peerId: toPeerId
+      };
+      moved = true;
+    } else out[id] = r;
+  }
+  return moved ? out : pendingRequests;
 }
 function canTransitionRequest(from, to) {
   if (!REQUEST_STATUSES.includes(to)) return {
@@ -36340,12 +36357,20 @@ function reducerCore(state, action) {
           reminders[toPeerId] = reminders[fromPeerId];
           delete reminders[fromPeerId];
         }
+        // v26.101: the player's requests come with them. They are filed under
+        // the peer id, which changes on every reconnect, so a waiting request
+        // vanished from the player's view and an approval landed on the old id
+        // (a familiar handed to nobody). Every kind, one place. (CONTRACT 11ms)
+        const pendingRequests = rekeyRequests(state.pendingRequests, fromPeerId, toPeerId);
         return {
           ...state,
           claims,
           entities,
           forcedViewPerPeer: fvpp,
-          reminders
+          reminders,
+          ...(pendingRequests !== state.pendingRequests ? {
+            pendingRequests
+          } : {})
         };
       }
 
