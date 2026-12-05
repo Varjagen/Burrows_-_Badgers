@@ -3,6 +3,25 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.106 - one spell instance
+
+The third data-driven spell release. It changes no behaviour. Every
+lasting record one cast leaves now carries the cast's id, so the spell
+engine can treat a cast as one thing. Detail in CONTRACT 11mx.
+
+### Changed
+- **A cast is one instance.** Its zone on the map, its scheduled effects,
+  its ongoing effect, its roll modifiers and the timed effects on creatures
+  carry the cast's id, and a concentrating caster records which cast it
+  holds. Ending concentration ends that cast's records, as it did before.
+  (CONTRACT 11mx)
+- **Saved sessions are migrated on load.** A session saved with
+  concentration held gives each caster's concentration records an instance.
+  A save loaded mid-combat keeps running: scheduler areas, lingering zones,
+  ongoing effects and old per-turn effects behave as before, which a test
+  shows by running the same save with and without the ids. (11mx)
+- Players are not sent the ids. (11mx)
+
 ## v26.105 - the GM's quick cast and a player's cast on the one cast
 
 The second data-driven spell release. The GM's quick cast and the old

@@ -31,6 +31,21 @@ Each has a manual path a GM can use today.
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
 
+### Added in v26.106
+
+- **An old per-turn spell effect hits every creature once moved to the
+  scheduler.** `migrateLegacyOngoingEffects` gives the scheduled effect the
+  creatures it was on (`targetIds`) but no area, and `fireTurnEffects`
+  treats an effect with no area as covering the map, so it fires on every
+  creature that starts a turn. Only sessions saved before v8.74 with such
+  an effect are affected. Kept as it is, because this release changes no
+  behaviour; it showed up in the old save the `spell-instances` test plays. *To fix:* in
+  the effects release, fire an area trigger with no area only on its
+  `targetIds`, and note it in the CHANGELOG as a fix.
+- **`activeSpellEffects` is still its own store.** The instance id ties
+  its records to the others; folding it into `scheduledEffects` waits for
+  the effects release, with its tests.
+
 ### Added in v26.105
 
 - **Five helpers have no live caller.** `rollSpellOutcome`,

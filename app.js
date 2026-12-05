@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.105";
+const APP_VERSION = "26.106";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -14839,6 +14839,8 @@ function makeRollModifier(over = {}) {
     // it, because a round begins before X's turn does (CONTRACT 11jd)
     expiresAtStartOfTurnOf: over.expiresAtStartOfTurnOf ?? null,
     usedThisTurn: false, ...('extra' in over ? { extra: over.extra } : {}),
+    // v26.106: the spell instance it belongs to (CONTRACT 11mx)
+    ...(over.instanceId ? { instanceId: over.instanceId } : {}),
   };
 }
 // Does this modifier apply to the roll being made?
@@ -15042,6 +15044,7 @@ function spellModifierSpecs(spell, ctx = {}) {
         concentration: spec.concentration != null ? !!spec.concentration : !!spell.concentration,
         expiresAtRound, expiresAtHour,
         extra: spec.requiresSightOfTarget ? { requiresSightOfTarget: true } : undefined,
+        instanceId: ctx.instanceId || null,
       }));
     }
   }
@@ -16331,6 +16334,7 @@ function migrateLegacyOngoingEffects(state) {
       targetIds: [...(e.affectedEntityIds || [])],
       damage: { count: Number(e.tick.count) || 0, sides: Number(e.tick.sides) || 6, flat: Number(e.tick.flat) || 0, type: e.tick.type || 'Force' },
       migratedFromLegacy: true,
+      ...(e.instanceId ? { instanceId: e.instanceId } : {}),   // v26.106 (11mx)
     } });
     const i = nextFx.findIndex(x => x.id === e.id);
     if (i >= 0) nextFx[i] = { ...nextFx[i], schedulerId: id };
@@ -17331,7 +17335,30 @@ function migrateState(raw) {
   }
   state.tokens = tokens;
 
-  return state;
+  // v26.106: a concentration saved before spell instances gets one (11mx)
+  return legacyConcentrationInstances(state);
+}
+// v26.106: give each concentration held in an older save an instance: the
+// caster's `concentrationInstanceId`, stamped on the records that
+// concentration holds (its zones, ongoing effects, roll modifiers and
+// scheduled effects) that have no instance yet. The id is derived from the
+// caster, so loading the same save twice gives the same ids. What ends when
+// the concentration ends does not change: these are the records the caster
+// match already ended. (CONTRACT 11mx)
+function legacyConcentrationInstances(state) {
+  if (!state?.entities) return state;
+  const held = Object.values(state.entities).filter(e => e && e.concentratingOn && !e.concentrationInstanceId);
+  if (!held.length) return state;
+  const inst = Object.fromEntries(held.map(e => [e.id, `inst_legacy_${e.id}`]));
+  const stamp = (r, casterId) => (r && !r.instanceId && inst[casterId] ? { ...r, instanceId: inst[casterId] } : r);
+  const out = { ...state, entities: { ...state.entities } };
+  for (const e of held) out.entities[e.id] = { ...e, concentrationInstanceId: inst[e.id] };
+  out.hazards = Object.fromEntries(Object.entries(state.hazards || {}).map(([mapId, list]) => [mapId,
+    (list || []).map(h => (h?.spell?.concentration ? stamp(h, h.spell.casterId) : h))]));
+  if (Array.isArray(state.activeSpellEffects)) out.activeSpellEffects = state.activeSpellEffects.map(e => (e?.concentration ? stamp(e, e.casterId) : e));
+  out.rollModifiers = (state.rollModifiers || []).map(m => (m?.concentration ? stamp(m, m.casterId) : m));
+  out.scheduledEffects = (state.scheduledEffects || []).map(e => (e?.concentration ? stamp(e, e.casterId) : e));
+  return out;
 }
 
 // ====================================================================
@@ -17389,24 +17416,57 @@ function removeEntities(state, ids) {
   const movement = out.movement && kill.has(out.movement.entityId) ? null : out.movement;
   return { ...out, entities, tokens, entityOrder, claims, initiative, rollModifiers, activeAttack, movement };
 }
+// v26.106: ONE spell instance: every lasting record one cast leaves - its
+// zone on the map, its scheduled effects, its ongoing effect, its roll
+// modifiers and the timed effects on creatures - carries the cast's
+// transaction id as `instanceId`, and a concentrating caster records which
+// instance it holds (`concentrationInstanceId`). Concentration ends that
+// instance. Records saved before have no id; `migrateState` gives a held
+// concentration's records one (`legacyConcentrationInstances`), and
+// anything still without one is matched by its caster, as before.
+// (CONTRACT 11mx)
+function spellInstanceRecords(state, instanceId) {
+  const out = { hazards: [], scheduledEffects: [], activeSpellEffects: [], rollModifiers: [], tempEffects: [] };
+  if (!instanceId) return out;
+  for (const [mapId, list] of Object.entries(state?.hazards || {})) {
+    for (const h of (list || [])) if (h?.instanceId === instanceId) out.hazards.push({ mapId, id: h.id });
+  }
+  for (const k of ['scheduledEffects', 'activeSpellEffects', 'rollModifiers']) {
+    for (const r of (state?.[k] || [])) if (r?.instanceId === instanceId) out[k].push(r.id);
+  }
+  for (const e of Object.values(state?.entities || {})) {
+    for (const t of (e?.tempEffects || [])) if (t?.instanceId === instanceId) out.tempEffects.push({ entityId: e.id, id: t.id });
+  }
+  return out;
+}
 function endConcentration(state, casterId) {
   if (!casterId) return state;
+  // v26.106: the instance this caster holds, if the cast recorded one (11mx)
+  const inst = state.entities?.[casterId]?.concentrationInstanceId || null;
+  const ofInstance = (r) => !!(inst && r && r.instanceId === inst);
   // v8.70: scheduled effects owned by this caster stop firing
-  if ((state.scheduledEffects || []).some(e => e.casterId === casterId)) {
-    state = { ...state, scheduledEffects: state.scheduledEffects.filter(e => e.casterId !== casterId) };
+  if ((state.scheduledEffects || []).some(e => ofInstance(e) || e.casterId === casterId)) {
+    state = { ...state, scheduledEffects: state.scheduledEffects.filter(e => !(ofInstance(e) || e.casterId === casterId)) };
   }
   // v8.81: concentration-owned roll modifiers end with the concentration
-  if ((state.rollModifiers || []).some(m => m.concentration && m.casterId === casterId)) {
-    state = { ...state, rollModifiers: state.rollModifiers.filter(m => !(m.concentration && m.casterId === casterId)) };
+  // only what concentration holds: a record of the instance that does not
+  // depend on concentration (a one-off modifier) outlasts it, as before
+  const modEnds = (m) => !!m.concentration && (ofInstance(m) || m.casterId === casterId);
+  if ((state.rollModifiers || []).some(modEnds)) {
+    state = { ...state, rollModifiers: state.rollModifiers.filter(m => !modEnds(m)) };
   }
   const entities = { ...state.entities };
-  if (entities[casterId]) entities[casterId] = { ...entities[casterId], concentratingOn: null };
-  const ending = (state.activeSpellEffects || []).filter(e => e.casterId === casterId && e.concentration);
+  if (entities[casterId]) {
+    const { concentrationInstanceId: _held, ...rest } = entities[casterId];
+    entities[casterId] = { ...rest, concentratingOn: null };
+  }
+  const fxEnds = (e) => !!e.concentration && (ofInstance(e) || e.casterId === casterId);
+  const ending = (state.activeSpellEffects || []).filter(fxEnds);
   const fxConds = new Set(ending.map(e => e.condition).filter(Boolean));
   if (fxConds.size) {
     // drop each ended effect's condition from every creature it was applied to,
     // unless another still-active effect provides the same condition.
-    const remaining = (state.activeSpellEffects || []).filter(e => !(e.casterId === casterId && e.concentration));
+    const remaining = (state.activeSpellEffects || []).filter(e => !fxEnds(e));
     const stillProvided = new Set(remaining.flatMap(e => (e.condition && (e.affectedEntityIds || []).length) ? (e.affectedEntityIds || []).map(id => `${id}|${e.condition}`) : []));
     for (const eff of ending) {
       if (!eff.condition) continue;
@@ -17424,13 +17484,14 @@ function endConcentration(state, casterId) {
   const hz = state.hazards || {};
   let changed = false;
   const nextHz = {};
+  const zoneEnds = (h) => !!h?.spell?.concentration && (ofInstance(h) || h.spell.casterId === casterId);
   for (const [mapId, list] of Object.entries(hz)) {
-    const kept = (list || []).filter(h => !(h?.spell && h.spell.concentration && h.spell.casterId === casterId));
+    const kept = (list || []).filter(h => !zoneEnds(h));
     if (kept.length !== (list || []).length) changed = true;
     nextHz[mapId] = kept;
   }
   if (changed) hazards = nextHz;
-  let out = { ...state, entities, hazards, activeSpellEffects: (state.activeSpellEffects || []).filter(e => !(e.casterId === casterId && e.concentration)) };
+  let out = { ...state, entities, hazards, activeSpellEffects: (state.activeSpellEffects || []).filter(e => !fxEnds(e)) };
   // v8.54: dismiss summons owned exclusively by this concentration effect
   // (creatures + their tokens go away when the caster stops concentrating).
   const summonIds = Object.values(out.entities).filter(e => e && e.summon && e.summon.casterId === casterId && e.summon.concentration).map(e => e.id);
@@ -18969,7 +19030,7 @@ function reducerCore(state, action) {
       const mods = spellModifierSpecs(spell, {
         casterId: action.casterId, targetIds: affected,
         round: state.initiative?.round || 0, sourceId: action.sourceId || spell.id,
-        clockHours: Number(state.clockHours) || 0,
+        clockHours: Number(state.clockHours) || 0, instanceId: action.instanceId || null,
       });
       if (!mods.length) return state;
       let out = state;
@@ -21086,7 +21147,7 @@ function reducerCore(state, action) {
       if (d.heal) out = reducer(out, { type: 'ENTITY_HP_ADJUST', id: action.entityId, delta: d.heal });
       if (d.condition) {
         const ent = out.entities[action.entityId];
-        for (const a of spellConditionActions(action.spell || null, ent, d.condition, { state: out, sourceId: action.casterId || null })) {
+        for (const a of spellConditionActions(action.spell || null, ent, d.condition, { state: out, sourceId: action.casterId || null, instanceId: action.instanceId || null })) {
           out = reducer(out, a);
         }
       }
@@ -21095,7 +21156,7 @@ function reducerCore(state, action) {
       // lands as a tracked temp effect
       if (!d.condition && (d.speedDelta || d.attackAdv === 'adv' || d.attackAdv === 'disadv' || d.saveAdv === 'adv' || d.saveAdv === 'disadv')) {
         const ent = out.entities[action.entityId];
-        const rec = statusEffectRecord(d.spellName, { turns: d.turns, speedDelta: d.speedDelta, attackAdv: d.attackAdv, saveAdv: d.saveAdv });
+        const rec = statusEffectRecord(d.spellName, { turns: d.turns, speedDelta: d.speedDelta, attackAdv: d.attackAdv, saveAdv: d.saveAdv, instanceId: action.instanceId || null });
         if (ent && rec) out = reducer(out, { type: 'ENTITY_PATCH', id: ent.id, patch: { tempEffects: [...(ent.tempEffects || []), rec] } });
       }
       return out;
@@ -21133,7 +21194,8 @@ function reducerCore(state, action) {
     case 'CONCENTRATION_SET': {
       const s2 = endConcentration(state, action.casterId);
       const entities = { ...s2.entities };
-      if (entities[action.casterId]) entities[action.casterId] = { ...entities[action.casterId], concentratingOn: action.spellName || null };
+      if (entities[action.casterId]) entities[action.casterId] = { ...entities[action.casterId], concentratingOn: action.spellName || null,
+        ...(action.instanceId ? { concentrationInstanceId: action.instanceId } : {}) };
       return { ...s2, entities };
     }
     // v8.71: THE authoritative spell cast. Validates and spends atomically -
@@ -21208,6 +21270,7 @@ function reducerCore(state, action) {
           // v26.95: at the dimensions the caster placed (CONTRACT 11mm)
           const hz = mapId ? spellZoneHazard(spellWithAreaDims(sp, req.areaDims || null), out.entities[res.plan.casterId], req.origin, req.angle, out.clockHours) : null;
           if (hz) {
+            hz.instanceId = res.plan.transactionId;   // v26.106 (11mx)
             out = { ...out, hazards: { ...(out.hazards || {}), [mapId]: [...((out.hazards || {})[mapId] || []), hz] } };
           } else {
             out = { ...out, chat: [...(out.chat || []), log(`${sp.name || 'The spell'} was cast with no point on the map, so its area was not placed. The GM can paint it with the hazard tools.`)] };
@@ -22230,7 +22293,8 @@ function sanitizeEntityForPlayer(e, opts = {}) {
   // this player can see (`opts.seen`), and only as an opaque token (11mp)
   const pulse = (hideHp && opts.seen === true) ? hpPulseToken(e.hpPulse) : null;
   const { dmNotes: _dn, secretNotes: _sn, hiddenConditions: _hc, hpPulse: _hp,
-    cr: _cr, passiveHiding: _ph, rollsInitiative: _ri, nimbleEscape: _ne, faction: _fa, role: _ro, ...rest } = e;
+    cr: _cr, passiveHiding: _ph, rollsInitiative: _ri, nimbleEscape: _ne, faction: _fa, role: _ro,
+    concentrationInstanceId: _ci, ...rest } = e;   // v26.106: the GM's (11mx)
   const kept = isOwned ? bakeNoteRules(e) : null;
   const aliases = opts.factionAliases || null;
   const side = e.type === 'Familiar' ? e.faction
@@ -22249,6 +22313,7 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     ...(isOwned && e.nimbleEscape !== undefined && { nimbleEscape: e.nimbleEscape }),
     ...(pulse && { hpPulse: pulse }),
     ...(bookPatch || {}),
+    ...(Array.isArray(e.tempEffects) && e.tempEffects.some(t => t && 'instanceId' in t) && { tempEffects: e.tempEffects.map(withoutInstanceId) }),
   };
 }
 // v26.97: one opaque side per faction name, numbered in a fixed order so a
@@ -22920,8 +22985,10 @@ const PLAYER_SNAPSHOT_RULES = {
   entities: 'shaped', entityOrder: 'shaped', tokens: 'shaped', initiative: 'shaped',
   reminders: 'shaped', chat: 'shaped', forcedView: 'shaped', forcedViewPerPeer: 'shaped',
   // a spell's zone names its caster: not one this viewer was not sent
+  // v26.106: a spell instance's id is the GM's: it ties records together
+  // across creatures a player may not see (CONTRACT 11mx)
   hazards: (st, c) => Object.fromEntries(Object.entries(c.snapshot.hazards || {}).map(([mapId, list]) => [mapId,
-    (list || []).map(h => (h?.spell?.casterId && !c.sentIds.has(h.spell.casterId)) ? { ...h, spell: { ...h.spell, casterId: null, casterName: '' } } : h)])),
+    (list || []).map(h => withoutInstanceId((h?.spell?.casterId && !c.sentIds.has(h.spell.casterId)) ? { ...h, spell: { ...h.spell, casterId: null, casterName: '' } } : h))])),
   drawings: 'shaped', blockZones: 'shaped', tokenGroups: 'shaped',
   maps: 'shaped', layers: 'shaped', spellTemplate: 'shaped', rangeHighlight: 'shaped',
   activeSpellEffects: 'shaped', bookReads: 'shaped', claims: 'shaped', presets: 'shaped',
@@ -22952,10 +23019,10 @@ const PLAYER_SNAPSHOT_RULES = {
     c.ownedIds.has(e.casterId)
     || (e.targetIds || []).some(id => c.ownedIds.has(id))
     || (c.sentIds.has(e.casterId) && (!e.mapId || e.mapId === c.mapId))))
-    .map(e => (c.sentIds.has(e.casterId) ? e : { ...e, casterId: null, casterName: '' })),
+    .map(e => withoutInstanceId(c.sentIds.has(e.casterId) ? e : { ...e, casterId: null, casterName: '' })),
   // a roll modifier on a creature it was sent, naming no creature it was not
   rollModifiers: (st, c) => (st.rollModifiers || []).filter(m => m && c.sentIds.has(m.targetId)
-    && [m.casterId, m.applies?.againstId].every(id => !id || c.sentIds.has(id))),
+    && [m.casterId, m.applies?.againstId].every(id => !id || c.sentIds.has(id))).map(withoutInstanceId),
   // the GM's working state: never sent
   actionTokens: () => ({}), effectFires: () => ({}), pendingAreaResolve: () => null,
   lastMoveResult: () => null, lastCastResult: () => null, lastAttackResult: () => null, lastActionResult: () => null,
@@ -22970,6 +23037,11 @@ const PLAYER_SNAPSHOT_RULES = {
     return { id: p.id || null, moverId: p.moverId, reactorId: c.sentIds.has(p.reactorId) ? p.reactorId : null, waiting: true };
   },
 };
+function withoutInstanceId(r) {
+  if (!r || typeof r !== 'object' || !('instanceId' in r)) return r;
+  const { instanceId: _i, ...rest } = r;
+  return rest;
+}
 const UNSEEN_LABEL = 'something unseen';
 function redactAttackFor(atk, sentIds) {
   if (!atk) return atk ?? null;
@@ -31393,7 +31465,7 @@ function resolveTargetedSpellCast(state, plan) {
     // and a speed change or advantage was dropped. (CONTRACT 11mw)
     if (d.condition || d.speedDelta || ['adv', 'disadv'].includes(d.attackAdv) || ['adv', 'disadv'].includes(d.saveAdv)) {
       out = reducer(out, { type: 'SPELL_DIRECT_APPLY', entityId: d.targetId,
-        direct: { ...d, heal: 0 }, spell, casterId: plan.casterId || null });
+        direct: { ...d, heal: 0 }, spell, casterId: plan.casterId || null, instanceId: plan.transactionId || null });
     }
   }
   // v24.5: a spell's declarative `modifiers` block, instantiated. The generic
@@ -31422,7 +31494,7 @@ function resolveTargetedSpellCast(state, plan) {
     out = reducer(out, { type: 'SPELL_APPLY_MODIFIERS',
       casterId: plan.casterId, spell,
       targetIds: direct.map(d => d.targetId),
-      sourceId: plan.transactionId || spell.id });
+      sourceId: plan.transactionId || spell.id, instanceId: plan.transactionId || null });
   }
   // the first cinematic becomes active; the rest wait their turn, resolved one
   // at a time exactly as the area-spell queue does
@@ -31538,7 +31610,9 @@ function commitSpellCast(state, plan) {
     const continuing = !!(state.castTransactions || {})[plan.transactionId];
     if (ent.concentratingOn && (ent.concentratingOn !== plan.concentration || !continuing)) out = endConcentration(out, plan.casterId);
     const cur = out.entities[plan.casterId];
-    out = { ...out, entities: { ...out.entities, [plan.casterId]: { ...cur, concentratingOn: plan.concentration } } };
+    // v26.106: and which cast: the instance concentration ends (CONTRACT 11mx)
+    out = { ...out, entities: { ...out.entities, [plan.casterId]: { ...cur, concentratingOn: plan.concentration,
+      concentrationInstanceId: plan.transactionId } } };
   }
   // record the transaction so multipart casts can resolve further parts for free
   const txns = { ...(out.castTransactions || {}) };
@@ -32873,7 +32947,7 @@ function spellConditionActions(spell, targetEntity, condition, opts = {}) {
     out.push({ type: 'ENTITY_TOGGLE_CONDITION', id: targetEntity.id, condition, on: true,
       ...(opts.sourceId ? { sourceId: opts.sourceId } : {}) });
   }
-  const rec = statusEffectRecord(spell?.name, { ...(spell?.effect || {}), condition: blocked ? null : condition });
+  const rec = statusEffectRecord(spell?.name, { ...(spell?.effect || {}), condition: blocked ? null : condition, instanceId: opts.instanceId || null });
   // v26.76: a spell that says how to break free (Web, Entangle) records it
   // on the effect, with the DC fixed at the cast, so the restrained creature
   // has something to do with its action. Nothing read `spell.escape`; the
@@ -34158,6 +34232,7 @@ function statusEffectRecord(source, status) {
     tickDamage, decay: !!status.decay, tickType: status.tickType || 'Poison',
     speedDelta, turnsElapsed: 0,
     ...(attackAdv ? { attackAdv } : {}), ...(saveAdv ? { saveAdv } : {}),
+    ...(status.instanceId ? { instanceId: status.instanceId } : {}),   // v26.106 (11mx)
   };
 }
 // v8.41: net advantage state a creature has on its own attack (to-hit) rolls or
@@ -35109,7 +35184,7 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
   // v26.104: the rules engine applies it (`SPELL_DIRECT_APPLY`); this screen
   // only says which creature and what it proposed (CONTRACT 11mv)
   const applyDirect = (h) => {
-    dispatch({ type: 'SPELL_DIRECT_APPLY', entityId: h.entityId, direct: h.res.direct || {}, spell, casterId: casterId || null });
+    dispatch({ type: 'SPELL_DIRECT_APPLY', entityId: h.entityId, direct: h.res.direct || {}, spell, casterId: casterId || null, instanceId: preset?.castTx || null });
     setDoneIds(prev => new Set(prev).add(h.tokenId));
   };
   // Start the roll queue: apply all direct targets, then cinematic the rest.
@@ -35129,8 +35204,9 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
     if (!hz) { toast?.('This spell has no area to leave behind', 'info'); return; }
     // v8.43: claim concentration FIRST so ending the caster's previous
     // concentration doesn't sweep away the zone we're about to place.
-    if (spell.concentration) dispatch({ type: 'CONCENTRATION_SET', casterId, spellName: spell.name });
-    dispatch({ type: 'HAZARD_UPSERT', mapId, hazard: hz });
+    const instanceId = preset?.castTx || null;   // v26.106 (11mx)
+    if (spell.concentration) dispatch({ type: 'CONCENTRATION_SET', casterId, spellName: spell.name, ...(instanceId ? { instanceId } : {}) });
+    dispatch({ type: 'HAZARD_UPSERT', mapId, hazard: instanceId ? { ...hz, instanceId } : hz });
     dispatch({ type: 'SPELL_TEMPLATE_CLEAR' });
     setZonePlaced(true);
     toast?.(`${spell.name || 'Zone'} lingers for ${Math.max(1, Number(spell.area?.turns) || 10)} turns`, 'success');
@@ -35192,9 +35268,10 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
     const ticks = !!(spell?.duration && spell.duration !== 'instant' && spell?.dmg?.on);
     const affected = (hits || []).map(o => o.entityId).filter(id => hasCondition ? true : id !== casterId);
     if (affected.length === 0 || (!hasCondition && !ticks)) { toast?.('Nothing lingering to track', 'info'); return; }
-    if (spell.concentration) dispatch({ type: 'CONCENTRATION_SET', casterId, spellName: spell.name });
+    const instanceId = preset?.castTx || null;   // v26.106 (11mx)
+    if (spell.concentration) dispatch({ type: 'CONCENTRATION_SET', casterId, spellName: spell.name, ...(instanceId ? { instanceId } : {}) });
     dispatch({ type: 'SPELL_EFFECT_ADD', effect: {
-      id: uid('sfx_'), name: spell.name, casterId, casterName: caster?.name || '',
+      id: uid('sfx_'), name: spell.name, casterId, casterName: caster?.name || '', ...(instanceId ? { instanceId } : {}),
       condition: hasCondition ? spell.effect.condition : null,
       tick: ticks ? { count: spell.dmg.count, sides: spell.dmg.sides, flat: spell.dmg.flat || 0, type: spell.dmg.type, when: spell.duration } : null,
       affectedEntityIds: affected, concentration: !!spell.concentration, mapId,
@@ -43914,7 +43991,7 @@ function AttackCinematicLayer({ state, dispatch, isDM, toast, physicalDice, myPe
       }
       // v8.25/32: a timed status (poison, a speed buff/nerf, etc.) becomes a
       // tempEffect that ticks down each of the target's turns.
-      const rec = statusEffectRecord(atk.attackName || atk.weaponName, condBlocked ? { ...atk.effect, condition: null } : atk.effect);
+      const rec = statusEffectRecord(atk.attackName || atk.weaponName, { ...(condBlocked ? { ...atk.effect, condition: null } : atk.effect), instanceId: atk.castTx || null });
       if (rec) {
         dispatch({ type: 'ENTITY_PATCH', id: tgt.id, patch: { tempEffects: [...(tgt.tempEffects || []), rec] } });
         const dmgNote = rec.tickDamage > 0 ? `, ${rec.tickDamage} ${rec.tickType}/turn${rec.decay ? ' (fading)' : ''}` : '';
@@ -43948,7 +44025,7 @@ function AttackCinematicLayer({ state, dispatch, isDM, toast, physicalDice, myPe
         dispatch({ type: 'SPELL_APPLY_MODIFIERS',
           casterId: atk.modifierCasterId || atk.attackerId,
           spell: atk.modifierSpell, targetIds: [tgt.id],
-          sourceId: atk.modifierSourceId });
+          sourceId: atk.modifierSourceId, instanceId: atk.castTx || null });
       }
     }
     resolveReq('accepted');

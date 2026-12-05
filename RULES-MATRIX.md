@@ -108,8 +108,8 @@ That is a deliberate design rule, not a per-feature accident.
 | | |
 | --- | --- |
 | **Implemented** | One concentration effect at a time; a new cast ends the old; a CON save on damage at DC 10 or half the damage, whichever is higher; incapacitation and death end it. |
-| **Source** | `endConcentration`, the `concentratingOn` block in `ENTITY_HP_ADJUST` (reads `result.concentrationCheck` off the transaction), `resolveSaveWithConditions`, `conditionIsIncapacitating` |
-| **Tests** | `concentration-damage`, `concentration-library`, `control-spells`, `exhaustion` |
+| **Source** | `endConcentration` (since v26.106 it ends the spell instance the caster holds, `concentrationInstanceId`, and lists it with `spellInstanceRecords`; CONTRACT 11mx), the `concentratingOn` block in `ENTITY_HP_ADJUST` (reads `result.concentrationCheck` off the transaction), `resolveSaveWithConditions`, `conditionIsIncapacitating` |
+| **Tests** | `concentration-damage`, `concentration-library`, `control-spells`, `exhaustion`, `spell-instances` |
 | **Manual** | Concentration on non-spell effects. |
 | **Limitation** | None known. The save is AUTO-ROLLED through `resolveSaveWithConditions` at DC max(10, half the damage), a failure calls `endConcentration` and logs the roll, and each damage packet is its own `ENTITY_HP_ADJUST` so each triggers its own check. (This cell previously said the save was prompted, describing a version that no longer exists.) |
 | **GM override** | `ENTITY_PATCH` clears `concentratingOn` directly. |
