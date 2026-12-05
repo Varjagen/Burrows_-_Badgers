@@ -3,6 +3,32 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.103 - full HP draws a full bar; exact HP for the party
+
+### Fixed
+- **A creature at full HP showed a bar with a chunk missing.** With health
+  obscured, anything above 70% was sent as 85 of 100, so a full ally drew
+  at 85%. There is now a band for exactly full, and a full creature draws
+  a full bar. (CONTRACT 11mu)
+- **The health words disagreed.** The Foes list, the tooltip, the party
+  cards, the initiative list and the token panel used three different
+  scales, so a full goblin was "hurt" in one place and "Strong" in another.
+  There is one scale now, everywhere: Unhurt, Hurt, Bloodied, Near death,
+  Down. Its cut-offs are the bands that are sent, so the word is the same
+  whether it is read from the band or from the real number. (11mu)
+- **"85/100" on the phone's party list and in initiative.** A banded
+  creature showed the band's number as if it were its hit points. It shows
+  the band's word. (11mu)
+
+### Added
+- **"Exact HP for the party".** A table setting next to "Obscure health",
+  on by default. With health obscured, players see exact hit points for
+  every claimed character and the familiars bonded to one, and bands for
+  every other creature, whose exact numbers are never sent. Untick it to
+  band the party too, as before. Saved with the session and in exports; an
+  older save loads with it on. The obscuring setting is renamed from
+  "Obscure teammates' health" to "Obscure health". (11mu)
+
 ## v26.102 - familiars are party, never foes
 
 ### Fixed

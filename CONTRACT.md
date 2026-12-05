@@ -308,6 +308,47 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mu. One health scale; exact HP for the party (v26.103)
+
+**What was wrong.** `bandHpForPlayer` sent any creature above 70% as 85 of
+100, so a full creature's bar drew at 85%. The label was computed from the
+banded value by three functions on three scales: `hpBandLabel` (Foes:
+unhurt >= 99.5%, hurt > 50%, ...), `hpLabel` (tooltip, party cards, own
+sheet: Strong > 60%, ...) and two inline copies in the initiative list and
+`TokenDetailPanel` (Strong > 70%, ...). A full goblin, sent as 85, was
+"hurt" in Foes and "Strong" in its tooltip. `PlayerPartyPanel` and the
+initiative list printed a banded PC's 85/100 as numbers. And obfuscation
+applied to the party: the toggle was "Obscure teammates' health".
+
+**The rule now.**
+- `hpBandOf(cur, max)`, `HP_BANDS`: down (0), near-death (< 30%, wire 15),
+  bloodied (30% to 70%, wire 50), hurt (> 70% and below full, wire 85),
+  unhurt (full, wire 100). `bandHpForPlayer` sends `{ current: wire, max:
+  100 }`. `hpBandLabel` and `hpLabel` read it; `hpLabel` returns `key` for
+  the `status-*` class (`status-unhurt`, `-hurt`, `-bloodied`,
+  `-near-death`, `-down`). Because the cut-offs ARE the wire bands, the
+  label of the band equals the label of the exact value, for every value.
+- `table.partyHpExact`, boolean, default `true` (`migrateState`: anything
+  but `false`). `partyHpExactIds(state)`: every claimed PC (non-spectator
+  claim) and every familiar whose `familiarOwnerPcId` (11mt) is one of
+  them; empty when the setting is off.
+- `sanitizeEntityForPlayer(e, { exactHp })`: banded only when obfuscated,
+  not owned and not `exactHp`. It sets `hpView` (`'band'` or `'exact'`)
+  whenever obfuscation is on; the player's own creature is `'band'` when
+  the party is not exact (its numbers still travel, as before). Every
+  player surface asks `hpView`: token tooltip, `TokenDetailPanel`, party
+  cards, `PlayerPartyPanel` (`hp.banded`, `hp.label`), the initiative list,
+  the top bar, the own sheet and the onboarding list.
+- Door: `TableConfigControls`, "Exact HP for the party", under "Obscure
+  health" (renamed from "Obscure teammates' health").
+- The HP pulse (11mp) follows `hideHp`, so an exact party member has none:
+  its number animates.
+
+**Tests.** `tests/hp-bands.test.js` (15); `tests/hp-pulse.test.js` updated
+for the full band and the exact party.
+
+---
+
 ## 11mt. A familiar is party, never a foe (v26.102)
 
 **What was wrong.** (1) A familiar's `faction` holds its bond (the sheet's

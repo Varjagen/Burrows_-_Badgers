@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.102";
+const APP_VERSION = "26.103";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -925,7 +925,7 @@ const DEFAULT_COLORS = {
 };
 
 // Entity types whose HP bars/numbers players can see. Everything else is
-// abstracted to a Strong/Rough/Waning status label for players.
+// abstracted to a band label for players (hpBandOf: Unhurt, Hurt, Bloodied, Near death, Down).
 const PLAYER_HP_VISIBLE_TYPES = new Set(['PC', 'Familiar']);
 
 // Entity types that are player-claimable.
@@ -20746,7 +20746,10 @@ function partyRosterModel(state, {
         current: Number(e.hp?.current) || 0,
         max: Number(e.hp?.max) || 0,
         temp: Number(e.hp?.temp) || 0,
-        down: (Number(e.hp?.current) || 0) <= 0
+        down: (Number(e.hp?.current) || 0) <= 0,
+        // v26.103: a banded creature shows its band, never "85/100" (11mu)
+        banded: e.hpView === 'band',
+        label: hpBandOf(e.hp?.current, e.hp?.max)?.label || ''
       },
       concentratingOn: e.concentratingOn || null,
       conditions,
@@ -27783,6 +27786,7 @@ const makeDefaultState = () => {
     table: {
       theme: 'dark',
       obfuscateHp: false,
+      partyHpExact: true,
       diceMode: 'digital',
       worlds: ['dnd', 'bnb'],
       configured: false,
@@ -28175,6 +28179,8 @@ function migrateState(raw) {
     rulesVersion: 'dnd5e-2014',
     ...(raw.table && typeof raw.table === 'object' ? raw.table : {})
   };
+  // v26.103: "Exact HP for the party" is on unless a save turned it off (11mu)
+  state.table.partyHpExact = state.table.partyHpExact !== false;
   if (!Array.isArray(state.table.worlds)) state.table.worlds = ['dnd', 'bnb'];
   // v8.82: every table declares its ruleset; legacy saves migrate to 2014.
   if (!state.table.rulesVersion) state.table.rulesVersion = 'dnd5e-2014';
@@ -37232,16 +37238,73 @@ class SyncManager {
 // the payload, readable via DevTools). Replace the real pool with a coarse
 // band that still lets the client render the same "healthy / bloodied / down"
 // estimate without leaking the true value.
+// v26.103: ONE health scale for players. A full creature was sent as 85 of
+// 100, so its bar drew with a chunk missing, and three label functions read
+// the banded value on three different scales (a full goblin was "hurt" in the
+// Foes list and "Strong" in its tooltip). Every band and label now comes from
+// `hpBandOf`, whose cut-offs are the wire bands, so a label read from the
+// band always equals the label read from the exact value. (CONTRACT 11mu)
+const HP_BANDS = {
+  unhurt: {
+    key: 'unhurt',
+    label: 'Unhurt',
+    cls: '',
+    wire: 100
+  },
+  hurt: {
+    key: 'hurt',
+    label: 'Hurt',
+    cls: '',
+    wire: 85
+  },
+  bloodied: {
+    key: 'bloodied',
+    label: 'Bloodied',
+    cls: 'low',
+    wire: 50
+  },
+  'near-death': {
+    key: 'near-death',
+    label: 'Near death',
+    cls: 'critical',
+    wire: 15
+  },
+  down: {
+    key: 'down',
+    label: 'Down',
+    cls: 'critical',
+    wire: 0
+  }
+};
+function hpBandOf(current, max) {
+  const cur = Number(current) || 0,
+    mx = Number(max) || 0;
+  if (mx <= 0) return null;
+  if (cur <= 0) return HP_BANDS.down;
+  if (cur >= mx) return HP_BANDS.unhurt;
+  const pct = cur / mx;
+  if (pct < 0.30) return HP_BANDS['near-death'];
+  if (pct <= 0.70) return HP_BANDS.bloodied;
+  return HP_BANDS.hurt;
+}
 function bandHpForPlayer(hp) {
-  const cur = hp?.current ?? 0,
-    max = hp?.max ?? 0;
-  const pct = max > 0 ? cur / max : 0;
-  let c;
-  if (cur <= 0) c = 0;else if (pct < 0.30) c = 15;else if (pct <= 0.70) c = 50;else c = 85;
+  const band = hpBandOf(hp?.current, hp?.max) || HP_BANDS.down;
   return {
-    current: c,
+    current: band.wire,
     max: 100
   };
+}
+// v26.103: "Exact HP for the party" (table.partyHpExact, on by default). The
+// party is every claimed PC and the familiars bonded to one; with HP
+// obfuscation on, everything else is sent as a band. (CONTRACT 11mu)
+function partyHpExactIds(state) {
+  if (state?.table?.partyHpExact === false) return new Set();
+  const claimed = new Set(Object.values(state?.claims || {}).filter(c => c && !c.spectator && c.pc && state.entities?.[c.pc]?.type === 'PC').map(c => c.pc));
+  const out = new Set(claimed);
+  for (const e of Object.values(state?.entities || {})) {
+    if (e?.type === 'Familiar' && claimed.has(familiarOwnerPcId(state, e.id))) out.add(e.id);
+  }
+  return out;
 }
 function sanitizeEntityForPlayer(e, opts = {}) {
   if (!e) return e;
@@ -37254,7 +37317,12 @@ function sanitizeEntityForPlayer(e, opts = {}) {
   } = opts;
   const isMonsterOrBeast = e.type === 'Monster' || e.type === 'Neutral Beast';
   const isNpcOrObject = e.type === 'NPC' || e.type === 'Object';
-  const hideHp = obfuscateHp && !isOwned && e.hp;
+  // v26.103: a party member's HP is exact when the table says so (11mu)
+  const exactHp = opts.exactHp === true;
+  const hideHp = obfuscateHp && !isOwned && !exactHp && e.hp;
+  // how the player's screens show it: a band whenever it is banded, and for
+  // the player's own creature too when the party is not exact (as before)
+  const hpView = !obfuscateHp ? null : hideHp || isOwned && !exactHp ? 'band' : 'exact';
   // v8.18 SECURITY: a book's contents are DM-side. A player who can't read it
   // (wrong language, illiterate, or hasn't passed the decipher check) is sent
   // SCRAMBLED text - never the real words - so it can't be lifted from DevTools.
@@ -37333,6 +37401,9 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     ...(kept || {}),
     ...(hideHp && {
       hp: bandHpForPlayer(e.hp)
+    }),
+    ...(hpView && {
+      hpView
     }),
     deathSaves: {
       successes: 0,
@@ -37891,11 +37962,13 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
     for (const e of specInitEntries) specVisibleIds2.add(e.entityId);
     const sanitizedEntities2 = {};
     const specSeen = new Set(Object.values(specTokens).map(t => t.entityId));
+    const specExact = partyHpExactIds(state); // v26.103 (11mu)
     for (const id of specVisibleIds2) {
       const e = state.entities[id];
       if (e) sanitizedEntities2[id] = sanitizeEntityForPlayer(e, {
         obfuscateHp,
         isOwned: false,
+        exactHp: specExact.has(id),
         factionAliases: playerFactionAliases(state),
         seen: specSeen.has(id)
       });
@@ -38121,11 +38194,13 @@ function filterStateForPlayer(state, peerId, obfuscateHp = false) {
   const factionAliases = playerFactionAliases(state);
   // v26.98: entities behind a token this player can see right now (11mp)
   const seenEntityIds = new Set(Object.values(finalTokens).map(t => t.entityId));
+  const exactIds = partyHpExactIds(state); // v26.103 (11mu)
   for (const id of visibleEntityIds) {
     const e = state.entities[id];
     if (e) sanitizedEntities[id] = sanitizeEntityForPlayer(e, {
       obfuscateHp,
       isOwned: ownedIds.has(id),
+      exactHp: exactIds.has(id),
       viewerLanguages,
       bookReads: myBookReads,
       viewerLiterate,
@@ -42709,9 +42784,10 @@ function InitiativeTracker({
     if (mode !== 'dm' && !playerHasToken(entry.entityId)) return null;
     const hiddenFromPlayers = mode === 'dm' && isHiddenFromPlayers(entry.entityId);
     // Players see HP only for PCs; monsters get a descriptor instead of numbers
-    const showExactHp = mode === 'dm' || e.type === 'PC';
+    // v26.103: a banded PC shows its band, not the band's number (11mu)
+    const showExactHp = mode === 'dm' || e.type === 'PC' && e.hpView !== 'band';
     const hpPctRaw = e.hp.max > 0 ? e.hp.current / e.hp.max * 100 : 0;
-    const monsterStatus = hpPctRaw <= 0 ? 'Down' : hpPctRaw < 30 ? 'Waning' : hpPctRaw <= 70 ? 'Rough' : 'Strong';
+    const monsterStatus = hpLabel(hpPctRaw);
     return /*#__PURE__*/React.createElement("div", {
       key: entry.entityId,
       className: `init-entry ${idx === initiative.turn ? 'current' : ''} ${hiddenFromPlayers ? 'init-hidden' : ''}`
@@ -42747,8 +42823,8 @@ function InitiativeTracker({
     }, '⏳', " readied"), showExactHp ? /*#__PURE__*/React.createElement("div", {
       className: "init-hp"
     }, e.hp.current, "/", e.hp.max) : /*#__PURE__*/React.createElement("div", {
-      className: `init-status status-${monsterStatus.toLowerCase()}`
-    }, monsterStatus), mode === 'dm' && /*#__PURE__*/React.createElement("button", {
+      className: `init-status status-${monsterStatus.key}`
+    }, monsterStatus.text), mode === 'dm' && /*#__PURE__*/React.createElement("button", {
       className: "btn sm ghost",
       onClick: () => removeEntry(entry.entityId),
       title: "Remove from initiative"
@@ -46490,7 +46566,8 @@ function TokenDetailPanel({
   const isOwnPC = entity.id === claimedEntityId;
   const isOpaqueForPlayer = !isDM && !PLAYER_HP_VISIBLE_TYPES.has(entity.type);
   // obfuscateHp hides exact HP from players in all panels including this one
-  const showExactHp = isDM || !obfuscateHp && !isOpaqueForPlayer;
+  // v26.103: the payload says how this creature's HP is shown (11mu)
+  const showExactHp = isDM || !(obfuscateHp && entity.hpView !== 'exact') && !isOpaqueForPlayer;
   const hpPct = entity.hp.max > 0 ? entity.hp.current / entity.hp.max * 100 : 0;
 
   // DM edits via local dispatch. v8.11: a player editing their OWN hp now sends
@@ -46559,7 +46636,7 @@ function TokenDetailPanel({
 
   // HP descriptor for monsters viewed by players
   const hpPctRaw = entity.hp.max > 0 ? entity.hp.current / entity.hp.max * 100 : 0;
-  const monsterStatus = hpPctRaw <= 0 ? 'Down' : hpPctRaw < 30 ? 'Waning' : hpPctRaw <= 70 ? 'Rough' : 'Strong';
+  const monsterStatus = hpLabel(hpPctRaw); // v26.103: the one scale (11mu)
 
   // v6 fix #3: Label entities get a simple state descriptor derived
   // from HP percentage. No AC, Speed, Passive Perception, or conditions.
@@ -46911,8 +46988,8 @@ function TokenDetailPanel({
       letterSpacing: '0.08em'
     }
   }, "HP"), isOpaqueForPlayer ? /*#__PURE__*/React.createElement("div", {
-    className: `status-label status-${monsterStatus.toLowerCase()}`
-  }, monsterStatus) : showExactHp ? /*#__PURE__*/React.createElement("div", {
+    className: `status-label status-${monsterStatus.key}`
+  }, monsterStatus.text) : showExactHp ? /*#__PURE__*/React.createElement("div", {
     className: "mono",
     style: {
       fontSize: 18,
@@ -46927,7 +47004,7 @@ function TokenDetailPanel({
     className: "temp-hp-badge",
     title: "Temporary HP"
   }, "+", entity.tempHp)) : /*#__PURE__*/React.createElement("div", {
-    className: `status-label status-${hpLabel(hpPct).text.toLowerCase()}`
+    className: `status-label status-${hpLabel(hpPct).key}`
   }, hpLabel(hpPct).text)), !isOpaqueForPlayer && /*#__PURE__*/React.createElement("div", {
     style: {
       textAlign: 'center',
@@ -47605,7 +47682,8 @@ function TokenTooltip({
   if (!ent) return null;
   const isDM = mode === 'dm';
   const isOwned = ownedEntityIds?.has(ent.id);
-  const showExactHp = isDM || !obfuscateHp && (isOwned || PLAYER_HP_VISIBLE_TYPES.has(ent.type));
+  // v26.103: banded or not is the payload's word (11mu)
+  const showExactHp = isDM || !(obfuscateHp && ent.hpView !== 'exact') && (isOwned || PLAYER_HP_VISIBLE_TYPES.has(ent.type));
   const hpPct = ent.hp.max > 0 ? ent.hp.current / ent.hp.max * 100 : 0;
   const label = hpLabel(hpPct);
   const description = isDM ? ent.notes || ent.playerDescription || '' : ent.playerDescription || '';
@@ -47632,7 +47710,7 @@ function TokenTooltip({
       className: "temp-hp-badge",
       title: "Temporary HP"
     }, "+", ent.tempHp)) : /*#__PURE__*/React.createElement("div", {
-      className: `status-label status-${label.text.toLowerCase()}`
+      className: `status-label status-${label.key}`
     }, label.text)), sicknessLabel && /*#__PURE__*/React.createElement("div", {
       className: `token-tooltip-sickness sick-level-${ent.sickness}`
     }, /*#__PURE__*/React.createElement("em", null, sicknessLabel.toLowerCase())), description && /*#__PURE__*/React.createElement("div", {
@@ -47654,22 +47732,13 @@ function TokenTooltip({
 // ====================================================================
 // Returns a rough health estimate label from an HP percentage.
 // Used when the DM enables obfuscateHp - players see these instead of numbers.
+// v26.103: from the one scale; `key` names the status-* class (11mu)
 function hpLabel(pct) {
-  if (pct <= 0) return {
-    text: 'Down',
-    cls: 'critical'
-  };
-  if (pct <= 25) return {
-    text: 'Waning',
-    cls: 'critical'
-  };
-  if (pct <= 60) return {
-    text: 'Rough',
-    cls: 'low'
-  };
+  const band = hpBandOf(pct, 100) || HP_BANDS.down;
   return {
-    text: 'Strong',
-    cls: ''
+    text: band.label,
+    cls: band.cls,
+    key: band.key
   };
 }
 
@@ -47726,9 +47795,21 @@ function TableConfigControls({
     onChange: e => onChange({
       obfuscateHp: e.target.checked
     })
-  }), " Obscure teammates' health"), /*#__PURE__*/React.createElement("div", {
+  }), " Obscure health"), /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, "Players see a rough band (Healthy / Bloodied / …) instead of exact HP for creatures they don't control.")), /*#__PURE__*/React.createElement("div", {
+  }, "Players see a band (Unhurt, Hurt, Bloodied, Near death, Down) instead of exact hit points. Exact numbers are never sent for a banded creature.")), /*#__PURE__*/React.createElement("div", {
+    className: "tcfg-block"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "tcfg-toggle"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: t.partyHpExact !== false,
+    onChange: e => onChange({
+      partyHpExact: e.target.checked
+    })
+  }), " Exact HP for the party"), /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint"
+  }, "With health obscured, players still see exact hit points for every claimed character and the familiars bonded to one. Untick to band the party too.")), /*#__PURE__*/React.createElement("div", {
     className: "tcfg-block"
   }, /*#__PURE__*/React.createElement("label", {
     className: "tcfg-label"
@@ -47777,6 +47858,7 @@ function TableSetupModal({
   const [draft, setDraft] = useState(() => ({
     theme: 'dark',
     obfuscateHp: false,
+    partyHpExact: true,
     diceMode: 'digital',
     worlds: ['dnd', 'bnb'],
     ...(table || {})
@@ -63816,7 +63898,7 @@ function EditMySheetModal({
     entity: entity,
     canEdit: true,
     isDM: false,
-    obfuscateHp: obfuscateHp,
+    obfuscateHp: !!obfuscateHp && entity.hpView !== 'exact',
     inCombat: !!state?.initiative?.active,
     sheetMode: sheetMode,
     draft: draft,
@@ -65557,7 +65639,7 @@ function PlayerOnboardingGate({
     }
   }, e.name), /*#__PURE__*/React.createElement("div", {
     className: "u-note"
-  }, "Level ", e.level, " ", e.class, " · ", obfuscateHp ? hpLabel(e.hp.max > 0 ? e.hp.current / e.hp.max * 100 : 0).text : `${e.hp.max} HP`, " · AC ", e.ac)), claiming && claiming.entityId === e.id ? /*#__PURE__*/React.createElement("div", {
+  }, "Level ", e.level, " ", e.class, " · ", obfuscateHp && e.hpView !== 'exact' ? hpLabel(e.hp.max > 0 ? e.hp.current / e.hp.max * 100 : 0).text : `${e.hp.max} HP`, " · AC ", e.ac)), claiming && claiming.entityId === e.id ? /*#__PURE__*/React.createElement("div", {
     className: "onboarding-mini-spinner"
   }) : /*#__PURE__*/React.createElement("button", {
     className: "btn primary sm"
@@ -72974,7 +73056,8 @@ function PartySidebar({
     const isFamiliar = e.type === 'Familiar';
     const isDown = card.hp.down;
     const onMap = entityIdsOnMap.has(e.id);
-    const obfuscate = !!state.obfuscateHp;
+    // v26.103: per creature, from the payload (11mu)
+    const obfuscate = !!state.obfuscateHp && e.hpView !== 'exact';
     const label = obfuscate ? hpLabel(hpPct) : null;
     return /*#__PURE__*/React.createElement("div", {
       key: e.id,
@@ -74022,16 +74105,10 @@ function fmtMod(n) {
 }
 // v9.52: what a player is allowed to know about a foe's health. Players see a
 // BAND, not a number, unless the table has turned that off.
+// v26.103: from the one scale (11mu)
 function hpBandLabel(entity) {
-  const cur = Number(entity?.hp?.current) || 0;
-  const max = Number(entity?.hp?.max) || 0;
-  if (max <= 0) return '';
-  if (cur <= 0) return 'down';
-  const frac = cur / max;
-  if (frac >= 0.995) return 'unhurt';
-  if (frac > 0.5) return 'hurt';
-  if (frac > 0.25) return 'bloodied';
-  return 'near death';
+  const band = hpBandOf(entity?.hp?.current, entity?.hp?.max);
+  return band ? band.label.toLowerCase() : '';
 }
 // v9.54: a listbox, not a pile of clickable divs. The Party cards were
 // `<div onClick>` - no role, no name, no keyboard, invisible to a screen reader.
@@ -74114,7 +74191,10 @@ function PlayerPartyPanel({
     className: "roster-tag"
   }, "familiar")), /*#__PURE__*/React.createElement("span", {
     className: "roster-meta"
-  }, /*#__PURE__*/React.createElement("span", {
+  }, r.hp.banded ? /*#__PURE__*/React.createElement("span", {
+    className: "mono",
+    title: "HP shown as a band by the GM"
+  }, r.hp.label) : /*#__PURE__*/React.createElement("span", {
     className: "mono"
   }, r.hp.current, "/", r.hp.max, r.hp.temp > 0 ? ` +${r.hp.temp}` : ''), r.concentratingOn && /*#__PURE__*/React.createElement("span", {
     className: "roster-conc",
@@ -78447,7 +78527,7 @@ function PlayerInterface({
     }
   }, claimedEntity.name), /*#__PURE__*/React.createElement("span", {
     className: "mono u-note"
-  }, state.obfuscateHp ? hpLabel(claimedEntity.hp.max > 0 ? claimedEntity.hp.current / claimedEntity.hp.max * 100 : 0).text + ' HP' : `${claimedEntity.hp.current}/${claimedEntity.hp.max} HP`), /*#__PURE__*/React.createElement("div", {
+  }, state.obfuscateHp && claimedEntity.hpView !== 'exact' ? hpLabel(claimedEntity.hp.max > 0 ? claimedEntity.hp.current / claimedEntity.hp.max * 100 : 0).text + ' HP' : `${claimedEntity.hp.current}/${claimedEntity.hp.max} HP`), /*#__PURE__*/React.createElement("div", {
     className: "hud-sheet-tabs",
     title: "Open your character sheet"
   }, (claimedEntity.type === 'PC' ? [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['spells', '✦', 'Spells'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']] : [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']]).map(([key, icon, label]) => /*#__PURE__*/React.createElement("button", {

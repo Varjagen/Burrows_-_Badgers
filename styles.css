@@ -2332,9 +2332,9 @@
     white-space: nowrap;
     display: inline-block;
   }
-  .status-strong { color: var(--positive); border-color: var(--positive); background: color-mix(in srgb, var(--positive) 12%, transparent); }
-  .status-rough  { color: var(--warning); border-color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, transparent); }
-  .status-waning { color: var(--critical); border-color: var(--critical); background: color-mix(in srgb, var(--critical) 12%, transparent); }
+  .status-unhurt, .status-hurt { color: var(--positive); border-color: var(--positive); background: color-mix(in srgb, var(--positive) 12%, transparent); }
+  .status-bloodied { color: var(--warning); border-color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, transparent); }
+  .status-near-death { color: var(--critical); border-color: var(--critical); background: color-mix(in srgb, var(--critical) 12%, transparent); }
   .status-down   { color: var(--ink-mute); border-color: var(--ink-mute);   background: color-mix(in srgb, var(--bg-0) 20%, transparent); border-style: dashed; }
 
   .init-status {
@@ -2348,9 +2348,9 @@
     margin-left: auto;
     border: 1px solid;
   }
-  .init-status.status-strong { color: var(--positive); border-color: var(--positive); background: color-mix(in srgb, var(--positive) 10%, transparent); }
-  .init-status.status-rough  { color: var(--warning); border-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); }
-  .init-status.status-waning { color: var(--critical); border-color: var(--critical); background: color-mix(in srgb, var(--critical) 10%, transparent); }
+  .init-status.status-unhurt, .init-status.status-hurt { color: var(--positive); border-color: var(--positive); background: color-mix(in srgb, var(--positive) 10%, transparent); }
+  .init-status.status-bloodied { color: var(--warning); border-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); }
+  .init-status.status-near-death { color: var(--critical); border-color: var(--critical); background: color-mix(in srgb, var(--critical) 10%, transparent); }
   .init-status.status-down   { color: var(--ink-mute); border-color: var(--ink-mute);   background: color-mix(in srgb, var(--bg-0) 15%, transparent); border-style: dashed; }
 
   /* "YOU" badge */
