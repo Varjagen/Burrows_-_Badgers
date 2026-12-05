@@ -1,4 +1,4 @@
-# Remaining issues (v26.101)
+# Remaining issues (v26.102)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,6 +30,16 @@ Each has a manual path a GM can use today.
 5. **`migrateSpell` is not called by `migrateState`.** A session saved before
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
+
+### Added in v26.102
+
+- **A PC's faction still splits PCs.** `areHostile` keeps the faction rule
+  for creatures that both have one, so two PCs the GM gives different
+  factions are enemies, as before. A familiar has no faction of its own, so
+  it follows the type rule, like a PC without one.
+- **A drain's friendly target reads factions now.** `drainHealTarget` used
+  the type rule alone; through `areHostile`, two monsters of different
+  factions are no longer friends for a drain.
 
 ### Added in v26.99
 

@@ -308,6 +308,43 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mt. A familiar is party, never a foe (v26.102)
+
+**What was wrong.** (1) A familiar's `faction` holds its bond (the sheet's
+"Bonded to", the master's name). `targetsAreAllied` and five inline copies
+of `(a.faction && b.faction) ? a.faction !== b.faction : (Monster) !==
+(Monster)` (`opportunityProvokersFor`, `hostileWithin5Of`, `prepareMove`
+twice, `sneakAttackFor`) read it as a side: two familiars of different
+masters were enemies, and a familiar was hostile to every NPC with a
+faction. `drainHealTarget` had a sixth rule, type only. (2) `foeRosterModel`
+excluded only PCs and the viewer's own creatures. (3) `PartySidebar` listed
+every familiar flat; `partyRosterModel` only the viewer's own. (4) The GM
+roster's type line fell back to "NPC" for a familiar.
+
+**The rule now.**
+- `allegianceFaction(e)`: `''` for a Familiar, else `e.faction`. The stored
+  field is not changed, so no migration.
+- `areHostile(a, b)`: THE hostility test. Both have an allegiance faction:
+  different factions. Otherwise a Monster is hostile to every non-Monster.
+  Every check above calls it; `targetsAreAllied` and `sameSide` read
+  `allegianceFaction`. The Monster rule is written once.
+- `familiarOwnerPcId(state, id)`: `bondedPcId` if it names a PC, else the
+  PC of `familiarHolder` (11mq). `familiarInParty`: owned or held.
+- `nestPartyMembers(state, list)`: each PC followed by its familiars
+  (`nestedUnder`), a party familiar whose owner is absent last. Used by
+  `partyRosterModel` and `PartySidebar` (`.nested`, indented). Unclaimed
+  familiars are not party.
+- `foeRosterModel` drops party familiars; an unclaimed one gets
+  `neutral: true` and a "neutral" tag. Works on the player's copy (claims
+  and `bondedPcId` are sent).
+- `rosterTypeLabel(state, e)`: "Familiar of <PC>" or "Familiar, unclaimed".
+- Initiative (`playerInitiativeModel`, the GM tracker) has no allegiance
+  logic and is unchanged.
+
+**Tests.** `tests/familiar-side.test.js` (18).
+
+---
+
 ## 11ms. A player's requests follow them across a reconnect (v26.101)
 
 **What was wrong.** `pendingRequests` entries carry the requester's

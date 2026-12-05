@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.101";
+const APP_VERSION = "26.102";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -3735,7 +3735,7 @@ function sneakAttackFor(state, {
     const ally = state.entities?.[t.entityId];
     const target = state.entities?.[targetId];
     if (!ally || isIncapacitated(ally)) return false;
-    const hostileToTarget = ally.faction && target?.faction ? ally.faction !== target.faction : ally.type === 'Monster' !== (target?.type === 'Monster');
+    const hostileToTarget = areHostile(ally, target); // v26.102 (11mt)
     return hostileToTarget && Math.hypot(t.x - tt.x, t.y - tt.y) / PX_PER_FOOT <= 5;
   });
   return allyAdjacent ? {
@@ -10178,6 +10178,58 @@ function familiarHolder(state, entityId) {
 // (CONTRACT 11mr)
 function familiarApprovalRequired(state) {
   return playerPermissions(state).familiarApproval !== false;
+}
+// v26.102: whose familiar is it? The PC it is bonded to (`bondedPcId`), or
+// the PC of the player who controls it. null: nobody's, which a player sees as
+// a neutral creature, never a foe. (CONTRACT 11mt)
+function familiarOwnerPcId(state, entityId) {
+  const ent = state?.entities?.[entityId];
+  if (!ent || ent.type !== 'Familiar') return null;
+  if (ent.bondedPcId && state.entities?.[ent.bondedPcId]?.type === 'PC') return ent.bondedPcId;
+  const holder = familiarHolder(state, entityId);
+  const pc = holder ? state.claims?.[holder]?.pc : null;
+  return pc && state.entities?.[pc] ? pc : null;
+}
+// Is this familiar one of the party's: bonded to a PC, or controlled by a player?
+function familiarInParty(state, entityId) {
+  return !!(familiarOwnerPcId(state, entityId) || familiarHolder(state, entityId));
+}
+// The party in panel order: each PC followed by its familiars, each marked
+// with the PC it is nested under; a party familiar whose owner is not in the
+// list comes last, unnested. Unclaimed familiars are not party.
+function nestPartyMembers(state, members) {
+  const list = members || [];
+  const familiarsOf = new Map();
+  const placed = new Set();
+  for (const e of list) {
+    if (e?.type !== 'Familiar') continue;
+    const owner = familiarOwnerPcId(state, e.id);
+    if (owner && list.some(m => m.id === owner)) {
+      if (!familiarsOf.has(owner)) familiarsOf.set(owner, []);
+      familiarsOf.get(owner).push(e);
+    }
+  }
+  const out = [];
+  for (const e of list) {
+    if (e?.type === 'Familiar') continue;
+    out.push({
+      entity: e,
+      nestedUnder: null
+    });
+    placed.add(e.id);
+    for (const f of familiarsOf.get(e.id) || []) {
+      out.push({
+        entity: f,
+        nestedUnder: e.id
+      });
+      placed.add(f.id);
+    }
+  }
+  for (const e of list) if (!placed.has(e.id)) out.push({
+    entity: e,
+    nestedUnder: null
+  });
+  return out;
 }
 // May this player ask for this familiar? `reason` is said to the player.
 // `onPlayerCopy`: the state is a player's filtered copy, which holds a
@@ -18927,7 +18979,10 @@ function makeTargetingContext({
 // character are; a monster and a PC are not. `faction` overrides both.
 function targetsAreAllied(a, b) {
   if (!a || !b) return false;
-  if (a.faction && b.faction) return a.faction === b.faction;
+  // v26.102: a familiar's bond is not a faction (11mt)
+  const fa = allegianceFaction(a),
+    fb = allegianceFaction(b);
+  if (fa && fb) return fa === fb;
   const side = e => e.type === 'PC' || e.type === 'Familiar' ? 'party' : 'other';
   return side(a) === side(b);
 }
@@ -20659,8 +20714,14 @@ function partyRosterModel(state, {
   const owned = new Set([claim.pc, ...(claim.familiars || []), ...(claim.controlledPcs || [])].filter(Boolean));
   const init = state?.initiative;
   const currentId = init?.active ? init.entries?.[init.turn]?.entityId : null;
-  const members = Object.values(state?.entities || {}).filter(e => e.type === 'PC' || e.type === 'Familiar' && owned.has(e.id));
-  return members.map(e => {
+
+  // v26.102: every party familiar, each nested under its owner; an unclaimed
+  // familiar is not party (CONTRACT 11mt)
+  const members = Object.values(state?.entities || {}).filter(e => e.type === 'PC' || e.type === 'Familiar' && (owned.has(e.id) || familiarInParty(state, e.id))).sort((a, b) => owned.has(b.id) - owned.has(a.id) || a.name.localeCompare(b.name));
+  return nestPartyMembers(state, members).map(({
+    entity: e,
+    nestedUnder
+  }) => {
     const here = tokensForEntityHere(state, e.id);
     const conditions = visibleConditionsFor(state, {
       viewerId: viewerId || claim.pc,
@@ -20671,6 +20732,7 @@ function partyRosterModel(state, {
       name: e.name,
       isYou: owned.has(e.id),
       isFamiliar: e.type === 'Familiar',
+      nestedUnder,
       isCurrentTurn: currentId === e.id,
       // a LIST, so a creature with two instances offers both
       tokens: here.map(t => ({
@@ -20697,7 +20759,7 @@ function partyRosterModel(state, {
       canReposition: owned.has(e.id) && here.length > 0,
       canWhisper: !owned.has(e.id)
     };
-  }).sort((a, b) => b.isYou - a.isYou || a.name.localeCompare(b.name));
+  });
 }
 // One foe row, per TOKEN. Never per creature type: two goblins are two rows,
 // because a player who hurt one needs to say which.
@@ -20712,9 +20774,11 @@ function foeRosterModel(state, {
   const rows = Object.values(state?.tokens || {}).filter(t => t.mapId === state.currentMapId).map(t => ({
     token: t,
     entity: state.entities?.[t.entityId]
-  })).filter(({
+  }))
+  // v26.102: a party familiar is not a foe; an unclaimed one is neutral (11mt)
+  .filter(({
     entity
-  }) => entity && entity.type !== 'PC' && !owned.has(entity.id))
+  }) => entity && entity.type !== 'PC' && !owned.has(entity.id) && !(entity.type === 'Familiar' && familiarInParty(state, entity.id)))
   // v9.54: a token the viewer cannot see is OMITTED entirely. Showing a row
   // with the position blanked out still tells the player something is there.
   .filter(({
@@ -20765,6 +20829,7 @@ function foeRosterModel(state, {
       entityId: entity.id,
       name: sameName > 1 ? `${entity.name} ${n}` : entity.name,
       baseName: entity.name,
+      neutral: entity.type === 'Familiar',
       instance: n,
       instancesOfName: sameName,
       // a BAND, never a number: exact hit points are the table's to reveal
@@ -23295,7 +23360,7 @@ function hostileWithin5Of(state, attackerId) {
     // disadvantage - both facts come from the condition services.
     if (!oe || isIncapacitated(oe)) return false;
     if (!conditionCanSee(attacker, oe)) return false;
-    const hostile = oe.faction && attacker.faction ? oe.faction !== attacker.faction : oe.type === 'Monster' !== (attacker.type === 'Monster');
+    const hostile = areHostile(oe, attacker); // v26.102 (11mt)
     return hostile && Math.hypot(t.x - at.x, t.y - at.y) / PX_PER_FOOT <= 5;
   });
 }
@@ -23460,7 +23525,7 @@ function opportunityProvokersFor(state, moverId, from, to, opts = {}) {
   for (const t of Object.values(state.tokens || {})) {
     const oe = state.entities?.[t.entityId];
     if (!oe || t.entityId === moverId || exclude.has(t.entityId)) continue;
-    const hostile = oe.faction && mover.faction ? oe.faction !== mover.faction : oe.type === 'Monster' !== (mover.type === 'Monster');
+    const hostile = areHostile(oe, mover); // v26.102 (11mt)
     if (!hostile) continue;
     if (!canTakeReaction(oe)) continue;
     if (isIncapacitated(oe)) continue;
@@ -26101,6 +26166,38 @@ function itemStatBoosts(e) {
 // temp effect, and every existing consumer of `tempEffects` picks it up. The
 // alternative, threading map state into `activeItemEffects`, would have changed
 // fifty call sites that have no business knowing where anyone is standing.
+// v26.102: the GM roster's type line. A familiar read "NPC" (the fallback for
+// every type that was not a PC or a Monster); it now says whose it is. (11mt)
+function rosterTypeLabel(state, e) {
+  if (!e) return '';
+  if (e.type === 'PC') return `L${e.level} ${e.class || ''}`;
+  if (e.type === 'Monster') return e.cr != null && e.cr !== '' ? `CR ${e.cr}` : 'Monster';
+  if (e.type === 'Familiar') {
+    const owner = state?.entities?.[familiarOwnerPcId(state, e.id)];
+    return owner ? `Familiar of ${owner.name}` : 'Familiar, unclaimed';
+  }
+  return e.role || 'NPC';
+}
+// v26.102: the faction a creature FIGHTS for. A familiar's `faction` holds its
+// bond, the master's name ("Bonded to"), which is not a side: compared as a
+// faction it made a familiar the enemy of every creature with a faction, its
+// fellow familiars included. A familiar fights as a party member with no
+// faction of its own, like a PC. The stored field is unchanged. (CONTRACT 11mt)
+function allegianceFaction(e) {
+  if (!e || e.type === 'Familiar') return '';
+  return e.faction || '';
+}
+// Are these two creatures enemies? THE hostility test: opportunity attacks,
+// ranged-in-melee, Sneak Attack's adjacent enemy, a move's provokers, a drain's
+// friendly target. Both with a faction: different factions. Otherwise a
+// Monster is hostile to everything that is not a Monster. (11mt)
+function areHostile(a, b) {
+  if (!a || !b) return false;
+  const fa = allegianceFaction(a),
+    fb = allegianceFaction(b);
+  if (fa && fb) return fa !== fb;
+  return a.type === 'Monster' !== (b.type === 'Monster');
+}
 // v13.4: there was no shared allegiance predicate - the faction comparison was
 // inlined wherever it was needed. PCs and Familiars count as one side; anything
 // else compares by `faction`, and two creatures with no faction set are treated
@@ -26108,7 +26205,7 @@ function itemStatBoosts(e) {
 // its banner refuse the party.
 function sameSide(a, b) {
   if (!a || !b) return false;
-  const side = e => e.type === 'PC' || e.type === 'Familiar' ? 'party' : e.faction || null;
+  const side = e => e.type === 'PC' || e.type === 'Familiar' ? 'party' : allegianceFaction(e) || null;
   const sa = side(a),
     sb = side(b);
   if (sa == null && sb == null) return true;
@@ -27179,7 +27276,7 @@ function prepareMove(state, req = {}) {
   };
   for (const b of blockers) {
     const oe = state.entities[b.entityId];
-    const hostile = oe.faction && ent.faction ? oe.faction !== ent.faction : oe.type === 'Monster' !== (ent.type === 'Monster');
+    const hostile = areHostile(oe, ent); // v26.102 (11mt)
     if (!canEndInSpace(ent, oe)) {
       // ending in an occupied space needs a big size difference
       if (!isForced && !isTeleport) {
@@ -27344,7 +27441,7 @@ function prepareMove(state, req = {}) {
     const leftReachTokens = others.filter(t => {
       const oe = state.entities?.[t.entityId];
       if (!oe) return false;
-      const hostile = oe.faction && ent.faction ? oe.faction !== ent.faction : oe.type === 'Monster' !== (ent.type === 'Monster');
+      const hostile = areHostile(oe, ent); // v26.102 (11mt)
       if (!hostile) return false;
       const reachPx = grappleReachFt(oe) * PX_PER_FOOT;
       return Math.hypot(t.x - from.x, t.y - from.y) <= reachPx && Math.hypot(t.x - dest.x, t.y - dest.y) > reachPx;
@@ -42302,7 +42399,7 @@ function EntitySidebar({
       className: "entity-meta"
     }, /*#__PURE__*/React.createElement("span", {
       className: "mono"
-    }, e.type === 'PC' ? `L${e.level} ${e.class || ''}` : e.type === 'Monster' ? e.cr != null && e.cr !== '' ? `CR ${e.cr}` : 'Monster' : e.role || 'NPC'), /*#__PURE__*/React.createElement("span", {
+    }, rosterTypeLabel(state, e)), /*#__PURE__*/React.createElement("span", {
       className: `entity-hp ${hpClass} mono`
     }, e.hp.current, "/", e.hp.max, e.tempHp > 0 && /*#__PURE__*/React.createElement("span", {
       className: "temp-hp-badge",
@@ -53818,7 +53915,7 @@ function drainHealTarget(state, attackerId, drain, rangeFt = 30) {
   const attacker = state?.entities?.[attackerId];
   const tok = Object.values(state?.tokens || {}).find(t => t.entityId === attackerId);
   if (!attacker || !tok) return attackerId;
-  const isFoe = e => e.type === 'Monster' !== (attacker.type === 'Monster');
+  const isFoe = e => areHostile(e, attacker); // v26.102 (11mt)
   const reach = rangeFt * (typeof PX_PER_FOOT !== 'undefined' ? PX_PER_FOOT : 10);
   let best = null;
   for (const t of Object.values(state.tokens || {})) {
@@ -72809,7 +72906,9 @@ function PartySidebar({
   // Party members on the current map, PLUS the player's own PC/familiars even
   // if they aren't placed yet (so they can be dragged onto the map to request
   // placement from the DM).
-  const partyMembers = Object.values(state.entities).filter(e => (e.type === 'PC' || e.type === 'Familiar') && (entityIdsOnMap.has(e.id) || isOwnedId(e.id)))
+  // v26.102: a familiar is shown only if it is the party's, nested under its
+  // owner; an unclaimed one is a neutral creature, not a party member (11mt)
+  const partyMembers0 = Object.values(state.entities).filter(e => (e.type === 'PC' || e.type === 'Familiar' && (isOwnedId(e.id) || familiarInParty(state, e.id))) && (entityIdsOnMap.has(e.id) || isOwnedId(e.id)))
   // Maintain DM-set order for stable presentation
   .sort((a, b) => {
     const order = state.entityOrder || [];
@@ -72820,6 +72919,9 @@ function PartySidebar({
     if (bi === -1) return -1;
     return ai - bi;
   });
+  const nested = nestPartyMembers(state, partyMembers0);
+  const partyMembers = nested.map(n => n.entity);
+  const nestedUnder = new Map(nested.map(n => [n.entity.id, n.nestedUnder]));
 
   // v11.4: the left sidebar gets a tab strip, matching the right dock. It was a
   // fixed party list, so a player checking what they were carrying had to open
@@ -72876,7 +72978,7 @@ function PartySidebar({
     const label = obfuscate ? hpLabel(hpPct) : null;
     return /*#__PURE__*/React.createElement("div", {
       key: e.id,
-      className: `party-card ${isYou ? 'you' : ''} ${isDown ? 'down' : ''} ${isFamiliar ? 'familiar-card' : ''} ${isYou ? 'draggable' : ''} ${isYou && !onMap ? 'offmap' : ''}`,
+      className: `party-card ${isYou ? 'you' : ''} ${isDown ? 'down' : ''} ${isFamiliar ? 'familiar-card' : ''} ${nestedUnder.get(e.id) ? 'nested' : ''} ${isYou ? 'draggable' : ''} ${isYou && !onMap ? 'offmap' : ''}`,
       draggable: isYou,
       onDragStart: isYou ? ev => {
         ev.dataTransfer.setData('text/entity-id', e.id);
@@ -73998,7 +74100,7 @@ function PlayerPartyPanel({
     "aria-selected": activeActorId === r.entityId,
     "aria-label": `${r.name}${r.isYou ? ', yours' : ''}${r.isCurrentTurn ? ', taking its turn' : ''}${r.onMap ? '' : ', not on this map'}`,
     tabIndex: i === roving.index ? 0 : -1,
-    className: `roster-row ${r.isYou ? 'you' : ''} ${r.isCurrentTurn ? 'current' : ''} ${r.hp.down ? 'down' : ''}`
+    className: `roster-row ${r.isYou ? 'you' : ''} ${r.isCurrentTurn ? 'current' : ''} ${r.hp.down ? 'down' : ''} ${r.nestedUnder ? 'nested' : ''}`
   }, /*#__PURE__*/React.createElement("button", {
     className: "roster-main",
     onClick: () => onSelectActor?.(r.entityId),
@@ -74499,7 +74601,7 @@ function PlayerFoesPanel({
       key: r.tokenId,
       role: "option",
       "aria-selected": !!chosen,
-      "aria-label": `${r.name}, ${r.health}${r.distFt != null ? `, ${r.distFt} feet away` : ''}${r.cover !== 'none' ? `, ${r.cover} cover` : ''}`,
+      "aria-label": `${r.name}${r.neutral ? ', neutral' : ''}, ${r.health}${r.distFt != null ? `, ${r.distFt} feet away` : ''}${r.cover !== 'none' ? `, ${r.cover} cover` : ''}`,
       tabIndex: i === roving.index ? 0 : -1,
       className: `roster-row foe ${chosen ? 'target' : ''} ${verdict && !verdict.valid ? 'invalid' : ''}`
     }, /*#__PURE__*/React.createElement("button", {
@@ -74508,7 +74610,9 @@ function PlayerFoesPanel({
       title: `Inspect ${r.name}`
     }, /*#__PURE__*/React.createElement("span", {
       className: "roster-name"
-    }, r.name), /*#__PURE__*/React.createElement("span", {
+    }, r.name, r.neutral && /*#__PURE__*/React.createElement("span", {
+      className: "roster-tag"
+    }, "neutral")), /*#__PURE__*/React.createElement("span", {
       className: "roster-meta"
     }, /*#__PURE__*/React.createElement("span", {
       className: "mono"
