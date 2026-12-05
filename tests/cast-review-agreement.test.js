@@ -79,7 +79,7 @@ const world = (caster, inCombat = true) => {
       hp: { current: 20, max: 20 }, stats: { dex: 10, con: 12 },
       economy: baseEconomy(), sizeCategory: 'Medium' } };
   st.tokens = { t1: { id: 't1', entityId: 'pc', mapId: 'm', x: 0, y: 0, scale: 1 },
-    t2: { id: 't2', entityId: 'orc', mapId: 'm', x: 50, y: 0, scale: 1 } };
+    t2: { id: 't2', entityId: 'orc', mapId: 'm', x: 50, y: 0, scale: 1, visible: true } };
   st.maps = { m: { id: 'm', ambientLight: 'bright' } };
   st.currentMapId = 'm';
   st.claims = { p1: { pc: 'pc', familiars: [], controlledPcs: [] } };

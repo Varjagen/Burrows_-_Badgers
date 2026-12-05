@@ -36,6 +36,17 @@ cast it. This changes behaviour; every change is listed in CONTRACT 11mw.
   a hidden caster whose spell attacks is revealed. (11mw)
 - A player's summon or area spell is refused on its own slot check, not
   the previous cast's result. (11mw)
+- **A player's spell can no longer reach a creature they cannot see.** One
+  on another map, one never placed, or one whose token the GM hides was
+  accepted. The GM can still aim anywhere. (11mw)
+- A refused cast is told to that player and the GM only, and never names a
+  creature the player cannot see. It went to the whole table. (11mw)
+- A spell with no damage says how the save went ("Goblin saves against
+  Hold Person") instead of "hits Goblin for 0 damage". (11mw)
+
+### Tools
+- `tools/e2e-two-browsers.js` with `SPELLS=1` casts spells in both
+  browsers and prints PASS or FAIL for each check. (11mw)
 
 ## v26.104 - one spell resolver
 

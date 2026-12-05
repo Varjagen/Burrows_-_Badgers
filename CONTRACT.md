@@ -384,12 +384,40 @@ time. Read against the rules engine, they differed as listed below.
 14. A later part's cinematic waits in the queue instead of replacing the
     first.
 15. A hidden caster whose spell attacks is revealed on every path.
+16. A player names only creatures they can see (`targetsUnseenBy`, by
+    `filterStateForPlayer`): one on another map, one never placed and one
+    whose token the GM hides are refused, on every part of the cast and on
+    the intent route too, with "You cannot see one of the creatures you
+    chose." and no name. Before, `spellTargetProblem` judged only tokens on
+    the GM's current map and skipped any creature without one, so all
+    three went through (the tests show it). The GM is not checked.
+17. A refused cast is whispered to whoever asked: the player who cast, or
+    the GM. The reducer's refusal and the host's own (`cast_spell`,
+    `cast_spell_manager`, a summon, a placed area) went to the whole table,
+    and the reducer's could name a creature.
+18. A spell with no damage dice says how its save went: "Goblin saves
+    against Hold Person." or "Goblin fails the save against Hold Person and
+    is Paralyzed for 10 turns." It logged "Wren hits Goblin for 0 damage",
+    and nothing about a save that succeeded. Found by the two-browser check.
 
 **Not changed.** The cinematic itself, the area screen, the zone a spell
 leaves. Five helpers the two old paths used now have no live caller
 (REMAINING-ISSUES).
 
-**Tests.** `tests/legacy-cast-paths.test.js` (29), the GM banner's "Cast now" among them. Proved by breaking:
+**Fixtures.** Three older tests aimed a player's cast at a monster whose
+token had no `visible` flag, which the player filter treats as hidden (a
+token the GM places is visible): `cast-review-agreement`,
+`flow-adjudication` and `sync-pipeline` now mark that token visible. No
+assertion changed.
+
+**Two browsers.** `tools/e2e-two-browsers.js` with `SPELLS=1`: the player
+casts Fire Bolt, Magic Missile at two goblins (one slot, three darts),
+Hold Person (the save on the GM's screen) and cancels a cast (nothing
+spent); the GM casts Magic Missile at two goblins with "Cast now" (one
+slot) and cancels one. The player's casts go through the cast workflow
+(`adjudicateIntent`); `cast_spell` has no player control (REMAINING-ISSUES).
+
+**Tests.** `tests/legacy-cast-paths.test.js` (38), the GM banner's "Cast now" among them. Corrections 16 and 17 were written first and failed on the code before them. Proved by breaking:
 the direct-apply route (11), the continuation's target check, the part
 merge, the once-per-cast line (12), `targetOverride` (6), the repeat rule
 (10), the part filter, the queue (14) and the reveal (15) each fail their

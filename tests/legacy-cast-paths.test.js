@@ -61,11 +61,11 @@ const world = () => ({
     ally: MON('ally', 'Tamsin', 30, 'PC'), far: MON('far', 'Far Goblin') },
   tokens: {
     t1: { id: 't1', entityId: 'pc', mapId: 'm', x: 0, y: 0 },
-    ta: { id: 'ta', entityId: 'a', mapId: 'm', x: ft(30), y: 0 },
-    tb: { id: 'tb', entityId: 'b', mapId: 'm', x: ft(35), y: ft(5) },
-    tc: { id: 'tc', entityId: 'c', mapId: 'm', x: ft(20), y: ft(10) },
-    tl: { id: 'tl', entityId: 'ally', mapId: 'm', x: ft(5), y: 0 },
-    tf: { id: 'tf', entityId: 'far', mapId: 'm', x: ft(300), y: 0 },
+    ta: { id: 'ta', entityId: 'a', mapId: 'm', x: ft(30), y: 0, visible: true },
+    tb: { id: 'tb', entityId: 'b', mapId: 'm', x: ft(35), y: ft(5), visible: true },
+    tc: { id: 'tc', entityId: 'c', mapId: 'm', x: ft(20), y: ft(10), visible: true },
+    tl: { id: 'tl', entityId: 'ally', mapId: 'm', x: ft(5), y: 0, visible: true },
+    tf: { id: 'tf', entityId: 'far', mapId: 'm', x: ft(300), y: 0, visible: true },
   },
   claims: { p1: { pc: 'pc', familiars: [], controlledPcs: [] } },
   chat: [], blockZones: {}, rollModifiers: [], terrainZones: {}, castTransactions: {},
@@ -297,3 +297,84 @@ describe('No second resolver is left in the two paths', () => {
     assert.match(b, /playerCastActions\(/);
   });
 });
+
+// ============================================================================
+// A player may aim only at creatures they can see (v26.105, CONTRACT 11mw).
+// `spellTargetProblem` judges range and sight against tokens on the GM's
+// current map, and skips a creature with none, so a creature on another map,
+// one never placed, or one whose token the GM hides was not judged at all.
+describe('A player cannot reach a creature they cannot see', () => {
+  const placed = () => {
+    const st = world();
+    st.maps.m2 = { id: 'm2', ambientLight: 'bright', w: ft(800), h: ft(800) };
+    st.entities.away = MON('away', 'Ogre Elsewhere');
+    st.entities.never = MON('never', 'Unplaced Lich');
+    st.entities.lurk = MON('lurk', 'Lurking Spider');
+    st.tokens.tw = { id: 'tw', entityId: 'away', mapId: 'm2', x: ft(10), y: 0, visible: true };
+    st.tokens.tk = { id: 'tk', entityId: 'lurk', mapId: 'm', x: ft(10), y: 0, visible: false };
+    return st;
+  };
+  for (const [id, what] of [['away', 'on another map'], ['never', 'never placed'], ['lurk', 'whose token the GM hides']]) {
+    test(`a creature ${what}: refused, without its name`, () => {
+      const st = placed();
+      const name = st.entities[id].name;
+      const pl = A.playerCastActions(st, 'p1', { casterId: 'pc', spellId: 'Fire Bolt', parts: [{ targetIds: [id] }] });
+      assert.equal(pl?.ok, false, `the cast at a creature ${what} went through`);
+      assert.doesNotMatch(pl.explanation, new RegExp(name), 'the refusal names the creature');
+      // and the intent route, which builds its own request
+      const chk = A.prepareSpellCast(st, { casterId: 'pc', spellId: 'Fire Bolt', isDM: false, actorPeerId: 'p1', targetIds: [id] });
+      assert.equal(chk.reason, 'target-unseen');
+    });
+  }
+  test('a later part is held to the same rule', () => {
+    const st0 = placed();
+    const st = run(st0, A.playerCastActions(st0, 'p1', { casterId: 'pc', spellId: 'leech', parts: [{ only: 'damage', targetIds: ['a'] }] }).actions);
+    const tx = Object.keys(st.castTransactions)[0];
+    const later = A.prepareSpellCast(st, { casterId: 'pc', spellId: 'leech', isDM: false, actorPeerId: 'p1',
+      transactionId: tx, part: 'heal@never', targetIds: ['never'] });
+    assert.equal(later.reason, 'target-unseen');
+  });
+  test('a creature the player sees, and the party, still work', () => {
+    const st = placed();
+    assert.equal(A.playerCastActions(st, 'p1', { casterId: 'pc', spellId: 'Fire Bolt', parts: [{ targetIds: ['a'] }] }).ok, true);
+    assert.equal(A.playerCastActions(st, 'p1', { casterId: 'pc', spellId: 'Healing Word', parts: [{ targetIds: ['ally'] }] }).ok, true);
+  });
+  test('the GM may still aim anywhere', () => {
+    const st = placed();
+    for (const id of ['away', 'never', 'lurk']) {
+      assert.equal(A.dmCastActions(st, { casterId: 'pc', spellId: 'Fire Bolt', parts: [{ targetIds: [id] }] }).ok, true, id);
+    }
+  });
+});
+
+// ============================================================================
+// A refused cast tells the player who asked and the GM, nobody else.
+describe('A refused cast is told to that player and the GM only', () => {
+  test('the rules engine\'s refusal is whispered to the player who cast', () => {
+    const st = world();
+    st.entities.pc = { ...st.entities.pc, spellSlotsUsed: { 1: 9, 2: 9, 3: 9, 4: 9, 5: 9 } };
+    const out = reducer(st, { type: 'SPELL_CAST', request: { casterId: 'pc', spellId: 'Bless', isDM: false, actorPeerId: 'p1', targetIds: ['ally'] } });
+    const line = out.chat.at(-1);
+    assert.match(line.text, /no spell slot/);
+    assert.equal(line.whisperTo, 'p1');
+    assert.deepEqual(plain(A.chatForViewer(out.chat, 'p2')), [], 'another player saw the refusal');
+    assert.equal(A.chatForViewer(out.chat, 'p1').length, 1);
+  });
+  test('a GM\'s refused cast is the GM\'s', () => {
+    const st = world();
+    st.entities.pc = { ...st.entities.pc, spellSlotsUsed: { 1: 9, 2: 9, 3: 9, 4: 9, 5: 9 } };
+    const out = reducer(st, { type: 'SPELL_CAST', request: { casterId: 'pc', spellId: 'Bless', isDM: true, targetIds: ['ally'] } });
+    assert.equal(out.chat.at(-1).whisperTo, 'dm');
+  });
+  test('the host\'s own refusals whisper to the sender', () => {
+    for (const marker of ["case 'cast_spell': {", "case 'cast_spell_manager': {", "case 'summon_spell': {", "case 'cast_area': {"]) {
+      const i = APP_SRC.indexOf(marker);
+      assert.ok(i > 0, marker);
+      const b = APP_SRC.slice(i, APP_SRC.indexOf('\n      case ', i + marker.length));
+      const adds = b.match(/type: 'CHAT_ADD'[^\n]*senderName: 'Cast'[^\n]*/g) || [];
+      assert.ok(adds.length, `${marker} has no refusal line`);
+      for (const a of adds) assert.match(a, /whisperTo: peerId/, `${marker} posts its refusal to everyone`);
+    }
+  });
+});
+

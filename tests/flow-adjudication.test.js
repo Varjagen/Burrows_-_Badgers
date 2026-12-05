@@ -60,7 +60,7 @@ const world = (caster = E(), over = {}) => ({
   tokens: {
     t1: { id: 't1', entityId: 'pc', mapId: 'm', x: 0, y: 0 },
     tAlly: { id: 'tAlly', entityId: 'ally', mapId: 'm', x: ft(5), y: ft(5) },
-    t2: { id: 't2', entityId: 'orc', mapId: 'm', x: ft(5), y: 0 },
+    t2: { id: 't2', entityId: 'orc', mapId: 'm', x: ft(5), y: 0, visible: true },
   },
   claims: { p1: { pc: 'pc', familiars: [], controlledPcs: [] } },
   chat: [], blockZones: {}, rollModifiers: [], terrainZones: {}, lights: {},

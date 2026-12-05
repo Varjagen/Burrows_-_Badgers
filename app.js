@@ -21147,9 +21147,14 @@ function reducerCore(state, action) {
       const secretCaster = unknownToParty(state, action.request?.casterId);
       const log = (text) => ({ id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '✦ Cast', text,
         ...(secretCaster ? { whisperTo: 'dm', whisperToName: 'DM' } : {}) });
+      // v26.105: a refusal is told to whoever asked: the player who cast, or
+      // the GM. It went to the whole table, and it can name a creature.
+      // (CONTRACT 11mw)
       if (!res.ok) {
+        const asker = !action.request?.isDM && action.request?.actorPeerId ? action.request.actorPeerId : 'dm';
         return { ...state, lastCastResult: { ok: false, reason: res.reason, explanation: res.explanation, audit: res.audit },
-          chat: [...(state.chat || []), log(res.explanation)] };
+          chat: [...(state.chat || []), { ...log(res.explanation), whisperTo: asker,
+            whisperToName: asker === 'dm' ? 'DM' : displayNameForPeer(state, asker) }] };
       }
       // the slot, action and materials are spent ONCE, here
       let out = commitSpellCast(state, res.plan);
@@ -30882,6 +30887,29 @@ function spellIsHarmful(spell) {
 }
 // v26.71: why these creatures cannot be the targets of this spell, or null
 // (CONTRACT 11ln)
+// v26.105: may this player aim at these creatures? Only at what they are
+// sent: their own creatures and the party, and any other creature whose
+// token reaches them, judged by the same filter that builds their view
+// (`filterStateForPlayer`: their map, revealed tokens, passive hiding,
+// Hidden). `spellTargetProblem` judges range and sight only for tokens on
+// the GM's current map and skipped any creature without one, so a
+// player's cast reached a creature on another map, one never placed, and
+// one whose token the GM hides. Returns true when any of them is unseen.
+// (CONTRACT 11mw)
+function targetsUnseenBy(state, peerId, targetIds) {
+  const ids = (Array.isArray(targetIds) ? targetIds : []).filter(Boolean);
+  if (!ids.length) return false;
+  if (!peerId || !state?.claims?.[peerId]) return true;
+  const view = filterStateForPlayer(state, peerId);
+  const seen = new Set(Object.values(view.tokens || {}).map(t => t.entityId));
+  const owned = ownedByPeer(state, peerId);
+  return ids.some(id => {
+    const e = view.entities?.[id];
+    if (!e) return true;
+    return !(owned.has(id) || e.type === 'PC' || e.type === 'Familiar' || seen.has(id));
+  });
+}
+const TARGET_UNSEEN = 'You cannot see one of the creatures you chose.';
 function spellTargetProblem(state, casterId, spell, targetIds, castLevel) {
   const t = spellTargeting(spell, castLevel);
   if (!t || t.kind === 'self' || t.kind === 'area' || t.kind === 'summon' || t.kind === 'teleport') return null;
@@ -30928,6 +30956,7 @@ function prepareSpellCast(state, req = {}) {
     // v26.105: a later part's creatures are checked as the first part's are.
     // A continuation returned before the target check, so a player's second
     // part reached any creature on the map. (CONTRACT 11mw)
+    if (!req.isDM && targetsUnseenBy(state, req.actorPeerId, req.targetIds)) return fail('target-unseen', TARGET_UNSEEN);
     if (!req.override && !(req.isDM && req.targetOverride) && Array.isArray(req.targetIds) && req.targetIds.length) {
       const bad = spellTargetProblem(state, req.casterId, spell, req.targetIds, Number(prior.castLevel) || Number(spell.level) || 0);
       if (bad) return fail('target-invalid', bad);
@@ -31010,6 +31039,9 @@ function prepareSpellCast(state, req = {}) {
   // from a sheet, off the map) has no geometry to judge. (CONTRACT 11ln)
   // v26.105: `targetOverride` is the GM's own pick on the map, which the GM
   // may place anywhere (rule 6); honoured for the GM only. (CONTRACT 11mw)
+  // v26.105: a player names only creatures they can see, override or not:
+  // the GM's override is the GM's (CONTRACT 11mw)
+  if (!req.isDM && targetsUnseenBy(state, req.actorPeerId, req.targetIds)) return fail('target-unseen', TARGET_UNSEEN);
   if (!req.override && !(req.isDM && req.targetOverride) && Array.isArray(req.targetIds) && req.targetIds.length) {
     const bad = spellTargetProblem(state, req.casterId, spell, req.targetIds, Number(req.castAtLevel) || Number(spell.level) || 0);
     if (bad) return fail('target-invalid', bad);
@@ -43921,8 +43953,18 @@ function AttackCinematicLayer({ state, dispatch, isDM, toast, physicalDice, myPe
     }
     resolveReq('accepted');
     const mods = Object.entries(settings || {}).filter(([, v]) => v && v !== 'normal').map(([t, v]) => `${t} ${v}`);
-    publicLog(`${atk.attackerName} hits ${atk.targetName} for ${dmg} damage${mods.length ? ` (${mods.join(', ')})` : ''}${effNote}${nonlethal ? ' (nonlethal - knocked out if downed)' : ''}.`);
-    toast?.(`${atk.targetName} takes ${dmg}${effNote}`, 'success');
+    // v26.105: a spell with no damage dice (Hold Person) says how the save
+    // went. It logged "hits Goblin for 0 damage", and nothing at all about a
+    // creature that saved. (CONTRACT 11mw)
+    const noDamage = !(atk.components || []).length && !(Number(dmg) > 0);
+    if (noDamage) {
+      const saveText = atk.saveResult ? (atk.saveResult.success ? ` saves against ${atk.attackName}` : ` fails the save against ${atk.attackName}`) : ` is affected by ${atk.attackName}`;
+      publicLog(`${atk.targetName}${saveText}${effNote}.`);
+      toast?.(`${atk.targetName}${saveText}${effNote}`, 'success');
+    } else {
+      publicLog(`${atk.attackerName} hits ${atk.targetName} for ${dmg} damage${mods.length ? ` (${mods.join(', ')})` : ''}${effNote}${nonlethal ? ' (nonlethal - knocked out if downed)' : ''}.`);
+      toast?.(`${atk.targetName} takes ${dmg}${effNote}`, 'success');
+    }
     dispatch({ type: 'ATTACK_CLEAR', id: atk.id });
   };
   const onDismiss = () => {
@@ -52445,7 +52487,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         // v8.45 SECURITY: enforce the slot BEFORE creating any creature - a
         // leveled summon with no slot is rejected outright.
         if (!enforceCastSlot(caster, spell, null)) {
-          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: `${caster.name} has no spell slot to summon with ${spell.name || 'that spell'}` } });
+          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: `${caster.name} has no spell slot to summon with ${spell.name || 'that spell'}`, whisperTo: peerId, whisperToName: displayNameForPeer(curr, peerId) } });
           pushSoon();
           return;
         }
@@ -52527,7 +52569,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         // v8.45 SECURITY: a leveled area spell with no slot is rejected before it
         // resolves - the host, not the client, decides. Ignores any client skipSlot.
         if (!enforceCastSlot(caster, spell, action.payload?.castAtLevel)) {
-          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: `${caster.name} has no spell slot left for ${spell.name || 'that spell'}` } });
+          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: `${caster.name} has no spell slot left for ${spell.name || 'that spell'}`, whisperTo: peerId, whisperToName: displayNameForPeer(curr, peerId) } });
           pushSoon();
           return;
         }
@@ -52545,7 +52587,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         const request = { casterId, spellId, actorPeerId: peerId, isDM: false, castAtLevel, usePact, asRitual };
         const check = prepareSpellCast(curr, request);
         if (!check.ok) {
-          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: check.explanation } });
+          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: check.explanation, whisperTo: peerId, whisperToName: displayNameForPeer(curr, peerId) } });
           pushSoon();
           return;
         }
@@ -52566,7 +52608,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         const res = playerCastActions(curr, peerId, action.payload);
         if (!res) return;
         if (!res.ok) {
-          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: res.explanation } });
+          dispatch({ type: 'CHAT_ADD', message: { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: 'Cast', text: res.explanation, whisperTo: peerId, whisperToName: displayNameForPeer(curr, peerId) } });
           pushSoon();
           return;
         }

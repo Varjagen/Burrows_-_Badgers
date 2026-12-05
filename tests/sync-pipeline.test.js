@@ -46,7 +46,7 @@ const world = () => ({
   currentMapId: 'm', maps: { m: { id: 'm', ambientLight: 'bright' } },
   entities: { pc: E(), orc: E({ id: 'orc', name: 'Orc', type: 'Monster', spellbook: [] }) },
   tokens: { t1: { id: 't1', entityId: 'pc', mapId: 'm', x: 0, y: 0 },
-    t2: { id: 't2', entityId: 'orc', mapId: 'm', x: ft(30), y: 0 } },
+    t2: { id: 't2', entityId: 'orc', mapId: 'm', x: ft(30), y: 0, visible: true } },
   claims: { p1: { pc: 'pc', familiars: [], controlledPcs: [] } },
   chat: [], blockZones: {}, terrainZones: {}, rollModifiers: [], initiative: { active: true, entries: [], turn: 0, round: 1 },  // v11.0: combat is ON;
   // these fixtures assert per-turn spending, which only exists during a turn
