@@ -3,6 +3,29 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.104 - one spell resolver
+
+No change to what any spell does. This is the first of the data-driven
+spell releases (see the Phase 0 design); it removes a duplicate before
+anything is built on top of it.
+
+### Changed
+- **One resolver decides who a cast reaches and what each creature
+  faces.** The rules engine's targeted cast and the GM's area screen each
+  built that list themselves. Both now ask `resolveSpell`, which reads the
+  table and returns proposals without changing anything. (CONTRACT 11mv)
+- **The area screen no longer writes creatures itself.** A heal, an
+  unavoidable condition or a speed or advantage change that an area spell
+  applies with no roll is now applied by the rules engine
+  (`SPELL_DIRECT_APPLY`), in the same steps and order the screen used.
+  The screen proposes; the engine applies. (11mv)
+
+### Known
+- Two older cast paths still resolve spells their own way: the GM's quick
+  cast from the token menu and the player's `cast_spell` message. They
+  disagree with the rules engine in places and move onto the one resolver
+  in their own release, with each difference listed. (REMAINING-ISSUES)
+
 ## v26.103 - full HP draws a full bar; exact HP for the party
 
 ### Fixed
