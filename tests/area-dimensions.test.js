@@ -189,8 +189,8 @@ describe('The library spells match their 2014 areas', () => {
     assert.equal(LIB('Flame Strike').area.shape, 'cylinder');
     assert.deepEqual(J(areaDimsOf(LIB('Ice Storm').area)), { radius: 20, height: 40 });
     assert.equal(LIB('Moonbeam').area.height, 40);
-    assert.equal(LIB('Create Bonfire').area.shape, 'cube');
-    assert.equal(LIB('Create Bonfire').area.size, 5);
+    // v26.107: Create Bonfire left the built-ins (not SRD 5.1); its 5 ft cube
+    // is checked on a saved copy in spell-schema-v3.test.js (CONTRACT 11my)
     assert.equal(LIB('Spirit Guardians').area.shape, 'emanation');
     assert.equal(LIB('Wall of Fire').area.width, 1);
     assert.equal(LIB('Wall of Fire').area.anchor, 'point');

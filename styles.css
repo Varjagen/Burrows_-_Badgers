@@ -6393,6 +6393,8 @@
 
   .spell-lib-modal { max-width: 520px; width: 94%; max-height: 86vh; display: flex; flex-direction: column; }
   .spell-lib-filters { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border-soft, #3a3128); }
+  /* v26.107: Import spells (CONTRACT 11my) */
+  .spell-lib-import { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 14px; border-bottom: 1px solid var(--border-soft, #3a3128); }
   .spell-lib-search { flex: 1; }
   .spell-lib-body { overflow-y: auto; padding: 6px 10px 12px; }
   .spell-lib-group { margin-top: 8px; }

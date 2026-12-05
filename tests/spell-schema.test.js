@@ -112,7 +112,8 @@ test('an unrecognised legacy spell still migrates to a valid, explicit record', 
 });
 
 test('migrating an already-normalized spell is a no-op', () => {
-  const already = complete();
+  // v26.107: "normalized" is now a v3 record; a v2 record is converted once
+  const already = migrateSpell(complete(), {});
   assert.equal(migrateSpell(already, {}), already);
 });
 
@@ -207,7 +208,8 @@ test('spells needing bespoke resolution are marked with a documented key', () =>
   }
   // the ones we know need prompts 25-29
   const names = marked.map(s => s.name);
-  for (const n of ['Magic Missile', 'Scorching Ray', 'Eldritch Blast', 'Witch Bolt', 'Chain Lightning']) {
+  // v26.107: Witch Bolt is not SRD 5.1 and left the built-ins (CONTRACT 11my)
+  for (const n of ['Magic Missile', 'Scorching Ray', 'Eldritch Blast', 'Chain Lightning']) {
     assert.ok(names.includes(n), `${n} should be marked for custom resolution`);
   }
 });

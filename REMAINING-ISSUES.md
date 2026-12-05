@@ -1,4 +1,4 @@
-# Remaining issues (v26.104)
+# Remaining issues (v26.107)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -27,9 +27,52 @@ Each has a manual path a GM can use today.
 4. **Twenty-five test-only functions are "superseded (likely)".** They were
    read against a live counterpart but not diffed clause by clause. Diff each
    before deleting; two of v26.89's diffs found live defects.
-5. **`migrateSpell` is not called by `migrateState`.** A session saved before
-   the spell schema keeps its older spell records. Nothing is lost, but the
-   records are not normalised.
+5. ~~**`migrateSpell` is not called by `migrateState`.**~~ Fixed in v26.107:
+   `migrateState` migrates every creature's spellbook to the v3 schema
+   (CONTRACT 11my).
+
+### Added in v26.107
+
+- **Eighteen built-in spells miss a clause the schema cannot yet carry.**
+  Each missing clause is a GM text step on the spell (a `text` effect),
+  never a silent no-op, and is supplied by the pull request named below
+  (numbers from the spell plan). None is half-fixed here.
+
+  | Spell | Missing clause | Supplied by |
+  |---|---|---|
+  | Produce Flame | sheds light | PR 8 (light and hazards) |
+  | Produce Flame | flame stays, hurl it later | PR 6 (effects) |
+  | Shocking Grasp | target takes no reactions | PR 6 (effects) |
+  | Faerie Fire | sheds light | PR 8 (light and hazards) |
+  | Shield | +5 AC until your next turn | PR 6 (effects) |
+  | Thunderwave | push 10 ft on a failed save | PR 7 (forced movement) |
+  | Hold Person | humanoids only | PR 5 (areas and filters) |
+  | Hold Person | repeat save each turn | PR 6 (effects) |
+  | Moonbeam | movable beam, shapechanger rule | PR 5 (areas and filters) |
+  | Moonbeam | beam is a hazard with its own save | PR 8 (light and hazards) |
+  | Counterspell | ability check and dispel | PR 6 (effects) |
+  | Dispel Magic | ability check and dispel | PR 6 (effects) |
+  | Haste | AC, speed, DEX saves, extra action, lethargy | PR 6 (effects) |
+  | Spirit Guardians | aura moves with the caster, exempt creatures | PR 5 (areas and filters) |
+  | Spirit Guardians | hazard on entry, halved speed | PR 8 (light and hazards) |
+  | Vampiric Touch | repeat the attack each turn | PR 6 (effects) |
+  | Blight | plants: disadvantage, maximum damage | PR 5 (areas and filters) |
+  | Wall of Fire | wall shape | PR 5 (areas and filters) |
+  | Wall of Fire | damage on one side only | PR 8 (light and hazards) |
+  | Cloudkill | cloud drifts 10 ft each turn | PR 5 (areas and filters) |
+  | Cloudkill | hazard on entry and turn start | PR 8 (light and hazards) |
+  | Disintegrate | dust at 0 HP | PR 6 (effects) |
+  | Delayed Blast Fireball | bead grows and is held | PR 6 (effects) |
+  | Finger of Death | rises as a zombie | PR 6 (effects) |
+
+- **`CUSTOM_RESOLVERS` stays.** Mage Armor, Aid and Sleep move to the
+  effect kinds in PR 6, the teleport resolver in PR 7.
+- **The spell form edits the compiled fields.** Saving a spell from the
+  form rebuilds its v3 blocks from those fields on the next load, which is
+  exact; the form edits the blocks directly in PR 9.
+- **The validator allows one of each.** One area, one damage effect and one
+  status, summon, zone, teleport or hazard per spell, because the compiled
+  fields hold only one. PRs 5 to 8 lift each limit as its reader moves to v3.
 
 ### Added in v26.106
 
@@ -40,15 +83,17 @@ Each has a manual path a GM can use today.
   creature that starts a turn. Only sessions saved before v8.74 with such
   an effect are affected. Kept as it is, because this release changes no
   behaviour; it showed up in the old save the `spell-instances` test plays. *To fix:* in
-  the effects release, fire an area trigger with no area only on its
-  `targetIds`, and note it in the CHANGELOG as a fix.
+  the effects release (PR 6 of the spell plan), fire an area trigger with
+  no area only on its `targetIds`, and note it in the CHANGELOG as a fix.
+  Still open in v26.107.
 - **`activeSpellEffects` is still its own store.** The instance id ties
   its records to the others; folding it into `scheduledEffects` waits for
   the effects release, with its tests.
 
 ### Added in v26.105
 
-- **Five helpers have no live caller.** `rollSpellOutcome`,
+- ~~**Five helpers have no live caller.**~~ Deleted in v26.107 with the
+  tests that ran only against them (CONTRACT 11my). `rollSpellOutcome`,
   `quickCastLegendaryPark`, `healBlockedNote`, `applySpellCondition` and
   `spellAttackSetActions` served the two cast paths that now go through
   `SPELL_CAST` (CONTRACT 11mw). Their own tests still run against them.

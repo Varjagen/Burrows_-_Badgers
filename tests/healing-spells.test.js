@@ -192,7 +192,7 @@ test('AID raises current AND maximum hit points, and is NOT temporary HP', () =>
   assert.equal(aid.targets, 3, 'up to three creatures');
   assert.equal(aid.durationHours, 8);
   assert.equal(aid.concentration, false);
-  assert.ok(!aid.heal.on, 'Aid is not modelled as healing');
+  assert.ok(!aid.heal?.on, 'Aid is not modelled as healing');
   const s = liveCast('Aid', { a: hurt('a', 10, 30) });
   assert.equal(s.entities.a.hp.current, 15, 'current HP rose by 5');
   assert.equal(effectiveMaxHp(s.entities.a), 35, 'maximum HP rose by 5');

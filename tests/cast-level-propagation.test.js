@@ -8,7 +8,12 @@ const { loadApp } = require('./load-app.js');
 
 const A = loadApp();
 const { prepareSpellCast, previewSpellCast, previewSpellCastFor, reducer, baseEconomy,
-  spellDamageLabel, rollSpellOutcome, STANDARD_SPELLS, totalCharacterLevel } = A;
+  spellDamageLabel, STANDARD_SPELLS, totalCharacterLevel } = A;
+// v26.107: `rollSpellOutcome` served the two cast paths that now go through
+// SPELL_CAST, and is deleted; these read the live per-target resolver,
+// `buildSpellTargetAttack`, instead (CONTRACT 11my)
+const HR = require('./load-app-render.js').loadRender();
+const buildSpellTargetAttack = HR.get('buildSpellTargetAttack');
 
 const spell = (over = {}) => ({
   id: 'sp', name: 'Test', level: 3, prepared: true,
@@ -148,7 +153,7 @@ test('area spells scale, and the scaled spell drives resolution', () => {
   const up = prepareSpellCast(world(c), { casterId: 'c', spellId: 'wb', isDM: true, castAtLevel: 5 });
   assert.equal(up.plan.scaledSpell.area.size, 35, '+3 slots = +15 ft');
   // resolution reads the scaled record
-  const out = rollSpellOutcome(up.plan.scaledSpell, { id: 't', hp: { current: 50, max: 50 }, stats: { dex: 10 }, conditions: [] }, 14);
+  const out = buildSpellTargetAttack(up.plan.scaledSpell, c, { id: 't', name: 'T', hp: { current: 50, max: 50 }, stats: { dex: 10 }, conditions: [] }, 14);
   assert.ok(out, 'the scaled spell resolves');
 });
 
@@ -163,8 +168,10 @@ test('a saving-throw spell resolves at the spent level', () => {
   const target = { id: 't', hp: { current: 100, max: 100 }, stats: { dex: 10 }, conditions: [] };
   let min = Infinity, max = 0;
   for (let i = 0; i < 120; i++) {
-    const o = rollSpellOutcome(up.plan.scaledSpell, target, 15);
-    min = Math.min(min, o.damage); max = Math.max(max, o.damage);
+    const comp = buildSpellTargetAttack(up.plan.scaledSpell, c, { ...target, name: 'T' }, 15).attack.components[0];
+    assert.equal(comp.dice.length, 10, 'ten dice at 5th level');
+    const dmg = comp.diceSum + (Number(comp.flat) || 0);
+    min = Math.min(min, dmg); max = Math.max(max, dmg);
   }
   assert.ok(max <= 60, '10d6 cannot exceed 60');
   assert.ok(max > 10, 'and it is genuinely rolling 10 dice');

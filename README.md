@@ -111,7 +111,8 @@ would use them.
    (this is the whole served app; [DEPLOY.md](DEPLOY.md) lists every file):
    - **`index.html`**
    - **`app.compiled.js`**  (the app bundle)
-   - **`game-data.js`**  (bestiary + token presets)
+   - **`spell-schema.js`**  (the spell record, loaded before the data)
+   - **`game-data.js`**  (bestiary, token presets, spells)
    - **`styles.css`**
    - the **`vendor/`** folder: React 18.2.0, ReactDOM 18.2.0 and PeerJS 1.5.4.
      These are served from your own site, not from a CDN (since v17.1), so the

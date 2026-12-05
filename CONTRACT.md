@@ -308,6 +308,110 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11my. Spells as data: schema v3 (v26.107)
+
+The schema step of the data-driven spell plan. It changes behaviour and
+data shape, so it edits tests; each edited test is listed below with the
+reason.
+
+**The record.** A v3 spell keeps its meta keys at the top level (id, name,
+`schemaVersion: 3`, rulesVersion, level, school, classes, subclasses,
+description, color, prepared, uses, consumes, gmNotes, source) and holds
+its rules in seven blocks: `casting`, `targeting`, `areas`, `resolution`,
+`effects`, `upcast` and `form`. Effect kinds are damage, heal, lifeSteal,
+status, hazard, zone, summon, modifier, teleport and text. A field the
+engine does not act on becomes a `text` effect that carries the old value
+under `legacy`, so the GM sees it as a step and nothing is a silent no-op.
+`form` is an exact diff of the switched-off blocks the spell form keeps, so
+a round trip from the old format and back is exact apart from
+`schemaVersion`.
+
+**Compile, then move readers.** `compileSpellV3(v3)` is pure and returns
+the fields the engine reads today. A stored record holds the blocks and
+the compiled fields, with the invariant `runtime == compileSpellV3(v3)`
+(`spellRecordConsistent`). Later releases move each reader onto the blocks
+and delete the compiled fields. If a v3 record's compiled fields were
+edited (the spell form edits them until PR 9), migration rebuilds the
+blocks from those fields.
+
+**Built-ins.** `SPELL_LIBRARY` in `game-data.js` holds the 52 SRD spells as
+v3 records; `STANDARD_SPELLS` is compiled from it. Each built-in compiles
+to its v26.106 record (`tests/fixtures/standard-spells-v26.106.json`)
+minus the inert keys listed in the test (`dmg`, `effect` and `heal` blocks
+switched off, empty `scaling`, Misty Step's comment).
+
+**Migration.** `migrateState` calls `migrateEntitySpellbook` on every
+creature after `migrateSpellAreas`. `migrateSpell` returns a consistent v3
+record as it is, rebuilds an inconsistent one, and converts a v2 record
+through `spellRecordFromV2`. A record that fails the structure check is
+kept as it was and reported by `spellbookProblems`, never thrown away.
+Migrating twice changes nothing more.
+
+**Validation.** `spellStructureProblems` checks types and ranges: a name,
+level 0 to 9, dice count up to 100 and sides up to 100, flat bonus within
+1000, at most 20 damage parts, known effect kinds, one area and one each of
+damage, status, summon, zone, teleport and hazard, an attack or save only
+with a damage effect, a hazard only with an area, and a well-formed `form`.
+`validateSessionImport` rejects a session with a malformed spell, naming
+it. `filterPlayerPatch` refuses a player's spellbook patch with a malformed
+spell (reason "A spell is malformed."). `ENTITY_PATCH` and `ENTITY_UPSERT`
+migrate the spellbook they write.
+
+**Import door.** `SpellLibraryModal` has an "Import spells" button that
+reads a spell pack file (`format: "burrows-and-badgers.spell-pack"`, at
+most 500 spells) through `spellPackImport`, which refuses malformed spells
+and skips names already in the spellbook, and reports the outcome.
+
+**Removed from the built-ins.** Toll the Dead, Create Bonfire, Chromatic
+Orb and Witch Bolt (not SRD 5.1). A spellbook copy keeps loading and
+casting; `tests/fixtures/save-v26.106-spellbooks.json` holds all four.
+
+**Deleted.** `rollSpellOutcome`, `quickCastLegendaryPark`,
+`healBlockedNote`, `applySpellCondition`, `spellAttackSetActions`, and the
+reducer case `LEGENDARY_RESISTANCE_PARK`, which only
+`quickCastLegendaryPark` dispatched.
+
+**Deliberate corrections.**
+- A spell with no `schemaVersion` (saved before the v2 schema, or made on
+  the sheet) now gets its missing metadata filled on load: `targetType`,
+  components, classes, and `customResolution` from a same-named library
+  spell. The pre-schema and homebrew copies in the fixture cast the same
+  before and after.
+- Malformed spells are refused on import and in a player's request.
+- The four non-SRD spells left the built-ins.
+- The Import spells door.
+
+**Edited tests.**
+
+| Test | Edit | Reason |
+| --- | --- | --- |
+| `healing-spells` | `aid.heal.on` to `aid.heal?.on` | Aid's switched-off heal block is an inert key the built-in no longer carries. |
+| `spell-schema` | the no-op test converts once first | A built-in is now v3; the test checks that a second migration changes nothing. |
+| `spell-schema` | Witch Bolt dropped from the custom-resolution names | It left the built-ins. **Weakening:** one name fewer is checked; its saved copy is checked in `spell-schema-v3`. |
+| `iconic-spells` | `schemaVersion` 2 to 3 | The data shape changed. |
+| `area-dimensions` | Create Bonfire's two lines removed | It left the built-ins; its saved copy's area is checked in `spell-schema-v3`. |
+| `spell-library-detail` | Witch Bolt fixture inlined | It left the built-ins; the test now uses a spellbook copy. |
+| `quick-heal` | file deleted | It tested only `rollSpellOutcome`; `healing-spells` and `legacy-cast-paths` cover the live path. |
+| `cast-level-propagation` | uses `buildSpellTargetAttack` and counts dice | It called `rollSpellOutcome`; the live builder is checked instead, at least as strictly. |
+| `legendary-resistance-pause` | the "quick pick-a-target cast" describe (4 tests) removed | It drove `quickCastLegendaryPark`; `legendary-resistance` covers the cinematic, the one live route. |
+| `save-paths-agree` | the `rollSpellOutcome` test now runs the cinematic `ATTACK_UPDATE` | Same assertion (Magic Resistance applies), on the live path. |
+| `spell-attack-rules` | three `spellAttackSetActions` assertions removed | Dead helper; the Help advantage spent by the shared cast is now tested in `srd-spell-coverage`. |
+
+**New tests.** `tests/spell-schema-v3.test.js` (48): round trip, built-ins
+against the v26.106 golden file, GM text steps per spell, the v26.106 save
+loading losslessly and idempotently with the non-SRD and homebrew spells
+kept, 12 casts matching before and after with seeded dice, malformed
+spells refused on import and from a player (seven kinds each), edit
+rebuild, `ENTITY_UPSERT` and the import door. `tests/srd-spell-coverage.test.js`
+(15): Poison Spray, Ray of Frost, Inflict Wounds, Shatter and Chain
+Lightning through a player's cast, and Help's advantage. Both files were
+proved by breaking the code they guard.
+
+**Not changed.** `CUSTOM_RESOLVERS` stays (PR 6 and PR 7). The validator
+allows one of each effect because the compiled fields hold only one. The
+pre-v8.74 per-turn effect bug stays open for PR 6. The eighteen spells
+missing a clause are listed in REMAINING-ISSUES (v26.107).
+
 ## 11mx. One spell instance (v26.106)
 
 The instance-store step of the data-driven spell plan. **No behaviour

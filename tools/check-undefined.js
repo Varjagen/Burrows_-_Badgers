@@ -33,7 +33,11 @@ const KNOWN_GLOBALS = new Set([
   // libraries loaded as globals by index.html
   'React', 'ReactDOM', 'Peer', 'indexedDB', 'IDBKeyRange',
   // globals declared by game-data.js (loaded before app.compiled.js)
-  'BNB_TOKEN_PRESETS', 'BUILTIN_TOKEN_PRESETS', 'SRD_FAMILIAR_PRESETS', 'STANDARD_SPELLS',
+  'BNB_TOKEN_PRESETS', 'BUILTIN_TOKEN_PRESETS', 'SRD_FAMILIAR_PRESETS', 'STANDARD_SPELLS', 'SPELL_LIBRARY',
+  // globals declared by spell-schema.js (loaded before game-data.js, v26.107)
+  'SPELL_SCHEMA_VERSION', 'SPELL_V3_BLOCK_KEYS', 'SPELL_META_KEYS', 'SPELL_EFFECT_KINDS', 'SPELL_TEXT_FIELDS',
+  'spellV3FromV2', 'compileSpellV3', 'spellRecordFromV3', 'spellRecordFromV2', 'spellRecordConsistent', 'spellIsV3',
+  'spellV3Of', 'spellRuntimeOf', 'spellDiff', 'spellPatch', 'spellJsonEqual', 'spellStructureProblems', 'spellBonusText',
   'Uint8Array', 'Uint16Array', 'Uint32Array', 'Int8Array', 'Int16Array', 'Int32Array',
   'Float32Array', 'Float64Array', 'ArrayBuffer', 'DataView', 'MutationObserver',
   'ResizeObserver', 'IntersectionObserver', 'CustomEvent', 'Event', 'DOMParser', 'XMLSerializer',

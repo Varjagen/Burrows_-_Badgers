@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.106";
+const APP_VERSION = "26.107";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -11762,6 +11762,19 @@ function filterPlayerPatch(patch, ctx = {}) {
       field: k,
       ...verdict
     });
+  }
+  // v26.107: a malformed spell is refused, not stored (CONTRACT 11my)
+  if ('spellbook' in allowed && !ctx.isDM) {
+    const bad = spellbookProblems(allowed.spellbook);
+    if (bad.length) {
+      delete allowed.spellbook;
+      refused.push({
+        field: 'spellbook',
+        ok: false,
+        reason: `A spell is malformed. ${spellbookProblemText(bad)}`,
+        malformed: bad
+      });
+    }
   }
   if ('spellbook' in allowed && ctx.entity && !ctx.isDM) {
     const lim = spellbookLimitCheck(ctx.entity, allowed.spellbook);
@@ -23452,35 +23465,6 @@ function spellAttackRollFor(state, {
     modifierIds: applied.modifierIds.filter(id => (state.rollModifiers || []).some(m => m.id === id && m.consume))
   };
 }
-// v26.69: for the two client-side cast paths (the DM's quick cast, the older
-// player cast message): the attack record to set, and the actions that spend
-// what the roll used. (CONTRACT 11ll)
-function spellAttackSetActions(state, attack, {
-  spell
-} = {}) {
-  if (!attack || attack.toHit == null) return [{
-    type: 'ATTACK_SET',
-    attack
-  }];
-  const roll = spellAttackRollFor(state, {
-    casterId: attack.attackerId,
-    targetId: attack.targetId,
-    spell,
-    toHit: attack.toHit
-  });
-  if (!roll) return [{
-    type: 'ATTACK_SET',
-    attack
-  }];
-  const spent = roll.modifierIds.filter(id => (state.rollModifiers || []).some(m => m.id === id && (m.consume === 'once' || m.consume === 'nextQualifying')));
-  return [{
-    type: 'ATTACK_SET',
-    attack: applySpellAttackRoll(attack, roll)
-  }, ...(spent.length ? [{
-    type: 'MODIFIER_REMOVE',
-    ids: spent
-  }] : [])];
-}
 // Replace a spell attack's roll, and its crit dice, with `spellAttackRollFor`'s.
 function applySpellAttackRoll(attack, roll) {
   if (!attack || !roll) return attack;
@@ -28167,6 +28151,14 @@ function validateSessionImport(data) {
       };
     }
   }
+  // v26.107: and every spell in every spellbook must be readable (CONTRACT 11my)
+  for (const [id, e] of Object.entries(data.entities)) {
+    const bad = spellbookProblems(e.spellbook);
+    if (bad.length) return {
+      ok: false,
+      reason: `a spell of "${e.name || id}" is malformed. ${spellbookProblemText(bad)}`
+    };
+  }
   return {
     ok: true
   };
@@ -28245,6 +28237,7 @@ function migrateState(raw) {
     entities[id] = migrateInitiativeBonus(entities[id]); // v26.91 (11mi)
     entities[id] = migrateSpellZones(entities[id]); // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]); // v26.95 (11mm)
+    entities[id] = migrateEntitySpellbook(entities[id]); // v26.107 (11my)
     // v9.04: the condition profile is entity-scoped but variant encumbrance is a
     // CAMPAIGN rule, so the rules ride along on the entity. Stamped here and by
     // CAMPAIGN_RULES_SET, so `moveBudget` applies the penalty without every
@@ -29203,8 +29196,8 @@ function reducerCore(state, action) {
         const isNew = !state.entities[action.entity.id];
         const entities = {
           ...state.entities,
-          [action.entity.id]: action.entity
-        };
+          [action.entity.id]: migrateEntitySpellbook(action.entity)
+        }; // v26.107 (11my)
         const entityOrder = isNew ? [...(state.entityOrder || []), action.entity.id] : state.entityOrder || [];
         return {
           ...state,
@@ -32598,18 +32591,9 @@ function reducerCore(state, action) {
         }
         return out;
       }
-    // v26.4: park a failed save for the DM's Legendary Resistance ruling. The
-    // reducer paths park through `parkLegendaryResistance` directly; this case
-    // is for the paths that resolve outside the reducer (the quick cast), and
-    // refuses a record the creature could not use. (CONTRACT 11iy)
-    case 'LEGENDARY_RESISTANCE_PARK':
-      {
-        const rec = action.record;
-        if (!rec || !legendaryResistanceOffer(state, rec.entityId, {
-          success: false
-        })) return state;
-        return parkLegendaryResistance(state, rec);
-      }
+    // v26.107: LEGENDARY_RESISTANCE_PARK is gone. It parked a save for the
+    // quick cast, which resolved outside the reducer; since v26.105 every cast
+    // parks through `parkLegendaryResistance` in the reducer. (CONTRACT 11my)
     // v26.4: the DM's ruling. Exactly one of the record's two action lists
     // runs. A use that can no longer be paid for (the last one was spent on an
     // earlier record) falls through to the failure and says so, rather than
@@ -34726,6 +34710,11 @@ function reducerCore(state, action) {
           src = endConcentration(state, action.id);
         }
         const base = src.entities[action.id] || e;
+        // v26.107: a spellbook is stored as v3 records (CONTRACT 11my)
+        if (Array.isArray(patch.spellbook)) patch = {
+          ...patch,
+          spellbook: migrateSpellbook(patch.spellbook)
+        };
         const next = {
           ...base,
           ...patch
@@ -50830,7 +50819,7 @@ function commitSpellCast(state, plan) {
 // specified) and is treated as restrictive, never as permissive; `false` / 'none'
 // mean an intentional absence. This distinction matters: a spell whose verbal
 // component is unknown must not be silently treated as having none.
-const SPELL_SCHEMA_VERSION = 2;
+// SPELL_SCHEMA_VERSION (3) and the v3 record live in spell-schema.js (v26.107)
 const SPELL_TARGET_TYPES = ['creature', 'object', 'point', 'self', 'area', 'none'];
 // SPELL_SCHOOLS is declared with the spell editor further down and reused here.
 // Spells whose real behaviour needs bespoke resolution (prompts 25-29). The key
@@ -51073,7 +51062,7 @@ function normalizedSpellDefaults() {
   return {
     id: null,
     name: '',
-    schemaVersion: SPELL_SCHEMA_VERSION,
+    schemaVersion: 2,
     rulesVersion: '2014',
     level: null,
     school: null,
@@ -51164,15 +51153,22 @@ function validateSpellSchema(spell) {
 // Migrate a legacy spellbook entry to the normalized schema WITHOUT losing any
 // user-edited data: every existing field wins over the defaults, and unknown
 // metadata is filled from the standard library when the spell is recognised.
+// v26.107: and then to schema v3 (spell-schema.js). A v3 record whose compiled
+// fields were edited (the spell form edits them) is rebuilt from those fields,
+// so its blocks and its fields never disagree. (CONTRACT 11my)
 function migrateSpell(legacy, libraryIndex) {
-  if (!legacy || typeof legacy !== 'object') return legacy;
-  if (legacy.schemaVersion === SPELL_SCHEMA_VERSION) return legacy;
+  if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return legacy;
+  if (spellIsV3(legacy)) return spellRecordConsistent(legacy) ? legacy : spellRecordFromV2(spellRuntimeOf(legacy));
+  return spellRecordFromV2(migrateSpellV2Fill(legacy, libraryIndex));
+}
+function migrateSpellV2Fill(legacy, libraryIndex) {
+  if (legacy.schemaVersion === 2) return legacy;
   const out = {
     ...normalizedSpellDefaults(),
     ...legacy
   };
   out.id = legacy.id || uid('spl_');
-  out.schemaVersion = SPELL_SCHEMA_VERSION;
+  out.schemaVersion = 2;
   out.rulesVersion = legacy.rulesVersion || '2014';
   out.level = Number.isInteger(legacy.level) ? legacy.level : Number(legacy.level) || 0;
   // casting time: accept the old string / object form, else default to an action
@@ -51227,6 +51223,89 @@ function spellLibraryIndex(library) {
   const idx = {};
   for (const s of library || []) if (s && s.name) idx[String(s.name).toLowerCase()] = s;
   return idx;
+}
+// v26.107: every record of a spellbook to schema v3 (CONTRACT 11my). Run by
+// migrateState on a loaded session, and on any spellbook a reducer step
+// writes, so a stored record is always a v3 record whose compiled fields
+// match its blocks. A record that cannot be read is kept exactly as it was:
+// a saved session must keep loading (an import or a player's request is
+// refused instead, by `spellbookProblems`).
+let SPELL_LIBRARY_INDEX_CACHE = null;
+function standardSpellIndex() {
+  if (!SPELL_LIBRARY_INDEX_CACHE) SPELL_LIBRARY_INDEX_CACHE = spellLibraryIndex(typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []);
+  return SPELL_LIBRARY_INDEX_CACHE;
+}
+function migrateSpellbook(book) {
+  if (!Array.isArray(book) || !book.length) return book;
+  let changed = false;
+  const next = book.map(sp => {
+    if (!sp || typeof sp !== 'object' || Array.isArray(sp)) return sp;
+    if (spellIsV3(sp) && spellRecordConsistent(sp)) return sp;
+    if (spellStructureProblems(sp).length) return sp;
+    try {
+      const m = migrateSpell(sp, standardSpellIndex());
+      if (m !== sp) changed = true;
+      return m;
+    } catch {
+      return sp;
+    }
+  });
+  return changed ? next : book;
+}
+function migrateEntitySpellbook(e) {
+  if (!e || !Array.isArray(e.spellbook) || !e.spellbook.length) return e;
+  const book = migrateSpellbook(e.spellbook);
+  return book === e.spellbook ? e : {
+    ...e,
+    spellbook: book
+  };
+}
+// What is wrong with a spellbook a player sent, or an imported session holds:
+// [{ name, problems }]. Each record is read as it would be stored, then held
+// to the schema; any problem refuses the whole request. (CONTRACT 11my)
+function spellbookProblems(book) {
+  if (book == null) return [];
+  if (!Array.isArray(book)) return [{
+    name: '(spellbook)',
+    problems: ['the spellbook must be a list']
+  }];
+  const out = [];
+  book.forEach((sp, i) => {
+    const name = sp && typeof sp === 'object' && typeof sp.name === 'string' && sp.name || `spell ${i + 1}`;
+    const structural = spellStructureProblems(sp);
+    if (structural.length) {
+      out.push({
+        name,
+        problems: structural
+      });
+      return;
+    }
+    let rec;
+    try {
+      rec = migrateSpell(sp, standardSpellIndex());
+    } catch (err) {
+      out.push({
+        name,
+        problems: ['it could not be read']
+      });
+      return;
+    }
+    // structure, not completeness: a homebrew spell missing a school or a
+    // class list still loads (the library check holds the built-ins to more)
+    const problems = spellStructureProblems(rec);
+    if (rec.customResolution != null && !Object.prototype.hasOwnProperty.call(CUSTOM_RESOLUTION_KEYS, rec.customResolution)) {
+      problems.push(`unknown customResolution key '${rec.customResolution}'`);
+    }
+    if (!spellRecordConsistent(rec)) problems.push('its blocks and its compiled fields disagree');
+    if (problems.length) out.push({
+      name,
+      problems
+    });
+  });
+  return out;
+}
+function spellbookProblemText(list) {
+  return list.slice(0, 3).map(p => `${p.name}: ${p.problems.slice(0, 2).join('; ')}`).join('. ') + (list.length > 3 ? `. And ${list.length - 3} more.` : '.');
 }
 // Validate the whole standard library. Used by the build-time check and tests.
 function validateSpellLibrary(library) {
@@ -52609,130 +52688,6 @@ function spellEffectParts(spell) {
   if (spell?.effect?.on && (spell.effect.condition || Number(spell.effect.speedDelta) || spell.effect.attackAdv && spell.effect.attackAdv !== 'none' || spell.effect.saveAdv && spell.effect.saveAdv !== 'none')) out.push('effect');
   return out;
 }
-// v26.4: the quick cast resolves outside the reducer, so it parks through an
-// action. Returns that action, or null when no ruling is needed: the save
-// succeeded, there was none, nothing rides on it, or the creature has no
-// Legendary Resistance left. (CONTRACT 11iy)
-function quickCastLegendaryPark(state, spell, target, o, casterId = null) {
-  if (!o || !target || o.saveRolled == null || o.saved || !o.condition) return null;
-  if (!legendaryResistanceOffer(state, target.id, {
-    success: false
-  })) return null;
-  return {
-    type: 'LEGENDARY_RESISTANCE_PARK',
-    record: {
-      entityId: target.id,
-      ability: o.saveAbility,
-      dc: o.saveDc,
-      source: spell?.name || 'the spell',
-      failedAs: o.saveFailedAs || `${o.saveRolled} vs DC ${o.saveDc}`,
-      onUse: [],
-      onDecline: spellConditionActions(spell, target, o.condition, {
-        state,
-        sourceId: casterId
-      })
-    }
-  };
-}
-// v26.3: the words a quick-cast message adds when the target could not be
-// healed, so "casts Cure Wounds on Zombie" no longer reads as if it worked.
-function healBlockedNote(o) {
-  return o?.healBlocked ? ` - no effect (${o.healBlocked})` : '';
-}
-function rollSpellOutcome(spell, targetEntity, saveDc, rng = Math.random, scaleOpts = null, state = null, caster = null) {
-  // v8.69: resolve the spell AS CAST - cantrip dice scale with character level,
-  // upcast dice/targets with the actual slot level spent.
-  if (scaleOpts) spell = scaleSpell(spell, scaleOpts);
-  const rollDice = (count, sides) => {
-    let s = 0;
-    for (let i = 0; i < (Number(count) || 0); i++) s += 1 + Math.floor(rng() * (Number(sides) || 1));
-    return s;
-  };
-  const out = {
-    damage: 0,
-    heal: 0,
-    condition: null,
-    saved: false,
-    saveRolled: null,
-    damageType: null,
-    saveAbility: null,
-    saveDc: null
-  };
-  // v8.23: an "unavoidable" effect skips the saving throw entirely - the
-  // condition always lands (and save-for-half damage isn't halved).
-  const unavoidable = !!spell?.effect?.unavoidable;
-  // v8.27: damage spells may call for their OWN save (Fireball / Lightning Bolt:
-  // DEX for half). One d20 governs both damage and condition, as in 5e.
-  const dmgSave = spell?.dmg?.on && spell.dmg.save?.on ? spell.dmg.save : null;
-  const effSave = spell?.effect?.on && spell.effect.ability ? spell.effect : null;
-  const cfg = unavoidable ? null : dmgSave ? {
-    ability: dmgSave.ability || 'dex',
-    dc: Number(dmgSave.dc) || saveDc || 10,
-    half: dmgSave.half !== false
-  } : effSave ? {
-    ability: effSave.ability,
-    dc: Number(effSave.dc) || saveDc || 10,
-    half: true
-  } : null;
-  const hasSave = !!cfg;
-  if (hasSave) {
-    // v8.49: resolved through the unified d20 service (ability + save
-    // proficiency + monster override), not a bare ability modifier.
-    // v26.1: a spell save is a save against magic - which this said in its
-    // reason string and did not tell the resolver, so Magic Resistance did not
-    // apply here either. (CONTRACT 11iv)
-    const r = resolveSaveWithConditions(state, targetEntity?.id, {
-      actor: targetEntity,
-      ability: cfg.ability,
-      dc: cfg.dc,
-      rng,
-      magical: true,
-      spellName: spell?.name || undefined,
-      reason: 'spell save'
-    });
-    out.saveRolled = r.total;
-    out.saved = r.success;
-    out.saveFailedAs = r.success ? null : failedSaveSummary(r, cfg.dc);
-    out.saveAbility = cfg.ability;
-    out.saveDc = cfg.dc;
-  }
-  if (spell?.dmg?.on) {
-    const parts = spellDamageParts(spell.dmg);
-    let dmg = 0;
-    for (const p of parts) dmg += rollDice(p.count, p.sides) + (Number(p.flat) || 0);
-    // v9.81: Evasion decides the whole reduction, so it must see the FULL
-    // damage - halving first and then applying it would quarter a failed save.
-    const evaded = hasSave && cfg.half ? applyEvasion(targetEntity, dmg, {
-      saved: out.saved,
-      ability: cfg.ability,
-      halfOnSave: cfg.half
-    }) : null;
-    if (evaded !== null && evaded !== dmg) dmg = evaded;else if (hasSave && out.saved && cfg.half) dmg = Math.floor(dmg / 2);
-    out.damage = dmg;
-    out.damageType = parts.map(p => p.type).filter((v, i, a) => a.indexOf(v) === i).join('+');
-  }
-  // v26.3: this rolled the bare dice plus the record's flat bonus. It never
-  // added the caster's spellcasting modifier and never asked whether the
-  // target can be healed at all, so the quick-cast buttons healed Cure Wounds
-  // from a WIS 18 cleric for 1..8 (rules: 5..12) and healed an Undead for up
-  // to 8 (rules: nothing). The full cast path has used `healingSpellAmount` and
-  // `healingExcluded` since v8.85; this path now uses the same two. `spell` is
-  // already scaled here and `scaleSpell` keeps the base level, so passing
-  // `castLevel: spell.level` adds no second round of upcast dice.
-  // (CONTRACT 11ix)
-  if (spell?.heal?.on) {
-    const blocked = healingExcluded(targetEntity, spell);
-    if (blocked) {
-      out.heal = 0;
-      out.healBlocked = blocked;
-    } else if (caster) out.heal = healingSpellAmount(caster, spell, {
-      castLevel: spell.level,
-      rng
-    }).total;else out.heal = rollDice(spell.heal.count, spell.heal.sides) + (Number(spell.heal.flat) || 0);
-  }
-  if (spell?.effect?.on && spell.effect.condition && !out.saved) out.condition = spell.effect.condition;
-  return out;
-}
 // v8.23: an area template should only STAY on the map after casting if the spell
 // actually lingers there - an AoE with a turn timer (concentration, or a duration
 // other than instant). Everything else just flashes its boom and clears.
@@ -52822,9 +52777,6 @@ function escapeCheckLabel(esc) {
 function spellRestraintsOn(entity) {
   const conds = entity?.conditions || [];
   return (entity?.tempEffects || []).filter(t => t?.escape && t.condition && conds.includes(t.condition));
-}
-function applySpellCondition(dispatch, spell, targetEntity, condition, opts = {}) {
-  spellConditionActions(spell, targetEntity, condition, opts).forEach(dispatch);
 }
 // v26.16: why a creature cannot gain a condition now, or null. One answer for
 // the reducer and for the callers that must word their log before
@@ -56178,9 +56130,11 @@ function newSpell() {
 // non-default fields are stored), merging over newSpell() with a fresh id.
 function spellFromLibrary(lib) {
   const base = newSpell();
+  // v26.107: the library record's compiled fields, merged as before, then
+  // stored as a v3 record (CONTRACT 11my)
   const s = {
     ...base,
-    ...lib,
+    ...spellRuntimeOf(lib),
     id: uid('spl_')
   };
   s.dmg = {
@@ -56214,7 +56168,7 @@ function spellFromLibrary(lib) {
     ...base.scaling,
     ...(lib.scaling || {})
   };
-  return s;
+  return spellRecordFromV2(s);
 }
 // v8.12: DM resolves an area spell centered on a token - finds every token in
 // the shape, rolls the spell per target (save-for-half, condition on failure),
@@ -58501,20 +58455,100 @@ function SpellManager({
     known: spells,
     worlds: worlds ?? castState?.table?.worlds ?? null,
     onAdd: addFromLibrary,
-    onClose: () => setShowLibrary(false)
+    onClose: () => setShowLibrary(false),
+    onImport: list => {
+      if (setSpells([...spells, ...list]) && typeof toast === 'function') toast(`Imported ${list.length} spell${list.length === 1 ? '' : 's'}`, 'success');
+    }
   }));
 }
 
+// v26.107: THE DOOR FOR HOMEBREW SPELLS. A spell pack is a JSON file:
+// { format: 'burrows-and-badgers.spell-pack', version: 1, spells: [...] }, or
+// a bare list of spells. Each spell is held to the same checks as a player's
+// request (`spellbookProblems`): a malformed one is refused and named, one the
+// spellbook already holds by name is skipped, and the rest are stored as v3
+// records. Pure; the spell library's Import button is its door. (CONTRACT 11my)
+const SPELL_PACK_FORMAT = 'burrows-and-badgers.spell-pack';
+const SPELL_PACK_MAX = 500;
+function spellPackImport(data, known = []) {
+  const fail = reason => ({
+    ok: false,
+    reason,
+    spells: [],
+    refused: [],
+    skipped: []
+  });
+  const list = Array.isArray(data) ? data : data && typeof data === 'object' && Array.isArray(data.spells) ? data.spells : null;
+  if (!list) return fail('This file is not a spell pack: it holds no list of spells.');
+  if (!Array.isArray(data) && data.format != null && data.format !== SPELL_PACK_FORMAT) return fail(`This file is a "${String(data.format).slice(0, 60)}", not a spell pack.`);
+  if (list.length > SPELL_PACK_MAX) return fail(`A spell pack holds at most ${SPELL_PACK_MAX} spells; this one has ${list.length}.`);
+  const have = new Set((known || []).map(s => String(s?.name || '').trim().toLowerCase()));
+  const spells = [],
+    refused = [],
+    skipped = [];
+  for (const raw of list) {
+    const bad = spellbookProblems([raw]);
+    if (bad.length) {
+      refused.push(bad[0]);
+      continue;
+    }
+    const key = String(raw.name).trim().toLowerCase();
+    if (have.has(key)) {
+      skipped.push(String(raw.name).trim());
+      continue;
+    }
+    have.add(key);
+    spells.push(spellFromLibrary(raw));
+  }
+  return {
+    ok: true,
+    reason: '',
+    spells,
+    refused,
+    skipped
+  };
+}
+function spellPackSummary(res) {
+  if (!res.ok) return res.reason;
+  const bits = [`Imported ${res.spells.length} spell${res.spells.length === 1 ? '' : 's'}.`];
+  if (res.skipped.length) bits.push(`Already in the spellbook: ${res.skipped.join(', ')}.`);
+  if (res.refused.length) bits.push(`Refused as malformed: ${spellbookProblemText(res.refused)}`);
+  return bits.join(' ');
+}
 // v8.43: browse the standard spell library and add a spell to the spellbook
 // instead of building it from scratch. Searchable + level-filtered.
 function SpellLibraryModal({
   known,
   onAdd,
   onClose,
-  worlds = null
+  worlds = null,
+  onImport = null
 }) {
   useEscClose(onClose);
   const [q, setQ] = useState('');
+  // v26.107: Import spells (CONTRACT 11my)
+  const packRef = useRef(null);
+  const [packMsg, setPackMsg] = useState('');
+  const readPack = ev => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!file || !onImport) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data = null;
+      try {
+        data = JSON.parse(String(reader.result || ''));
+      } catch {
+        setPackMsg('That file is not JSON, so it is not a spell pack.');
+        return;
+      }
+      const res = spellPackImport(data, known);
+      if (res.ok && res.spells.length) onImport(res.spells);
+      setPackMsg(spellPackSummary(res));
+    };
+    reader.onerror = () => setPackMsg('The file could not be read.');
+    reader.readAsText(file);
+  };
   // v9.96: the level dropdown becomes one facet among several
   const [facets, setFacets] = useState({});
   // v9.87: which spells are open. A Set rather than a single id, so a player
@@ -58564,7 +58598,24 @@ function SpellLibraryModal({
     className: "icon-btn",
     "aria-label": "Close",
     onClick: onClose
-  }, "✕")), /*#__PURE__*/React.createElement(CatalogFilterBar, {
+  }, "✕")), onImport && /*#__PURE__*/React.createElement("div", {
+    className: "spell-lib-import"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm",
+    onClick: () => packRef.current && packRef.current.click(),
+    title: "Add homebrew spells from a spell pack file (.json)"
+  }, "⬆ Import spells"), /*#__PURE__*/React.createElement("input", {
+    ref: packRef,
+    type: "file",
+    accept: ".json,application/json",
+    hidden: true,
+    onChange: readPack,
+    "aria-label": "Spell pack file"
+  }), packMsg && /*#__PURE__*/React.createElement("span", {
+    className: "settings-hint",
+    role: "status"
+  }, packMsg)), /*#__PURE__*/React.createElement(CatalogFilterBar, {
     defs: SPELL_FACET_DEFS,
     facets: facets,
     onFacets: setFacets,

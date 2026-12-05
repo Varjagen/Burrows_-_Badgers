@@ -79,8 +79,10 @@ describe('Concentration and duration are not guessed', () => {
   });
 
   test('a MACHINE marker in `duration` never reaches the player', () => {
-    // Witch Bolt carries duration: "startTurn" - a scheduler key, not English
-    const witch = byName('Witch Bolt');
+    // Witch Bolt carries duration: "startTurn" - a scheduler key, not English.
+    // v26.107: it left the built-ins (not SRD 5.1); a spellbook copy of it
+    // keeps the marker, so the copy is the fixture (CONTRACT 11my)
+    const witch = { ...byName('Fire Bolt'), name: 'Witch Bolt', level: 1, concentration: true, duration: 'startTurn' };
     assert.equal(witch.duration, 'startTurn', 'the fixture changed; re-check the filter');
     const shown = rowsOf(card(witch)).Duration;
     assert.equal(/startTurn/.test(shown), false, `"${shown}" is not a duration a player can read`);
