@@ -3,6 +3,30 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.99 - the GM approves familiar control
+
+### Fixed
+- **Asking for a familiar now reaches the GM.** The host handed a familiar
+  over the moment a player pressed Claim; the GM was never asked and the
+  player saw only "Requesting familiar". The ask is now a request in the
+  GM's request overlay, with Approve and Deny. The player sees it waiting,
+  can withdraw it, and sees "Approved" or "Declined" in the familiar
+  window. Approving checks the familiar again, so one that has since been
+  hidden or taken is refused rather than handed over. (CONTRACT 11mq)
+- **A hidden familiar could be claimed.** Every familiar was in every
+  player's payload and in the claim list, a familiar whose token the GM had
+  hidden too. A familiar reaches a player only while the GM shows one of
+  its tokens, or if that player controls it. The host accepts an ask only
+  for a revealed familiar that nobody controls, from a player who has
+  claimed a character. Line of sight is not required. (11mq)
+- **Release lets go of only what the player claimed.** A familiar bonded
+  to a character by the GM, or another player's familiar, is not the
+  player's to release. (11mq)
+- **"DM declined: -> undefined".** The toast a player gets when the GM
+  answers a request named only rulings, new characters, levels and stats;
+  any other request (a familiar, an HP change, a placement) read
+  "undefined". It now names what was asked. (11mq)
+
 ## v26.98 - other creatures' hits animate under hidden HP
 
 ### Fixed
