@@ -308,6 +308,55 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mv. One spell resolver (v26.104)
+
+**What was wrong.** Four routes resolved a spell's effect on creatures:
+`resolveTargetedSpellCast` in the reducer, `SpellAreaResolver` (the GM's
+area screen, which found the creatures in the shape, dropped those behind
+total cover, built each one's roll and dispatched `ENTITY_HP_ADJUST`,
+`ENTITY_TOGGLE_CONDITION`, `TEMP_EFFECT_ADD` and `ENTITY_PATCH` itself), the
+GM's quick cast `applyCastAt`, and the host's `cast_spell` player action.
+The first two built their per-creature rolls with the same helper but each
+had its own loop around it.
+
+**The rule now.**
+- `resolveSpell(state, { casterId, spell, scaledSpell, area, targetIds,
+  castTx, dc, rng })` is the one place that turns a cast into proposals:
+  `{ proposals: [{ tokenId, entityId, name, res }], shielded: [{ tokenId,
+  name }] }`, `res` being `buildSpellTargetAttack`'s `{ attack }` or
+  `{ direct }`. For an area it takes the creatures `tokensInSpellArea`
+  finds and moves those `areaTokenShielded` blocks to `shielded` (11is);
+  for chosen ids it skips any that are gone. It reads state only.
+- `buildSpellTargetAttack(spell, caster, target, dc, { rng })`: one roll
+  source for a whole resolution, defaulting to `Math.random`.
+- `resolveTargetedSpellCast` and `SpellAreaResolver` both call
+  `resolveSpell`. A player's area cast and the GM's reach the screen
+  through `AREA_RESOLVE_SET` and `dmAreaCastPlan` respectively and resolve
+  through the same call, so the same inputs and dice give the same result.
+- `SPELL_DIRECT_APPLY { entityId, direct, spell, casterId }` applies a
+  proposal that needs no roll: the heal (`ENTITY_HP_ADJUST`), the
+  condition (`spellConditionActions`, with its timed record and escape),
+  or, with no condition, a speed or advantage record in `tempEffects`. The
+  same steps the screen dispatched, in the same order. Host-dispatched:
+  the screen is rendered for the GM only.
+- Unchanged and still the screen's: the cinematic queue (`ATTACK_SET` per
+  creature), the lingering zone (`HAZARD_UPSERT`) and "Keep as ongoing
+  effect" (`SPELL_EFFECT_ADD`). The zone and the effect move to the spell
+  instance store in the next release.
+- Not yet on the resolver: `applyCastAt` and the `cast_spell` handler build
+  their own rolls and differ from the engine (a save always halves; no
+  Vampiric Touch healing; `cast_spell` sets no `castTx`). They move in
+  their own release, each difference listed as a correction.
+
+**Tests.** `tests/spell-resolver.test.js` (14): the area proposals equal
+the screen's former loop under the same dice, with and without a wall;
+chosen ids; `SPELL_DIRECT_APPLY` equals the former three steps for a heal,
+a condition and a speed and disadvantage change; the screen dispatches no
+creature write; a player's area cast and the GM's give equal rows and an
+equal first roll.
+
+---
+
 ## 11mu. One health scale; exact HP for the party (v26.103)
 
 **What was wrong.** `bandHpForPlayer` sent any creature above 70% as 85 of

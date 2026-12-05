@@ -240,8 +240,8 @@ That is a deliberate design rule, not a per-feature accident.
 | | |
 | --- | --- |
 | **Implemented** | 2014 PHB shapes with named dimensions: sphere and emanation (radius), cylinder (radius, height against the creature's elevation), cube (side; a Self cube such as Thunderwave extends from a face at the caster), cone (length; as wide at any point as it is far from the origin), line (length, width; 5 ft unless the spell says). The spell's printed values are the defaults; the caster edits them in the placement step and the GM in the aiming banner or the area resolver. The same dimensions reach the host's targets, the template and the lingering zone. A cone, line, emanation or Self cube does not include its own caster (v26.95, CONTRACT 11mm). |
-| **Source** | `areaDimsOf`, `sanitizeAreaDims`, `areaGeometry`, `areaContains`, `tokensInArea`, `workflowAreaPlacement`, `AreaDimsEditor` |
-| **Tests** | `area-dimensions`, `area-placement`, `area-overlay`, `spell-zones`, `area-spell-lifecycle` |
+| **Source** | `areaDimsOf`, `sanitizeAreaDims`, `areaGeometry`, `areaContains`, `tokensInArea`, `workflowAreaPlacement`, `AreaDimsEditor`; who an area reaches and each creature's roll: `resolveSpell`, shared with the targeted cast since v26.104, with no-roll results applied by `SPELL_DIRECT_APPLY` (CONTRACT 11mv) |
+| **Tests** | `area-dimensions`, `area-placement`, `area-overlay`, `spell-zones`, `area-spell-lifecycle`, `spell-resolver` |
 | **Manual** | "Unless you decide otherwise": including the caster in its own cone is a GM call. |
 | **Limitation** | Spheres, cubes, cones and lines are flat: only a cylinder reads elevation. A player's cast resolves at once, so the GM's resolver override applies to the GM's own casts and to any cast not yet rolling. |
 | **GM override** | The resolver's size fields; the spell editor's size, width and height. |

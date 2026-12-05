@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.103";
+const APP_VERSION = "26.104";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -21075,6 +21075,31 @@ function reducerCore(state, action) {
       if (action.patch && 'worlds' in action.patch) next.worlds = Array.isArray(action.patch.worlds) ? action.patch.worlds.filter(Boolean) : [];
       return { ...state, table: next };
     }
+    // v26.104: a creature a spell reaches with no roll - a heal, an
+    // unavoidable condition, a speed or advantage change - applied by the
+    // rules engine. The GM's area screen dispatched these three steps itself;
+    // they are the same steps, in the same order. (CONTRACT 11mv)
+    case 'SPELL_DIRECT_APPLY': {
+      const d = action.direct || {};
+      if (!state.entities?.[action.entityId]) return state;
+      let out = state;
+      if (d.heal) out = reducer(out, { type: 'ENTITY_HP_ADJUST', id: action.entityId, delta: d.heal });
+      if (d.condition) {
+        const ent = out.entities[action.entityId];
+        for (const a of spellConditionActions(action.spell || null, ent, d.condition, { state: out, sourceId: action.casterId || null })) {
+          out = reducer(out, a);
+        }
+      }
+      // v8.32/8.41: a timed effect with no condition (a speed change and/or an
+      // advantage or disadvantage on the target's attacks or saves) still
+      // lands as a tracked temp effect
+      if (!d.condition && (d.speedDelta || d.attackAdv === 'adv' || d.attackAdv === 'disadv' || d.saveAdv === 'adv' || d.saveAdv === 'disadv')) {
+        const ent = out.entities[action.entityId];
+        const rec = statusEffectRecord(d.spellName, { turns: d.turns, speedDelta: d.speedDelta, attackAdv: d.attackAdv, saveAdv: d.saveAdv });
+        if (ent && rec) out = reducer(out, { type: 'ENTITY_PATCH', id: ent.id, patch: { tempEffects: [...(ent.tempEffects || []), rec] } });
+      }
+      return out;
+    }
     case 'SPELL_EFFECT_ADD':
       return { ...state, activeSpellEffects: [...(state.activeSpellEffects || []), action.effect] };
     case 'SPELL_EFFECT_END': {
@@ -31016,6 +31041,60 @@ function capSpellTargets(state, spell, ids) {
     note: `${spell?.name || 'That spell'} affects at most ${cap} creature${cap === 1 ? '' : 's'}; `
       + `${live.length - cap} more ${live.length - cap === 1 ? 'was' : 'were'} not affected.` };
 }
+// v26.104: ONE resolver for who a cast reaches and what each creature faces
+// (CONTRACT 11mv). The rules engine's targeted cast and the GM's area screen
+// each built this list themselves: the screen found the creatures in the
+// shape, dropped those behind total cover and built each one's roll, and the
+// reducer built the same rolls for chosen ids. Both now ask this. It reads
+// state and returns proposals; it changes nothing, so the screen can show
+// them for review and the reducer can apply them.
+//
+//   spell        the spell as cast (Metamagic and the placed dimensions
+//                applied); its area is the geometry
+//   scaledSpell  the same spell scaled to the cast level, whose dice are
+//                rolled (defaults to `spell`)
+//   area         { center, angle, mapId } for an area cast, else null
+//   targetIds    the chosen creatures for a targeted cast
+//   castTx       the cast transaction each attack is tagged with
+//   rng          one roll source for the whole resolution
+//
+// Returns { proposals: [{ tokenId, entityId, name, res }], shielded:
+// [{ tokenId, name }] }, where `res` is `buildSpellTargetAttack`'s answer.
+function resolveSpell(state, { casterId, spell, scaledSpell = null, area = null, targetIds = null,
+  castTx = null, dc = null, rng = Math.random } = {}) {
+  const caster = state?.entities?.[casterId];
+  const rolled = scaledSpell || spell;
+  if (!caster || !rolled) return { proposals: [], shielded: [] };
+  const saveDc = dc != null ? dc : spellSaveDcOf(caster);
+  const proposal = (ent, tokenId) => {
+    const res = buildSpellTargetAttack(rolled, caster, ent, saveDc, { rng });
+    if (res.attack && castTx) res.attack = { ...res.attack, castTx };
+    return { tokenId, entityId: ent.id, name: ent.name || '?', res };
+  };
+  const proposals = [], shielded = [];
+  if (area) {
+    if (!spell?.area || !area.center) return { proposals, shielded };
+    const onMap = Object.values(state.tokens || {}).filter(t => t.mapId === area.mapId);
+    // the shape, THEN the cover (v25.8, CONTRACT 11is)
+    for (const t of tokensInSpellArea(spell, area.center, onMap, area.angle || 0, { state, casterId })) {
+      const ent = state.entities?.[t.entityId];
+      if (areaTokenShielded(state, area.mapId, area.center, t).blocked) {
+        shielded.push({ tokenId: t.id, name: ent?.name || '?' });
+        continue;
+      }
+      proposals.push(ent ? proposal(ent, t.id)
+        : { tokenId: t.id, entityId: t.entityId, name: '?', res: { direct: { heal: 0, condition: null } } });
+    }
+    return { proposals, shielded };
+  }
+  // a target that has left the map since the cast was chosen is skipped, not
+  // silently swapped for another
+  for (const id of (Array.isArray(targetIds) ? targetIds : [])) {
+    const ent = state.entities?.[id];
+    if (ent) proposals.push(proposal(ent, null));
+  }
+  return { proposals, shielded };
+}
 function resolveTargetedSpellCast(state, plan) {
   const caster = state?.entities?.[plan?.casterId];
   // `scaledSpell` is the plan's own field: the spell AT THE CAST LEVEL, so an
@@ -31069,12 +31148,11 @@ function resolveTargetedSpellCast(state, plan) {
   const direct = [];  // targets resolved straight through the reducers
   let out = state;
 
-  for (const id of ids) {
-    const target = state.entities?.[id];
-    // a target that has left the map since the cast was chosen is skipped, not
-    // silently swapped for another
-    if (!target) continue;
-    const res = buildSpellTargetAttack(spell, caster, target, dc);
+  // v26.104: the proposals come from the one resolver (CONTRACT 11mv)
+  const { proposals } = resolveSpell(state, { casterId: caster.id, spell, targetIds: ids, dc });
+  for (const p of proposals) {
+    const target = state.entities[p.entityId];
+    const res = p.res;
     // v26.69: a spell that rolls to hit rolls through the attack rules (11ll)
     if (res?.attack && res.attack.toHit != null) {
       const roll = spellAttackRollFor(out, { casterId: caster.id, targetId: target.id, spell, toHit: res.attack.toHit, rng: plan?.rng || Math.random });
@@ -34542,7 +34620,10 @@ function ActiveEffectsBar({ state, dispatch }) {
 // hit or save, then roll damage) or { direct } (heal / auto-condition that needs
 // no roll). Used by the area resolver so every caught token rolls just like a
 // single-target cast, instead of the DM clicking "apply" with no dice.
-function buildSpellTargetAttack(spell, caster, target, spellSaveDc) {
+// v26.104: `opts.rng`, so one roll source can drive a whole resolution and a
+// test can repeat it; the default is Math.random, as before. (CONTRACT 11mv)
+function buildSpellTargetAttack(spell, caster, target, spellSaveDc, opts = {}) {
+  const rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
   const dmgSave = (spell.dmg?.on && spell.dmg.save?.on) ? spell.dmg.save : null;
   const effSave = (spell.effect?.on && spell.effect.ability && !spell.effect.unavoidable) ? spell.effect : null;
   const isSaveSpell = !!dmgSave || !!effSave;
@@ -34585,10 +34666,10 @@ function buildSpellTargetAttack(spell, caster, target, spellSaveDc) {
   if (spell.dmg?.on) {
     const components = spellDamageParts(spell.dmg).map(p => {
       const dice = [];
-      for (let i = 0; i < (Number(p.count) || 0); i++) dice.push({ sides: p.sides, result: 1 + Math.floor(Math.random() * p.sides) });
+      for (let i = 0; i < (Number(p.count) || 0); i++) dice.push({ sides: p.sides, result: 1 + Math.floor(rng() * p.sides) });
       return { dice, diceSum: dice.reduce((x, d) => x + (d.result || 0), 0), modifier: 0, flat: Number(p.flat) || 0, type: p.type };
     });
-    const d20a = needToHit ? 1 + Math.floor(Math.random() * 20) : null;
+    const d20a = needToHit ? 1 + Math.floor(rng() * 20) : null;
     const toHit = needToHit ? spellAttackOf(caster) : null;
     const ac = typeof target.ac === 'number' ? target.ac : null;
     const { crit, components: comps } = withCrit(components, 'normal', d20a, d20a);
@@ -34826,33 +34907,17 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
 
   const roll = () => {
     if (!spell || !center) return;
-    const dc = spellSaveDcOf(caster);
-    const onMap = Object.values(state.tokens).filter(t => t.mapId === mapId);
-    // v25.8: the shape, THEN the cover. `tokensInSpellArea` is pure geometry,
-    // and this rolled damage against everything inside it, so a fireball
-    // burst in the next room and went round the corner into this one. The
-    // placement preview claimed to respect cover (`areaAffectedTokens`) and
-    // did not either, so the two agreed - both wrong. Fixing only the preview
-    // would have made it say "shielded" about a creature this then hit, so
-    // both ask `areaTokenShielded` now and cannot disagree. (CONTRACT 11is)
-    const caught = [], covered = [];
-    for (const t of tokensInSpellArea(spell, center, onMap, angle, { state, casterId })) {
-      (areaTokenShielded(state, mapId, center, t).blocked ? covered : caught).push(t);
-    }
-    setShielded(covered.map(t => ({ tokenId: t.id, name: state.entities[t.entityId]?.name || '?' })));
-    const inArea = caught;
+    // v26.104: who the area reaches, and each creature's roll, from the one
+    // resolver the rules engine uses (CONTRACT 11mv). The cover rule (v25.8,
+    // CONTRACT 11is) and the SCALED dice (v9.72) live there now.
+    const found = resolveSpell(state, { casterId, spell, scaledSpell: scaled || spell,
+      area: { center, angle, mapId }, castTx: preset?.castTx || null });
+    setShielded(found.shielded);
     // v8.12: show the templated area on the map (synced to everyone on it).
     dispatch({ type: 'SPELL_TEMPLATE_SET', template: { shape: spell.area.shape, size: spell.area.size, dims: areaDimsOf(spell.area), anchor: spell.area.anchor || null, x: center.x, y: center.y, angle, mapId, color: spell.color || caster?.color || '#b06bd6', ts: Date.now(), linger: spellLingers(spell) } });
     setDoneIds(new Set());
     setQIndex(-1);
-    setHits(inArea.map(t => {
-      const ent = state.entities[t.entityId];
-      // v9.72: the SCALED spell, so an upcast rolls its upcast dice. The area
-      // geometry above uses the base spell because size does not scale.
-      const res = ent ? buildSpellTargetAttack(scaled || spell, caster, ent, dc) : { direct: { heal: 0, condition: null } };
-      if (res.attack && preset?.castTx) res.attack = { ...res.attack, castTx: preset.castTx };
-      return { tokenId: t.id, entityId: t.entityId, name: ent?.name || '?', res };
-    }));
+    setHits(found.proposals);
   };
   // v8.14: when opened from click-to-place aiming, find targets immediately.
   useEffect(() => { if (preset && spell && center) roll(); /* eslint-disable-next-line */ }, []);
@@ -34869,18 +34934,10 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
   const directTargets = (hits || []).filter(h => h.res.direct);
   const allDone = hits != null && doneIds.size >= (hits || []).length;
 
+  // v26.104: the rules engine applies it (`SPELL_DIRECT_APPLY`); this screen
+  // only says which creature and what it proposed (CONTRACT 11mv)
   const applyDirect = (h) => {
-    const d = h.res.direct || {};
-    if (d.heal) dispatch({ type: 'ENTITY_HP_ADJUST', id: h.entityId, delta: d.heal });
-    if (d.condition) { const ent = state.entities[h.entityId]; if (ent) applySpellCondition(dispatch, spell, ent, d.condition, { state, sourceId: casterId || null }); }
-    // v8.32/8.41: a timed effect with no condition (speed change and/or an
-    // advantage/disadvantage on the target's attacks or saves) still lands as a
-    // tracked temp effect.
-    if (!d.condition && (d.speedDelta || d.attackAdv === 'adv' || d.attackAdv === 'disadv' || d.saveAdv === 'adv' || d.saveAdv === 'disadv')) {
-      const ent = state.entities[h.entityId];
-      const rec = statusEffectRecord(d.spellName, { turns: d.turns, speedDelta: d.speedDelta, attackAdv: d.attackAdv, saveAdv: d.saveAdv });
-      if (ent && rec) dispatch({ type: 'ENTITY_PATCH', id: ent.id, patch: { tempEffects: [...(ent.tempEffects || []), rec] } });
-    }
+    dispatch({ type: 'SPELL_DIRECT_APPLY', entityId: h.entityId, direct: h.res.direct || {}, spell, casterId: casterId || null });
     setDoneIds(prev => new Set(prev).add(h.tokenId));
   };
   // Start the roll queue: apply all direct targets, then cinematic the rest.

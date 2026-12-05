@@ -1,4 +1,4 @@
-# Remaining issues (v26.103)
+# Remaining issues (v26.104)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,6 +30,17 @@ Each has a manual path a GM can use today.
 5. **`migrateSpell` is not called by `migrateState`.** A session saved before
    the spell schema keeps its older spell records. Nothing is lost, but the
    records are not normalised.
+
+### Added in v26.104
+
+- **Two cast paths still resolve spells their own way.** The GM's quick
+  cast from the token menu (`applyCastAt`) and the host's `cast_spell`
+  player action build their own rolls instead of asking `resolveSpell`
+  (CONTRACT 11mv). Measured against the rules engine, they always halve
+  damage on a save (a spell with `half: false` too), neither gives
+  Vampiric Touch's caster its healing, and `cast_spell` does not tag the
+  attack with its cast, so Empowered Spell cannot find it. *To build:* route both through
+  `SPELL_CAST` and the resolver, listing each difference as a correction.
 
 ### Added in v26.103
 
