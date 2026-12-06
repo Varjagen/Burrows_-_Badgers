@@ -111,6 +111,7 @@ would use them.
    (this is the whole served app; [DEPLOY.md](DEPLOY.md) lists every file):
    - **`index.html`**
    - **`app.compiled.js`**  (the app bundle)
+   - **`rulesets.js`**  (the 2014 and 2024 rulesets, loaded first)
    - **`spell-schema.js`**  (the spell record, loaded before the data)
    - **`game-data.js`**  (bestiary, token presets, spells)
    - **`styles.css`**
