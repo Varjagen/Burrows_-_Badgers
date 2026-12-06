@@ -3,6 +3,41 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.111 - the ruleset switch (2024 can be chosen, partial)
+
+Ruleset PR R3. A GM can now switch a table to the 2024 rules. The 2024
+ruleset is marked partial: every procedure it changes still follows 2014
+until R4 onwards brings it, and Settings says which. New tables stay on
+2014. Detail in CONTRACT 11nc.
+
+### Added
+- **2024 can be chosen,** with a Partial badge and the list of procedures
+  still on 2014, for the GM and every player. (11nc)
+- **A confirm panel before the switch** with a per-character report: content
+  not written for the new ruleset and whether a counterpart exists, each
+  procedure that plays differently, each creature's exhaustion before and
+  after, and the features that depend on a changed procedure, for the GM to
+  adjudicate. The table gets one line; each player gets a whisper about
+  their own character only. (11nc)
+- **Procedure overrides.** In Settings, Procedures, the GM may take each of
+  eight procedures (exhaustion, surprise, grapple and shove, hiding, Heroic
+  Inspiration, weapon mastery, one spell slot per turn, long-rest recovery)
+  from either ruleset. Host only; players see the result. An override of a
+  procedure the other ruleset has not brought yet says so and changes
+  nothing. (11nc)
+- **Fallback while partial.** At a 2024 table, each kind of content with no
+  2024 built-ins yet lists the 2014 records, labelled "(2014 rules)", and a
+  player may add them; the host accepts them. (11nc)
+
+### Changed
+- **A 2014 spell at a 2024 table is flagged, not refused.** Its spellbook
+  row carries a "2014 rules" tag; it casts as written. At a 2014 table a
+  2024 spell is still refused, as before. (11nc)
+
+### Tests
+- New `ruleset-switch` (26 tests). Three assertions in `rulesets` that
+  encoded "2024 cannot be chosen" now say it can; nothing else edited.
+
 ## v26.110 - spell areas: rings, auras, drifting and movable zones
 
 Spell PR 5 of the data-driven spell plan. An area record can now say what
