@@ -308,6 +308,122 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11mz. One engine, two rulesets: the plumbing (v26.108)
+
+R1 of the ruleset plan (Phase 0 design approved 2026-12-06). No behaviour
+changes at a 2014 table, and every table is 2014: 2024 exists but cannot be
+chosen until R3. No existing test file was edited.
+
+**rulesets.js.** A new plain script, loaded first (before spell-schema.js),
+holds `RULESETS['2014']` and `RULESETS['2024']`. A ruleset has `id`, `label`,
+`srd`, `selectable`, `pending` and `modules`; a module is data plus named
+functions for one rule the editions do differently. R1 has four 2014
+modules, each calling the code that ran before:
+- `exhaustion`: `effects`, `description` (the old `exhaustionEffects` and
+  `exhaustionDescription`, renamed `...2014`) and `maxLevel`;
+- `surprise.blocksTurn` (what `isSurprised` returned);
+- `rest.longRestHitDice(total)` (half, minimum 1) and
+  `rest.longRestLimitDefault` (on);
+- `content.spellRefusal(spell, state)`: the v8.82 check in
+  `prepareSpellCast`, unchanged.
+`RULESETS['2024']` is a copy of 2014 with `selectable: false` and every
+module in `pending`. Later releases replace its modules, each checked
+against the SRD 5.2.1 text with the section cited.
+
+**Asking the ruleset.** `rules(state)` returns the table's ruleset;
+`activeRules()` returns the one in force when a helper holds only a
+creature. `RULESET_CONTEXT` is the one piece of global state: a stack that
+`withTableRules(state, fn)` pushes for the duration of `fn`, a `render` id,
+a test `fallback`, and two test switches. Entry points:
+- `reducer` (now a wrapper over `reducerStep`);
+- `adjudicateIntent` (a wrapper over `adjudicateIntentCore`);
+- `migrateState` (a wrapper over `migrateStateCore`, reading the ruleset the
+  incoming save names);
+- the session root, which calls `setRenderRuleset(state)` on every render;
+- the test harness, whose default is `BNB_TEST_RULESET` (unset = 2014).
+With `strict` on, a rule run outside every entry point throws, and so does
+`rules(state)` for a state whose table differs from the entry point's. With
+`trace` set, every lookup records the ruleset id it used.
+`tests/rulesets.test.js` runs each entry point under 2014 and 2024 with
+strict and trace on and requires every lookup to be the table's; removing
+any one of the five wrappers fails it (checked by mutation, below).
+
+**The build check.** `tools/check-ruleset-branches.js`, in the pretest after
+check-undefined, fails when app.js, game-data.js, spell-schema.js or
+index.html reads `.rulesVersion`, `.ruleset` or `.edition` (a write is
+allowed), or puts an edition literal ('2014', '2024', 'dnd5e-2014',
+'dnd5e-2024') beside a comparison, after `case`, in `.includes(` or in a
+`/2014/.test(`. Comments are blanked first (JavaScript is parsed with
+@babel/parser, so a `/*` in a string cannot hide code). A line may opt out
+with `// ruleset-ok: <why>`; none does. It found two inline branches, both
+moved into the ruleset: the spell check in `prepareSpellCast`, and
+`longRestLimitEnabled`, which tested `/2014/` against the table's
+rulesVersion. Three other reads (migrateState's default, the spell
+validator, migrateSpellV2Fill) now go through `normalizeTableRuleset` and
+`declaredEditionOf`. Run against v26.107's app.js it reports all six.
+
+**State.** `state.table.rulesVersion` keeps its v8.82 spelling
+('dnd5e-2014'); `migrateState` normalizes any other spelling, and a name
+this build does not know reads as 2014. `makeDefaultState` uses the default
+ruleset. A character (`type: 'PC'`) records `ruleset`, the ruleset it was
+built under: `migrateState` stamps '2014' on every character that has none
+(all were built under 2014), and `ENTITY_UPSERT` stamps a new one with the
+table's ruleset. Monsters carry none. Export is the state, so both travel
+in a session file; import goes through `REPLACE` and `migrateState`.
+Visibility: `table` is public in `PLAYER_SNAPSHOT_RULES`, so players see the
+ruleset; `ruleset` on a character is the GM's (`DM_FIELDS`). A player's
+patch to it is refused. (Unknown fields were already refused by default, so
+this entry documents intent more than it changes the outcome.)
+
+**Only the GM sets it.** `TABLE_SET_RULESET { rulesetId }` sets a ruleset
+that can be chosen and ignores anything else; `TABLE_CONFIG_SET` drops
+`rulesVersion` and `ruleModules` from its patch (`withoutRulesetFields`).
+The player action handler has no case for either, and a test reads it to
+keep it so. The door: Settings, Gameplay, Ruleset (`RulesetSection`), with
+one button per ruleset; 2024 is shown disabled with "not available yet".
+A player sees "This table plays the 2014 rules (SRD 5.1)".
+
+**A player adds only content that fits.** `contentFitsCharacter(state,
+character, record)`: a record written for the table's ruleset, the
+character's own, or 'shared'. `filterPlayerPatch` refuses a player's
+spellbook patch that ADDS a spell that fits neither; a spell already in the
+book stays, and the GM may add anything. Spells are the only content
+records that carry an edition today (`rulesVersion`); R2 gives every other
+kind one and extends the check.
+
+**Licences.** `SRD_ATTRIBUTIONS` holds both CC-BY-4.0 statements word for
+word. SRD 5.1: checked against the SRD 5.1 text's legal notice (the CC
+version as published at dokk.org/library/dungeons_dragons_srd_v5.1, and the
+cc-srd repository); the Wizards of the Coast PDF itself could not be
+downloaded from this environment (proxy refused media.wizards.com). SRD
+5.2.1: the legal page of the 5.2.1 document. Shown in Settings, About and
+licences, to every user; in `LICENSE-SRD.md`; and named in the README
+licence section, which until now said MIT only although the repository
+ships SRD 5.1 text.
+
+**The shared-rules run.** `tests/shared-rules.json` lists 47 test files for
+rules both editions share (Phase 0 audit rows classed "none");
+`tools/run-shared-2024.js` runs them with `BNB_TEST_RULESET=2024`, under
+which a table or character that names no ruleset reads as 2024.
+`npm test` runs it after the main suite; `npm run test:2024` runs it alone.
+For information: the WHOLE suite under 2024 fails 149 of 7,937, in 19
+files, nearly all because the built-in spells are 2014 records refused at a
+2024 table (the refusal R3 replaces with a flag) or because a test asserts
+the 2014 spelling of an unnamed table.
+
+**Harness and tooling edits** (no test file was edited): `tests/load-app.js`
+and `tests/load-app-render.js` load rulesets.js first and pass
+`BNB_TEST_RULESET`; load-app's export list gains the ruleset names.
+`tools/check-undefined.js` knows the new globals; `check-asset-versions`
+requires rulesets.js; index.html loads it and names it in the missing-file
+diagnostic; DEPLOY.md lists it.
+
+**Mutation checks** (`tests/rulesets.test.js`, each restored after):
+removing the reducer, adjudicateIntent, migrateState or render-root
+wrapper, the spellbook edition check, the table-patch strip, or the stamp on
+`ENTITY_UPSERT` each fails one test. Removing `'ruleset'` from `DM_FIELDS`
+fails none, because an unknown field is refused anyway.
+
 ## 11my. Spells as data: schema v3 (v26.107)
 
 The schema step of the data-driven spell plan. It changes behaviour and

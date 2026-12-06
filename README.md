@@ -245,4 +245,9 @@ browser loads the compiled bundle, never raw JSX. No bundler, no backend.
 
 ## License
 
-MIT - do what you want; attribution appreciated but not required.
+The code is MIT - do what you want; attribution appreciated but not required.
+
+The built-in game content comes from the System Reference Documents 5.1 and
+5.2.1 by Wizards of the Coast, under CC-BY-4.0, which requires attribution. The
+statements are in [LICENSE-SRD.md](LICENSE-SRD.md) and in the app under
+Settings, About and licences.

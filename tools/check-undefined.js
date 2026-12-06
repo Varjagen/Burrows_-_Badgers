@@ -34,6 +34,10 @@ const KNOWN_GLOBALS = new Set([
   'React', 'ReactDOM', 'Peer', 'indexedDB', 'IDBKeyRange',
   // globals declared by game-data.js (loaded before app.compiled.js)
   'BNB_TOKEN_PRESETS', 'BUILTIN_TOKEN_PRESETS', 'SRD_FAMILIAR_PRESETS', 'STANDARD_SPELLS', 'SPELL_LIBRARY',
+  // globals declared by rulesets.js (loaded first, v26.108)
+  'RULESET_IDS', 'RULESET_DEFAULT_ID', 'RULESETS', 'RULESET_2014', 'RULESET_2024', 'RULESET_CONTEXT', 'SRD_ATTRIBUTIONS', 'SRD_ADAPTATION_NOTE',
+  'normalizeRulesetId', 'defaultRulesetId', 'rulesetStorageId', 'normalizeTableRuleset', 'declaredEditionOf', 'withoutRulesetFields', 'tableWithRuleset', 'rulesetIdOfState', 'contentEditionOf', 'characterRulesetOf', 'stampCharacterRuleset',
+  'contentFitsCharacter', 'rulesetById', 'selectableRulesets', 'withTableRules', 'setRenderRuleset', 'activeRules', 'rules', 'currentRulesetId',
   // globals declared by spell-schema.js (loaded before game-data.js, v26.107)
   'SPELL_SCHEMA_VERSION', 'SPELL_V3_BLOCK_KEYS', 'SPELL_META_KEYS', 'SPELL_EFFECT_KINDS', 'SPELL_TEXT_FIELDS',
   'spellV3FromV2', 'compileSpellV3', 'spellRecordFromV3', 'spellRecordFromV2', 'spellRecordConsistent', 'spellIsV3',

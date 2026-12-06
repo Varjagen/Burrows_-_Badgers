@@ -169,6 +169,8 @@ function loadRender() {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   const context = vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'rulesets.js'), 'utf8'), context, { filename: 'rulesets.js' });   // v26.108
+  vm.runInContext(`RULESET_CONTEXT.fallback = ${JSON.stringify(process.env.BNB_TEST_RULESET || null)};`, context);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'spell-schema.js'), 'utf8'), context, { filename: 'spell-schema.js' });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'game-data.js'), 'utf8'), context, { filename: 'game-data.js' });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'app.compiled.js'), 'utf8'), context, { filename: 'app.compiled.js' });

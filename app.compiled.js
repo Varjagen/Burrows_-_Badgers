@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.107";
+const APP_VERSION = "26.108";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -3503,7 +3503,15 @@ function exhaustionLevelOf(entity) {
 // The cumulative effect of holding `level`: every entry from 1 to level.
 // Returned in the same shape a CONDITION_RULES entry uses, so the profile
 // merge treats exhaustion exactly like any other source of clauses.
+// v26.108: the table's ruleset decides what a level means (CONTRACT 11mz);
+// these two are the 2014 meaning, which the 2014 ruleset calls.
 function exhaustionEffects(level) {
+  return activeRules().modules.exhaustion.effects(level);
+}
+function exhaustionDescription(level) {
+  return activeRules().modules.exhaustion.description(level);
+}
+function exhaustionEffects2014(level) {
   const lvl = Math.max(0, Math.min(EXHAUSTION_MAX, Math.floor(Number(level) || 0)));
   const out = [];
   for (let i = 1; i <= lvl; i++) {
@@ -3517,7 +3525,7 @@ function exhaustionEffects(level) {
   return out;
 }
 // Human-readable list of what is currently in force, for the sheet and tooltips.
-function exhaustionDescription(level) {
+function exhaustionDescription2014(level) {
   const lvl = Math.max(0, Math.min(EXHAUSTION_MAX, Math.floor(Number(level) || 0)));
   const lines = [];
   for (let i = 1; i <= lvl; i++) lines.push({
@@ -11611,6 +11619,8 @@ const DM_FIELDS = new Set([
 // beside it. `faction` and `role` were COSMETIC, so a player could rename
 // their own side. (CONTRACT 11mo)
 'faction', 'role', 'passiveHiding', 'nimbleEscape', 'rollsInitiative', 'abilities', 'sickness', 'type',
+// v26.108: the ruleset a character is built under is the GM's (CONTRACT 11mz)
+'ruleset',
 // v26.96: a character typed in from paper; only the GM can clear it (11mn)
 'handEntered',
 // v26.98: the host's HP pulse is stamped by the reducer only (11mp)
@@ -11773,6 +11783,21 @@ function filterPlayerPatch(patch, ctx = {}) {
         ok: false,
         reason: `A spell is malformed. ${spellbookProblemText(bad)}`,
         malformed: bad
+      });
+    }
+  }
+  // v26.108: a spell a player adds must be written for the table's ruleset or
+  // the character's own; one already in the book stays (CONTRACT 11mz)
+  if ('spellbook' in allowed && ctx.entity && !ctx.isDM && Array.isArray(allowed.spellbook)) {
+    const had = new Set((ctx.entity.spellbook || []).map(sp => sp && sp.id).filter(Boolean));
+    const misfit = allowed.spellbook.filter(sp => sp && typeof sp === 'object' && !had.has(sp.id) && !contentFitsCharacter(ctx.state || null, ctx.entity, sp));
+    if (misfit.length) {
+      delete allowed.spellbook;
+      refused.push({
+        field: 'spellbook',
+        ok: false,
+        edition: true,
+        reason: `${misfit.map(sp => sp.name || 'A spell').join(', ')} ${misfit.length === 1 ? 'is' : 'are'} written for another ruleset than this table's or this character's.`
       });
     }
   }
@@ -12741,7 +12766,11 @@ function intentNotification(record) {
 // Adjudicate one intent against authoritative state. Returns { result, apply },
 // where `apply` is the list of reducer actions to dispatch on acceptance -
 // so validation and application are separable and the former is testable alone.
+// v26.108: a request is judged under the host's ruleset (CONTRACT 11mz).
 function adjudicateIntent(state, intent, ctx = {}) {
+  return withTableRules(state, () => adjudicateIntentCore(state, intent, ctx));
+}
+function adjudicateIntentCore(state, intent, ctx = {}) {
   const shape = validateIntentShape(intent);
   if (!shape.ok) return {
     result: rejectIntent(intent?.intentId || 'unknown', shape.reason),
@@ -24408,8 +24437,9 @@ function attacksRemaining(entity) {
   return Math.max(0, attacksPerAction(entity) - (Number(econ.attacksMade) || 0));
 }
 // A surprised creature can neither act nor move on its first turn.
+// v26.108: what surprise does is the ruleset's (CONTRACT 11mz)
 function isSurprised(entity) {
-  return !!entity?.surprised;
+  return activeRules().modules.surprise.blocksTurn(entity);
 }
 // v8.90: action / reaction / movement availability is read off the condition
 // profile. Incapacitated (and everything that confers it) removes actions and
@@ -27557,12 +27587,12 @@ function zoneTransitions(state, tok, from, to) {
   };
 }
 // v8.80: the 2014 rules limit a creature to one long rest per 24 hours. The
-// setting defaults to ON for a dnd5e-2014 table; a GM may explicitly disable it.
+// setting's default is the ruleset's (v26.108); a GM may explicitly set it.
 function longRestLimitEnabled(state) {
   const t = state?.table || {};
   if (t.enforceLongRestLimit === false) return false;
   if (t.enforceLongRestLimit === true) return true;
-  return /2014/.test(String(t.rulesVersion || 'dnd5e-2014'));
+  return rules(state).modules.rest.longRestLimitDefault === true;
 }
 function movementReset(state, initiative) {
   const init = initiative || state.initiative;
@@ -27782,7 +27812,7 @@ const makeDefaultState = () => {
       diceMode: 'digital',
       worlds: ['dnd', 'bnb'],
       configured: false,
-      rulesVersion: 'dnd5e-2014'
+      rulesVersion: rulesetStorageId()
     },
     // v8.36: a transient weapon-range ring shown on the map when a player/DM taps
     // "Use" on a weapon attack. {mapId, x, y, radiusFt, color, label, ts} or null.
@@ -28163,7 +28193,11 @@ function validateSessionImport(data) {
     ok: true
   };
 }
+// v26.108: a save is read under the ruleset its table names (CONTRACT 11mz).
 function migrateState(raw) {
+  return withTableRules(raw && typeof raw === 'object' ? raw : null, () => migrateStateCore(raw));
+}
+function migrateStateCore(raw) {
   if (!raw || typeof raw !== 'object') return makeDefaultState();
   const state = {
     ...raw
@@ -28176,14 +28210,15 @@ function migrateState(raw) {
     diceMode: 'digital',
     worlds: ['dnd', 'bnb'],
     configured: false,
-    rulesVersion: 'dnd5e-2014',
+    rulesVersion: rulesetStorageId(),
     ...(raw.table && typeof raw.table === 'object' ? raw.table : {})
   };
   // v26.103: "Exact HP for the party" is on unless a save turned it off (11mu)
   state.table.partyHpExact = state.table.partyHpExact !== false;
   if (!Array.isArray(state.table.worlds)) state.table.worlds = ['dnd', 'bnb'];
   // v8.82: every table declares its ruleset; legacy saves migrate to 2014.
-  if (!state.table.rulesVersion) state.table.rulesVersion = 'dnd5e-2014';
+  // v26.108: one spelling, and a name this build does not know reads as 2014.
+  state.table = normalizeTableRuleset(state.table);
   // v26.100: "Familiar control requires GM approval" is on unless a save
   // turned it off; anything but a boolean is read as on (CONTRACT 11mr)
   if (raw.playerPermissions && typeof raw.playerPermissions === 'object') {
@@ -28198,6 +28233,8 @@ function migrateState(raw) {
 
   // Backfill missing fields on every entity. Spread order: existing values win.
   const entities = {};
+  // v26.108: the highest exhaustion level is the ruleset's (11mz)
+  const exhaustionMax = activeRules().modules.exhaustion.maxLevel();
   for (const [id, e] of Object.entries(state.entities)) {
     entities[id] = {
       playerDescription: '',
@@ -28238,6 +28275,7 @@ function migrateState(raw) {
     entities[id] = migrateSpellZones(entities[id]); // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]); // v26.95 (11mm)
     entities[id] = migrateEntitySpellbook(entities[id]); // v26.107 (11my)
+    entities[id] = stampCharacterRuleset(null, entities[id]); // v26.108 (11mz)
     // v9.04: the condition profile is entity-scoped but variant encumbrance is a
     // CAMPAIGN rule, so the rules ride along on the entity. Stamped here and by
     // CAMPAIGN_RULES_SET, so `moveBudget` applies the penalty without every
@@ -28256,7 +28294,7 @@ function migrateState(raw) {
       const hadLabel = conds.includes('Exhausted');
       if (hadLabel) {
         const already = Math.floor(Number(cur.exhaustion) || 0);
-        const level = already > 0 ? already : Math.max(0, Math.min(EXHAUSTION_MAX, Number(TUNING.exhaustionOnMigrate) || 1));
+        const level = already > 0 ? already : Math.max(0, Math.min(exhaustionMax, Number(TUNING.exhaustionOnMigrate) || 1));
         entities[id] = {
           ...cur,
           conditions: conds.filter(c => c !== 'Exhausted'),
@@ -28265,7 +28303,7 @@ function migrateState(raw) {
       } else {
         entities[id] = {
           ...cur,
-          exhaustion: Math.max(0, Math.min(EXHAUSTION_MAX, Math.floor(Number(cur.exhaustion) || 0)))
+          exhaustion: Math.max(0, Math.min(exhaustionMax, Math.floor(Number(cur.exhaustion) || 0)))
         };
       }
     }
@@ -28674,7 +28712,11 @@ function endConcentration(state, casterId) {
 // places and only the cast line (11lt) checked: a hazard tick, a concentration
 // check or a condition on an unrevealed creature named it to every player.
 // (CONTRACT 11lu)
+// v26.108: every step runs under its table's ruleset (CONTRACT 11mz).
 function reducer(state, action) {
+  return withTableRules(state, () => reducerStep(state, action));
+}
+function reducerStep(state, action) {
   const next = reducerCore(state, action);
   if (next === state) return next;
   const whispered = whisperSecretLines(state, next);
@@ -29194,10 +29236,11 @@ function reducerCore(state, action) {
     case 'ENTITY_UPSERT':
       {
         const isNew = !state.entities[action.entity.id];
+        // v26.107 (11my); v26.108: a character records the ruleset it is built under (11mz)
         const entities = {
           ...state.entities,
-          [action.entity.id]: migrateEntitySpellbook(action.entity)
-        }; // v26.107 (11my)
+          [action.entity.id]: stampCharacterRuleset(state, migrateEntitySpellbook(action.entity))
+        };
         const entityOrder = isNew ? [...(state.entityOrder || []), action.entity.id] : state.entityOrder || [];
         return {
           ...state,
@@ -35691,13 +35734,25 @@ function reducerCore(state, action) {
         ...state,
         pendingAreaResolve: null
       };
+    // v26.108: the GM picks the table's ruleset (Settings, Gameplay). Host
+    // only: no player message reaches this action. An unknown ruleset, or one
+    // not yet offered, changes nothing. (CONTRACT 11mz)
+    case 'TABLE_SET_RULESET':
+      {
+        const table = tableWithRuleset(state.table, action.rulesetId);
+        return table ? {
+          ...state,
+          table
+        } : state;
+      }
     case 'TABLE_CONFIG_SET':
       {
         // v8.37: merge DM table choices. worlds is always a clean array.
         const cur = state.table || {};
+        // v26.108: the ruleset changes only through TABLE_SET_RULESET (11mz)
         const next = {
           ...cur,
-          ...(action.patch || {})
+          ...withoutRulesetFields(action.patch)
         };
         if (action.patch && 'worlds' in action.patch) next.worlds = Array.isArray(action.patch.worlds) ? action.patch.worlds.filter(Boolean) : [];
         return {
@@ -48051,6 +48106,58 @@ function TableSetupModal({
     onClick: () => onConfirm(draft)
   }, "Begin the campaign →"))));
 }
+
+// v26.108: which rules the table plays (CONTRACT 11mz). The GM's buttons
+// dispatch TABLE_SET_RULESET; nobody else gets them.
+function RulesetSection({
+  table,
+  onRulesetChange = null
+}) {
+  const current = rulesetById(rulesetIdOfState({
+    table
+  }));
+  const all = RULESET_IDS.map(id => RULESETS[id]);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "settings-section"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "settings-label"
+  }, "Ruleset ", /*#__PURE__*/React.createElement("span", {
+    className: "settings-label-sub"
+  }, "- the rules this table plays")), onRulesetChange ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "seg-row",
+    role: "group",
+    "aria-label": "Ruleset"
+  }, all.map(r => /*#__PURE__*/React.createElement("button", {
+    key: r.id,
+    type: "button",
+    className: `tcfg-seg ${r === current ? 'on' : ''}`,
+    "aria-pressed": r === current,
+    disabled: !r.selectable,
+    onClick: () => {
+      if (r.selectable && r !== current) onRulesetChange(r.id);
+    }
+  }, r.label))), /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint"
+  }, all.filter(r => !r.selectable).map(r => `${r.label} is not available yet.`).join(' '), ' ', "Existing tables and characters stay on ", current.label, ".")) : /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint"
+  }, "This table plays the ", current.label, "."));
+}
+// v26.108: the attribution both SRDs' licence asks for, for everyone at the
+// table (CONTRACT 11mz).
+function AboutLicencesSection() {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "settings-section"
+  }, /*#__PURE__*/React.createElement("details", {
+    className: "about-licences"
+  }, /*#__PURE__*/React.createElement("summary", {
+    className: "settings-label"
+  }, "About and licences"), SRD_ATTRIBUTIONS.map(a => /*#__PURE__*/React.createElement("p", {
+    key: a.srd,
+    className: "settings-hint"
+  }, a.text)), /*#__PURE__*/React.createElement("p", {
+    className: "settings-hint"
+  }, SRD_ADAPTATION_NOTE, " Burrows & Badgers is not affiliated with or endorsed by Wizards of the Coast.")));
+}
 function SettingsModal({
   settings,
   onChange,
@@ -48060,6 +48167,7 @@ function SettingsModal({
   onMapScaleChange,
   table = null,
   onTableChange = null,
+  onRulesetChange = null,
   perms = null,
   onPermsChange = null,
   uiPrefs = null,
@@ -48350,7 +48458,10 @@ function SettingsModal({
     }
   }, "Screen wobble & vignette when your character is sluggish or sick")), /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, "Disable if you find the motion distracting or experience motion sensitivity."))), tab === 'gameplay' && /*#__PURE__*/React.createElement(React.Fragment, null, mode === 'dm' && table && onTableChange && /*#__PURE__*/React.createElement("div", {
+  }, "Disable if you find the motion distracting or experience motion sensitivity."))), tab === 'gameplay' && /*#__PURE__*/React.createElement(React.Fragment, null, table && /*#__PURE__*/React.createElement(RulesetSection, {
+    table: table,
+    onRulesetChange: mode === 'dm' ? onRulesetChange : null
+  }), mode === 'dm' && table && onTableChange && /*#__PURE__*/React.createElement("div", {
     className: "settings-section"
   }, /*#__PURE__*/React.createElement("label", {
     className: "settings-label"
@@ -48515,7 +48626,7 @@ function SettingsModal({
     })
   }, l))), /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, "This table lets each person choose. Everyone else keeps their own setting."))), /*#__PURE__*/React.createElement("div", {
+  }, "This table lets each person choose. Everyone else keeps their own setting."))), /*#__PURE__*/React.createElement(AboutLicencesSection, null), /*#__PURE__*/React.createElement("div", {
     className: "settings-section"
   }, /*#__PURE__*/React.createElement("div", {
     className: "settings-hint",
@@ -49961,13 +50072,10 @@ function prepareSpellCast(state, req = {}) {
   }
   step('authorized', req.isDM ? 'dm' : 'owner');
 
-  // (3) rules version
-  // v8.82: normalize ruleset identifiers ('2014' and 'dnd5e-2014' are the same)
-  const normRules = v => String(v || 'dnd5e-2014').replace(/^dnd5e-/, '');
-  const tableRules = normRules(state?.table?.rulesVersion);
-  const spellRules = normRules(spell.rulesVersion || state?.table?.rulesVersion);
-  if (spellRules !== tableRules) return fail('rules-version', `${spell.name || 'That spell'} is written for the ${spellRules} rules, but this table uses ${tableRules}.`);
-  step('rules', tableRules);
+  // (3) rules version: the table's ruleset judges the spell (v8.82, v26.108)
+  const rulesRefusal = rules(state).modules.content.spellRefusal(spell, state);
+  if (rulesRefusal) return fail('rules-version', rulesRefusal);
+  step('rules', rulesetIdOfState(state));
 
   // v26.52: Metamagic alters the spell every later check reads (CONTRACT 11ku)
   const mmKeys = normalizeMetamagic(req.metamagic);
@@ -51114,7 +51222,7 @@ function validateSpellSchema(spell) {
   };
   need(spell.id != null && String(spell.id).length > 0, 'missing id');
   need(typeof spell.name === 'string' && spell.name.length > 0, 'missing name');
-  need(String(spell.rulesVersion || '').length > 0, 'missing rulesVersion');
+  need(declaredEditionOf(spell).length > 0, 'missing rulesVersion');
   need(Number.isInteger(spell.level) && spell.level >= 0 && spell.level <= 9, 'level must be an integer 0-9');
   need(typeof spell.school === 'string' && SPELL_SCHOOLS.includes(spell.school), 'missing or unknown school');
   need(Array.isArray(spell.classes), 'classes must be an array (use [] for none, never null)');
@@ -51169,7 +51277,7 @@ function migrateSpellV2Fill(legacy, libraryIndex) {
   };
   out.id = legacy.id || uid('spl_');
   out.schemaVersion = 2;
-  out.rulesVersion = legacy.rulesVersion || '2014';
+  out.rulesVersion = declaredEditionOf(legacy) || RULESET_DEFAULT_ID;
   out.level = Number.isInteger(legacy.level) ? legacy.level : Number(legacy.level) || 0;
   // casting time: accept the old string / object form, else default to an action
   out.castingTime = legacy.castingTime && typeof legacy.castingTime === 'object' ? legacy.castingTime : legacy.castingTime ? spellCastingTime(legacy) : {
@@ -52855,7 +52963,7 @@ function recoverHitDicePools(entity) {
   }));
   const total = pools.reduce((s, p) => s + (Number(p.max) || 0), 0);
   if (!total) return pools;
-  let recover = Math.max(1, Math.floor(total / 2));
+  let recover = activeRules().modules.rest.longRestHitDice(total);
   for (const p of pools) {
     if (recover <= 0) break;
     const back = Math.min(Number(p.spent) || 0, recover);
@@ -52875,7 +52983,7 @@ function applyHitDiceRecovery(entity, choice) {
   }));
   const total = pools.reduce((s, p) => s + (Number(p.max) || 0), 0);
   if (!total) return pools;
-  let budget = Math.max(1, Math.floor(total / 2));
+  let budget = activeRules().modules.rest.longRestHitDice(total);
   for (const p of pools) {
     if (budget <= 0) break;
     const want = Math.max(0, Math.floor(Number(choice[p.sides]) || 0));
@@ -73305,6 +73413,10 @@ function DMInterface({
     onTableChange: patch => dispatch({
       type: 'TABLE_CONFIG_SET',
       patch
+    }),
+    onRulesetChange: id => dispatch({
+      type: 'TABLE_SET_RULESET',
+      rulesetId: id
     })
   }), !state.table?.configured && /*#__PURE__*/React.createElement(TableSetupModal, {
     table: state.table,
@@ -80469,6 +80581,8 @@ function Session({
   // here too - old blobs get split, written to IDB, and removed from
   // localStorage to free up the quota.
   const [state, dispatch] = useReducer(reducer, null, () => makeDefaultState());
+  // v26.108: the render root draws under its table's ruleset (CONTRACT 11mz)
+  setRenderRuleset(state);
   const [hydrated, setHydrated] = useState(false);
   const [awaitingApproval, setAwaitingApproval] = useState(false); // v8.9: held pending DM admit
   // v8.37: surface the table's default theme to the root so a player with no

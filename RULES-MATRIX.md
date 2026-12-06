@@ -1,6 +1,6 @@
-# 2014 D&D 5e Rules Traceability Matrix
+# D&D 5e Rules Traceability Matrix (2014 and 2024)
 
-**Audit date:** v26.103 · **Suite:** 281 test files, 7793 tests, 0 failures ·
+**Audit date:** v26.103 (ruleset columns: v26.108) · **Suite:** 281 test files, 7793 tests, 0 failures ·
 **Gates:** all 14 pretest checks pass, including build freshness, undefined identifiers, spell schema and 17/17 integration.
 
 Every row records: what is **implemented**, the **source module** (function or
@@ -10,6 +10,42 @@ table in `app.js`), the **automated tests**, what remains **manual**, the
 Throughout, "GM override" has a consistent meaning: the GM may set the resulting
 field directly on the entity, and an explicit value always beats a derived one.
 That is a deliberate design rule, not a per-feature accident.
+
+## Rulesets: 2014 and 2024
+
+Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what each section below describes. The 2024 column says what a 2024 table gets today: **Shared** means the rule is the same in both editions and its tests also run under 2024 (`npm run test:2024`); otherwise the 2014 rule still applies and the column names the release that brings the 2024 rule. 2024 cannot be chosen by a table until R3.
+
+| Section | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) |
+| --- | --- | --- |
+| 1. Ability checks | Automated | Shared: same rule (Study and Influence arrive in R6) |
+| 2. Saving throws | Automated | Shared |
+| 3. Attacks | Automated | Shared (weapon mastery arrives in R7) |
+| 4. Damage and healing | Automated | Shared |
+| 5. Temporary hit points | Automated | Shared |
+| 6. Death and dying | Automated | Shared |
+| 7. Concentration | Automated | 2014 rule until R4 (DC capped at 30) |
+| 8. Conditions | Automated | 2014 rule until R4 (Grappled, Incapacitated, Invisible, exhaustion) |
+| 9. Movement | Automated | Shared |
+| 9b. Teleportation | Automated | Shared |
+| 10. Resting | Automated | 2014 rule until R4 (all Hit Dice back on a long rest) |
+| 11. Action economy | Automated | 2014 rule until R5 and R6 (one spell slot per turn; 2024 actions) |
+| 12. Weapons | Automated | 2014 records until R7 and R12 |
+| 13. Armour and AC | Automated | Shared |
+| 14. Spell slots | Automated | 2014 tables until R9 and R10 |
+| 15. Pact Magic | Automated | Shared until R10 |
+| 16. Spellcasting restrictions | Automated | 2014 rule until R5 (bonus-action rule becomes one slot per turn) |
+| 16b. Spell target limits | Automated | Shared |
+| 16c. Areas of effect | Automated | Shared (the emanation flag arrives with spell PR 5) |
+| 17. Spell scaling | Automated | Shared |
+| 17b. Roll modifiers from spells | Automated | 2014 spell records until spell coverage |
+| 18. Corrected spells | Automated | 2014 spell records until spell coverage |
+| 19. Character progression | Automated | 2014 tables until R9 to R11 |
+| 19b. Character creation by hand | Automated | 2014 until R8 (origins) |
+| 20. Multiclassing | Automated | 2014 until R9 |
+| 21. Monsters | Automated | 2014 stat blocks until R12 |
+| 22. Vision | Automated | Shared |
+| 23. Environmental rules | Automated | 2014 until R4 (exhaustion from hazards); travel data later |
+| 24. Magic items | Automated | 2014 records until R12 |
 
 ---
 

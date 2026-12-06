@@ -27,7 +27,7 @@ const version = m[1];
 // v17.1: the vendored libraries are cache-busted like every other local asset.
 // They used to come from unpkg, so they had no ?v= and no integrity - and the
 // copies in vendor/ were never referenced at all.
-const REQUIRED = ['styles.css', 'spell-schema.js', 'game-data.js', 'app.compiled.js',
+const REQUIRED = ['styles.css', 'rulesets.js', 'spell-schema.js', 'game-data.js', 'app.compiled.js',
   'vendor/react-18.2.0.min.js', 'vendor/react-dom-18.2.0.min.js',
   'vendor/peerjs-1.5.4.min.js'];
 const refs = [...html.matchAll(/(?:href|src)="([^"]+)"/g)]
