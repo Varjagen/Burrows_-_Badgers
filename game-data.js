@@ -6489,13 +6489,6 @@ var SPELL_LIBRARY = [
       },
       {
         "kind": "text",
-        "text": "Only a humanoid can be affected. The GM checks the target.",
-        "legacy": {
-          "humanoidOnly": true
-        }
-      },
-      {
-        "kind": "text",
         "text": "The target repeats the WIS save at the end of each of its turns. The GM rolls it.",
         "legacy": {
           "repeatSave": {
@@ -6977,7 +6970,10 @@ var SPELL_LIBRARY = [
     "areas": [
       {
         "shape": "emanation",
-        "size": 15
+        "size": 15,
+        "exempt": {
+          "choose": "any"
+        }
       }
     ],
     "resolution": {
@@ -7029,13 +7025,6 @@ var SPELL_LIBRARY = [
         "text": "A creature in the area has its speed halved. The GM applies it.",
         "legacy": {
           "halvesSpeed": true
-        }
-      },
-      {
-        "kind": "text",
-        "text": "The caster may choose creatures in the area to be unaffected. The GM applies it.",
-        "legacy": {
-          "casterChoosesExempt": true
         }
       }
     ]
@@ -7225,7 +7214,15 @@ var SPELL_LIBRARY = [
         "shape": "line",
         "size": 60,
         "width": 1,
-        "anchor": "point"
+        "anchor": "point",
+        "alternatives": [
+          {
+            "shape": "ring",
+            "size": 10,
+            "width": 1,
+            "height": 20
+          }
+        ]
       }
     ],
     "resolution": {
@@ -7384,7 +7381,11 @@ var SPELL_LIBRARY = [
       "kind": "creature",
       "count": 1,
       "mustSee": true,
-      "lineOfEffect": true
+      "lineOfEffect": true,
+      "excludeTypes": [
+        "undead",
+        "construct"
+      ]
     },
     "areas": [],
     "resolution": {
@@ -7410,6 +7411,13 @@ var SPELL_LIBRARY = [
         "perSlot": {
           "count": 1,
           "sides": 8
+        }
+      },
+      {
+        "kind": "text",
+        "text": "A plant creature has disadvantage on the save and takes the maximum damage; a nonmagical plant that is not a creature withers and dies. The GM applies it.",
+        "legacy": {
+          "plantRider": true
         }
       }
     ]
@@ -7609,7 +7617,11 @@ var SPELL_LIBRARY = [
     "areas": [
       {
         "shape": "sphere",
-        "size": 20
+        "size": 20,
+        "drift": {
+          "ft": 10,
+          "away": "caster"
+        }
       }
     ],
     "resolution": {

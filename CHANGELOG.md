@@ -3,6 +3,45 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.110 - spell areas: rings, auras, drifting and movable zones
+
+Spell PR 5 of the data-driven spell plan. An area record can now say what
+each of the areas clauses of the SRD spells needs, and the shared cast,
+resolver and zone services act on it. Nothing reads a spell's name to do
+it. Detail in CONTRACT 11nb.
+
+### Added
+- **Two shapes: a ring wall and a hemisphere.** A ring has a radius, a
+  thickness and a height; its zone has a hole the hit test respects. (11nb)
+- **Forms chosen at cast.** An area may list alternatives; the caster picks
+  one in the placement step, the GM in the aiming banner. Wall of Fire is a
+  wall or a ring. (11nb)
+- **Creatures the caster spares.** An area may let the caster spare any
+  number, or up to a number, of creatures it can see. Spare buttons in the
+  placement step and the area resolver; the zone spares them on every
+  trigger. Spirit Guardians uses it. (11nb)
+- **Auras that move with their caster.** An emanation zone follows its
+  caster's token and never affects its caster. (11nb)
+- **Drifting and movable zones.** Cloudkill drifts 10 ft away from its
+  caster at the start of the caster's turn. Moonbeam's beam moves up to
+  60 ft with the caster's action, from arrows in the GM's hazard list. (11nb)
+- **Several areas in one cast.** An area's `count` places up to 20; the
+  placement step keeps one and places the next. (11nb)
+- **Creature types.** A spell may be limited to a type, or have no effect
+  on types. Hold Person refuses a creature that is not a humanoid, and
+  Blight has no effect on undead or constructs, in the picker, the host's
+  check and the area resolver. A creature of no known type is left to the
+  GM. (11nb)
+
+### Changed
+- **Spirit Guardians no longer damages its caster** at the start of the
+  caster's turn. (11nb)
+- **Saved spellbooks are upgraded on load.** A spell with the old GM notes
+  "humanoids only" or "the caster chooses creatures to spare" gets the rule
+  instead; unedited copies of Cloudkill, Wall of Fire and Blight gain their
+  new options. (11nb)
+- **Blight's plant clause is a GM step** on the spell; it was silent. (11nb)
+
 ## v26.109 - edition and source on every content record
 
 The second release of the 2014 and 2024 ruleset plan (R2). Nothing changes

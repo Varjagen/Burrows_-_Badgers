@@ -7786,3 +7786,12 @@ span.ability-score { display: inline-block; }
 .u-note { font-size: var(--fs-xs); color: var(--ink-dim); }
 /* the player dock's tab content: the bottom pad clears the mobile nav */
 .dock-content { padding: var(--space-1) var(--space-2) 20px; }
+
+/* v26.110: a spell zone that moves, follows, drifts or spares (CONTRACT 11nb) */
+.haz-area-moves { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-left: var(--space-1); }
+.haz-area-name { font-weight: 600; }
+.haz-area-note { color: var(--ink-dim); }
+.area-forms { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.area-count-note { display: inline-flex; align-items: center; gap: var(--space-1); }
+.area-spare { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: var(--space-1); }
+.area-spare-label { color: var(--ink-dim); }

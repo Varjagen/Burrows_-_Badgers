@@ -55,10 +55,11 @@ const names = (list) => list.map(t => t.name).sort();
 // ============================================================================
 describe('All six shapes', () => {
   test('every shape from the brief is supported', () => {
-    for (const s of ['sphere', 'cylinder', 'cone', 'cube', 'line', 'emanation']) {
+    // v26.110: and the ring wall and the hemisphere (CONTRACT 11nb)
+    for (const s of ['sphere', 'cylinder', 'cone', 'cube', 'line', 'emanation', 'ring', 'hemisphere']) {
       assert.ok(AREA_SHAPES[s], `missing ${s}`);
     }
-    assert.equal(AREA_SHAPE_IDS.length, 6);
+    assert.equal(AREA_SHAPE_IDS.length, 8);
   });
   test('each declares what its size means', () => {
     assert.equal(AREA_SHAPES.sphere.sizeLabel, 'radius');

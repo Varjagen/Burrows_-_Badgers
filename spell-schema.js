@@ -27,9 +27,26 @@ var SPELL_EFFECT_KINDS = ['damage', 'heal', 'lifeSteal', 'status', 'hazard', 'zo
 var SPELL_CASTING_FIELDS = { castingTime: 'time', reactionTrigger: 'reactionTrigger', ritual: 'ritual', components: 'components',
   range: 'range', duration: 'duration', durationHours: 'durationHours', concentration: 'concentration' };
 var SPELL_TARGETING_FIELDS = { targetType: 'kind', targets: 'count', allowRepeatTargets: 'allowRepeat', separateTargets: 'separate',
-  requiresSight: 'mustSee', requiresLineOfEffect: 'lineOfEffect', targetRestriction: 'restriction', darts: 'instances' };
+  requiresSight: 'mustSee', requiresLineOfEffect: 'lineOfEffect', targetRestriction: 'restriction', darts: 'instances',
+  targetExcludeTypes: 'excludeTypes' };   // v26.110 (11nb)
 var SPELL_RESOLUTION_FIELDS = { toHit: 'attack', save: 'save', autoHit: 'auto', spellMelee: 'melee' };
 var SPELL_AREA_LINGER_KEYS = ['linger', 'turns', 'onEntry', 'perTurn', 'endTurn'];
+// v26.110: the shapes an area may take, and what an area may say about
+// itself beyond its shape and size (CONTRACT 11nb):
+//   emanation     the area moves with the creature it starts from, which it
+//                 does not affect
+//   exempt        { choose: 'any' | n }: the caster spares creatures in it
+//   drift         { ft, away: 'caster' }: at the start of the caster's turn
+//                 the area moves that far away from the caster
+//   count         several areas of this shape in one cast (1 to 20)
+//   alternatives  other forms the caster may pick when casting
+// app.js's AREA_SHAPES must list the same shapes (a test checks).
+var SPELL_AREA_SHAPES = ['sphere', 'cylinder', 'cube', 'cone', 'line', 'emanation', 'ring', 'hemisphere'];
+var SPELL_AREA_COUNT_MAX = 20;
+var SPELL_AREA_ALTERNATIVES_MAX = 4;
+// creature types a spell may be limited to or exclude (SRD 5.1 and 5.2)
+var SPELL_CREATURE_TYPES = ['aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend',
+  'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead'];
 // Fields the engine carries but does not act on. Each becomes a text effect,
 // so the GM sees the clause instead of it doing nothing. (The later releases
 // that automate each clause replace its text effect.)
@@ -52,6 +69,7 @@ var SPELL_TEXT_FIELDS = {
   repeatableWhileConcentrating: function () { return 'On a later turn, while concentrating, the caster may use an action to deal the damage again. The GM applies it.'; },
   effectSchedule: function (v) { return 'Triggers: ' + (Array.isArray(v) ? v.map(function (x) { return x && x.trigger; }).filter(Boolean).join(', ') : '') + '.'; },
   delayedBlast: function (v) { return 'The bead grows by 1d' + ((v && v.growDie) || 6) + ' each turn, to at most ' + ((v && v.maxDice) || 24) + ' dice, until it detonates. The GM applies it.'; },
+  plantRider: function () { return 'A plant creature has disadvantage on the save and takes the maximum damage; a nonmagical plant that is not a creature withers and dies. The GM applies it.'; },
   movableByAction: null, moveRangeFt: null, // area fields, below
 };
 function spellBonusText(b) {
@@ -317,10 +335,38 @@ function spellStructureProblems(rec) {
   };
   if (spellIsPlainObject(rec.dmg)) checkParts(rec.dmg.parts, 'damage part');
   if (spellIsPlainObject(rec.heal)) checkDice(rec.heal, 'healing');
-  if (spellIsPlainObject(rec.area)) {
-    optNum(rec.area, 'size', 0, 10000, 'area size');
-    if (rec.area.shape != null && typeof rec.area.shape !== 'string') errs.push('area shape must be text');
-  }
+  // v26.110: an area's own options, checked wherever an area is written (11nb)
+  var checkArea = function (a, label, nested) {
+    optNum(a, 'size', 0, 10000, label + ' size');
+    optNum(a, 'width', 0, 10000, label + ' width');
+    optNum(a, 'height', 0, 10000, label + ' height');
+    if (a.shape != null && typeof a.shape !== 'string') errs.push(label + ' shape must be text');
+    else if (a.shape != null && a.shape !== 'none' && SPELL_AREA_SHAPES.indexOf(a.shape) < 0) errs.push(label + ' has an unknown shape ' + JSON.stringify(a.shape));
+    if (a.emanation != null && typeof a.emanation !== 'boolean') errs.push(label + ' emanation must be true or false');
+    if (a.exempt != null) {
+      if (!spellIsPlainObject(a.exempt) || !(a.exempt.choose === 'any' || (Number.isInteger(a.exempt.choose) && a.exempt.choose >= 1 && a.exempt.choose <= 100))) errs.push(label + ' exempt must say how many creatures: "any" or 1 to 100');
+    }
+    if (a.drift != null) {
+      if (!spellIsPlainObject(a.drift) || !num(Number(a.drift.ft), 1, 1000) || (a.drift.away != null && a.drift.away !== 'caster')) errs.push(label + ' drift needs a distance from 1 to 1000 ft, away from the caster');
+    }
+    if (a.count != null && !(Number.isInteger(a.count) && a.count >= 1 && a.count <= SPELL_AREA_COUNT_MAX)) errs.push(label + ' count must be a whole number from 1 to ' + SPELL_AREA_COUNT_MAX);
+    if (a.alternatives != null) {
+      if (nested) errs.push(label + ' alternatives cannot have alternatives');
+      else if (!Array.isArray(a.alternatives) || a.alternatives.length > SPELL_AREA_ALTERNATIVES_MAX) errs.push(label + ' alternatives must be a list of at most ' + SPELL_AREA_ALTERNATIVES_MAX);
+      else a.alternatives.forEach(function (alt, i) {
+        if (!spellIsPlainObject(alt) || !alt.shape) errs.push(label + ' alternative ' + (i + 1) + ' needs a shape');
+        else checkArea(alt, label + ' alternative ' + (i + 1), true);
+      });
+    }
+  };
+  if (spellIsPlainObject(rec.area)) checkArea(rec.area, 'area', false);
+  var checkTypes = function (v, label) {
+    if (v == null || v === '') return;
+    var list = Array.isArray(v) ? v : [v];
+    if (list.length > SPELL_CREATURE_TYPES.length || list.some(function (t) { return typeof t !== 'string'; })) errs.push(label + ' must be creature types');
+  };
+  checkTypes(rec.targetExcludeTypes, 'excluded creature types');
+  if (spellIsPlainObject(rec.targeting)) checkTypes(rec.targeting.excludeTypes, 'excluded creature types');
   if (spellIsPlainObject(rec.effect)) {
     if (rec.effect.condition != null && typeof rec.effect.condition !== 'string') errs.push('condition must be text');
     optNum(rec.effect, 'turns', 0, 100000, 'effect turns');
@@ -334,8 +380,9 @@ function spellStructureProblems(rec) {
     if (e.kind === 'text' && typeof e.text !== 'string') errs.push('text effect ' + (i + 1) + ' needs its text');
   });
   if (Array.isArray(rec.areas)) {
-    if (rec.areas.length > 1) errs.push('this version resolves one area per spell');
-    rec.areas.forEach(function (a, i) { if (!spellIsPlainObject(a)) errs.push('area ' + (i + 1) + ' must be an object'); else optNum(a, 'size', 0, 10000, 'area size'); });
+    // several areas of ONE shape are `count` on the one area (v26.110, 11nb)
+    if (rec.areas.length > 1) errs.push('this version resolves one area per spell; for several of one shape, set its count');
+    rec.areas.forEach(function (a, i) { if (!spellIsPlainObject(a)) errs.push('area ' + (i + 1) + ' must be an object'); else checkArea(a, 'area', false); });
   }
   if (spellIsV3(rec)) {
     var dmgEffects = rec.effects.filter(function (e) { return e && e.kind === 'damage'; }).length;
@@ -356,5 +403,6 @@ if (typeof module !== 'undefined' && module.exports) {
     SPELL_EFFECT_KINDS: SPELL_EFFECT_KINDS, SPELL_TEXT_FIELDS: SPELL_TEXT_FIELDS, spellV3FromV2: spellV3FromV2, compileSpellV3: compileSpellV3,
     spellRecordFromV3: spellRecordFromV3, spellRecordFromV2: spellRecordFromV2, spellRecordConsistent: spellRecordConsistent,
     spellIsV3: spellIsV3, spellV3Of: spellV3Of, spellRuntimeOf: spellRuntimeOf, spellDiff: spellDiff, spellPatch: spellPatch,
-    spellJsonEqual: spellJsonEqual, spellStructureProblems: spellStructureProblems, spellBonusText: spellBonusText };
+    spellJsonEqual: spellJsonEqual, spellStructureProblems: spellStructureProblems, spellBonusText: spellBonusText,
+    SPELL_AREA_SHAPES: SPELL_AREA_SHAPES, SPELL_CREATURE_TYPES: SPELL_CREATURE_TYPES, SPELL_AREA_COUNT_MAX: SPELL_AREA_COUNT_MAX };
 }

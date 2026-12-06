@@ -98,7 +98,8 @@ test('SPIRIT GUARDIANS: Wisdom save for half, correct upcasting, concentration',
   assert.equal(spellDamageLabel(scaleSpell(sg, { slotLevel: 3 }).dmg), '3d8 Radiant');
   assert.equal(spellDamageLabel(scaleSpell(sg, { slotLevel: 6 }).dmg), '6d8 Radiant', '+1d8 per slot');
   assert.equal(sg.halvesSpeed, true);
-  assert.equal(sg.casterChoosesExempt, true);
+  // v26.110: the caster's choice is the area's rule, not a GM note (11nb)
+  assert.deepEqual(JSON.parse(JSON.stringify(sg.area.exempt)), { choose: 'any' });
 });
 
 test('SPIRIT GUARDIANS: an affected creature\'s speed is HALVED inside the area', () => {

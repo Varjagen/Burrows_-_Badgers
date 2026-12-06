@@ -47,11 +47,11 @@ it; most are GM-adjudicated today.
 | Bucket | Count |
 |---|---|
 | Contract auditor | 7 |
-| Superseded (verified) | 5 |
+| Superseded (verified) | 6 |
 | Superseded (likely) | 25 |
 | Rule stated, enforced elsewhere | 1 |
 | Helper of a test-only helper | 1 |
-| Engine, no door | 39 |
+| Engine, no door | 38 |
 | Stage helper (pair of a live one) | 1 |
 
 ### Contract auditor
@@ -74,6 +74,7 @@ it; most are GM-adjudicated today.
 | `effectiveDarkvision` | 3439 | effectiveSenses / sensesOf answer the same question live. Classifying it found computeVisionSources reading the raw field; fixed in v26.89 (11mf). | legacy-consolidation.test.js, magic-items.test.js |
 | `applyLevelUp` | 4527 | LEVEL_UP uses addClassLevel since v19.4 (CONTRACT 11gg). Tests use it as a fixture builder for a levelled character. Candidate: replace with addClassLevel in fixtures, then delete. | action-drawer-render.test.js, action-drawer.test.js, action-surge-ki.test.js ... |
 | `tokenEscapeAction` | 10270 | alias kept "for call sites" that no longer exist. Candidate for deletion with its tests retargeted to the current name. | token-selection.test.js |
+| `holdPersonEligible` | 15664 | the live check is spellCreatureTypeRefusal (v26.110, CONTRACT 11nb): the cast, the target picker and the area resolver refuse a creature of a type the spell does not affect, read from the spell's targetRestriction and targetExcludeTypes. Both read the type through creatureTypeOf. | control-spells.test.js |
 | `effectFiredThisTurn` | 15616 | live code calls hasEffectFired(state, effectFireKey(...)) directly. | effect-scheduler.test.js |
 
 ### Superseded (likely)
@@ -152,7 +153,6 @@ it; most are GM-adjudicated today.
 | `contestNeedsChoice` | 11010 | as makeContestPending. | grapple-shove.test.js |
 | `contestResolvedSkill` | 11025 | as makeContestPending. | grapple-shove.test.js |
 | `benefitSuppressed` | 14213 | reads whether a named benefit is suppressed for a roll; no roll path asks. | named-spells.test.js, roll-modifiers.test.js |
-| `holdPersonEligible` | 14475 | Hold Person (2014) targets humanoids only; the cast does not check type. Wire into target validation. | control-spells.test.js |
 | `webCollapse` | 14500 | Web needs two anchors or collapses; nothing asks. The GM rules it. | control-spells.test.js |
 | `webBurnDamage` | 14507 | Web burning to fire; nothing applies it. The GM rules it. | control-spells.test.js |
 | `effectsContaining` | 15646 | which scheduled areas contain a point; zone entry uses its own test. | effect-scheduler.test.js |

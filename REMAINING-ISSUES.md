@@ -37,10 +37,10 @@ Each has a manual path a GM can use today.
    repeated target id (two darts at one creature, one at another), but the
    target picker cannot choose one creature twice, so darts are dealt
    round-robin over the chosen targets. *Today:* the GM adjusts HP.
-3. **Thirty-nine rules have an engine and no door** (LEGACY-REGISTER.md section
+3. **Thirty-eight rules have an engine and no door** (LEGACY-REGISTER.md section
    3, "Engine, no door"): suffocation, hiding preconditions, encumbrance,
-   finesse ability choice, improvised weapons, contest skill choice, Hold
-   Person's humanoid check, background equipment and languages, armour
+   finesse ability choice, improvised weapons, contest skill choice,
+   background equipment and languages, armour
    proficiency on equip, and more. Each is GM-adjudicated today. Before
    building any door, check for a sibling path (TRIAGE-DEAD-ACTIONS.md
    lesson 1).
@@ -50,6 +50,17 @@ Each has a manual path a GM can use today.
 5. ~~**`migrateSpell` is not called by `migrateState`.**~~ Fixed in v26.107:
    `migrateState` migrates every creature's spellbook to the v3 schema
    (CONTRACT 11my).
+
+### Added in v26.110
+
+- **Wall panels have no contiguity rule.** A spell that places several
+  areas (`count`) places each where the caster chooses; a wall of joined
+  panels is the GM's call.
+- **A player cannot move a movable zone.** The GM's hazard list has the
+  arrows (Moonbeam); the player asks the GM.
+- **The validator still allows one area entry per spell.** Several of one
+  shape go through the area's `count`; different shapes at once wait for
+  the reader to take a list.
 
 ### Added in v26.107
 
@@ -66,20 +77,22 @@ Each has a manual path a GM can use today.
   | Faerie Fire | sheds light | PR 8 (light and hazards) |
   | Shield | +5 AC until your next turn | PR 6 (effects) |
   | Thunderwave | push 10 ft on a failed save | PR 7 (forced movement) |
-  | Hold Person | humanoids only | PR 5 (areas and filters) |
+  | Hold Person | humanoids only | done in v26.110 (11nb) |
   | Hold Person | repeat save each turn | PR 6 (effects) |
-  | Moonbeam | movable beam, shapechanger rule | PR 5 (areas and filters) |
+  | Moonbeam | movable beam | done in v26.110 (11nb): the GM moves it; no player door yet |
+  | Moonbeam | shapechanger rule | not in its record yet (a GM call); no PR named |
   | Moonbeam | beam is a hazard with its own save | PR 8 (light and hazards) |
   | Counterspell | ability check and dispel | PR 6 (effects) |
   | Dispel Magic | ability check and dispel | PR 6 (effects) |
   | Haste | AC, speed, DEX saves, extra action, lethargy | PR 6 (effects) |
-  | Spirit Guardians | aura moves with the caster, exempt creatures | PR 5 (areas and filters) |
+  | Spirit Guardians | aura moves with the caster, exempt creatures | done in v26.110 (11nb) |
   | Spirit Guardians | hazard on entry, halved speed | PR 8 (light and hazards) |
   | Vampiric Touch | repeat the attack each turn | PR 6 (effects) |
-  | Blight | plants: disadvantage, maximum damage | PR 5 (areas and filters) |
-  | Wall of Fire | wall shape | PR 5 (areas and filters) |
+  | Blight | no effect on undead or constructs | done in v26.110 (11nb) |
+  | Blight | plants: disadvantage, maximum damage | a GM step since v26.110; PR 6 (effects) |
+  | Wall of Fire | wall or ring | done in v26.110 (11nb) |
   | Wall of Fire | damage on one side only | PR 8 (light and hazards) |
-  | Cloudkill | cloud drifts 10 ft each turn | PR 5 (areas and filters) |
+  | Cloudkill | cloud drifts 10 ft each turn | done in v26.110 (11nb) |
   | Cloudkill | hazard on entry and turn start | PR 8 (light and hazards) |
   | Disintegrate | dust at 0 HP | PR 6 (effects) |
   | Delayed Blast Fireball | bead grows and is held | PR 6 (effects) |
@@ -191,8 +204,8 @@ Each has a manual path a GM can use today.
   cast resolves at once (the auto path), so the resolver's size fields apply
   to the GM's own casts and to casts not yet rolling. *Today:* the GM asks
   the player to recast, or edits the lingering zone with the hazard tools.
-- **A lingering emanation stays where it was cast.** Spirit Guardians is now
-  an emanation at the caster, but its zone does not follow the caster.
+- ~~**A lingering emanation stays where it was cast.**~~ Fixed in v26.110:
+  an emanation's zone follows its caster (CONTRACT 11nb).
 
 ### Added in v26.94
 
