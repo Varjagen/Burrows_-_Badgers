@@ -45,7 +45,7 @@ const KNOWN_GLOBALS = new Set([
   // globals declared by spell-schema.js (loaded before game-data.js, v26.107)
   'SPELL_SCHEMA_VERSION', 'SPELL_V3_BLOCK_KEYS', 'SPELL_META_KEYS', 'SPELL_EFFECT_KINDS', 'SPELL_TEXT_FIELDS',
   'spellV3FromV2', 'compileSpellV3', 'spellRecordFromV3', 'spellRecordFromV2', 'spellRecordConsistent', 'spellIsV3',
-  'spellV3Of', 'spellRuntimeOf', 'spellDiff', 'spellPatch', 'spellJsonEqual', 'spellStructureProblems', 'spellBonusText',
+  'spellV3Of', 'spellRuntimeOf', 'spellDiff', 'spellPatch', 'spellJsonEqual', 'spellStructureProblems', 'spellBonusText', 'SPELL_AREA_SHAPES', 'SPELL_CREATURE_TYPES', 'SPELL_AREA_COUNT_MAX',
   'Uint8Array', 'Uint16Array', 'Uint32Array', 'Int8Array', 'Int16Array', 'Int32Array',
   'Float32Array', 'Float64Array', 'ArrayBuffer', 'DataView', 'MutationObserver',
   'ResizeObserver', 'IntersectionObserver', 'CustomEvent', 'Event', 'DOMParser', 'XMLSerializer',

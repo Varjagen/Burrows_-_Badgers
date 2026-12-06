@@ -308,6 +308,137 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nb. Spell areas: rings, auras, drifting and movable zones (v26.110)
+
+Spell PR 5 of the data-driven spell plan. An area record says what the
+areas clauses of the SRD spells need, and the shared services act on it:
+`areaContains` and `areaGeometry`, `resolveSpell`, the zone hazards, the
+cast check in `prepareSpellCast` and `adjudicateIntent`, and the turn
+order. Nothing reads a spell's name to do it.
+
+**The schema (spell-schema.js).** `SPELL_AREA_SHAPES` adds `ring` and
+`hemisphere`, and equals the engine's `AREA_SHAPE_IDS` (a test holds them
+together). An area may also carry:
+- `emanation: true`: on a caster-origin shape, the zone moves with its
+  caster and spares it. The `emanation` shape always does.
+- `exempt: { choose: 'any' | n }`: the caster may spare any number, or up
+  to n (1 to 100), of the creatures it can see.
+- `drift: { ft, away: 'caster' }`: at the start of its caster's turn the
+  zone moves ft (1 to 1000) directly away from the caster.
+- `movable: { byAction, rangeFt }`: compiled to the old `movableByAction`
+  and `moveRangeFt`, which the zone now reads.
+- `count`: 1 to 20 areas of this shape in one cast (`SPELL_AREA_COUNT_MAX`).
+- `alternatives`: up to 4 other forms, each with a shape, not nested; each
+  is merged over the base area minus width, height and anchor.
+Targeting may carry `excludeTypes` (compiled to `targetExcludeTypes`), from
+`SPELL_CREATURE_TYPES`, the 14 SRD types; `targetRestriction` names the one
+type a spell is limited to. `spellStructureProblems` refuses every malformed
+option, from an import, a player's spellbook or the library check.
+
+**Geometry.** A ring has a radius, a thickness (1 ft unless the spell says)
+and an optional height; `areaGeometry` draws it as one polygon, the outer
+circle and then the inner one reversed, so both fill rules and
+`pointInPoly` leave the middle clear. A hemisphere is a circle on the map
+and reaches from the ground to its radius in height.
+
+**Forms.** `spellAreaForms`, `spellWithAreaForm` and `AreaFormPicker` (the
+placement step and the GM's aiming banner). The chosen form index travels
+with the cast as `areaForm`.
+
+**Exempt creatures.** `spellAreaExemptLimit`; spare buttons in AreaFlow
+(the player's placement) and in SpellAreaResolver (the GM's). `resolveSpell`
+puts a spared creature in `shielded` with reason 'spared'; the zone keeps
+`exemptIds`, and `damagingHazardsAt(state, mapId, x, y, entityId)` leaves
+out a zone that spares the entity (`hazardSpares`), at entry, turn start
+and turn end. An emanation's zone always spares its own caster: Spirit
+Guardians no longer damages its caster at the start of the caster's turn.
+
+**Following, drifting and moving.** `spellZoneAreaFields` gives a zone
+`follows { entityId, at }`, `exemptIds`, `movable`, `drift` and a `center`
+(the last only for a zone that follows, moves or drifts, so other zone
+records are unchanged). `reducerStep` runs `carryFollowingAreas` after
+every step except REPLACE and HYDRATE: a zone whose followed token moved is
+translated with it, whichever action moved it. INIT_ADVANCE runs
+`driftAreas` for the creature whose turn starts; a caster at the zone's
+centre, or off its map, gives no direction, and the log asks the GM to
+place it. `EFFECT_MOVE_AREA` takes `hazardId`: it refuses a zone that is
+not movable, counts the feet moved this turn against `rangeFt`
+(`movedThisTurn`), and on the turn's first step spends the caster's action
+through `prepareAction` ('useObject'). The GM's hazard list shows what a
+zone follows, drifts from and spares, and arrows to move a movable one.
+
+**Several areas.** `spellAreaCount`; `extraOrigins` on the cast. The
+placement step's "Keep this one, place another" and "Undo the last"; the
+GM's aiming banner collects points up to the count. `resolveSpell` unions
+the creatures of every area, each once; a zone spell leaves a zone at each.
+
+**Creature types.** `creatureTypeOf` (the creature's `creatureType`, then
+humanoid for a player character, then a race that names a type) and
+`spellCreatureTypeRefusal`. `evaluateTarget` refuses with 'wrong kind of
+creature' (the picker), `spellTargetProblem` refuses on the host, and
+`resolveSpell` shields a refused creature in an area. A creature of no
+known type is not refused: the GM decides. The GM's own pick on the map is
+the GM's ruling (`targetOverride`). `isHumanoid` reads through
+`creatureTypeOf`, so the test-only `holdPersonEligible` and the live check
+cannot disagree (LEGACY-REGISTER: moved to "Superseded (verified)").
+
+**The host.** `areaCastProblem` checks the form index, the spared creatures
+(allowed, within the limit, present, and seen by the player), and the extra
+origins (within the count, each a legal origin unless the GM overrides).
+`areaCastChoices` cleans the choices to what the spell allows, and
+`areaChoiceFields` adds only the non-default ones to a request, so a cast
+without choices carries no new keys.
+
+**Visibility.** `hazardAreaForPlayer` in the player snapshot's hazards:
+`movedThisTurn` is stripped, `follows` is dropped when the followed
+creature is not sent, and `exemptIds` keeps only sent creatures.
+
+**The built-ins.** Spirit Guardians: `exempt { choose: 'any' }` (its GM
+note removed). Cloudkill: `drift { ft: 10, away: 'caster' }`. Wall of Fire:
+a ring alternative, radius 10, 1 ft thick, 20 ft high. Hold Person: its
+humanoid note removed; `targetRestriction` 'humanoid' is now enforced.
+Blight: `excludeTypes` undead and construct, and its plant clause, silent
+before, is a GM step (`plantRider`). Moonbeam's movable beam was already in
+its record and is now read.
+
+**Saved spellbooks.** `spellAreaOptionUpgrade`, from `migrateSpellbook` (so
+every door that loads a spell): `humanoidOnly` true becomes
+`targetRestriction` 'humanoid', and `casterChoosesExempt` true becomes
+`area.exempt { choose: 'any' }`, on any spell. A copy of Cloudkill or Wall
+of Fire whose printed area is unchanged gains its option, and Blight its
+types and plant step, from the library record of the same edition
+(`sameContentEdition`); an edited copy is left alone. Running it twice
+changes nothing.
+
+**Edited tests (behaviour and data shape change).**
+- `area-placement` "All six shapes": the list adds ring and hemisphere (6
+  to 8). New shapes.
+- `control-spells` line 101: `sg.casterChoosesExempt === true` becomes
+  `sg.area.exempt` equals `{ choose: 'any' }`. The clause is now a rule;
+  the assertion is no weaker.
+- `spell-schema-v3`: a `UPGRADED_V26_110` helper applies this release's
+  upgrade to the v26.106 records; the golden test compares against it; the
+  GM-steps list drops Hold Person's `humanoidOnly` and Spirit Guardians'
+  `casterChoosesExempt` and adds Blight's `plantRider`; the v26.106 save
+  test compares against the upgraded record. **Weaker:** that save test no
+  longer compares the removed `humanoidOnly` and `casterChoosesExempt` keys
+  directly; their replacements are checked instead.
+
+**Tests.** `tests/spell-areas.test.js` (40). Mutation checks, each failing
+the file: the ring's middle counted; the zone's spared list ignored;
+`carryFollowingAreas`, `driftAreas`, `spellCreatureTypeRefusal`,
+`areaCastProblem`, `spellAreaOptionUpgrade`, `hazardAreaForPlayer`,
+`spellZoneAreaFields`, `spellAreaForms` and `hazardSpares` each made a
+no-op; `areaCastChoices` returning no choices. The file is not in the
+shared 2024 run: its spells are 2014 records, which a 2024 table refuses.
+
+**Not done here.** Wall panels as segments with a contiguity rule (several
+areas via `count` only); a player door to move a movable zone (the GM's
+arrows only); Moonbeam's shapechanger clause, which is not in its record at
+all; Blight's plant rider as a rule (PR 6); more than one area entry per
+spell (several of one shape via `count`); Wall of Fire's one-sided damage
+and Spirit Guardians' halved speed (PR 8).
+
 ## 11na. Edition and source on every content record (v26.109)
 
 R2 of the ruleset plan. No behaviour changes at a 2014 table: every

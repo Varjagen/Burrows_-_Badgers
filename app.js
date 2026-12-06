@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.109";
+const APP_VERSION = "26.110";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -8264,12 +8264,16 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
         // The printed size is the spell's AT THE CAST LEVEL (an upcast Fog
         // Cloud is 40 ft); `areaDims` travels on only when the caster changed
         // it, so an unedited cast keeps the scaled size everywhere.
-        const hostSp0 = spellById(state, intent.actorId, o.spellId);
+        // v26.110: the form, spared creatures and other areas the caster
+        // chose, cleaned to what the spell allows (CONTRACT 11nb)
+        const hostSpRaw = spellById(state, intent.actorId, o.spellId);
+        const choice = hostSpRaw ? areaCastChoices(hostSpRaw, o.placement) : { areaForm: 0, exemptIds: [], extraOrigins: [] };
+        const hostSp0 = hostSpRaw ? spellWithAreaForm(hostSpRaw, choice.areaForm) : null;
         const hostSp = hostSp0 ? scaleSpell(hostSp0, { slotLevel: Number(o.castLevel) || hostSp0.level, casterLevel: actor?.level || 1 }) : null;
         const hostPrinted = hostSp?.area?.shape ? areaDimsOf(hostSp.area) : null;
         const placement = hostSp?.area?.shape && AREA_DIM_FIELDS[hostSp.area.shape]
           ? { ...o.placement, casterId: intent.actorId, shape: hostSp.area.shape, anchor: hostSp.area.anchor || null,
-              printedDims: hostPrinted,
+              printedDims: hostPrinted, ...choice,
               // only an edit the caster made; otherwise the host's own size
               dims: o.placement.dimsEdited && o.placement.dims ? sanitizeAreaDims(hostSp.area.shape, o.placement.dims, hostPrinted) : hostPrinted }
           : o.placement;
@@ -8279,6 +8283,11 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
         // v9.72: the authorized level, carried into BOTH the cast and the resolver
         const castAt = Number(o.castLevel) || undefined;
         if (!chk.ok) return { result: rejectIntent(intent.intentId, chk.detail || chk.reason), apply: [] };
+        {
+          const why = hostSpRaw ? areaCastProblem(state, { casterId: intent.actorId, spell: hostSpRaw, ...choice,
+            isDM: !!ctx.isDM, actorPeerId: intent.userId }) : null;
+          if (why) return { result: rejectIntent(intent.intentId, why), apply: [] };
+        }
         // v26.53: an area cast's Metamagic is checked here too, before the
         // area is handed to the resolver (CONTRACT 11kv)
         {
@@ -8319,6 +8328,7 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
               // from it (CONTRACT 11lr)
               origin: chk.preview?.origin || o.placement?.origin, angle: chk.preview ? Number(chk.preview.angle) || 0 : o.placement?.angle,
               mapId: o.placement?.mapId || state.currentMapId, areaDims,
+              ...areaChoiceFields(choice),   // v26.110 (11nb)
               // v26.60: named here so the resolver's attacks can carry it (11lc)
               mintTransactionId: `cast_${intent.intentId}` } },
             // 2. hand the HOST-VALIDATED geometry to the existing resolver. The
@@ -8335,6 +8345,7 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
               angle: Number(chk.preview.angle) || 0,
               mapId: o.placement?.mapId || state.currentMapId,
               castAtLevel: castAt, areaDims,
+              ...areaChoiceFields(choice),   // v26.110 (11nb)
               // v26.60: the resolver rolls the spell as Metamagic changed it,
               // and tags each target with the cast (CONTRACT 11lc)
               metamagic: normalizeMetamagic(o.metamagic),
@@ -12070,6 +12081,7 @@ function makeTargetingContext({
   allyOnly = false, hostileOnly = false,
   coverApplies = true,
   harmful = false,   // v26.71: an attack or a harmful effect (Charmed) (11ln)
+  typeLimits = null,   // v26.110: { name, targetRestriction, targetExcludeTypes } of a spell (11nb)
   selected = [],
 } = {}) {
   return {
@@ -12083,6 +12095,7 @@ function makeTargetingContext({
     allowDuplicates: !!allowDuplicates, allowSelf: !!allowSelf,
     allyOnly: !!allyOnly, hostileOnly: !!hostileOnly,
     coverApplies: !!coverApplies, harmful: !!harmful,
+    ...(typeLimits && typeof typeLimits === 'object' ? { typeLimits: { ...typeLimits } } : {}),
     selected: [...selected],   // TOKEN ids, in selection order
   };
 }
@@ -12153,6 +12166,13 @@ function evaluateTarget(state, ctx, tokenId) {
     if (block.blocked) return no('you are charmed by it', block.reason, info);
   }
 
+  // v26.110: a spell for one creature type (Hold Person: a humanoid), or
+  // with no effect on some (Blight: undead, constructs). The picker and the
+  // host ask the same question. (CONTRACT 11nb)
+  if (ctx.typeLimits) {
+    const why = spellCreatureTypeRefusal(ctx.typeLimits, target);
+    if (why) return no('wrong kind of creature', why, info);
+  }
   // reach or range
   const limit = ctx.reachFt != null ? ctx.reachFt : ctx.rangeFt;
   if (limit != null && distFt > limit) {
@@ -12279,6 +12299,9 @@ function targetingContextForSpell(state, { casterId, spell, castLevel } = {}) {
     allowDuplicates: !!spell?.allowRepeatTargets,
     allowSelf: t?.kind === 'self' || spell?.targetType !== 'creature' ? true : spell?.allowSelfTarget !== false,
     harmful: spellIsHarmful(spell),
+    // v26.110 (11nb)
+    typeLimits: (spell?.targetRestriction || spell?.targetExcludeTypes)
+      ? { name: spell.name || null, targetRestriction: spell.targetRestriction || null, targetExcludeTypes: spell.targetExcludeTypes || null } : null,
   });
 }
 // v9.46: ONE builder for every workflow that targets. Attack, spell, grapple,
@@ -12366,6 +12389,10 @@ const AREA_SHAPES = {
   cone:      { id: 'cone',      label: 'Cone',      sizeLabel: 'length',        rotatable: true,  originAtCaster: true },
   line:      { id: 'line',      label: 'Line',      sizeLabel: 'length',        rotatable: true,  originAtCaster: true },
   emanation: { id: 'emanation', label: 'Emanation', sizeLabel: 'radius',        rotatable: false, originAtCaster: true },
+  // v26.110: a ring wall (Wall of Fire's other form) and a dome that stands
+  // on the ground (CONTRACT 11nb)
+  ring:       { id: 'ring',       label: 'Ring wall',  sizeLabel: 'radius',       rotatable: false, originAtCaster: false },
+  hemisphere: { id: 'hemisphere', label: 'Hemisphere', sizeLabel: 'radius',       rotatable: false, originAtCaster: false },
 };
 const AREA_SHAPE_IDS = Object.keys(AREA_SHAPES);
 // v26.95: 2014 PHB "Areas of Effect": "A cone's width at a given point along
@@ -12393,8 +12420,10 @@ const ROTATION_STEP = Math.PI / 12;   // 15 degrees per key press
 const AREA_DIM_FIELDS = {
   sphere: ['radius'], emanation: ['radius'], cylinder: ['radius', 'height'],
   cube: ['side'], cone: ['length'], line: ['length', 'width'],
+  ring: ['radius', 'width', 'height'], hemisphere: ['radius'],   // v26.110 (11nb)
 };
 const AREA_DIM_LABELS = { radius: 'radius', height: 'high', side: 'side', length: 'long', width: 'wide' };
+const AREA_RING_WIDTH_FT = 1;   // a ring wall is 1 ft thick unless the spell says otherwise
 const AREA_DIM_MIN_FT = 1;
 const AREA_DIM_MAX_FT = 1000;
 const AREA_LINE_WIDTH_FT = 5;   // 2014: a line is 5 ft wide unless the spell says otherwise
@@ -12424,6 +12453,8 @@ function areaDimsOf(area) {
     case 'cube': return { side: size };
     case 'cone': return { length: size };
     case 'line': return { length: size, width: w > 0 ? w : AREA_LINE_WIDTH_FT };
+    case 'ring': return { radius: size, width: w > 0 ? w : AREA_RING_WIDTH_FT, height: h > 0 ? h : null };
+    case 'hemisphere': return { radius: size };
     default: return {};
   }
 }
@@ -12438,6 +12469,7 @@ function sanitizeAreaDims(shape, dims, base = null) {
   for (const f of fields) {
     const v = areaNum(dims?.[f]);
     if (f === 'height' && dims && f in dims && (dims[f] === null || dims[f] === '')) { out[f] = null; continue; }
+    // v26.110: a ring's height, like a cylinder's, may be "no ceiling" (11nb)
     out[f] = Number.isFinite(v) && v > 0
       ? Math.min(AREA_DIM_MAX_FT, Math.max(AREA_DIM_MIN_FT, Math.round(v)))
       : (def[f] === undefined ? null : def[f]);
@@ -12482,8 +12514,21 @@ function areaGeometry(shape, sizeOrDims, cx, cy, angle = 0, anchor = null) {
     return pts.map(([lx, ly]) => [Math.round(cx + lx * c - ly * s), Math.round(cy + lx * s + ly * c)]);
   };
   switch (shape) {
-    case 'sphere': case 'cylinder': case 'emanation':
+    case 'sphere': case 'cylinder': case 'emanation': case 'hemisphere':
       return d.radius > 0 ? { kind: 'circle', cx, cy, r: d.radius * P } : null;
+    case 'ring': {
+      // v26.110: the band between two circles, as ONE outline: the outer
+      // circle, then the inner one the other way round. Even-odd and
+      // non-zero fills both leave the middle empty, and `pointInPoly` (a
+      // lingering zone's hit test) does too. (CONTRACT 11nb)
+      if (!(d.radius > 0)) return null;
+      const outer = d.radius * P, inner = Math.max(0, d.radius - (d.width || AREA_RING_WIDTH_FT)) * P;
+      const N = 36, ring = (r, dir) => Array.from({ length: N + 1 }, (_, i) => {
+        const a = dir * (i / N) * Math.PI * 2;
+        return [Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r)];
+      });
+      return { kind: 'polygon', ring: true, points: [...ring(outer, 1), ...ring(inner, -1)] };
+    }
     case 'cube': {
       if (!(d.side > 0)) return null;
       const s = d.side * P, h = s / 2;
@@ -12523,6 +12568,22 @@ function areaContains(shape, sizeOrDims, origin, point, angle = 0, buffer = 0, o
   switch (shape) {
     case 'sphere': case 'emanation':
       return d.radius > 0 && Math.hypot(dx, dy) <= d.radius * P + B;
+    // v26.110: a dome stands on the ground, as high as it is wide (11nb)
+    case 'hemisphere': {
+      if (!(d.radius > 0) || Math.hypot(dx, dy) > d.radius * P + B) return false;
+      const elev = Number(opts.elevationFt) || 0;
+      return elev >= 0 && elev <= d.radius;
+    }
+    // v26.110: a ring wall: within its thickness of the circle, and below its
+    // height when it has one. The middle is clear. (11nb)
+    case 'ring': {
+      if (!(d.radius > 0)) return false;
+      const r = Math.hypot(dx, dy), outer = d.radius * P;
+      const inner = Math.max(0, d.radius - (d.width || AREA_RING_WIDTH_FT)) * P;
+      if (r > outer + B || r < inner - B) return false;
+      const elev = Number(opts.elevationFt) || 0;
+      return d.height == null || (elev >= 0 && elev <= d.height);
+    }
     case 'cylinder': {
       if (!(d.radius > 0) || Math.hypot(dx, dy) > d.radius * P + B) return false;
       // a cylinder stands on the ground: a creature above its height is clear
@@ -12697,10 +12758,35 @@ function areaPreview(state, placement) {
     rangeFt: placement.rangeFt, requiresSight: placement.requiresSight,
     requiresLineOfEffect: placement.requiresLineOfEffect, anchor: placement.anchor,
   });
-  const tokens = areaAffectedTokens(state, {
+  let tokens = areaAffectedTokens(state, {
     shape: placement.shape, dims, origin, angle: placement.angle,
     anchor: placement.anchor, casterId: placement.casterId,
   });
+  // v26.110: the cast's other areas (each must be a legal place too), and
+  // the creatures the caster spares (CONTRACT 11nb)
+  const extras = (Array.isArray(placement.extraOrigins) ? placement.extraOrigins : []).filter(o => o && Number.isFinite(Number(o.x)));
+  let extraProblem = null;
+  for (const o of extras) {
+    const at = { x: Number(o.x), y: Number(o.y) };
+    const l = areaOriginLegal(state, { casterId: placement.casterId, shape: placement.shape, origin: at,
+      rangeFt: placement.rangeFt, requiresSight: placement.requiresSight,
+      requiresLineOfEffect: placement.requiresLineOfEffect, anchor: placement.anchor });
+    if (!l.legal && !extraProblem) extraProblem = l;
+    const more = areaAffectedTokens(state, { shape: placement.shape, dims, origin: at, angle: Number(o.angle) || 0,
+      anchor: placement.anchor, casterId: placement.casterId });
+    for (const t of more) {
+      const i = tokens.findIndex(x => x.tokenId === t.tokenId);
+      if (i < 0) tokens = [...tokens, t];
+      else if (!tokens[i].affected && t.affected) tokens = tokens.map((x, j) => (j === i ? t : x));
+    }
+  }
+  const sparedIds = new Set(Array.isArray(placement.exemptIds) ? placement.exemptIds : []);
+  const spared = tokens.filter(t => sparedIds.has(t.entityId));
+  tokens = tokens.filter(t => !sparedIds.has(t.entityId));
+  if (extraProblem && legal.legal) {
+    legal.legal = false; legal.reason = extraProblem.reason;
+    legal.detail = `another area: ${extraProblem.detail || extraProblem.reason}`;
+  }
   return {
     placed: true, origin, shape: placement.shape, label: spec?.label || placement.shape,
     dimensions, dims, printedDims: placement.printedDims || null, anchor: spec?.anchor || null,
@@ -12710,6 +12796,8 @@ function areaPreview(state, placement) {
     legal: legal.legal, reason: legal.reason, detail: legal.detail, distFt: legal.distFt,
     affected: tokens.filter(t => t.affected),
     shielded: tokens.filter(t => !t.affected),
+    ...(spared.length ? { spared } : {}),
+    ...(extras.length ? { extraOrigins: extras.map(o => ({ x: Number(o.x), y: Number(o.y), angle: Number(o.angle) || 0 })) } : {}),
     // the slot level that determined this size, shown so a player can see why
     slotLevel: placement.slotLevel,
     slotNote: placement.slotLevel != null ? `Area from a level ${placement.slotLevel} slot.` : null,
@@ -12747,7 +12835,8 @@ function areaAimAt(state, placement, point) {
 // showed a rotation made with the panel's buttons. (CONTRACT 11mm)
 function workflowAreaPlacement(state, casterId, wf) {
   if (!wf || wf.flow !== 'area') return null;
-  const spell = wf.props?.spell || null;
+  // v26.110: in the form the caster chose (11nb)
+  const spell = wf.props?.spell ? spellWithAreaForm(wf.props.spell, wf.areaForm) : null;
   const shape = wf.props?.shape || spell?.area?.shape || null;
   const mm = wf.metamagicChoice?.key ? [wf.metamagicChoice.key] : [];
   // the printed size at the level being cast: an upcast Fog Cloud previews
@@ -12762,6 +12851,11 @@ function workflowAreaPlacement(state, casterId, wf) {
   if (wf.pointer) p = areaPlacementAt(p, wf.pointer);
   if (wf.destination) p = areaAimAt(state, p, wf.destination);
   if (wf.areaAngle != null && Number.isFinite(Number(wf.areaAngle))) p = areaRotateTo(p, Number(wf.areaAngle));
+  // v26.110: the cast's choices ride on the placement to the host (11nb)
+  if (wf.props?.spell) {
+    const c = areaCastChoices(wf.props.spell, wf);
+    p = { ...p, areaForm: c.areaForm, exemptIds: c.exemptIds, extraOrigins: c.extraOrigins };
+  }
   return p;
 }
 // --- Host revalidation --------------------------------------------------------------
@@ -12787,6 +12881,213 @@ function areaRevalidate(state, placement, clientAffected = []) {
   };
 }
 
+
+// ============================================================================
+// AREA OPTIONS (v26.110, CONTRACT 11nb)
+// ============================================================================
+// What a spell's area may say beyond its shape and size, read from the area
+// record (`spell.area`, compiled from the v3 `areas` block). None of it names
+// a spell:
+//   alternatives  other forms the caster picks at cast (a straight wall or a
+//                 ring); form 0 is the printed area
+//   exempt        { choose: 'any' | n }: creatures the caster spares
+//   emanation     the area moves with the creature it starts from and does
+//                 not affect it (the 'emanation' shape always does)
+//   drift         { ft, away: 'caster' }: moves at the start of the caster's
+//                 turn
+//   count         several areas of the shape in one cast
+// A cast carries its choices as `areaForm`, `exemptIds` and `extraOrigins`;
+// the host checks each in `areaCastProblem`.
+function spellAreaForms(spell) {
+  const a = spell?.area;
+  if (!a?.shape || a.shape === 'none' || !AREA_SHAPES[a.shape]) return [];
+  const { width, height, anchor, alternatives, ...rest } = a;
+  const base = { ...a }; delete base.alternatives;
+  const alts = (Array.isArray(alternatives) ? alternatives : [])
+    .filter(x => x && AREA_SHAPES[x.shape])
+    .map(x => { const f = { ...rest, ...x }; delete f.alternatives; return f; });
+  return [base, ...alts];
+}
+// The spell with the caster's chosen form as its area. An unknown form is
+// the printed one.
+function spellWithAreaForm(spell, form) {
+  const i = Math.floor(Number(form) || 0);
+  if (!spell?.area || i <= 0) return spell;
+  const forms = spellAreaForms(spell);
+  return i < forms.length ? { ...spell, area: forms[i] } : spell;
+}
+function areaFormLabel(area) {
+  const spec = AREA_SHAPES[area?.shape];
+  return spec ? `${spec.label} (${areaDimsLabel(area.shape, areaDimsOf(area))})` : 'Area';
+}
+// How many creatures the caster may spare: a number, Infinity for "any", or 0.
+function spellAreaExemptLimit(spell) {
+  const ex = spell?.area?.exempt;
+  if (!ex || typeof ex !== 'object') return 0;
+  if (ex.choose === 'any') return Infinity;
+  return Math.max(0, Math.floor(Number(ex.choose) || 0));
+}
+function spellAreaCount(spell) {
+  return Math.max(1, Math.min(20, Math.floor(Number(spell?.area?.count) || 1)));
+}
+// Does the area move with the creature it starts from?
+function areaFollowsOrigin(area) {
+  if (!area?.shape) return false;
+  if (area.shape === 'emanation') return true;
+  return area.emanation === true && !!areaSpecOf(area.shape, area.anchor || null)?.originAtCaster;
+}
+// The creature types a spell may affect (`only`) and may not (`exclude`).
+// `targetRestriction` held one word ('humanoid') and nothing read it; a word
+// that is not a creature type ('willing') is not a type limit.
+function spellCreatureTypeLimits(spell) {
+  const list = (v) => (Array.isArray(v) ? v : (v ? [v] : []))
+    .map(x => String(x).trim().toLowerCase()).filter(x => SPELL_CREATURE_TYPES.includes(x));
+  return { only: list(spell?.targetRestriction), exclude: list(spell?.targetExcludeTypes) };
+}
+// A creature's type: its sheet's, else a player character is a humanoid,
+// else a race that names a type. Null when nothing says.
+function creatureTypeOf(e) {
+  const pick = (v) => { const t = String(v || '').toLowerCase(); return SPELL_CREATURE_TYPES.find(x => new RegExp(`\\b${x}`).test(t)) || null; };
+  const own = String(e?.creatureType || '').trim();
+  if (own) return pick(own) || own.toLowerCase();
+  if (e?.type === 'PC') return 'humanoid';
+  return pick(e?.race);
+}
+// Why this spell cannot affect this creature by its type, or null. A
+// creature with no known type is not refused: the GM decides.
+function spellCreatureTypeRefusal(spell, target) {
+  const { only, exclude } = spellCreatureTypeLimits(spell);
+  if (!only.length && !exclude.length) return null;
+  const type = creatureTypeOf(target);
+  if (!type) return null;
+  if (exclude.includes(type)) return `${spell?.name || 'That spell'} has no effect on ${type === 'undead' ? 'undead' : `a ${type}`}`;
+  if (only.length && !only.includes(type)) return `${target?.name || 'That creature'} is not ${only.map(t => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`)).join(' or ')}`;
+  return null;
+}
+// The host's check of a cast's area choices. `spell` is the caster's spell
+// (Metamagic applied). Null when they are fine.
+function areaCastProblem(state, { casterId, spell, areaForm = null, exemptIds = null, extraOrigins = null,
+  isDM = false, actorPeerId = null, override = false } = {}) {
+  if (!spell?.area?.shape) return null;
+  if (areaForm != null && areaForm !== 0) {
+    const i = Number(areaForm);
+    if (!Number.isInteger(i) || i < 0 || i >= spellAreaForms(spell).length) return `${spell.name || 'That spell'} has no such form.`;
+  }
+  const ex = Array.isArray(exemptIds) ? exemptIds : [];
+  if (ex.length) {
+    const limit = spellAreaExemptLimit(spell);
+    if (!limit) return `${spell.name || 'That spell'} cannot spare anyone in its area.`;
+    if (ex.length > limit) return `${spell.name || 'That spell'} spares at most ${limit} creature${limit === 1 ? '' : 's'}.`;
+    if (ex.some(id => !state?.entities?.[id])) return 'A creature to spare is not here.';
+    if (!isDM && targetsUnseenBy(state, actorPeerId, ex)) return 'You can spare only creatures you can see.';
+  }
+  const extra = Array.isArray(extraOrigins) ? extraOrigins : [];
+  if (extra.length) {
+    const more = spellAreaCount(spellWithAreaForm(spell, areaForm)) - 1;
+    if (extra.length > more) return `${spell.name || 'That spell'} places ${more + 1} area${more ? 's' : ''} at most.`;
+    if (extra.some(o => !o || !Number.isFinite(Number(o.x)) || !Number.isFinite(Number(o.y)))) return 'An area has no point on the map.';
+    if (!(isDM && override)) {
+      const sp = spellWithAreaForm(spell, areaForm);
+      for (const o of extra) {
+        const legal = areaOriginLegal(state, { casterId, shape: sp.area.shape, origin: { x: Number(o.x), y: Number(o.y) },
+          rangeFt: spellReachFt(sp), requiresSight: sp.requiresSight !== false,
+          requiresLineOfEffect: sp.requiresLineOfEffect !== false, anchor: sp.area.anchor || null });
+        if (!legal.legal) return `Another area: ${legal.detail || legal.reason}.`;
+      }
+    }
+  }
+  return null;
+}
+// The cast's choices, cleaned: only what the spell allows, so a record that
+// reaches the zone or the resolver never carries more than the host checked.
+function areaCastChoices(spell, { areaForm = null, exemptIds = null, extraOrigins = null } = {}) {
+  const form = Number.isInteger(Number(areaForm)) && Number(areaForm) > 0 && Number(areaForm) < spellAreaForms(spell).length ? Number(areaForm) : 0;
+  const sp = spellWithAreaForm(spell, form);
+  const limit = spellAreaExemptLimit(sp);
+  const ex = limit ? [...new Set((Array.isArray(exemptIds) ? exemptIds : []).filter(Boolean))].slice(0, limit === Infinity ? 100 : limit) : [];
+  const more = spellAreaCount(sp) - 1;
+  const extra = (Array.isArray(extraOrigins) ? extraOrigins : []).slice(0, Math.max(0, more))
+    .filter(o => o && Number.isFinite(Number(o.x)) && Number.isFinite(Number(o.y)))
+    .map(o => ({ x: Number(o.x), y: Number(o.y), angle: Number(o.angle) || 0 }));
+  return { areaForm: form, exemptIds: ex, extraOrigins: extra };
+}
+// Only the choices a cast made, so one that made none carries no new keys.
+function areaChoiceFields(choice) {
+  const out = {};
+  if (choice?.areaForm) out.areaForm = choice.areaForm;
+  if (choice?.exemptIds?.length) out.exemptIds = [...choice.exemptIds];
+  if (choice?.extraOrigins?.length) out.extraOrigins = choice.extraOrigins.map(o => ({ ...o }));
+  return out;
+}
+// What a lingering zone carries about its area: its centre, the creature it
+// follows, the creatures it spares, and how it may move.
+function spellZoneAreaFields(spell, caster, center, { exemptIds = [] } = {}) {
+  const a = spell?.area || {};
+  const follows = areaFollowsOrigin(a) && caster?.id ? caster.id : null;
+  const spared = [...new Set([...(Array.isArray(exemptIds) ? exemptIds : []), ...(follows ? [follows] : [])])];
+  const out = {};
+  if (follows) out.follows = { entityId: follows, at: { x: Number(center.x), y: Number(center.y) } };
+  if (spared.length) out.exemptIds = spared;
+  if (spell?.movableByAction) out.movable = { byAction: true, rangeFt: Number(spell.moveRangeFt) || 60 };
+  if (a.drift && Number(a.drift.ft) > 0) out.drift = { ft: Number(a.drift.ft), away: 'caster' };
+  // the centre, for a zone that moves; a zone that stays needs none
+  if (out.follows || out.movable || out.drift) out.center = { x: Number(center.x), y: Number(center.y) };
+  return out;
+}
+// Does this zone spare this creature?
+function hazardSpares(h, entityId) {
+  return !!entityId && Array.isArray(h?.exemptIds) && h.exemptIds.includes(entityId);
+}
+function translateHazard(h, dx, dy) {
+  if (!dx && !dy) return h;
+  const out = { ...h, points: (h.points || []).map(p => (Array.isArray(p) ? [p[0] + dx, p[1] + dy] : { ...p, x: p.x + dx, y: p.y + dy })) };
+  if (h.center) out.center = { x: h.center.x + dx, y: h.center.y + dy };
+  return out;
+}
+// After any change: a zone that follows a creature is where that creature
+// is. Run once per reducer step, so every way a token moves (a drag, a move,
+// a shove, a teleport, a group drag) carries it, with no move path knowing.
+function carryFollowingAreas(prev, next) {
+  if (!next?.hazards || (next.tokens === prev?.tokens && next.hazards === prev?.hazards)) return next;
+  let hazards = null;
+  for (const [mapId, list] of Object.entries(next.hazards)) {
+    if (!Array.isArray(list) || !list.some(h => h?.follows?.entityId)) continue;
+    const moved = list.map(h => {
+      const f = h?.follows;
+      if (!f?.entityId || !f.at) return h;
+      const tok = Object.values(next.tokens || {}).find(t => t.entityId === f.entityId && t.mapId === mapId);
+      if (!tok || (tok.x === f.at.x && tok.y === f.at.y)) return h;
+      return { ...translateHazard(h, tok.x - f.at.x, tok.y - f.at.y), follows: { ...f, at: { x: tok.x, y: tok.y } } };
+    });
+    if (moved.some((h, i) => h !== list[i])) { hazards = hazards || { ...next.hazards }; hazards[mapId] = moved; }
+  }
+  return hazards ? { ...next, hazards } : next;
+}
+// At the start of a caster's turn, each of its drifting zones moves away
+// from it (Cloudkill). A caster standing at the zone's centre gives it no
+// direction: it stays, and the log says so for the GM to place.
+function driftAreas(state, casterId) {
+  if (!casterId || !state?.hazards) return state;
+  let out = state;
+  const notes = [];
+  for (const [mapId, list] of Object.entries(state.hazards)) {
+    if (!Array.isArray(list) || !list.some(h => h?.drift && h?.spell?.casterId === casterId)) continue;
+    const tok = Object.values(state.tokens || {}).find(t => t.entityId === casterId && t.mapId === mapId);
+    const next = list.map(h => {
+      if (!h?.drift || h?.spell?.casterId !== casterId || !h.center) return h;
+      const name = h.spell?.spellName || h.label || 'The zone';
+      if (!tok) { notes.push(`${name} drifts ${h.drift.ft} ft, but its caster is not on that map: the GM moves it.`); return h; }
+      const vx = h.center.x - tok.x, vy = h.center.y - tok.y, len = Math.hypot(vx, vy);
+      if (len < 1) { notes.push(`${name} drifts ${h.drift.ft} ft, but its caster stands at its centre: the GM chooses the direction.`); return h; }
+      const d = h.drift.ft * PX_PER_FOOT;
+      notes.push(`${name} drifts ${h.drift.ft} ft away from ${state.entities?.[casterId]?.name || 'its caster'}.`);
+      return translateHazard(h, Math.round(vx / len * d), Math.round(vy / len * d));
+    });
+    out = { ...out, hazards: { ...out.hazards, [mapId]: next } };
+  }
+  if (!notes.length) return out;
+  return { ...out, chat: [...(out.chat || []), ...notes.map(text => ({ id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '✧ Effect', text }))] };
+}
 
 // ============================================================================
 // THE MOVEMENT WORKFLOW (v9.31)
@@ -15355,10 +15656,10 @@ function removeHpMaxBonus(entity, sourceKey) {
 }
 // ===== Ongoing / control spell mechanics (v8.86) ============================
 // Humanoid-only targeting (Hold Person and similar).
+// v26.110: reads the creature's type through creatureTypeOf, the reader the
+// live check (spellCreatureTypeRefusal) uses, so the two cannot disagree.
 function isHumanoid(entity) {
-  const t = String(entity?.creatureType || entity?.race || '').toLowerCase();
-  if (!t) return entity?.type === 'PC';           // player characters default humanoid
-  return /humanoid/.test(t);
+  return creatureTypeOf(entity) === 'humanoid';
 }
 function holdPersonEligible(target) {
   if (!target) return { ok: false, reason: 'no target' };
@@ -16394,10 +16695,11 @@ function passivePerception(e, opts = {}) {
 }
 
 // v8.3: hazards on `mapId` whose polygon contains (x,y) and that deal damage.
-function damagingHazardsAt(state, mapId, x, y) {
+// v26.110: `entityId`, when given, leaves out the zones that spare it (11nb)
+function damagingHazardsAt(state, mapId, x, y, entityId = null) {
   const list = state.hazards?.[mapId] || [];
   return list.filter(h => h && h.damage && (h.damage.perTurn || h.damage.onEntry || h.damage.endTurn)
-    && Array.isArray(h.points) && pointInPoly(x, y, h.points));
+    && Array.isArray(h.points) && pointInPoly(x, y, h.points) && !hazardSpares(h, entityId));
 }
 // v8.3: roll a hazard's damage payload into a flat number.
 function rollHazardDamage(d) {
@@ -16430,7 +16732,7 @@ function hazardEntryEvents(state, tokenId, x, y) {
   const tok = state?.tokens?.[tokenId];
   const ent = tok && state.entities?.[tok.entityId];
   if (!ent || !ent.hp || !(ent.hp.current > 0)) return [];
-  return damagingHazardsAt(state, tok.mapId, x, y)
+  return damagingHazardsAt(state, tok.mapId, x, y, ent.id)
     .filter(h => h.damage.onEntry && !pointInPoly(tok.x, tok.y, h.points))
     .map(h => ({
       id: uid('hzd_'), entityId: ent.id, entityName: ent.name, entityColor: ent.color || '#888',
@@ -17359,6 +17661,7 @@ function migrateStateCore(raw) {
     entities[id] = migrateInitiativeBonus(entities[id]);    // v26.91 (11mi)
     entities[id] = migrateSpellZones(entities[id]);        // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]);        // v26.95 (11mm)
+    entities[id] = migrateSpellAreaOptions(entities[id]);  // v26.110 (11nb)
     entities[id] = migrateEntitySpellbook(entities[id]);   // v26.107 (11my)
     entities[id] = embedContentCopies(stampCharacterRuleset(null, entities[id])); // v26.108 (11mz), v26.109 (11na)
     // v9.04: the condition profile is entity-scoped but variant encumbrance is a
@@ -17700,7 +18003,9 @@ function reducerStep(state, action) {
   const next = reducerCore(state, action);
   if (next === state) return next;
   // v26.109: a character that took a non-SRD subclass, background or feat keeps a copy (11na)
-  const whispered = whisperSecretLines(state, (action?.type === 'REPLACE') ? next : embedContentCopiesInState(state, next));
+  // v26.110: a zone that follows a creature goes where it went (11nb)
+  const carried = (action?.type === 'REPLACE' || action?.type === 'HYDRATE') ? next : carryFollowingAreas(state, next);
+  const whispered = whisperSecretLines(state, (action?.type === 'REPLACE') ? carried : embedContentCopiesInState(state, carried));
   // a loaded save or a player's copy of the host's broadcast is not a change
   // of hit points: the host's pulse rides in it untouched (11mp)
   return (action?.type === 'HYDRATE' || action?.type === 'REPLACE') ? whispered : stampHpPulses(state, whispered);
@@ -19122,6 +19427,39 @@ function reducerCore(state, action) {
     }
     // v8.86: spend an action to move a beam-style area (Moonbeam).
     case 'EFFECT_MOVE_AREA': {
+      // v26.110: a lingering zone that may be moved (Moonbeam's beam) moves
+      // by the same rule: within its range, for its caster's action. The zone
+      // system is the hazards; the scheduler's areas are the older store.
+      // (CONTRACT 11nb)
+      if (action.hazardId) {
+        const mapId = action.mapId || Object.keys(state.hazards || {}).find(m => (state.hazards[m] || []).some(h => h?.id === action.hazardId));
+        const hz = mapId ? (state.hazards?.[mapId] || []).find(h => h?.id === action.hazardId) : null;
+        if (!hz) return state;
+        const hlog = (text) => ({ id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '✧ Effect', text });
+        const name = hz.spell?.spellName || hz.label || 'That zone';
+        if (!hz.movable?.byAction) return { ...state, chat: [...(state.chat || []), hlog(`${name} cannot be moved.`)] };
+        const dx = Number(action.dx) || 0, dy = Number(action.dy) || 0;
+        const maxFt = Number(hz.movable.rangeFt) || 60;
+        const distFt = Math.hypot(dx, dy) / PX_PER_FOOT;
+        if (distFt > maxFt) return { ...state, chat: [...(state.chat || []), hlog(`${name} can only be moved up to ${maxFt} ft.`)] };
+        // one action moves it up to its range in a turn, in as many steps as
+        // the caster likes: the first step of the turn spends the action, and
+        // the steps add up against the range
+        const casterId = hz.spell?.casterId || null;
+        const init = state.initiative;
+        const turnKey = init?.active ? `${init.round}:${init.turn}` : null;
+        const sofar = turnKey && hz.movedThisTurn?.key === turnKey ? Number(hz.movedThisTurn.ft) || 0 : 0;
+        if (turnKey && sofar + distFt > maxFt + 0.01) return { ...state, chat: [...(state.chat || []), hlog(`${name} has moved ${Math.round(sofar)} ft this turn; it moves at most ${maxFt} ft.`)] };
+        let out = state;
+        if (casterId && state.entities?.[casterId] && !(turnKey && sofar > 0)) {
+          const chk = prepareAction(state, { entityId: casterId, kind: 'useObject', isDM: action.isDM !== false, actorPeerId: action.actorPeerId, dedupeKey: action.dedupeKey });
+          if (!chk.ok) return { ...state, chat: [...(state.chat || []), hlog(chk.explanation)] };
+          out = chk.duplicate ? state : commitAction(state, chk.plan);
+        }
+        out = { ...out, hazards: { ...out.hazards, [mapId]: (out.hazards[mapId] || []).map(h => (h.id === hz.id
+          ? { ...translateHazard(h, dx, dy), ...(turnKey ? { movedThisTurn: { key: turnKey, ft: sofar + distFt } } : {}) } : h)) } };
+        return { ...out, chat: [...(out.chat || []), hlog(`${hz.spell?.casterName || 'The caster'} moves ${name} ${Math.round(distFt)} ft`)] };
+      }
       const eff = (state.scheduledEffects || []).find(e => e.id === action.effectId);
       if (!eff) return state;
       const log = (text) => ({ id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '✧ Effect', text });
@@ -19691,6 +20029,8 @@ function reducerCore(state, action) {
         outState = { ...outState, rollModifiers: outState.rollModifiers.filter(m => m.expiresAtStartOfTurnOf !== startingId) };
       }
       if (startingId) outState = fireTurnEffects(outState, startingId, 'start');
+      // v26.110: the caster's drifting zones move as its turn starts (11nb)
+      if (startingId) outState = driftAreas(outState, startingId);
       if (nextTurn === 0) {
         const expired = [];
         const ticked = { ...entities };
@@ -21466,10 +21806,16 @@ function reducerCore(state, action) {
           const req = action.request || {};
           const mapId = req.mapId || out.currentMapId;
           // v26.95: at the dimensions the caster placed (CONTRACT 11mm)
-          const hz = mapId ? spellZoneHazard(spellWithAreaDims(sp, req.areaDims || null), out.entities[res.plan.casterId], req.origin, req.angle, out.clockHours) : null;
+          // v26.110: one zone for each area the cast placed, sparing whom the
+          // caster chose (CONTRACT 11nb)
+          const choice = areaCastChoices(sp, req);
+          const sized = spellWithAreaDims(sp, req.areaDims || null);
+          const zoneAt = (o, angle) => spellZoneHazard(sized, out.entities[res.plan.casterId], o, angle, out.clockHours, { exemptIds: choice.exemptIds });
+          const hz = mapId ? zoneAt(req.origin, req.angle) : null;
           if (hz) {
-            hz.instanceId = res.plan.transactionId;   // v26.106 (11mx)
-            out = { ...out, hazards: { ...(out.hazards || {}), [mapId]: [...((out.hazards || {})[mapId] || []), hz] } };
+            const zones = [hz, ...choice.extraOrigins.map(o => zoneAt(o, o.angle)).filter(Boolean)];
+            for (const z of zones) z.instanceId = res.plan.transactionId;   // v26.106 (11mx)
+            out = { ...out, hazards: { ...(out.hazards || {}), [mapId]: [...((out.hazards || {})[mapId] || []), ...zones] } };
           } else {
             out = { ...out, chat: [...(out.chat || []), log(`${sp.name || 'The spell'} was cast with no point on the map, so its area was not placed. The GM can paint it with the hazard tools.`)] };
           }
@@ -23186,7 +23532,7 @@ const PLAYER_SNAPSHOT_RULES = {
   // v26.106: a spell instance's id is the GM's: it ties records together
   // across creatures a player may not see (CONTRACT 11mx)
   hazards: (st, c) => Object.fromEntries(Object.entries(c.snapshot.hazards || {}).map(([mapId, list]) => [mapId,
-    (list || []).map(h => withoutInstanceId((h?.spell?.casterId && !c.sentIds.has(h.spell.casterId)) ? { ...h, spell: { ...h.spell, casterId: null, casterName: '' } } : h))])),
+    (list || []).map(h => hazardAreaForPlayer(withoutInstanceId((h?.spell?.casterId && !c.sentIds.has(h.spell.casterId)) ? { ...h, spell: { ...h.spell, casterId: null, casterName: '' } } : h), c.sentIds))])),
   drawings: 'shaped', blockZones: 'shaped', tokenGroups: 'shaped',
   maps: 'shaped', layers: 'shaped', spellTemplate: 'shaped', rangeHighlight: 'shaped',
   activeSpellEffects: 'shaped', bookReads: 'shaped', claims: 'shaped', presets: 'shaped',
@@ -23235,6 +23581,20 @@ const PLAYER_SNAPSHOT_RULES = {
     return { id: p.id || null, moverId: p.moverId, reactorId: c.sentIds.has(p.reactorId) ? p.reactorId : null, waiting: true };
   },
 };
+// v26.110: a zone's area fields name creatures: the one it follows and the
+// ones it spares. A player is told only of creatures it was sent; the
+// rest go. (CONTRACT 11nb)
+function hazardAreaForPlayer(h, sentIds) {
+  if (!h || typeof h !== 'object' || !(h.follows || h.exemptIds || h.movedThisTurn)) return h;
+  const out = { ...h };
+  delete out.movedThisTurn;
+  if (out.follows && !sentIds.has(out.follows.entityId)) delete out.follows;
+  if (Array.isArray(out.exemptIds)) {
+    const known = out.exemptIds.filter(id => sentIds.has(id));
+    if (known.length) out.exemptIds = known; else delete out.exemptIds;
+  }
+  return out;
+}
 function withoutInstanceId(r) {
   if (!r || typeof r !== 'object' || !('instanceId' in r)) return r;
   const { instanceId: _i, ...rest } = r;
@@ -25738,6 +26098,11 @@ function MapCanvas({
                 <circle cx={x} cy={y} r={Math.max(sz, 26)} fill="none" stroke={col} strokeWidth="5" className="spell-boom-ring" />
               </g>
               <AreaShapeSvg geom={tgeom} fill={col} fillOpacity="0.18" stroke={col} strokeWidth="2" strokeDasharray="8 5" />
+              {/* v26.110: the cast's other areas (CONTRACT 11nb) */}
+              {(Array.isArray(spellTemplate.extra) ? spellTemplate.extra : []).map((o, i) => (
+                <AreaShapeSvg key={i} geom={areaGeometry(shape, spellTemplate.dims || spellTemplate.size, o.x, o.y, o.angle || 0, spellTemplate.anchor || null)}
+                  fill={col} fillOpacity="0.18" stroke={col} strokeWidth="2" strokeDasharray="8 5" />
+              ))}
             </svg>
           );
         })()}
@@ -31287,6 +31652,11 @@ const TARGET_UNSEEN = 'You cannot see one of the creatures you chose.';
 function spellTargetProblem(state, casterId, spell, targetIds, castLevel) {
   const t = spellTargeting(spell, castLevel);
   if (!t || t.kind === 'self' || t.kind === 'area' || t.kind === 'summon' || t.kind === 'teleport') return null;
+  // v26.110: a creature's type is judged on the map or off it (11nb)
+  for (const id of new Set(targetIds)) {
+    const why = spellCreatureTypeRefusal(spell, state?.entities?.[id]);
+    if (why) return `${why}.`;
+  }
   const onMap = (id) => Object.values(state?.tokens || {}).find(x => x.entityId === id && x.mapId === state.currentMapId) || null;
   if (!onMap(casterId)) return null;
   const ctx = targetingContextForSpell(state, { casterId, spell, castLevel });
@@ -31312,6 +31682,16 @@ function prepareSpellCast(state, req = {}) {
   let spell = (caster.spellbook || []).find(s => s.id === req.spellId || s.name === req.spellId);
   if (!spell) return fail('no-spell', 'That caster does not know that spell.');
   step('identify', spell.name || spell.id);
+  // v26.110: the area the caster chose (a ring rather than a wall), the
+  // creatures it spares and its other areas, checked before anything is
+  // spent (CONTRACT 11nb)
+  if (spell.area && (req.areaForm || (Array.isArray(req.exemptIds) && req.exemptIds.length) || (Array.isArray(req.extraOrigins) && req.extraOrigins.length))) {
+    const why = areaCastProblem(state, { casterId: req.casterId, spell, areaForm: req.areaForm, exemptIds: req.exemptIds,
+      extraOrigins: req.extraOrigins, isDM: !!req.isDM, actorPeerId: req.actorPeerId, override: !!req.override });
+    if (why) return fail('area-choice', why);
+    spell = spellWithAreaForm(spell, req.areaForm);
+    step('area', `form ${Number(req.areaForm) || 0}`);
+  }
   // v26.19: "you can't cast them or concentrate on them while raging" (11jn).
   // A continuation of a cast begun before the rage is not a new cast.
   if (!req.transactionId && rageActive(caster)) return fail('raging', `${caster.name} cannot cast spells while raging.`);
@@ -31591,16 +31971,30 @@ function resolveSpell(state, { casterId, spell, scaledSpell = null, area = null,
   if (area) {
     if (!spell?.area || !area.center) return { proposals, shielded };
     const onMap = Object.values(state.tokens || {}).filter(t => t.mapId === area.mapId);
-    // the shape, THEN the cover (v25.8, CONTRACT 11is)
-    for (const t of tokensInSpellArea(spell, area.center, onMap, area.angle || 0, { state, casterId })) {
-      const ent = state.entities?.[t.entityId];
-      if (areaTokenShielded(state, area.mapId, area.center, t).blocked) {
-        shielded.push({ tokenId: t.id, name: ent?.name || '?' });
-        continue;
+    // v26.110: the creatures the caster spares, and every area of the cast:
+    // a creature in two of them is affected once, from the first that
+    // reaches it (CONTRACT 11nb)
+    const spared = new Set(Array.isArray(area.exemptIds) ? area.exemptIds : []);
+    const origins = [{ center: area.center, angle: area.angle || 0 },
+      ...(Array.isArray(area.extra) ? area.extra : []).filter(o => o && Number.isFinite(Number(o.x)) && Number.isFinite(Number(o.y)))
+        .map(o => ({ center: { x: Number(o.x), y: Number(o.y) }, angle: Number(o.angle) || 0 }))];
+    const seen = new Set(), blockedAt = new Map();
+    for (const o of origins) {
+      // the shape, THEN the cover (v25.8, CONTRACT 11is)
+      for (const t of tokensInSpellArea(spell, o.center, onMap, o.angle, { state, casterId })) {
+        if (seen.has(t.id)) continue;
+        const ent = state.entities?.[t.entityId];
+        if (spared.has(t.entityId)) { seen.add(t.id); shielded.push({ tokenId: t.id, name: ent?.name || '?', reason: 'spared' }); continue; }
+        if (areaTokenShielded(state, area.mapId, o.center, t).blocked) { blockedAt.set(t.id, ent?.name || '?'); continue; }
+        const typeWhy = ent ? spellCreatureTypeRefusal(spell, ent) : null;
+        if (typeWhy) { seen.add(t.id); shielded.push({ tokenId: t.id, name: ent?.name || '?', reason: typeWhy }); continue; }
+        seen.add(t.id);
+        proposals.push(ent ? proposal(ent, t.id)
+          : { tokenId: t.id, entityId: t.entityId, name: '?', res: { direct: { heal: 0, condition: null } } });
       }
-      proposals.push(ent ? proposal(ent, t.id)
-        : { tokenId: t.id, entityId: t.entityId, name: '?', res: { direct: { heal: 0, condition: null } } });
     }
+    // behind total cover from every area that holds it
+    for (const [tokenId, name] of blockedAt) if (!seen.has(tokenId)) shielded.push({ tokenId, name });
     return { proposals, shielded };
   }
   // a target that has left the map since the cast was chosen is skipped, not
@@ -32242,8 +32636,12 @@ function librarySpellNamed(name, tableId, library = null) {
 function migrateSpellbook(book) {
   if (!Array.isArray(book) || !book.length) return book;
   let changed = false;
-  const next = book.map(sp => {
-    if (!sp || typeof sp !== 'object' || Array.isArray(sp)) return sp;
+  const next = book.map(sp0 => {
+    if (!sp0 || typeof sp0 !== 'object' || Array.isArray(sp0)) return sp0;
+    // v26.110: a clause that is now a rule, on every door a spell comes in
+    // by (CONTRACT 11nb)
+    const sp = spellStructureProblems(sp0).length ? sp0 : spellAreaOptionUpgrade(sp0);
+    if (sp !== sp0) changed = true;
     // v26.109: every stored spell names its edition (11na)
     if (spellIsV3(sp) && spellRecordConsistent(sp)) { const e = contentWithEdition(sp); if (e !== sp) changed = true; return e; }
     if (spellStructureProblems(sp).length) return sp;
@@ -32780,6 +33178,7 @@ function areaResolvePresetFrom(pend) {
     castAtLevel: pend.castAtLevel ?? null,
     metamagic: normalizeMetamagic(pend.metamagic), castTx: pend.castTx || null,
     areaDims: pend.areaDims || null,   // v26.95 (CONTRACT 11mm)
+    ...areaChoiceFields(pend),   // v26.110 (CONTRACT 11nb)
     auto: true, fromPlayer: true,
   };
 }
@@ -32797,12 +33196,16 @@ function areaResolvePresetFrom(pend) {
 // then the resolver, opened at the level that cast actually spent.
 // Returns the actions to dispatch and the preset, or a refusal to show.
 // (CONTRACT 11iw)
-function dmAreaCastPlan(state, { casterId, spellId, center, angle = 0, mapId, continuationId = null, metamagic = null, areaDims = null } = {}) {
+function dmAreaCastPlan(state, { casterId, spellId, center, angle = 0, mapId, continuationId = null, metamagic = null, areaDims = null,
+  areaForm = null, exemptIds = null, extraOrigins = null } = {}) {
+  // v26.110: the GM's choice of form, spared creatures and other areas (11nb)
+  const sp0 = (state?.entities?.[casterId]?.spellbook || []).find(s => s.id === spellId || s.name === spellId) || null;
+  const choice = areaChoiceFields(sp0 ? areaCastChoices(sp0, { areaForm, exemptIds, extraOrigins }) : null);
   // v26.39: a readied area spell is placed as a continuation of the cast that
   // paid for it (CONTRACT 11kh)
   // v26.60: the DM's own Metamagic choice rides on a new cast (CONTRACT 11lc)
   const mm = continuationId ? [] : normalizeMetamagic(metamagic?.key ? [metamagic.key] : metamagic);
-  const request = { casterId, spellId, isDM: true, origin: center || null, angle: angle || 0,
+  const request = { casterId, spellId, isDM: true, origin: center || null, angle: angle || 0, ...choice,
     ...(continuationId ? { transactionId: continuationId, part: 'release' } : { mintTransactionId: uid('cast_') }),
     ...(mm.length ? { metamagic: mm, metamagicTargets: [...(metamagic?.ids || [])] } : {}) };
   const chk = prepareSpellCast(state, request);
@@ -32814,7 +33217,7 @@ function dmAreaCastPlan(state, { casterId, spellId, center, angle = 0, mapId, co
     actions: [{ type: 'SPELL_CAST', request: { ...request, mapId: mapId || undefined, castAtLevel: castAtLevel || undefined, ...(areaDims ? { areaDims } : {}) } }],
     // v26.75: no resolver for a zone with nothing to roll (CONTRACT 11lr)
     preset: spellIsZoneOnly(chk.plan?.scaledSpell) ? null : { casterId, spellId, center, angle: angle || 0, mapId, castAtLevel,
-      metamagic: mm, castTx: continuationId || request.mintTransactionId || null, areaDims: areaDims || null },
+      metamagic: mm, castTx: continuationId || request.mintTransactionId || null, areaDims: areaDims || null, ...choice },
     castAtLevel,
   };
 }
@@ -35009,7 +35412,7 @@ function parseAttacksFromAbilities(text) {
 // (reset on a long rest) and sets concentration.
 const SPELL_LEVELS = ['Cantrip', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 const SPELL_SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
-const SPELL_AREAS = [['none', 'Single target'], ['sphere', 'Sphere / radius'], ['cube', 'Cube'], ['line', 'Line / beam'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['emanation', 'Emanation (around the caster)']];  // v26.95: cone and emanation could not be chosen (11mm)
+const SPELL_AREAS = [['none', 'Single target'], ['sphere', 'Sphere / radius'], ['cube', 'Cube'], ['line', 'Line / beam'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['emanation', 'Emanation (around the caster)'], ['ring', 'Ring wall'], ['hemisphere', 'Hemisphere (dome)']];  // v26.110 (11nb)  // v26.95: cone and emanation could not be chosen (11mm)
 const SPELL_DURATIONS = [['instant', 'Instant (once)'], ['startTurn', 'Each turn (start)'], ['endTurn', 'Each turn (end)']];
 // v8.26: SUMMONING. A spell may conjure one or more GROUPS of creatures, each
 // with its own quantity and stat block (either an inline custom sheet, or a DM
@@ -35312,7 +35715,7 @@ function spellAreaPolygon(spell, cx, cy, angle = 0) {
 // shape, damages on the triggers the spell specifies (on entry / start of turn /
 // end of turn), applies the spell's save, and expires after a number of rounds
 // (and while the caster concentrates).
-function spellLingerHazard(spell, caster, center, mapId, spellSaveDc, angle = 0) {
+function spellLingerHazard(spell, caster, center, mapId, spellSaveDc, angle = 0, opts = {}) {
   const points = spellAreaPolygon(spell, center.x, center.y, angle);
   if (!points) return null;
   const parts = spellDamageParts(spell.dmg);
@@ -35338,6 +35741,8 @@ function spellLingerHazard(spell, caster, center, mapId, spellSaveDc, angle = 0)
     visible: true, label: spell.name || 'Spell zone', color: spell.color || caster?.color || '#e0662a',
     damage: { count: Number(first.count) || 0, sides: Number(first.sides) || 6, flat: Number(first.flat) || 0, type: dmgType, onEntry, perTurn, endTurn, save },
     spell: { casterId: caster?.id || null, casterName: caster?.name || '', spellName: spell.name || '', concentration: !!spell.concentration, turnsLeft: turns, maxTurns: turns },
+    // v26.110: its centre, who it follows and spares, how it moves (11nb)
+    ...spellZoneAreaFields(spell, caster, center, opts),
   };
 }
 
@@ -35347,7 +35752,7 @@ function spellLingerHazard(spell, caster, center, mapId, spellSaveDc, angle = 0)
 // area, owned by the caster, and lasts the spell's duration in rounds AND on
 // the world clock, so it ends in or out of combat. (CONTRACT 11lr)
 const SPELL_ZONE_KINDS = ['fog', 'darkness', 'difficult'];
-function spellZoneHazard(spell, caster, center, angle = 0, clockHours = 0) {
+function spellZoneHazard(spell, caster, center, angle = 0, clockHours = 0, opts = {}) {
   const kind = spell?.zone?.kind;
   if (!SPELL_ZONE_KINDS.includes(kind) || !center || !Number.isFinite(Number(center.x)) || !Number.isFinite(Number(center.y))) return null;
   const points = spellAreaPolygon(spell, Number(center.x), Number(center.y), Number(angle) || 0);
@@ -35359,6 +35764,7 @@ function spellZoneHazard(spell, caster, center, angle = 0, clockHours = 0) {
     spell: { casterId: caster?.id || null, casterName: caster?.name || '', spellName: spell.name || '',
       concentration: !!spell.concentration, turnsLeft: rounds, maxTurns: rounds,
       expiresAtHour: (Number(clockHours) || 0) + rounds * 6 / 3600 },
+    ...spellZoneAreaFields(spell, caster, center, opts),   // v26.110 (11nb)
   };
 }
 // v26.75: a library spell saved before zones existed gains its zone: a Web
@@ -35411,6 +35817,61 @@ function migrateSpellAreas(e) {
   });
   return changed ? { ...e, spellbook: next } : e;
 }
+// v26.110: a spellbook copy saved before area options (CONTRACT 11nb).
+// Two clauses that were GM text steps become rules on ANY spell that has
+// them: "only a humanoid" (`humanoidOnly`) is the spell's creature-type
+// limit, and "the caster may choose creatures to be unaffected"
+// (`casterChoosesExempt`) is its area's `exempt`. Three library spells gain
+// the area option their old copy lacked, only while that copy still has the
+// old printed area. A copy whose area was edited is left alone.
+const SPELL_AREA_OPTION_UPGRADES = {
+  'cloudkill':    { was: { shape: 'sphere', size: 20 }, missing: 'drift' },
+  'wall of fire': { was: { shape: 'line', size: 60 }, missing: 'alternatives' },
+};
+function migrateSpellAreaOptions(e) {
+  const book = e?.spellbook;
+  if (!Array.isArray(book) || !book.length) return e;
+  let changed = false;
+  const next = book.map(sp0 => {
+    const sp = spellAreaOptionUpgrade(sp0);
+    if (sp !== sp0) changed = true;
+    return sp;
+  });
+  return changed ? { ...e, spellbook: next } : e;
+}
+// One spell, upgraded as above; the same record when nothing applies. Read
+// from the compiled fields, so a v3 record that changes is rebuilt from them
+// by `migrateSpell`.
+function spellAreaOptionUpgrade(sp0) {
+    if (!sp0 || typeof sp0 !== 'object' || Array.isArray(sp0)) return sp0;
+    const lib = typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : [];
+    let sp = sp0;
+    if (sp.humanoidOnly === true) {
+      sp = { ...sp, targetRestriction: sp.targetRestriction || 'humanoid' };
+      delete sp.humanoidOnly;
+    }
+    if (sp.casterChoosesExempt === true && sp.area?.shape && sp.area.shape !== 'none') {
+      sp = { ...sp, area: { exempt: { choose: 'any' }, ...sp.area } };
+      delete sp.casterChoosesExempt;
+    }
+    const key = String(sp.name || '').toLowerCase();
+    const up = SPELL_AREA_OPTION_UPGRADES[key];
+    const a = sp.area;
+    if (up && a && a.shape === up.was.shape && Number(a.size) === up.was.size && !(up.missing in a)) {
+      const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+      if (l?.area?.[up.missing] !== undefined) sp = { ...sp, area: { ...a, [up.missing]: JSON.parse(JSON.stringify(l.area[up.missing])) } };
+    }
+    if (key === 'blight' && sp.targetExcludeTypes === undefined) {
+      const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+      if (Array.isArray(l?.targetExcludeTypes)) sp = { ...sp, targetExcludeTypes: [...l.targetExcludeTypes] };
+    }
+    // its plant clause was silent before v26.110; now a GM step (PR 6 rules it)
+    if (key === 'blight' && sp.plantRider === undefined) {
+      const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+      if (l?.plantRider === true) sp = { ...sp, plantRider: true };
+    }
+    return sp;
+}
 // v26.75: a zone is ALL the spell does - nothing for the area resolver to
 // roll, so neither cast path opens it (CONTRACT 11lr)
 function spellIsZoneOnly(spell) {
@@ -35433,7 +35894,13 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
   // v26.95: at the dimensions the caster placed, or the GM's override of
   // them below (CONTRACT 11mm)
   const [gmDims, setGmDims] = useState(null);
-  const spell0 = applyMetamagic(areaSpells.find(s => s.id === spellId || s.name === spellId) || areaSpells[0], preset?.metamagic);
+  // v26.110: in the form the caster chose (a ring rather than a wall) (11nb)
+  const spell0 = applyMetamagic(spellWithAreaForm(areaSpells.find(s => s.id === spellId || s.name === spellId) || areaSpells[0], preset?.areaForm), preset?.metamagic);
+  // v26.110: the creatures the caster spares, which the GM may add to here
+  // before the rolling starts, and the cast's other areas (11nb)
+  const [gmSpared, setGmSpared] = useState([]);
+  const sparedIds = [...new Set([...(Array.isArray(preset?.exemptIds) ? preset.exemptIds : []), ...gmSpared])];
+  const extraOrigins = Array.isArray(preset?.extraOrigins) ? preset.extraOrigins : [];
   // the size at the cast level (an upcast Fog Cloud is 40 ft), unless the
   // caster or the GM set one
   const scaledArea = spell0 ? scaleSpell(spell0, { slotLevel: Number(preset?.castAtLevel) || spell0.level || 0, casterLevel: state.entities[casterId]?.level || 1 })?.area : null;
@@ -35469,10 +35936,11 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
     // resolver the rules engine uses (CONTRACT 11mv). The cover rule (v25.8,
     // CONTRACT 11is) and the SCALED dice (v9.72) live there now.
     const found = resolveSpell(state, { casterId, spell, scaledSpell: scaled || spell,
-      area: { center, angle, mapId }, castTx: preset?.castTx || null });
+      area: { center, angle, mapId, exemptIds: sparedIds, extra: extraOrigins }, castTx: preset?.castTx || null });
     setShielded(found.shielded);
     // v8.12: show the templated area on the map (synced to everyone on it).
-    dispatch({ type: 'SPELL_TEMPLATE_SET', template: { shape: spell.area.shape, size: spell.area.size, dims: areaDimsOf(spell.area), anchor: spell.area.anchor || null, x: center.x, y: center.y, angle, mapId, color: spell.color || caster?.color || '#b06bd6', ts: Date.now(), linger: spellLingers(spell) } });
+    dispatch({ type: 'SPELL_TEMPLATE_SET', template: { shape: spell.area.shape, size: spell.area.size, dims: areaDimsOf(spell.area), anchor: spell.area.anchor || null, x: center.x, y: center.y, angle, mapId, color: spell.color || caster?.color || '#b06bd6', ts: Date.now(), linger: spellLingers(spell),
+      ...(extraOrigins.length ? { extra: extraOrigins.map(o => ({ x: o.x, y: o.y, angle: o.angle || 0 })) } : {}) } });
     setDoneIds(new Set());
     setQIndex(-1);
     setHits(found.proposals);
@@ -35482,9 +35950,9 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
   // v26.95: the GM's size override finds the targets again, until the
   // rolling starts (CONTRACT 11mm)
   useEffect(() => {
-    if (gmDims && hits !== null && qIndex === -1 && doneIds.size === 0) roll();
+    if ((gmDims || gmSpared.length) && hits !== null && qIndex === -1 && doneIds.size === 0) roll();
     // eslint-disable-next-line
-  }, [gmDims]);
+  }, [gmDims, gmSpared.length]);
   const close = () => { dispatch({ type: 'SPELL_TEMPLATE_CLEAR' }); onClose(); };
 
   // Targets that need a roll (cinematic) vs. those applied directly (heal / auto).
@@ -35511,13 +35979,15 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
   // lasting visual, so the transient template is cleared once it's placed.
   const [zonePlaced, setZonePlaced] = useState(false);
   const placeLingerZone = () => {
-    const hz = spellLingerHazard(spell, caster, center, mapId, spellSaveDcOf(caster), angle);
+    const hz = spellLingerHazard(spell, caster, center, mapId, spellSaveDcOf(caster), angle, { exemptIds: sparedIds });
     if (!hz) { toast?.('This spell has no area to leave behind', 'info'); return; }
+    // v26.110: one zone for each area the cast placed (11nb)
+    const more = extraOrigins.map(o => spellLingerHazard(spell, caster, { x: o.x, y: o.y }, mapId, spellSaveDcOf(caster), o.angle || 0, { exemptIds: sparedIds })).filter(Boolean);
     // v8.43: claim concentration FIRST so ending the caster's previous
     // concentration doesn't sweep away the zone we're about to place.
     const instanceId = preset?.castTx || null;   // v26.106 (11mx)
     if (spell.concentration) dispatch({ type: 'CONCENTRATION_SET', casterId, spellName: spell.name, ...(instanceId ? { instanceId } : {}) });
-    dispatch({ type: 'HAZARD_UPSERT', mapId, hazard: instanceId ? { ...hz, instanceId } : hz });
+    for (const z of [hz, ...more]) dispatch({ type: 'HAZARD_UPSERT', mapId, hazard: instanceId ? { ...z, instanceId } : z });
     dispatch({ type: 'SPELL_TEMPLATE_CLEAR' });
     setZonePlaced(true);
     toast?.(`${spell.name || 'Zone'} lingers for ${Math.max(1, Number(spell.area?.turns) || 10)} turns`, 'success');
@@ -35637,13 +36107,18 @@ function SpellAreaResolver({ state, dispatch, centerToken, preset = null, onClos
                     <div key={h.tokenId} className={`spell-res-row ${done ? 'done' : ''} ${isCurrent ? 'current' : ''}`}>
                       <span className="spell-res-name">{h.name}</span>
                       <span className="spell-res-out">{done ? '✓ resolved' : isCurrent ? '⟳ rolling…' : kind}</span>
+                      {/* v26.110: the GM spares a creature the spell lets the caster spare (11nb) */}
+                      {!done && qIndex < 0 && doneIds.size === 0 && sparedIds.length < spellAreaExemptLimit(spell) && (
+                        <button className="btn xs ghost" onClick={() => setGmSpared(prev => [...prev, h.entityId])}
+                          title={`${spell?.name || 'The spell'} lets its caster spare creatures`} aria-label={`Spare ${h.name}`}>Spare</button>
+                      )}
                     </div>
                   );
                 })}
                 {shielded.map(s => (
-                  <div key={s.tokenId} className="spell-res-row done" title="A wall stands between this creature and the point the area bursts from">
+                  <div key={s.tokenId} className="spell-res-row done" title={s.reason ? s.reason : 'A wall stands between this creature and the point the area bursts from'}>
                     <span className="spell-res-name">{s.name}</span>
-                    <span className="spell-res-out">behind total cover</span>
+                    <span className="spell-res-out">{s.reason === 'spared' ? 'spared' : s.reason ? 'unaffected' : 'behind total cover'}</span>
                   </div>
                 ))}
                 {hits.length > 0 && qIndex < 0 && !allDone && (
@@ -41689,6 +42164,26 @@ function HazardsPanel({
                   <button className="btn sm ghost danger"
                     onClick={() => dispatch({ type: 'HAZARD_DELETE', mapId: currentMapId, id: h.id })}>✕</button>
                 </div>
+                {/* v26.110: a spell zone that moves (Moonbeam's beam), one
+                    square a press for its caster's action; one that follows
+                    or drifts says so (CONTRACT 11nb) */}
+                {(h.movable?.byAction || h.follows || h.drift || (h.exemptIds || []).length > 0) && (
+                  <div className="haz-area-moves">
+                    {h.spell?.spellName && <span className="haz-area-name">{h.spell.spellName}</span>}
+                    {h.follows && <span className="haz-area-note">moves with {state.entities?.[h.follows.entityId]?.name || 'its caster'}</span>}
+                    {h.drift && <span className="haz-area-note">drifts {h.drift.ft} ft a turn</span>}
+                    {(h.exemptIds || []).length > 0 && <span className="haz-area-note">spares {h.exemptIds.map(id => state.entities?.[id]?.name || '?').join(', ')}</span>}
+                    {h.movable?.byAction && [['\u2190', -1, 0], ['\u2192', 1, 0], ['\u2191', 0, -1], ['\u2193', 0, 1]].map(([glyph, sx, sy]) => (
+                      <button key={glyph} className="btn xs"
+                        title={`Move ${h.spell?.spellName || 'the zone'} 5 ft`}
+                        aria-label={`Move ${h.spell?.spellName || 'the zone'} 5 feet ${sx < 0 ? 'left' : sx > 0 ? 'right' : sy < 0 ? 'up' : 'down'}`}
+                        onClick={() => dispatch({ type: 'EFFECT_MOVE_AREA', hazardId: h.id, mapId: currentMapId,
+                          dx: sx * 5 * PX_PER_FOOT, dy: sy * 5 * PX_PER_FOOT, isDM: true })}>
+                        {glyph}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {dmg && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, paddingLeft: 4 }}>
                     <input type="number" min="0" max="50" value={dmg.count} title="dice count" style={{ width: 36 }} onChange={e => setDmg({ count: Math.max(0, Number(e.target.value) || 0) })} />
@@ -45421,7 +45916,20 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
     if (preset) setAreaResolvePreset(preset);
   }, [state.pendingAreaResolve?.ts]);
   // v26.95: at the dimensions chosen in the aiming banner (CONTRACT 11mm)
-  const aimSpellObj = aimingSpell ? spellWithAreaDims((state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId), aimingSpell.areaDims || null) : null;
+  // v26.110: in the form the GM or player chose (11nb)
+  const aimSpellObj = aimingSpell ? spellWithAreaDims(spellWithAreaForm((state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId), aimingSpell.areaForm), aimingSpell.areaDims || null) : null;
+  // v26.2: cast it, then resolve it at the level spent (CONTRACT 11iw)
+  // v26.110: at every point the GM placed (11nb)
+  const dmCastAimedArea = (pts) => {
+    if (!aimingSpell || !pts.length) return;
+    const [first, ...rest] = pts;
+    const plan = dmAreaCastPlan(state, { ...aimingSpell, center: { x: first.x, y: first.y }, angle: first.angle || 0,
+      mapId: state.currentMapId, extraOrigins: rest });
+    if (!plan.ok) { toast(plan.explanation, 'error'); setAimingSpell(null); return; }
+    plan.actions.forEach(dispatch);
+    setAreaResolvePreset(plan.preset);
+    setAimingSpell(null);
+  };
   // v8.14: single-target casting - {casterId, spellId} while picking a target token.
   const [castTargeting, setCastTargeting] = useState(null);
   const [interactingId, setInteractingId] = useState(null); // v8.17: DM object interaction
@@ -46099,12 +46607,11 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
             aimSpell={aimSpellObj}
             aimCasterPos={aimingSpell ? (() => { const t = Object.values(state.tokens || {}).find(tk => tk.entityId === aimingSpell.casterId && tk.mapId === state.currentMapId); return t ? { x: t.x, y: t.y } : null; })() : null}
             onAimResolve={({ center, angle }) => {
-              // v26.2: cast it, then resolve it at the level spent (CONTRACT 11iw)
-              const plan = dmAreaCastPlan(state, { ...aimingSpell, center, angle, mapId: state.currentMapId });
-              if (!plan.ok) { toast(plan.explanation, 'error'); setAimingSpell(null); return; }
-              plan.actions.forEach(dispatch);
-              setAreaResolvePreset(plan.preset);
-              setAimingSpell(null);
+              // v26.110: a spell of several areas collects a point for each,
+              // until all are placed or the GM casts with fewer (11nb)
+              const pts = [...(aimingSpell.points || []), { x: center.x, y: center.y, angle: angle || 0 }];
+              if (aimSpellObj && pts.length < spellAreaCount(aimSpellObj)) { setAimingSpell({ ...aimingSpell, points: pts }); return; }
+              dmCastAimedArea(pts);
             }}
             onAimCancel={() => setAimingSpell(null)}
             pickTargetMode={!!castTargeting}
@@ -46375,7 +46882,8 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
           )}
           {aimingSpell && aimSpellObj && (
             <DmCastBanner state={state} aiming={aimingSpell} spell={aimSpellObj}
-              onChange={setAimingSpell} onCancel={() => setAimingSpell(null)} />
+              onChange={setAimingSpell} onCancel={() => setAimingSpell(null)}
+              onCastPoints={() => dmCastAimedArea(aimingSpell.points || [])} />
           )}
           {areaResolvePreset && (
             <SpellAreaResolver state={state} dispatch={dispatch} preset={areaResolvePreset} toast={toast}
@@ -47177,7 +47685,7 @@ function AreaDimsEditor({ shape, dims, printed = null, onChange, disabled = fals
 function AreaShapeSvg({ geom, ...rest }) {
   if (!geom) return null;
   if (geom.kind === 'circle') return <circle cx={geom.cx} cy={geom.cy} r={geom.r} {...rest} />;
-  return <polygon points={geom.points.map(p => p.join(',')).join(' ')} {...rest} />;
+  return <polygon points={geom.points.map(p => p.join(',')).join(' ')} {...(geom.ring ? { fillRule: 'evenodd' } : {})} {...rest} />;
 }
 function AreaPreviewOverlay({ state, placement, bounds }) {
   if (!placement || !bounds) return null;
@@ -47203,6 +47711,11 @@ function AreaPreviewOverlay({ state, placement, bounds }) {
       viewBox={`${-bounds.OFF} ${-bounds.OFF} ${bounds.W} ${bounds.H}`}
       aria-hidden="true">
       {shapeEl()}
+      {/* v26.110: the areas already kept for this cast (11nb) */}
+      {(pv.extraOrigins || []).map((o, i) => (
+        <AreaShapeSvg key={i} geom={areaGeometry(placement.shape, pv.dims, o.x, o.y, o.angle || 0, placement.anchor)}
+          style={{ fill, stroke }} strokeWidth="2" strokeDasharray="6 4" />
+      ))}
       {/* the origin, so a caster-centred shape is not ambiguous */}
       <circle cx={x} cy={y} r={4} style={{ fill: stroke }} />
       {/* every token the AREA SERVICE says is caught, ringed. Reading this from
@@ -48328,7 +48841,7 @@ function AttackFlow({ state, attackerId, onSubmit, onCancel, pending = false,
 // centre point" - with the caster's Metamagic options, chosen before the
 // first target or the point, while the cast is still unpaid. The DM had no
 // way to cast a sorcerer's spell with Metamagic at all. (CONTRACT 11lc)
-function DmCastBanner({ state, targeting = null, aiming = null, spell, onChange, onCancel, onDone = null }) {
+function DmCastBanner({ state, targeting = null, aiming = null, spell, onChange, onCancel, onDone = null, onCastPoints = null }) {
   if (targeting) {
     const ct = targeting;
     const parts = ct.parts || [];
@@ -48357,10 +48870,34 @@ function DmCastBanner({ state, targeting = null, aiming = null, spell, onChange,
       <AreaDimsEditor shape={spell.area?.shape} dims={areaDimsOf(spell.area)}
         printed={aiming.printedDims || null}
         onChange={(d) => onChange?.({ ...aiming, areaDims: d, printedDims: aiming.printedDims || areaDimsOf(spell.area) })} />
+      {/* v26.110: the area's other forms, and its several areas (11nb) */}
+      <AreaFormPicker forms={spellAreaForms((state?.entities?.[aiming.casterId]?.spellbook || []).find(s => s.id === aiming.spellId))}
+        value={aiming.areaForm || 0} disabled={(aiming.points || []).length > 0}
+        onChange={(f) => onChange?.({ ...aiming, areaForm: f, areaDims: null, printedDims: null })} />
+      {spellAreaCount(spell) > 1 && (
+        <span className="area-count-note">
+          {(aiming.points || []).length} of {spellAreaCount(spell)} areas placed.
+          {(aiming.points || []).length > 0 && onCastPoints && <button className="btn sm primary" onClick={onCastPoints}>Cast with {(aiming.points || []).length}</button>}
+        </span>
+      )}
       {!aiming.continuationId && (
         <MetamagicPicker state={state} casterId={aiming.casterId} spell={spell} castLevel={spell.level}
           value={aiming.metamagic || null} onChange={(v) => onChange?.({ ...aiming, metamagic: v })} />
       )}
+    </div>
+  );
+}
+// v26.110: the forms an area may take (Wall of Fire: a wall or a ring),
+// chosen before it is placed (CONTRACT 11nb)
+function AreaFormPicker({ forms, value = 0, onChange, disabled = false }) {
+  if (!Array.isArray(forms) || forms.length < 2 || typeof onChange !== 'function') return null;
+  return (
+    <div className="area-forms" role="radiogroup" aria-label="Area form">
+      {forms.map((f, i) => (
+        <button key={i} type="button" role="radio" aria-checked={value === i}
+          className={`btn xs ${value === i ? 'active' : 'ghost'}`} disabled={disabled}
+          onClick={() => onChange(i)}>{areaFormLabel(f)}</button>
+      ))}
     </div>
   );
 }
@@ -48560,7 +49097,7 @@ function CastFlow({ state, casterId, spell: baseSpell, onSubmit, onCancel, pendi
   );
 }
 // --- The area placement overlay --------------------------------------------------
-function AreaFlow({ state, placement, onMove, onRotate, onDims = null, onConfirm, onCancel, pending = false, result = null, metamagic = null }) {
+function AreaFlow({ state, placement, onMove, onRotate, onDims = null, onConfirm, onCancel, pending = false, result = null, metamagic = null, areaOptions = null }) {
   const pv = areaPreview(state, placement);
   if (!pv) return null;
   const onKeyDown = (e) => {
@@ -48579,6 +49116,8 @@ function AreaFlow({ state, placement, onMove, onRotate, onDims = null, onConfirm
         onConfirm={onConfirm} confirmLabel="Cast here"
         canConfirm={!!pv.canConfirm} confirmHint={pv.hint}
       >
+        {/* v26.110: a wall or a ring, before the size (11nb) */}
+        {areaOptions && <AreaFormPicker forms={areaOptions.forms} value={placement.areaForm || 0} onChange={areaOptions.onForm} disabled={pending} />}
         {/* v26.95: the size, the spell's printed one by default (11mm) */}
         <AreaDimsEditor shape={placement.shape} dims={pv.dims} printed={pv.printedDims} onChange={onDims} disabled={pending} />
         {!pv.placed ? (
@@ -48590,7 +49129,35 @@ function AreaFlow({ state, placement, onMove, onRotate, onDims = null, onConfirm
               {pv.rotatable && <><dt>Facing</dt><dd className="mono">{pv.angleDegrees}°</dd></>}
               <dt>Caught</dt><dd>{pv.affected.length ? pv.affected.map(t => t.name).join(', ') : 'nobody'}</dd>
               {pv.shielded.length > 0 && <><dt>Shielded</dt><dd>{pv.shielded.map(t => t.name).join(', ')}</dd></>}
+              {(pv.spared || []).length > 0 && <><dt>Spared</dt><dd>{pv.spared.map(t => t.name).join(', ')}</dd></>}
             </dl>
+            {/* v26.110: spare creatures in the area, when the spell allows
+                it (Spirit Guardians: any number you can see) (11nb) */}
+            {areaOptions?.spareLimit > 0 && (pv.affected.length > 0 || (pv.spared || []).length > 0) && (
+              <div className="area-spare" role="group" aria-label="Creatures to spare">
+                <span className="area-spare-label">Spare{areaOptions.spareLimit === Infinity ? '' : ` up to ${areaOptions.spareLimit}`}:</span>
+                {[...pv.affected, ...(pv.spared || [])].map(t => {
+                  const on = (placement.exemptIds || []).includes(t.entityId);
+                  const full = !on && (placement.exemptIds || []).length >= areaOptions.spareLimit;
+                  return (
+                    <button key={t.tokenId} type="button" className={`btn xs ${on ? 'active' : 'ghost'}`}
+                      aria-pressed={on} disabled={pending || full} onClick={() => areaOptions.onSpare(t.entityId)}>{t.name}</button>
+                  );
+                })}
+              </div>
+            )}
+            {/* v26.110: a spell of several areas places each in turn (11nb) */}
+            {areaOptions?.count > 1 && (
+              <div className="area-count-note">
+                Area {(placement.extraOrigins || []).length + 1} of {areaOptions.count}.
+                {(placement.extraOrigins || []).length + 1 < areaOptions.count && (
+                  <button type="button" className="btn xs" disabled={pending || !pv.legal} onClick={areaOptions.onPin}>Keep this one, place another</button>
+                )}
+                {(placement.extraOrigins || []).length > 0 && (
+                  <button type="button" className="btn xs ghost" disabled={pending} onClick={areaOptions.onUnpin}>Undo the last</button>
+                )}
+              </div>
+            )}
             {pv.rotatable && (
               <div className="wf-rotate">
                 <button className="btn xs" onClick={() => onRotate?.(-1)} aria-label="Rotate left">↺</button>
@@ -49119,6 +49686,14 @@ function WorkflowHost({ state, entityId, peerId, active, onSubmit, onCancel,
         onMove={(pt) => onSubmit?.({ kind: '__areaPoint', point: pt })}
         onRotate={(n) => onSubmit?.({ kind: '__areaAngle', angle: areaRotate(p, n).angle })}
         onDims={(d) => onSubmit?.({ kind: '__areaDims', dims: d })}
+        areaOptions={areaSpell && !isTeleportFlow ? {
+          forms: spellAreaForms(areaSpell), onForm: (f) => onSubmit?.({ kind: '__areaForm', form: f }),
+          spareLimit: spellAreaExemptLimit(spellWithAreaForm(areaSpell, active.areaForm)),
+          onSpare: (entityId) => onSubmit?.({ kind: '__areaSpare', entityId }),
+          count: spellAreaCount(spellWithAreaForm(areaSpell, active.areaForm)),
+          onPin: () => p.origin && onSubmit?.({ kind: '__areaPin', origin: { x: p.origin.x, y: p.origin.y, angle: p.angle || 0 } }),
+          onUnpin: () => onSubmit?.({ kind: '__areaUnpin' }),
+        } : null}
         onConfirm={() => onSubmit?.(isTeleportFlow
           ? { kind: 'cast', ...plan, point: p.origin ? { x: p.origin.x, y: p.origin.y } : null,
               txVersion: TRANSACTION_VERSIONS.spell }
@@ -49883,7 +50458,8 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
   const [showRequestCheck, setShowRequestCheck] = useState(false); // v8.19: player check request
   // v8.20: players can now aim their own area spells (resolved by the host).
   // v26.95: at the dimensions chosen in the aiming banner (CONTRACT 11mm)
-  const aimSpellObj = aimingSpell ? spellWithAreaDims((state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId), aimingSpell.areaDims || null) : null;
+  // v26.110: in the form the GM or player chose (11nb)
+  const aimSpellObj = aimingSpell ? spellWithAreaDims(spellWithAreaForm((state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId), aimingSpell.areaForm), aimingSpell.areaDims || null) : null;
   const castTargetSpell = castTargeting ? (state.entities[castTargeting.casterId]?.spellbook || []).find(s => s.id === castTargeting.spellId) : null;
   // v8.27: ask the host to conjure this spell's creatures (it validates + builds).
   const doSummon = (casterId, spellId) => {
@@ -50386,6 +50962,28 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
     // the map preview reads the same placement (CONTRACT 11mm)
     if (payload.kind === '__areaDims') {
       uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { areaDims: payload.dims || null } });
+      return;
+    }
+    // v26.110: the area's form, the creatures it spares and its other areas
+    // (CONTRACT 11nb)
+    if (payload.kind === '__areaForm') {
+      uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { areaForm: Number(payload.form) || 0, areaDims: null, extraOrigins: [], exemptIds: [] } });
+      return;
+    }
+    if (payload.kind === '__areaSpare') {
+      const cur = Array.isArray(ui.workflow?.exemptIds) ? ui.workflow.exemptIds : [];
+      const id = payload.entityId;
+      uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { exemptIds: cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id] } });
+      return;
+    }
+    if (payload.kind === '__areaPin') {
+      const cur = Array.isArray(ui.workflow?.extraOrigins) ? ui.workflow.extraOrigins : [];
+      if (payload.origin) uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { extraOrigins: [...cur, payload.origin] } });
+      return;
+    }
+    if (payload.kind === '__areaUnpin') {
+      const cur = Array.isArray(ui.workflow?.extraOrigins) ? ui.workflow.extraOrigins : [];
+      uiDispatch({ type: 'UI_WORKFLOW_PATCH', patch: { extraOrigins: cur.slice(0, -1) } });
       return;
     }
     if (payload.kind === '__areaAngle') {
@@ -52201,7 +52799,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
     if (!ent || !ent.hp || ent.hp.current <= 0) return;
     const tok = Object.values(state.tokens).find(t => t.entityId === activeId && t.mapId === state.currentMapId);
     if (!tok) return;
-    const hits = damagingHazardsAt(state, tok.mapId, tok.x, tok.y).filter(h => h.damage.perTurn);
+    const hits = damagingHazardsAt(state, tok.mapId, tok.x, tok.y, activeId).filter(h => h.damage.perTurn);
     if (!hits.length) return;
     for (const h of hits) {
       const rolled = rollHazardDamage(h.damage);
@@ -52230,7 +52828,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
     if (!ent || !ent.hp || ent.hp.current <= 0) return;
     const tok = Object.values(state.tokens).find(t => t.entityId === prev.activeId && t.mapId === state.currentMapId);
     if (!tok) return;
-    const hits = damagingHazardsAt(state, tok.mapId, tok.x, tok.y).filter(h => h.damage.endTurn);
+    const hits = damagingHazardsAt(state, tok.mapId, tok.x, tok.y, prev.activeId).filter(h => h.damage.endTurn);
     if (!hits.length) return;
     for (const h of hits) {
       const rolled = rollHazardDamage(h.damage);
@@ -53156,7 +53754,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         // v8.3: on-entry hazard damage. If this move carried the token into a
         // damaging hazard flagged "on entry" that it wasn't already inside.
         {
-          const entered = damagingHazardsAt(curr, token.mapId, nx, ny)
+          const entered = damagingHazardsAt(curr, token.mapId, nx, ny, entity?.id || null)
             .filter(h => h.damage.onEntry && !pointInPoly(token.x, token.y, h.points));
           if (entered.length && entity.hp && entity.hp.current > 0) {
             for (const h of entered) {

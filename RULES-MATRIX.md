@@ -1,6 +1,6 @@
 # D&D 5e Rules Traceability Matrix (2014 and 2024)
 
-**Audit date:** v26.103 (ruleset columns: v26.108, content editions: v26.109) · **Suite:** 281 test files, 7793 tests, 0 failures ·
+**Audit date:** v26.103 (ruleset columns: v26.108, content editions: v26.109, area options: v26.110) · **Suite:** 281 test files, 7793 tests, 0 failures ·
 **Gates:** all 14 pretest checks pass, including build freshness, undefined identifiers, spell schema and 17/17 integration.
 
 Every row records: what is **implemented**, the **source module** (function or
@@ -35,7 +35,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 15. Pact Magic | Automated | Shared until R10 |
 | 16. Spellcasting restrictions | Automated | 2014 rule until R5 (bonus-action rule becomes one slot per turn) |
 | 16b. Spell target limits | Automated | Shared |
-| 16c. Areas of effect | Automated | Shared (the emanation flag arrives with spell PR 5) |
+| 16c. Areas of effect | Automated | Shared (emanations, rings, drifting and movable zones since v26.110; the 2014 spell records until spell coverage) |
 | 17. Spell scaling | Automated | Shared |
 | 17b. Roll modifiers from spells | Automated | 2014 spell records until spell coverage |
 | 18. Corrected spells | Automated | 2014 spell records until spell coverage |
@@ -289,12 +289,12 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 
 | | |
 | --- | --- |
-| **Implemented** | 2014 PHB shapes with named dimensions: sphere and emanation (radius), cylinder (radius, height against the creature's elevation), cube (side; a Self cube such as Thunderwave extends from a face at the caster), cone (length; as wide at any point as it is far from the origin), line (length, width; 5 ft unless the spell says). The spell's printed values are the defaults; the caster edits them in the placement step and the GM in the aiming banner or the area resolver. The same dimensions reach the host's targets, the template and the lingering zone. A cone, line, emanation or Self cube does not include its own caster (v26.95, CONTRACT 11mm). |
-| **Source** | `areaDimsOf`, `sanitizeAreaDims`, `areaGeometry`, `areaContains`, `tokensInArea`, `workflowAreaPlacement`, `AreaDimsEditor`; who an area reaches and each creature's roll: `resolveSpell`, shared with the targeted cast since v26.104, with no-roll results applied by `SPELL_DIRECT_APPLY` (CONTRACT 11mv) |
-| **Tests** | `area-dimensions`, `area-placement`, `area-overlay`, `spell-zones`, `area-spell-lifecycle`, `spell-resolver` |
-| **Manual** | "Unless you decide otherwise": including the caster in its own cone is a GM call. |
+| **Implemented** | 2014 PHB shapes with named dimensions: sphere and emanation (radius), cylinder (radius, height against the creature's elevation), cube (side; a Self cube such as Thunderwave extends from a face at the caster), cone (length; as wide at any point as it is far from the origin), line (length, width; 5 ft unless the spell says). The spell's printed values are the defaults; the caster edits them in the placement step and the GM in the aiming banner or the area resolver. The same dimensions reach the host's targets, the template and the lingering zone. A cone, line, emanation or Self cube does not include its own caster (v26.95, CONTRACT 11mm). Since v26.110 (CONTRACT 11nb): a **ring** wall (radius, thickness, height) and a **hemisphere**; forms chosen at cast (Wall of Fire, a wall or a ring); creatures the caster **spares** (Spirit Guardians); an **emanation** zone that moves with its caster and spares it; a zone that **drifts** at the start of its caster's turn (Cloudkill, 10 ft away); a zone its caster **moves** with an action (Moonbeam, 60 ft a turn); **several areas** in one cast (`count`); and **creature types** a spell is limited to or does not affect (Hold Person, humanoids; Blight, not undead or constructs). |
+| **Source** | `areaDimsOf`, `sanitizeAreaDims`, `areaGeometry`, `areaContains`, `tokensInArea`, `workflowAreaPlacement`, `AreaDimsEditor`; area options: `spellAreaForms`, `areaCastProblem`, `areaCastChoices`, `spellZoneAreaFields`, `carryFollowingAreas`, `driftAreas`, `hazardSpares`, `spellCreatureTypeRefusal`, `EFFECT_MOVE_AREA`, `AreaFormPicker`; who an area reaches and each creature's roll: `resolveSpell`, shared with the targeted cast since v26.104, with no-roll results applied by `SPELL_DIRECT_APPLY` (CONTRACT 11mv) |
+| **Tests** | `area-dimensions`, `area-placement`, `area-overlay`, `spell-zones`, `area-spell-lifecycle`, `spell-resolver`, `spell-areas` |
+| **Manual** | "Unless you decide otherwise": including the caster in its own cone is a GM call. A drifting zone whose caster stands at its centre: the GM places it. A creature of no known type under a type-limited spell: the GM decides. Wall panels have no contiguity rule; a player cannot move a movable zone (the GM's hazard arrows do). |
 | **Limitation** | Spheres, cubes, cones and lines are flat: only a cylinder reads elevation. A player's cast resolves at once, so the GM's resolver override applies to the GM's own casts and to any cast not yet rolling. |
-| **GM override** | The resolver's size fields; the spell editor's size, width and height. |
+| **GM override** | The resolver's size fields and spare buttons; the spell editor's size, width and height; the GM's target pick on the map overrides a type limit; the hazard list's arrows move a zone. |
 
 ## 17. Spell scaling
 

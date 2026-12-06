@@ -29,6 +29,18 @@ const OLD_LIBRARY = FIX('standard-spells-v26.106.json');          // the 52 SRD 
 const OLD_SAVE = () => FIX('save-v26.106-spellbooks.json');
 const NON_SRD = ['Toll the Dead', 'Create Bonfire', 'Chromatic Orb', 'Witch Bolt'];
 const without = (o, ...keys) => { const c = J(o); for (const k of keys) delete c[k]; return c; };
+// v26.110: the deliberate changes to five built-ins, written out here so the
+// test does not take them from the code it checks (CONTRACT 11nb)
+const UPGRADED_V26_110 = (rec) => {
+  const r = J(rec);
+  if (r.humanoidOnly === true) { r.targetRestriction = r.targetRestriction || 'humanoid'; delete r.humanoidOnly; }
+  if (r.casterChoosesExempt === true && r.area) { r.area = { exempt: { choose: 'any' }, ...r.area }; delete r.casterChoosesExempt; }
+  if (r.name === 'Cloudkill' && r.area?.shape === 'sphere' && r.area.size === 20) r.area.drift = { ft: 10, away: 'caster' };
+  if (r.name === 'Wall of Fire' && r.area?.shape === 'line' && r.area.size === 60) r.area.alternatives = [{ shape: 'ring', size: 10, width: 1, height: 20 }];
+  if (r.name === 'Blight' && r.targetExcludeTypes === undefined) r.targetExcludeTypes = ['undead', 'construct'];
+  if (r.name === 'Blight' && r.plantRider === undefined) r.plantRider = true;
+  return r;
+};
 const roundTrips = (rec) => SCHEMA.spellJsonEqual(without(SCHEMA.compileSpellV3(SCHEMA.spellV3FromV2(rec)), 'schemaVersion'), without(rec, 'schemaVersion'));
 
 // the app's Math, seeded, so a cast before and after migration rolls the same dice
@@ -99,7 +111,9 @@ describe('The built-ins are written in v3', () => {
     const DROPPED = { 'Fog Cloud': ['dmg', 'effect'], Darkness: ['dmg', 'effect'], Grease: ['dmg'], Entangle: ['dmg'],
       'Mage Armor': ['scaling'], Bane: ['dmg'], Sleep: ['dmg'], 'Hold Person': ['dmg'], Web: ['dmg'], Aid: ['heal'],
       'Misty Step': ['_comment_v25_6'] };
-    for (const old of OLD_LIBRARY) {
+    for (const old0 of OLD_LIBRARY) {
+      // v26.110: five built-ins changed on purpose (CONTRACT 11nb)
+      const old = UPGRADED_V26_110(old0);
       const now = SCHEMA.spellRuntimeOf(J(LIB.find(s => s.name === old.name)));
       const expected = without(old, 'schemaVersion', ...(DROPPED[old.name] || []));
       assert.deepEqual(without(now, 'schemaVersion'), expected, old.name);
@@ -124,10 +138,11 @@ describe('The built-ins are written in v3', () => {
     assert.deepEqual(steps, {
       Shield: ['grantsBonus'], Guidance: ['grantsBonus'], Haste: ['grantsBonus'],
       Counterspell: ['interrupt'], 'Dispel Magic': ['interrupt'], 'Magic Missile': ['concentrationRule'],
-      'Hold Person': ['humanoidOnly', 'repeatSave'], Moonbeam: ['effectSchedule'],
+      'Hold Person': ['repeatSave'], Moonbeam: ['effectSchedule'],
       Web: ['effectSchedule', 'difficultTerrain', 'lightlyObscured', 'requiresAnchors', 'flammable'],
-      Aid: ['hpMaxBonus'], 'Spirit Guardians': ['effectSchedule', 'halvesSpeed', 'casterChoosesExempt'],
+      Aid: ['hpMaxBonus'], 'Spirit Guardians': ['effectSchedule', 'halvesSpeed'],
       'Vampiric Touch': ['repeatableWhileConcentrating'], 'Delayed Blast Fireball': ['delayedBlast'],
+      Blight: ['plantRider'],
     });
   });
 });
@@ -150,7 +165,10 @@ describe('A session saved by v26.106 loads', () => {
         for (const [k, v] of Object.entries(old)) if (k !== 'schemaVersion') {
           if (k === 'components' || k === 'castingTime') continue;   // filled in place, below
           if (k === 'area' && A.SPELL_AREA_CORRECTIONS[String(old.name).toLowerCase()]) continue;
-          assert.deepEqual(rt[k], J(v), `${old.name}.${k}`);
+          // v26.110: what a clause became, checked below (CONTRACT 11nb)
+          const up = UPGRADED_V26_110(J(old));
+          if (!(k in up)) continue;
+          assert.deepEqual(rt[k], J(up[k]), `${old.name}.${k}`);
         }
         for (const [k, v] of Object.entries(old.components || {})) assert.deepEqual(rt.components[k], v, `${old.name}.components.${k}`);
       });
