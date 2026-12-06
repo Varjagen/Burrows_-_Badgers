@@ -2753,6 +2753,11 @@
   /* v26.108: the licences, folded until asked for (CONTRACT 11mz) */
   .about-licences > summary { cursor: pointer; display: list-item; margin-bottom: 4px; }
   .about-licences > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  /* v26.109: content source badge and the GM's "Show other edition" filter (11na) */
+  .content-source { display: inline-block; font-size: var(--fs-xs); font-weight: 500; color: var(--ink-mute); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 0 4px; margin-left: 4px; text-transform: none; letter-spacing: 0; }
+  .content-source.other-edition { color: var(--gold); border-color: var(--gold); }
+  .edition-filter { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--ink-dim); cursor: pointer; margin: 4px 0; }
+  .edition-filter input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .settings-label-sub {
     font-family: 'Inter', sans-serif;
     color: var(--ink-mute);

@@ -20,7 +20,7 @@
 var SPELL_SCHEMA_VERSION = 3;
 var SPELL_V3_BLOCK_KEYS = ['casting', 'targeting', 'areas', 'resolution', 'effects', 'upcast', 'form'];
 // fields both shapes hold at the top level, unchanged
-var SPELL_META_KEYS = ['id', 'name', 'schemaVersion', 'rulesVersion', 'level', 'school', 'classes', 'subclasses',
+var SPELL_META_KEYS = ['id', 'name', 'schemaVersion', 'rulesVersion', 'edition', 'level', 'school', 'classes', 'subclasses',
   'description', 'color', 'prepared', 'uses', 'consumes', 'gmNotes', 'source'];
 var SPELL_EFFECT_KINDS = ['damage', 'heal', 'lifeSteal', 'status', 'hazard', 'zone', 'summon', 'modifier', 'teleport', 'text'];
 // old field -> [block, key]

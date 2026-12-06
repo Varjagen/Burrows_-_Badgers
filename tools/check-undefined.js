@@ -38,6 +38,10 @@ const KNOWN_GLOBALS = new Set([
   'RULESET_IDS', 'RULESET_DEFAULT_ID', 'RULESETS', 'RULESET_2014', 'RULESET_2024', 'RULESET_CONTEXT', 'SRD_ATTRIBUTIONS', 'SRD_ADAPTATION_NOTE',
   'normalizeRulesetId', 'defaultRulesetId', 'rulesetStorageId', 'normalizeTableRuleset', 'declaredEditionOf', 'withoutRulesetFields', 'tableWithRuleset', 'rulesetIdOfState', 'contentEditionOf', 'characterRulesetOf', 'stampCharacterRuleset',
   'contentFitsCharacter', 'rulesetById', 'selectableRulesets', 'withTableRules', 'setRenderRuleset', 'activeRules', 'rules', 'currentRulesetId',
+  // v26.109: the content catalogue (edition and source on every record)
+  'CONTENT_KINDS', 'CONTENT_SOURCES', 'CONTENT_EDITIONS', 'NON_SRD_BUILTINS', 'BNB_BUILTINS', 'normalizeContentEdition', 'builtinContentMeta',
+  'hiddenField', 'stampBuiltinContent', 'contentSourceOf', 'contentSourceLabel', 'isNonSrdBuiltin', 'contentEditionLabel', 'contentSlug', 'contentIdOf',
+  'defaultContentEdition', 'withContentEdition', 'contentShownFor', 'contentViewOf', 'pickByEdition', 'contentWithEdition', 'sameContentEdition',
   // globals declared by spell-schema.js (loaded before game-data.js, v26.107)
   'SPELL_SCHEMA_VERSION', 'SPELL_V3_BLOCK_KEYS', 'SPELL_META_KEYS', 'SPELL_EFFECT_KINDS', 'SPELL_TEXT_FIELDS',
   'spellV3FromV2', 'compileSpellV3', 'spellRecordFromV3', 'spellRecordFromV2', 'spellRecordConsistent', 'spellIsV3',

@@ -100,6 +100,139 @@ function contentFitsCharacter(state, entity, record) {
   return ed === 'shared' || ed === rulesetIdOfState(state) || ed === characterRulesetOf(entity);
 }
 
+// ---- Content records: edition and source (v26.109, CONTRACT 11na) ----------
+// Every class, subclass, species, background, feat, spell, item, monster and
+// condition carries `edition` ('2014', '2024' or 'shared': fits both) and
+// `source`, where it comes from. Built-ins are stamped once at load
+// (`stampBuiltinContent`); a record a user writes carries what its editor set.
+var CONTENT_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'spell', 'item', 'monster', 'condition'];
+var CONTENT_SOURCES = {
+  'srd-5.1':   { label: 'SRD 5.1', edition: '2014' },
+  'srd-5.2.1': { label: 'SRD 5.2.1', edition: '2024' },
+  // this setting's own content, written for the app
+  'bnb':       { label: 'Burrows & Badgers', edition: null },
+  // built-ins from neither SRD. Characters keep an embedded copy of each one
+  // they use (`embedContentCopies`); a later release takes them out of the
+  // app and ships them as a pack the GM imports.
+  'non-srd':   { label: 'Not in either SRD', edition: '2014' },
+  'homebrew':  { label: 'Homebrew', edition: null },
+};
+var CONTENT_EDITIONS = ['2014', '2024', 'shared'];
+// The built-ins that are in neither SRD, by kind and name (Phase 0 audit).
+var NON_SRD_BUILTINS = {
+  subclass: ['Eldritch Knight', 'Arcane Trickster', 'Totem Warrior', 'Way of Shadow', 'College of Valor', 'War Domain',
+    'Circle of the Moon', 'Oath of Vengeance', 'Beast Master', 'Wild Magic', 'The Archfey', 'School of Abjuration'],
+  background: ['Charlatan', 'Criminal', 'Entertainer', 'Folk Hero', 'Guild Artisan', 'Hermit', 'Noble', 'Outlander',
+    'Sage', 'Sailor', 'Soldier', 'Urchin'],
+  feat: ['Observant', 'Alert', 'Tough', 'Heavily Armored', 'Heavy Armor Master'],
+};
+// This setting's own built-ins. Its backgrounds have the 2014 shape (skills,
+// tools, a feature), so they are 2014 records; its creatures and gear fit both.
+var BNB_BUILTINS = {
+  background: ['Outlaw', 'Wanderer', 'Artisan', 'Scholar', 'Healer', 'Guardian', 'Forager'],
+};
+function normalizeContentEdition(v) {
+  if (v === 'shared') return 'shared';
+  return normalizeRulesetId(v);
+}
+// The source of a built-in record of `kind` named `name`. `world` is the
+// setting a preset belongs to ('bnb' for this setting's own).
+function builtinContentMeta(kind, name, world) {
+  var n = String(name || '');
+  if ((NON_SRD_BUILTINS[kind] || []).indexOf(n) >= 0) return { edition: CONTENT_SOURCES['non-srd'].edition, source: 'non-srd' };
+  if ((BNB_BUILTINS[kind] || []).indexOf(n) >= 0) return { edition: RULESET_DEFAULT_ID, source: 'bnb' };
+  if (world && world !== 'dnd') return { edition: 'shared', source: 'bnb' };
+  return { edition: CONTENT_SOURCES['srd-5.1'].edition, source: 'srd-5.1' };
+}
+// A built-in's edition and source are set as non-enumerable properties: every
+// lookup reads them, but they do not change the record's shape, so a copy
+// (`{ ...def }`), a stored spellbook entry and every snapshot of a built-in
+// stay as they were. A copy that must keep them writes them out
+// (`contentWithEdition`, `embedContentCopies`).
+function hiddenField(rec, key, value) {
+  Object.defineProperty(rec, key, { value: value, writable: true, configurable: true, enumerable: false });
+}
+// Stamp built-in records in place: an object of records keyed by name, or an
+// array of records (named by `nameKey`). A record that already declares an
+// edition or a source keeps it. `worldOf(record)` names a preset's setting.
+function stampBuiltinContent(kind, records, nameKey, worldOf) {
+  if (!records || typeof records !== 'object') return records;
+  var stamp = function (rec, name) {
+    if (!rec || typeof rec !== 'object' || Object.isFrozen(rec)) return;
+    var meta = builtinContentMeta(kind, name, rec.source === 'bnb' ? 'bnb' : (worldOf ? worldOf(rec) : null));
+    if (!normalizeContentEdition(rec.edition)) hiddenField(rec, 'edition', normalizeRulesetId(rec.rulesVersion) || meta.edition);
+    if (!CONTENT_SOURCES[rec.source]) hiddenField(rec, 'source', meta.source);
+  };
+  if (Array.isArray(records)) records.forEach(function (r) { stamp(r, r && r[nameKey || 'name']); });
+  else Object.keys(records).forEach(function (k) { stamp(records[k], k); });
+  return records;
+}
+// Where a record comes from ('homebrew' for anything that does not say).
+function contentSourceOf(record) {
+  var s = record && record.source;
+  return CONTENT_SOURCES[s] ? s : 'homebrew';
+}
+function contentSourceLabel(record) { return CONTENT_SOURCES[contentSourceOf(record)].label; }
+function isNonSrdBuiltin(kind, name) { return (NON_SRD_BUILTINS[kind] || []).indexOf(String(name || '')) >= 0; }
+// '2014 rules', '2024 rules' or 'Both rulesets', for a badge.
+function contentEditionLabel(record) {
+  var ed = contentEditionOf(record);
+  return ed === 'shared' ? 'Both rulesets' : ed + ' rules';
+}
+// A record's id with its edition in it, so both versions sit side by side:
+// spell:2014:cure-wounds and spell:2024:cure-wounds.
+function contentSlug(name) {
+  return String(name || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+function contentIdOf(kind, record) {
+  return kind + ':' + contentEditionOf(record) + ':' + contentSlug(record && record.name);
+}
+// The edition a homebrew editor starts a new record at: the table's.
+function defaultContentEdition(state) { return rulesetIdOfState(state); }
+// A record with its edition set from an editor ('2014', '2024' or 'shared').
+function withContentEdition(record, edition) {
+  var ed = normalizeContentEdition(edition);
+  if (!ed) return record;
+  return Object.assign({}, record, { edition: ed });
+}
+// What a picker shows. Everyone sees content for the table's ruleset, content
+// for both, and homebrew (the table wrote it); a character's picker also
+// shows content for the character's own ruleset. `showOther` (the GM's
+// filter) shows everything. What a player may ADD is still held to
+// `contentFitsCharacter` by the host.
+function contentShownFor(view, record) {
+  if (!view || view.showOther) return true;
+  if (contentSourceOf(record) === 'homebrew') return true;
+  var ed = contentEditionOf(record);
+  if (ed === 'shared' || ed === view.table) return true;
+  return !!view.character && ed === view.character;
+}
+// The picker view of a table (and, optionally, one character).
+function contentViewOf(tableId, entity, showOther) {
+  return { table: normalizeRulesetId(tableId) || defaultRulesetId(),
+    character: entity ? characterRulesetOf(entity) : null, showOther: !!showOther };
+}
+// Of several records with one name, the one a table reads: its own edition,
+// then one for both, then the other edition.
+function pickByEdition(records, tableId) {
+  var list = (records || []).filter(Boolean);
+  var want = normalizeRulesetId(tableId) || defaultRulesetId();
+  var rank = function (r) { var ed = contentEditionOf(r); return ed === want ? 0 : ed === 'shared' ? 1 : 2; };
+  var best = null;
+  list.forEach(function (r) { if (!best || rank(r) < rank(best)) best = r; });
+  return best;
+}
+// A record with `edition` written out (from its old `rulesVersion`, or 2014
+// for a record from before either field). `rulesVersion` stays, read as an
+// alias for one release so old saves and spell packs load.
+function contentWithEdition(record) {
+  if (!record || typeof record !== 'object') return record;
+  if (normalizeContentEdition(record.edition)) return record;
+  return Object.assign({}, record, { edition: contentEditionOf(record) });
+}
+// Do two records hold the same edition? (the spell index keeps one per edition)
+function sameContentEdition(a, b) { return contentEditionOf(a) === contentEditionOf(b); }
+
 // ---- The 2014 rules (SRD 5.1) -----------------------------------------------
 var RULESET_2014 = {
   id: '2014',

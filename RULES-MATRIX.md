@@ -1,6 +1,6 @@
 # D&D 5e Rules Traceability Matrix (2014 and 2024)
 
-**Audit date:** v26.103 (ruleset columns: v26.108) · **Suite:** 281 test files, 7793 tests, 0 failures ·
+**Audit date:** v26.103 (ruleset columns: v26.108, content editions: v26.109) · **Suite:** 281 test files, 7793 tests, 0 failures ·
 **Gates:** all 14 pretest checks pass, including build freshness, undefined identifiers, spell schema and 17/17 integration.
 
 Every row records: what is **implemented**, the **source module** (function or
@@ -46,6 +46,20 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 22. Vision | Automated | Shared |
 | 23. Environmental rules | Automated | 2014 until R4 (exhaustion from hazards); travel data later |
 | 24. Magic items | Automated | 2014 records until R12 |
+
+**Content editions (v26.109, CONTRACT 11na).** Every content record carries an edition and a source; pickers list the table's edition, content for both, homebrew and the character's own; the GM has a "Show other edition" filter; the host refuses a player's addition that fits neither the table nor the character. Tests: `content-editions` (also in the shared 2024 run), `rulesets`.
+
+| Content | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) |
+| --- | --- | --- |
+| Classes | 12, SRD 5.1 | none yet (R9, R10) |
+| Subclasses | 12 SRD 5.1; 12 not in either SRD, copied into each character that uses one | none yet (R11) |
+| Species | 9, SRD 5.1 | none yet (R8) |
+| Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | none yet (R8) |
+| Feats | 5, none in SRD 5.1, copied | none yet (R8) |
+| Spells | 52, SRD 5.1 | none yet (spell coverage) |
+| Items, weapons, armour | SRD 5.1; Burrows & Badgers gear fits both | none yet (R7, R12) |
+| Monsters | SRD 5.1; Burrows & Badgers creatures fit both | none yet (R12) |
+| Conditions | SRD 5.1; this app's extra states fit both | 2014 rules until R4 |
 
 ---
 
