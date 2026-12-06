@@ -3,6 +3,31 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.108 - one engine, two rulesets: the plumbing
+
+The first release of the 2014 and 2024 ruleset plan (R1). Nothing changes
+at the table: every table plays the 2014 rules, as before, and the 2024
+rules cannot be chosen yet. Detail in CONTRACT 11mz.
+
+### Added
+- **Rulesets.** `rulesets.js` holds a 2014 and a 2024 ruleset. Exhaustion,
+  surprise, long-rest recovery and the spell edition check now ask the
+  table's ruleset instead of running 2014 rules directly. (11mz)
+- **Settings, Gameplay, Ruleset**: the GM sees the table's ruleset; 2024 is
+  listed and disabled. Players see which rules the table plays. (11mz)
+- **Settings, About and licences**: the SRD 5.1 and SRD 5.2.1 attribution
+  that their Creative Commons licence requires, for everyone. Also in the
+  new `LICENSE-SRD.md` and the README. (11mz)
+- **Characters record the ruleset they were built under**: 2014 for every
+  existing character; a new one takes the table's. Only the GM can change
+  it. (11mz)
+- **A player can add only spells written for the table's ruleset or their
+  character's**; the host refuses others. (11mz)
+- **A build check** fails when code outside `rulesets.js` branches on an
+  edition. It found two such branches; both moved. (11mz)
+- **`npm run test:2024`**: 47 test files for rules both editions share also
+  run under the 2024 ruleset, as part of `npm test`. (11mz)
+
 ## v26.107 - spells as data (schema v3)
 
 The fourth data-driven spell release. Every built-in spell is now a v3

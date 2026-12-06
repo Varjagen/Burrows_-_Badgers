@@ -2750,6 +2750,9 @@
     display: block;
     margin-bottom: 8px;
   }
+  /* v26.108: the licences, folded until asked for (CONTRACT 11mz) */
+  .about-licences > summary { cursor: pointer; display: list-item; margin-bottom: 4px; }
+  .about-licences > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .settings-label-sub {
     font-family: 'Inter', sans-serif;
     color: var(--ink-mute);

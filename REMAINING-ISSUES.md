@@ -1,7 +1,20 @@
-# Remaining issues (v26.107)
+# Remaining issues (v26.108)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
+
+## Rulesets (v26.108)
+
+- **2024 cannot be chosen yet.** The ruleset plumbing is in (CONTRACT 11mz);
+  every 2024 module is still the 2014 one until R4 onwards, and the switch,
+  its warning and the per-character report come in R3.
+- **Only spells carry an edition.** Classes, subclasses, species,
+  backgrounds, feats, items, monsters and conditions get one in R2, which
+  also copies each non-SRD subclass, background and feat a character uses
+  into that character before a later release removes the built-ins and
+  ships them as a pack.
+- **A 2014 spell is refused at a 2024 table** (the v8.82 check, kept in R1).
+  R3 turns the refusal into a flag, as the approved design says.
 
 ## Gameplay
 
