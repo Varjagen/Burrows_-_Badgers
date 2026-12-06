@@ -1,0 +1,14 @@
+{
+  "about": "Test files for rules the 2014 and 2024 rulesets share (audit rows classed none, CONTRACT 11mz). tools/run-shared-2024.js runs each with BNB_TEST_RULESET=2024, so a 2024 module that leaks into a shared rule fails here. A file joins the list only if every rule it tests is the same in both editions.",
+  "files": [
+    "d20-service", "save-auto-fail", "save-paths-agree", "proficiencies", "player-rolls", "initiative-one-source",
+    "death-saves", "stabilize-nonlethal", "hp-pipeline", "hp-invariants", "mitigation", "temp-hp", "dm-hp-edit",
+    "weapon-attacks", "weapon-damage-dice", "attack-grips", "helpless-autocrit", "reach-edge-to-edge", "range-buffer",
+    "opportunity-attack", "bonus-attacks", "dodge-action", "dash-disengage-cunning", "ready-lifecycle",
+    "cover", "cover-blocks-effects", "targeting-cover",
+    "movement", "movement-transaction", "movement-complete", "jumping", "positioning", "terrain-zones",
+    "lighting", "sight-zones", "time-of-day-light",
+    "hit-dice", "pact-magic", "spell-scaling", "spell-attack-rules", "concentration-library",
+    "armor", "magic-items", "item-effects", "item-requirements", "legendary-resistance", "monsters"
+  ]
+}

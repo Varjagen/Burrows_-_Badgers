@@ -13,6 +13,7 @@ Every one of these, **with the folder structure intact**:
 ```
 index.html
 app.compiled.js
+rulesets.js                    <- the 2014 and 2024 rulesets (v26.108)
 spell-schema.js                <- the spell record (v26.107)
 game-data.js
 styles.css

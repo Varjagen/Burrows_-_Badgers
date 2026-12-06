@@ -1,6 +1,6 @@
 {
   "name": "burrows-and-badgers-vtt",
-  "version": "26.107.0",
+  "version": "26.108.0",
   "private": true,
   "description": "Burrows & Badgers - a single-page peer-to-peer D&D 5e virtual tabletop. app.js (JSX) compiles to app.compiled.js, which is what the browser and GitHub Pages serve. Storage keys keep the internal plagues-call.* prefix so saved sessions survive.",
   "scripts": {
@@ -9,8 +9,10 @@
     "serve": "python3 -m http.server 8080",
     "lint:undefined": "node tools/check-undefined.js",
     "verify:build": "node tools/verify-build.js",
-    "pretest": "node tools/check-engines.js && bash build.sh && node tools/verify-build.js && node tools/check-asset-versions.js && node tools/check-dashes.js && node tools/sync-theme-whitelist.js --check && node tools/check-vocabulary.js && node tools/check-design-tokens.js && node tools/check-orphans.js && node tools/check-undefined.js && node tools/check-call-arity.js && node tools/validate-spells.js && node tools/validate-presets.js && node tools/integration-gate.js",
-    "test": "node --test tests/*.test.js",
+    "pretest": "node tools/check-engines.js && bash build.sh && node tools/verify-build.js && node tools/check-asset-versions.js && node tools/check-dashes.js && node tools/sync-theme-whitelist.js --check && node tools/check-vocabulary.js && node tools/check-design-tokens.js && node tools/check-orphans.js && node tools/check-undefined.js && node tools/check-ruleset-branches.js && node tools/check-call-arity.js && node tools/validate-spells.js && node tools/validate-presets.js && node tools/integration-gate.js",
+    "test": "node --test tests/*.test.js && node tools/run-shared-2024.js",
+    "test:2024": "node tools/run-shared-2024.js",
+    "check:rulesets": "node tools/check-ruleset-branches.js",
     "test:security": "node --test tests/security-filter.test.js",
     "validate:spells": "node tools/validate-spells.js",
     "gate": "node tools/integration-gate.js",

@@ -100,6 +100,10 @@ function loadApp() {
   const context = vm.createContext(sandbox);
   const gameData = fs.readFileSync(path.join(ROOT, 'game-data.js'), 'utf8');
   const appBundle = fs.readFileSync(path.join(ROOT, 'app.compiled.js'), 'utf8');
+  // v26.108: the ruleset objects load first; BNB_TEST_RULESET picks the
+  // harness's default ruleset (the shared-rules run sets it to 2024)
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'rulesets.js'), 'utf8'), context, { filename: 'rulesets.js' });
+  vm.runInContext(`RULESET_CONTEXT.fallback = ${JSON.stringify(process.env.BNB_TEST_RULESET || null)};`, context);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'spell-schema.js'), 'utf8'), context, { filename: 'spell-schema.js' });
   vm.runInContext(gameData, context, { filename: 'game-data.js' });
   vm.runInContext(appBundle, context, { filename: 'app.compiled.js' });
@@ -357,7 +361,13 @@ function loadApp() {
     'resetBreath', 'underwaterMovementFor', 'UNDERWATER_MELEE_OK', 'UNDERWATER_RANGED_OK',
     'underwaterAttackRule', 'extremeHeatHazard', 'extremeColdHazard', 'forcedMarchHazard',
     'starvationCheck', 'dehydrationCheck', 'TRAVEL_PACES', 'travelPace', 'travelDistance',
-    'resolveHazardSave', 'applyEnvironmentalDamage', 'exhaustionLevelOf', 'moveBudget'];
+    'resolveHazardSave', 'applyEnvironmentalDamage', 'exhaustionLevelOf', 'moveBudget',
+    // v26.108: the rulesets (CONTRACT 11mz)
+    'RULESETS', 'RULESET_IDS', 'RULESET_CONTEXT', 'SRD_ATTRIBUTIONS', 'rules', 'activeRules', 'withTableRules',
+    'setRenderRuleset', 'rulesetIdOfState', 'normalizeRulesetId', 'contentEditionOf', 'contentFitsCharacter',
+    'characterRulesetOf', 'stampCharacterRuleset', 'tableWithRuleset', 'withoutRulesetFields', 'selectableRulesets',
+    'exhaustionEffects', 'exhaustionEffects2014', 'exhaustionDescription', 'exhaustionDescription2014',
+    'filterPlayerPatch', 'adjudicateIntent', 'makeDefaultState', 'validateSessionImport'];
   // Top-level `const`/`let` in a script do NOT become sandbox globals, so lift
   // any still-missing names out of the bundle's own scope explicitly.
   for (const name of need) {
