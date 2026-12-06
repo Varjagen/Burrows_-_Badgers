@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.108";
+const APP_VERSION = "26.109";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -619,6 +619,7 @@ const CONDITION_RULES = {
     movement: { speedMultiplier: 0.5 },
   },
 };
+stampBuiltinContent('condition', CONDITION_RULES, null, (r) => (r.nonCore || r.terminal) ? 'bnb' : 'dnd'); // v26.109: edition and source (11na)
 // The fourteen core 2014 conditions, in book order. Non-core statuses (On Fire,
 // Blessed, Hidden, ...) remain labels with no entry in CONDITION_RULES, and the
 // services below simply contribute nothing for them.
@@ -711,6 +712,11 @@ function presetWorld(p) {
   if (/^Nightfell/i.test(cat)) return 'nightfell';
   return 'dnd';
 }
+// v26.109: every built-in creature and spell carries its edition and source
+// (CONTRACT 11na). game-data.js loads first, so its records are stamped here.
+if (typeof BUILTIN_TOKEN_PRESETS !== 'undefined') stampBuiltinContent('monster', BUILTIN_TOKEN_PRESETS, 'name', presetWorld);
+if (typeof SRD_FAMILIAR_PRESETS !== 'undefined') stampBuiltinContent('monster', SRD_FAMILIAR_PRESETS, 'name', presetWorld);
+if (typeof STANDARD_SPELLS !== 'undefined') stampBuiltinContent('spell', STANDARD_SPELLS);
 // v8.37: the dice mode in force for a given viewer. 'physical'/'digital' are set
 // table-wide by the DM; 'both' lets each person choose via their own settings.
 function effectivePhysicalDice(table, settings) {
@@ -3048,6 +3054,7 @@ const MAGIC_ITEMS = {
     note: 'Your Strength score becomes the potion\u2019s value for 1 hour.',
   },
 };
+stampBuiltinContent('item', MAGIC_ITEMS); // v26.109: edition and source (11na)
 // Flattened lookup including every variant, so 'Potion of Fire Giant Strength'
 // resolves directly.
 const MAGIC_ITEM_INDEX = (() => {
@@ -3719,6 +3726,7 @@ const BACKGROUND_DEFS = {
     equipment: ['Foraging basket', 'Small knife', 'Common clothes', 'Belt pouch (5 gp)'],
   },
 };
+stampBuiltinContent('background', BACKGROUND_DEFS); // v26.109: edition and source (11na)
 const BACKGROUND_NAMES = Object.keys(BACKGROUND_DEFS);
 // A custom background: the 2014 rule is two skills, two tool/language slots in
 // any combination, a feature and equipment. Supplied on the entity as
@@ -3727,6 +3735,9 @@ const CUSTOM_BACKGROUND_SKILL_COUNT = 2;
 function backgroundDefOf(entity) {
   const name = String(entity?.background || '').trim();
   if (BACKGROUND_DEFS[name]) return { name, custom: false, ...BACKGROUND_DEFS[name] };
+  // v26.109: a built-in that has left the app: the character's own copy (11na)
+  const kept = entity?.contentCopies?.background?.[name];
+  if (kept) return { name, custom: false, ...kept };
   const c = entity?.customBackground;
   if (!c) return null;
   return {
@@ -4386,6 +4397,9 @@ const CLASS_PROGRESSION = {
     },
   },
 };
+// v26.109: edition and source on every class and subclass (11na)
+stampBuiltinContent('class', CLASS_PROGRESSION);
+for (const t of Object.values(CLASS_PROGRESSION)) stampBuiltinContent('subclass', t.subclasses || {});
 const PROGRESSION_CLASSES = Object.keys(CLASS_PROGRESSION);
 
 // --- Feats --------------------------------------------------------------------
@@ -4419,7 +4433,80 @@ const FEATS = {
     choices: [{ id: 'hamAsi', kind: 'abilityBump', pick: 1, from: ['str'] }],
   },
 };
+stampBuiltinContent('feat', FEATS); // v26.109: edition and source (11na)
 const FEAT_NAMES = Object.keys(FEATS);
+// ============================================================================
+// v26.109: COPIES OF THE NON-SRD BUILT-INS A CHARACTER USES (CONTRACT 11na)
+// ============================================================================
+// Twelve subclasses, twelve backgrounds and five feats ship with the app but
+// are in neither SRD. A later release takes them out and ships them as a pack
+// the GM imports. So that no character breaks when they go, each character
+// keeps a copy of every one it uses, in `contentCopies`:
+//   { subclass: { [class]: { [name]: def } }, background: { [name]: def }, feat: { [name]: def } }
+// Made when a session loads (migrateState) and whenever a character changes
+// (the reducer), never overwritten once made. Every lookup reads the built-in
+// first and the copy after, so today nothing changes; the release that takes
+// the built-ins out changes nothing for a character either.
+function subclassDefOf(entity, className, subName) {
+  return CLASS_PROGRESSION[className]?.subclasses?.[subName]
+    || entity?.contentCopies?.subclass?.[className]?.[subName] || null;
+}
+function featDefOf(entity, name) {
+  return FEATS[name] || entity?.contentCopies?.feat?.[name] || null;
+}
+// A stored copy: plain data, with its edition and source written out. A
+// resource whose size is a function of level becomes a level table.
+function contentCopyOf(def) {
+  const out = JSON.parse(JSON.stringify(def, (k, v) => {
+    if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.max === 'function') {
+      const table = [];
+      try { for (let L = 1; L <= 20; L++) table.push(Number(v.max(L, null)) || 0); } catch { return v; }
+      const { max, ...rest } = v;
+      return { ...rest, maxByLevel: table };
+    }
+    return v;
+  }));
+  return { ...out, edition: contentEditionOf(def), source: contentSourceOf(def) };
+}
+function contentNamesUsedBy(entity) {
+  const subs = classEntriesOf(entity).filter(c => c.class && c.subclass).map(c => [c.class, c.subclass]);
+  const feats = Object.values(entity?.asiChoices || {}).map(a => a && a.feat).filter(Boolean);
+  return { subs, background: String(entity?.background || '').trim(), feats };
+}
+function embedContentCopies(entity) {
+  if (!entity || typeof entity !== 'object' || entity.type !== 'PC') return entity;
+  const had = entity.contentCopies || {};
+  const add = { subclass: {}, background: {}, feat: {} };
+  let n = 0;
+  const used = contentNamesUsedBy(entity);
+  for (const [cls, sub] of used.subs) {
+    const def = CLASS_PROGRESSION[cls]?.subclasses?.[sub];
+    if (def && isNonSrdBuiltin('subclass', sub) && !had.subclass?.[cls]?.[sub]) {
+      add.subclass[cls] = { ...(add.subclass[cls] || {}), [sub]: contentCopyOf(def) }; n++;
+    }
+  }
+  const bg = used.background;
+  if (BACKGROUND_DEFS[bg] && isNonSrdBuiltin('background', bg) && !had.background?.[bg]) { add.background[bg] = contentCopyOf(BACKGROUND_DEFS[bg]); n++; }
+  for (const f of used.feats) {
+    if (FEATS[f] && isNonSrdBuiltin('feat', f) && !had.feat?.[f]) { add.feat[f] = contentCopyOf(FEATS[f]); n++; }
+  }
+  if (!n) return entity;
+  const subclass = { ...(had.subclass || {}) };
+  for (const [cls, defs] of Object.entries(add.subclass)) subclass[cls] = { ...(subclass[cls] || {}), ...defs };
+  return { ...entity, contentCopies: { ...had, subclass, background: { ...(had.background || {}), ...add.background },
+    feat: { ...(had.feat || {}), ...add.feat } } };
+}
+// The reducer's pass: every character a step changed keeps its copies.
+function embedContentCopiesInState(prev, next) {
+  if (!next?.entities || next.entities === prev?.entities) return next;
+  let entities = null;
+  for (const [id, e] of Object.entries(next.entities)) {
+    if (!e || e.type !== 'PC' || prev?.entities?.[id] === e) continue;
+    const kept = embedContentCopies(e);
+    if (kept !== e) { entities = entities || { ...next.entities }; entities[id] = kept; }
+  }
+  return entities ? { ...next, entities } : next;
+}
 // Is a feat legal for this character?
 function featPrereqMet(entity, featName) {
   const f = FEATS[featName];
@@ -4458,7 +4545,7 @@ function resolveProgression(entity) {
     for (let L = 1; L <= lvl; L++) for (const f of (table.levels?.[L] || [])) out.features.push({ ...f, level: L });
   };
   collect(cls);
-  const sub = entity?.subclass ? cls.subclasses?.[entity.subclass] : null;
+  const sub = entity?.subclass ? subclassDefOf(entity, entity.class, entity.subclass) : null;
   if (sub) {
     collect(sub);
     Object.assign(out.grants, sub.grants || {});
@@ -4479,9 +4566,13 @@ function resolveProgression(entity) {
     if (f.resource) {
       // v26.20: the entity too, for a pool sized by an ability (Bardic
       // Inspiration: the Charisma modifier) (CONTRACT 11jo)
-      const max = typeof f.resource.max === 'function' ? f.resource.max(lvl, entity) : Number(f.resource.max) || 0;
+      // v26.109: a kept copy holds a level table where the built-in held a function (11na)
+      const max = typeof f.resource.max === 'function' ? f.resource.max(lvl, entity)
+        : Array.isArray(f.resource.maxByLevel) ? Number(f.resource.maxByLevel[lvl - 1]) || 0
+        : Number(f.resource.max) || 0;
       const existing = out.resources.findIndex(r => r.id === f.resource.id);
-      const rec = { ...f.resource, max, from: f.name, featureId: f.id };
+      const { maxByLevel: _byLevel, ...resource } = f.resource;
+      const rec = { ...resource, max, from: f.name, featureId: f.id };
       if (existing >= 0) out.resources[existing] = rec; else out.resources.push(rec);
     }
     for (const c of (f.choices || [])) out.choices.push({ ...c, featureId: f.id, featureName: f.name, level: f.level });
@@ -4501,7 +4592,7 @@ function resolveProgression(entity) {
   const taken = entity?.asiChoices || {};
   for (const L of asiLevels) {
     if (!taken[L]) out.pending.push({ kind: 'asi', level: L, label: 'Ability Score Improvement or Feat' });
-    else if (taken[L].feat) out.feats.push({ name: taken[L].feat, level: L, ...(FEATS[taken[L].feat] || {}) });
+    else if (taken[L].feat) out.feats.push({ name: taken[L].feat, level: L, ...(featDefOf(entity, taken[L].feat) || {}) });
   }
   // per-feature choices not yet made
   const made = entity?.featureChoices || {};
@@ -4783,9 +4874,9 @@ const MULTICLASS_PROFICIENCIES = {
 
 // A subclass may confer spellcasting the base class does not have. Read from
 // CLASS_PROGRESSION so the answer cannot drift from the feature table.
-function subclassCasterKind(className, subclassName) {
+function subclassCasterKind(className, subclassName, entity = null) {
   if (!className || !subclassName) return null;
-  const sub = CLASS_PROGRESSION[className]?.subclasses?.[subclassName];
+  const sub = subclassDefOf(entity, className, subclassName);
   return sub?.grants?.casterProgression || null;
 }
 
@@ -7235,6 +7326,9 @@ const DM_FIELDS = new Set([
   'faction', 'role', 'passiveHiding', 'nimbleEscape', 'rollsInitiative', 'abilities', 'sickness', 'type',
   // v26.108: the ruleset a character is built under is the GM's (CONTRACT 11mz)
   'ruleset',
+  // v26.109: the edition a homebrew stat block is written for, and the copies
+  // of built-in definitions a character keeps; both the GM's (CONTRACT 11na)
+  'edition', 'contentCopies',
   // v26.96: a character typed in from paper; only the GM can clear it (11mn)
   'handEntered',
   // v26.98: the host's HP pulse is stamped by the reducer only (11mp)
@@ -7376,6 +7470,56 @@ function canPlayerWriteField(field, ctx = {}) {
       return deny(cat, 'not permitted');
   }
 }
+// v26.109: what in a player's patch is content written for neither the
+// table's ruleset nor the character's: { field: [names] } (CONTRACT 11na).
+// Only what the patch ADDS is held to it; what the character already has stays.
+function contentMisfitsInPatch(patch, entity, state) {
+  const out = {};
+  const misfit = (field, name, record) => {
+    if (record && !contentFitsCharacter(state, entity, record)) (out[field] = out[field] || []).push(name);
+  };
+  const p = patch || {};
+  if ('class' in p && p.class !== entity.class) misfit('class', p.class, CLASS_PROGRESSION[p.class]);
+  if ('subclass' in p && p.subclass !== entity.subclass) {
+    misfit('subclass', p.subclass, subclassDefOf(entity, ('class' in p ? p.class : entity.class), p.subclass));
+  }
+  if ('classes' in p && Array.isArray(p.classes)) {
+    const before = classEntriesOf(entity);
+    for (const c of p.classes) {
+      if (!c || !c.class) continue;
+      const was = before.find(b => b.class === c.class);
+      if (!was) misfit('classes', c.class, CLASS_PROGRESSION[c.class]);
+      if (c.subclass && (!was || was.subclass !== c.subclass)) misfit('classes', c.subclass, subclassDefOf(entity, c.class, c.subclass));
+    }
+  }
+  if ('race' in p && p.race !== entity.race) misfit('race', p.race, DND_RACES.find(r => r.name === p.race));
+  if ('background' in p && p.background !== entity.background) misfit('background', p.background, BACKGROUND_DEFS[p.background]);
+  if ('customBackground' in p && p.customBackground && declaredEditionOf(p.customBackground)
+    && !sameContentEdition(p.customBackground, entity.customBackground || { edition: characterRulesetOf(entity) })) {
+    misfit('customBackground', p.customBackground.name || 'That background', p.customBackground);
+  }
+  if ('asiChoices' in p && p.asiChoices && typeof p.asiChoices === 'object') {
+    const had = new Set(Object.values(entity.asiChoices || {}).map(a => a && a.feat).filter(Boolean));
+    for (const a of Object.values(p.asiChoices)) if (a && a.feat && !had.has(a.feat)) misfit('asiChoices', a.feat, featDefOf(entity, a.feat));
+  }
+  // gear: a record that names its edition, newly added (or changed to another)
+  for (const field of ['items', 'inventory', 'weapons']) {
+    if (!Array.isArray(p[field])) continue;
+    const before = new Map((Array.isArray(entity[field]) ? entity[field] : []).filter(x => x && x.id).map(x => [x.id, x]));
+    for (const it of p[field]) {
+      if (!it || typeof it !== 'object' || !declaredEditionOf(it)) continue;
+      const was = it.id ? before.get(it.id) : null;
+      if (!was || !sameContentEdition(was, it)) misfit(field, it.name || 'An item', it);
+    }
+  }
+  for (const field of ['armor', 'shield']) {
+    const it = p[field];
+    if (!it || typeof it !== 'object' || !declaredEditionOf(it)) continue;
+    const was = entity[field];
+    if (!was || was.name !== it.name || !sameContentEdition(was, it)) misfit(field, it.name || 'That armour', it);
+  }
+  return out;
+}
 // Filter a patch to what this player may actually write, reporting the rest.
 // The refusals carry their reason, so the host can tell the client WHY rather
 // than dropping fields silently - which is what the old whitelist did.
@@ -7406,6 +7550,15 @@ function filterPlayerPatch(patch, ctx = {}) {
       delete allowed.spellbook;
       refused.push({ field: 'spellbook', ok: false, edition: true,
         reason: `${misfit.map(sp => sp.name || 'A spell').join(', ')} ${misfit.length === 1 ? 'is' : 'are'} written for another ruleset than this table's or this character's.` });
+    }
+  }
+  // v26.109: and so must every other kind of content a player adds: class,
+  // subclass, species, background, feat and gear (CONTRACT 11na)
+  if (ctx.entity && !ctx.isDM) {
+    for (const [field, names] of Object.entries(contentMisfitsInPatch(allowed, ctx.entity, ctx.state || null))) {
+      delete allowed[field];
+      refused.push({ field, ok: false, edition: true,
+        reason: `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} written for another ruleset than this table's or this character's.` });
     }
   }
   if ('spellbook' in allowed && ctx.entity && !ctx.isDM) {
@@ -15628,6 +15781,7 @@ const ITEM_PRESETS = [
   { preset: 'bnb-messenger-crow', name: 'Messenger Crow', list: 'misc', icon: '\u{1f4e6}', slot: 'none', weight: 0, cost: '25 gp', category: 'Mounts', source: 'bnb', world: 'bnb', tags: ['mounts'], note: 'Carries messages between settlements.', effect: emptyEffect() },
   { preset: 'bnb-ant-queen-young', name: 'Ant Queen (Young)', list: 'misc', icon: '\u{1f4e6}', slot: 'none', weight: 0, cost: '200 gp', category: 'Mounts', source: 'bnb', world: 'bnb', tags: ['mounts'], note: 'Extremely valuable Dexter livestock.', effect: emptyEffect() },
 ];
+stampBuiltinContent('item', ITEM_PRESETS, 'name', itemPresetWorld); // v26.109: edition and source (11na)
 // The INSTANCE fields: everything decided when a copy enters an inventory,
 // rather than everything a preset can carry.
 const ITEM_INSTANCE_FIELDS = ['id', 'qty', 'equipped', 'attuned', 'chargesUsed', 'uses'];
@@ -17206,7 +17360,7 @@ function migrateStateCore(raw) {
     entities[id] = migrateSpellZones(entities[id]);        // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]);        // v26.95 (11mm)
     entities[id] = migrateEntitySpellbook(entities[id]);   // v26.107 (11my)
-    entities[id] = stampCharacterRuleset(null, entities[id]); // v26.108 (11mz)
+    entities[id] = embedContentCopies(stampCharacterRuleset(null, entities[id])); // v26.108 (11mz), v26.109 (11na)
     // v9.04: the condition profile is entity-scoped but variant encumbrance is a
     // CAMPAIGN rule, so the rules ride along on the entity. Stamped here and by
     // CAMPAIGN_RULES_SET, so `moveBudget` applies the penalty without every
@@ -17545,7 +17699,8 @@ function reducer(state, action) {
 function reducerStep(state, action) {
   const next = reducerCore(state, action);
   if (next === state) return next;
-  const whispered = whisperSecretLines(state, next);
+  // v26.109: a character that took a non-SRD subclass, background or feat keeps a copy (11na)
+  const whispered = whisperSecretLines(state, (action?.type === 'REPLACE') ? next : embedContentCopiesInState(state, next));
   // a loaded save or a player's copy of the host's broadcast is not a change
   // of hit points: the host's pulse rides in it untouched (11mp)
   return (action?.type === 'HYDRATE' || action?.type === 'REPLACE') ? whispered : stampHpPulses(state, whispered);
@@ -23190,6 +23345,56 @@ function ToastProvider({ children }) {
   );
 }
 const useToast = () => useContext(ToastContext);
+// v26.109: THE PICKERS' EDITION VIEW (CONTRACT 11na). Every picker shows
+// content written for the table's ruleset and content for both; a
+// character's picker also shows content for the character's own ruleset. The
+// GM has a "Show other edition" filter that shows the rest; players do not.
+// The host enforces the same rule on what a player adds (filterPlayerPatch).
+const EditionViewContext = createContext({ isGM: false, showOther: false, setShowOther: null });
+function useContentFilter(entity = null) {
+  const ctx = useContext(EditionViewContext);
+  const view = contentViewOf(activeRules().id, entity, ctx.isGM && ctx.showOther);
+  const show = (record) => contentShownFor(view, record);
+  show.key = `${view.table}|${view.character || ''}|${view.showOther ? 1 : 0}`; // for memo dependencies
+  return show;
+}
+function EditionFilterToggle() {
+  const ctx = useContext(EditionViewContext);
+  if (!ctx.isGM || !ctx.setShowOther) return null;
+  return (
+    <label className="edition-filter" title="Also list content written for the other ruleset">
+      <input type="checkbox" checked={!!ctx.showOther} onChange={(e) => ctx.setShowOther(e.target.checked)} />
+      <span>Show other edition</span>
+    </label>
+  );
+}
+// v26.109: the edition control every homebrew editor has (11na). A new record
+// starts at the table's ruleset; 'Both rulesets' is allowed.
+function editionOptionLabel(ed) { return contentEditionLabel({ edition: ed }); }
+function EditionSelect({ record, onChange, disabled = false, className = '' }) {
+  return (
+    <select className={className} aria-label="Edition" disabled={disabled} value={contentEditionOf(record)}
+      title="Which ruleset this is written for. Pickers list it at a table that uses that ruleset."
+      onChange={(e) => onChange(e.target.value)}>
+      {CONTENT_EDITIONS.map(ed => <option key={ed} value={ed}>{editionOptionLabel(ed)}</option>)}
+    </select>
+  );
+}
+// The names a picker lists: those whose record it shows, and always the one
+// already chosen, so a choice never vanishes from its own control.
+function shownContentNames(names, recordOf, show, current = null) {
+  return (names || []).filter(n => n === current || show(recordOf(n)));
+}
+// "SRD 5.1", "Homebrew", ... and, when it is not the table's, the edition.
+function ContentSourceBadge({ record }) {
+  if (!record) return null;
+  const other = contentEditionOf(record) !== 'shared' && contentEditionOf(record) !== activeRules().id;
+  return (
+    <span className={`content-source${other ? ' other-edition' : ''}`} title={contentEditionLabel(record)}>
+      {contentSourceLabel(record)}{other ? ` \u00b7 ${contentEditionLabel(record)}` : ''}
+    </span>
+  );
+}
 
 // Maps a sync status string to the CSS modifier class used on .conn-dot.
 // Used in both DMInterface and PlayerInterface topbars.
@@ -26767,6 +26972,11 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
     <div className="csheet-block statblock">
       <ReadOnlyNote show={!canEdit} verdict={writeVerdict} />
       <label>Stat block <span className="csheet-hint">- {p.size}, space {p.spaceFt} ft, reach {p.reachFt} ft</span></label>
+      {/* v26.109: the edition this stat block is written for (11na) */}
+      <div className="sb-group">
+        <div className="sb-cap">Edition</div>
+        <div className="sb-row"><EditionSelect className="sb-input" record={entity} disabled={!canEdit} onChange={(v) => set({ edition: v })} /></div>
+      </div>
 
       <div className="sb-group">
         <div className="sb-cap">Size &amp; reach</div>
@@ -27303,6 +27513,8 @@ function presetTags(p) {
 // carousel of big creature cards (one in focus, neighbours peeking), a
 // thumbnail filmstrip, search + filters, and keyboard / arrow navigation.
 function BestiaryMenu({ builtins, custom, onPick, onDelete, onToggleSummonable, summonable, onClose }) {
+  // v26.109: the table's edition and both; the GM may show the other (11na)
+  const showContent = useContentFilter();
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('All');
   const [activeTags, setActiveTags] = useState(() => new Set()); // "dim:value"
@@ -27342,9 +27554,9 @@ function BestiaryMenu({ builtins, custom, onPick, onDelete, onToggleSummonable, 
 
   // tag each preset once
   const tagged = useMemo(() => [
-    ...builtins.map(p => ({ ...p, _source: 'Built-in', _category: p.category || 'Other', _tags: presetTags(p) })),
-    ...custom.map(p => ({ ...p, _source: 'Custom', _category: 'Custom', _tags: presetTags(p) })),
-  ], [builtins, custom]);
+    ...builtins.filter(showContent).map(p => ({ ...p, _source: 'Built-in', _category: p.category || 'Other', _tags: presetTags(p), _sourceLabel: contentSourceLabel(p) })),
+    ...custom.filter(showContent).map(p => ({ ...p, _source: 'Custom', _category: 'Custom', _tags: presetTags(p), _sourceLabel: contentSourceLabel(p) })),
+  ], [builtins, custom, showContent.key]);
 
   // which tags actually exist (to render only meaningful filter chips)
   const availableTags = useMemo(() => {
@@ -27422,6 +27634,7 @@ function BestiaryMenu({ builtins, custom, onPick, onDelete, onToggleSummonable, 
             {categoryOptions.map(c => <option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}
             {custom.length > 0 && <option value="Custom">Custom</option>}
           </select>
+          <EditionFilterToggle />
           <div className="bes-counter">{n === 0 ? '0 / 0' : `${index + 1} / ${n}`}</div>
           <button className="bes-close" onClick={onClose} title="Close (Esc)">✕ Close</button>
         </div>
@@ -30795,14 +31008,14 @@ function casterClassesOf(entity) {
       // v8.99: a third-caster's progression comes from its SUBCLASS (Eldritch
       // Knight, Arcane Trickster). Without this a Fighter/Wizard lost the
       // fighter's contribution entirely.
-      progression: c.progression || subclassCasterKind(c.class, c.subclass) || casterKind(c.class),
+      progression: c.progression || subclassCasterKind(c.class, c.subclass, entity) || casterKind(c.class),
     }));
   }
   return [{
     class: entity?.class,
     level: Math.min(20, Math.max(1, Number(entity?.level) || 1)),
     progression: entity?.casterProgression
-      || subclassCasterKind(entity?.class, entity?.subclass) || casterKind(entity?.class),
+      || subclassCasterKind(entity?.class, entity?.subclass, entity) || casterKind(entity?.class),
   }];
 }
 // Derived max standard slots for a caster: {1..9: n}. A single caster class uses
@@ -31952,6 +32165,7 @@ function migrateSpellV2Fill(legacy, libraryIndex) {
   out.id = legacy.id || uid('spl_');
   out.schemaVersion = 2;
   out.rulesVersion = declaredEditionOf(legacy) || RULESET_DEFAULT_ID;
+  out.edition = contentEditionOf(legacy); // v26.109 (11na)
   out.level = Number.isInteger(legacy.level) ? legacy.level : (Number(legacy.level) || 0);
   // casting time: accept the old string / object form, else default to an action
   out.castingTime = legacy.castingTime && typeof legacy.castingTime === 'object'
@@ -32004,14 +32218,36 @@ function standardSpellIndex() {
   if (!SPELL_LIBRARY_INDEX_CACHE) SPELL_LIBRARY_INDEX_CACHE = spellLibraryIndex(typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []);
   return SPELL_LIBRARY_INDEX_CACHE;
 }
+// v26.109: THE SPELL INDEX BY ID (CONTRACT 11na). A built-in spell's id
+// carries its edition (spell:2014:cure-wounds), so the 2014 and the 2024
+// version of a spell sit side by side. A lookup by name prefers the table's
+// edition, then one for both rulesets, then the other edition. (The name
+// index above is for migrating records from before v8.43, all of them 2014,
+// and the 2014 records come first in the library.)
+let SPELL_ID_INDEX_CACHE = null;
+function standardSpellsById() {
+  if (!SPELL_ID_INDEX_CACHE) {
+    SPELL_ID_INDEX_CACHE = {};
+    for (const s of (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : [])) {
+      if (s && s.name) SPELL_ID_INDEX_CACHE[contentIdOf('spell', s)] = s;
+    }
+  }
+  return SPELL_ID_INDEX_CACHE;
+}
+function librarySpellNamed(name, tableId, library = null) {
+  const key = String(name || '').toLowerCase();
+  const lib = library || (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []);
+  return pickByEdition(lib.filter(s => s && String(s.name || '').toLowerCase() === key), tableId);
+}
 function migrateSpellbook(book) {
   if (!Array.isArray(book) || !book.length) return book;
   let changed = false;
   const next = book.map(sp => {
     if (!sp || typeof sp !== 'object' || Array.isArray(sp)) return sp;
-    if (spellIsV3(sp) && spellRecordConsistent(sp)) return sp;
+    // v26.109: every stored spell names its edition (11na)
+    if (spellIsV3(sp) && spellRecordConsistent(sp)) { const e = contentWithEdition(sp); if (e !== sp) changed = true; return e; }
     if (spellStructureProblems(sp).length) return sp;
-    try { const m = migrateSpell(sp, standardSpellIndex()); if (m !== sp) changed = true; return m; } catch { return sp; }
+    try { const m = contentWithEdition(migrateSpell(sp, standardSpellIndex())); if (m !== sp) changed = true; return m; } catch { return sp; }
   });
   return changed ? next : book;
 }
@@ -33253,6 +33489,7 @@ const DND_RACES = [
   { name: 'Human', speed: 30, size: 'Medium', height: "4'8\"-6'2\"", bonus: 'Versatile - +1 to all scores (or a feat, variant)' },
   { name: 'Tiefling', speed: 30, size: 'Medium', height: "5'0\"-6'2\"", bonus: 'Darkvision, Hellish Resistance (fire), innate magic' },
 ];
+stampBuiltinContent('species', DND_RACES); // v26.109: edition and source (11na)
 // v7.8: per-class level-1 info, transcribed for the class-selection phase.
 const CLASS_INFO = {
   Barbarian: { primary: 'STR', saves: 'STR & CON', skills: 'Choose 2: Animal Handling, Athletics, Intimidation, Nature, Perception, Survival', weapons: 'Simple & Martial', tools: 'None', armor: 'Light & Medium armor, Shields', equipment: 'A: Greataxe, 4 Handaxes, Explorer’s Pack, 15 GP  •  B: 75 GP' },
@@ -33985,6 +34222,7 @@ function migrateEntityProficiencies(e) {
 function rollHitDie(sides) { return 1 + Math.floor(Math.random() * sides); }
 function ClassSelect({ value, onCommit, className }) {
   const v = value || '';
+  const showContent = useContentFilter(); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
@@ -34000,7 +34238,7 @@ function ClassSelect({ value, onCommit, className }) {
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Class -</option>
       {v && !known && <option value={v}>{v}</option>}
-      {DND_CLASSES.map(c => <option key={c} value={c}>{c}</option>)}
+      {shownContentNames(DND_CLASSES, c => CLASS_PROGRESSION[c], showContent, v).map(c => <option key={c} value={c}>{c}</option>)}
       <option value="__other">✎ Other / homebrew…</option>
     </select>
   );
@@ -34010,6 +34248,7 @@ function ClassSelect({ value, onCommit, className }) {
 // homebrew text option. Preserves an existing custom value as its own option.
 function RaceSelect({ value, onCommit, className }) {
   const v = value || '';
+  const showContent = useContentFilter(); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
@@ -34019,7 +34258,7 @@ function RaceSelect({ value, onCommit, className }) {
       </div>
     );
   }
-  const names = DND_RACES.map(r => r.name);
+  const names = DND_RACES.filter(r => r.name === v || showContent(r)).map(r => r.name);
   const known = names.includes(v);
   return (
     <select className={`class-select ${className || ''}`} value={v}
@@ -34490,6 +34729,7 @@ const WEAPON_PRESETS = [
   { name: 'Net',            category: 'martial-ranged', hands: 1, ranged: true, cost: '1 gp', weight: 3, props: ['special', 'thrown'],
     atk: { name: 'Cast',   range: 5,   dmg: [[0, 0, 0, 'Bludgeoning']] } },
 ];
+stampBuiltinContent('item', WEAPON_PRESETS); // v26.109: edition and source (11na)
 // v9.95: a weapon's reference card, and the extra attack modes its properties
 // earn it. Pure, because the suite has no browser and this is the part that has
 // to be RIGHT - the JSX below just prints what these return.
@@ -34690,6 +34930,7 @@ const ARMOR_PRESETS = [
   { name: 'Splint',          category: 'heavy',  baseAc: 17, dexCap: 0,  stealthDis: true,  strReq: 15 },
   { name: 'Plate',           category: 'heavy',  baseAc: 18, dexCap: 0,  stealthDis: true,  strReq: 15 },
 ];
+stampBuiltinContent('item', ARMOR_PRESETS); // v26.109: edition and source (11na)
 const SHIELD_PRESETS = [
   { name: 'Shield',       acBonus: 2, stealthDis: false, strReq: 0,  hands: 1 },
   { name: 'Tower Shield', acBonus: 3, stealthDis: true,  strReq: 13, hands: 1 },
@@ -35131,7 +35372,7 @@ function migrateSpellZones(e) {
   let changed = false;
   const next = book.map(sp => {
     if (!sp || typeof sp !== 'object' || 'zone' in sp) return sp;
-    const l = lib.find(x => x?.zone && String(x.name).toLowerCase() === String(sp.name || '').toLowerCase());
+    const l = lib.find(x => x?.zone && String(x.name).toLowerCase() === String(sp.name || '').toLowerCase() && sameContentEdition(x, sp));
     if (!l) return sp;
     changed = true;
     return { ...sp, zone: { ...l.zone } };
@@ -35161,7 +35402,7 @@ function migrateSpellAreas(e) {
     const a = sp?.area;
     if (!fix || !a || a.shape !== fix.was.shape || Number(a.size) !== fix.was.size
       || 'width' in a || 'height' in a || 'anchor' in a) return sp;
-    const l = lib.find(x => String(x?.name || '').toLowerCase() === key);
+    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
     if (!l?.area) return sp;
     changed = true;
     const { shape, size, width, height, anchor } = l.area;
@@ -35718,7 +35959,8 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
   };
   const patch = (id, p) => setSpells(spells.map(s => s.id === id ? { ...s, ...p } : s));
   const patchSub = (id, key, p) => setSpells(spells.map(s => s.id === id ? { ...s, [key]: { ...s[key], ...p } } : s));
-  const add = () => { const s = newSpell(); s.effect.dc = dc; if (setSpells([...spells, s])) setOpenId(s.id); };
+  // v26.109: a new spell is written for the table's ruleset (11na)
+  const add = () => { const s = newSpell(); s.effect.dc = dc; s.edition = activeRules().id; if (setSpells([...spells, s])) setOpenId(s.id); };
   const [showLibrary, setShowLibrary] = useState(false); // v8.43: browse standard spells
   const addFromLibrary = (lib) => {
     const s = spellFromLibrary(lib);
@@ -35945,6 +36187,7 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
                 <div className="spell-row">
                   <label>Level<select value={s.level} onChange={e => patch(s.id, { level: Number(e.target.value) })}>{SPELL_LEVELS.map((l, i) => <option key={i} value={i}>{l}</option>)}</select></label>
                   <label>School<select value={s.school || 'Evocation'} onChange={e => patch(s.id, { school: e.target.value })}>{SPELL_SCHOOLS.map(sc => <option key={sc} value={sc}>{sc}</option>)}</select></label>
+                  <label>Edition<EditionSelect record={s} onChange={(v) => patch(s.id, { edition: v })} /></label>
                 </div>
                 <div className="spell-row">
                   <label title="What this costs on your turn. Drives the action economy: a bonus-action spell spends your bonus action, and a reaction spell waits for its trigger.">Casting time
@@ -36114,7 +36357,7 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
           <button className="btn sm" onClick={add}>+ Build custom spell</button>
         </div>
       )}
-      {showLibrary && <SpellLibraryModal known={spells} worlds={worlds ?? castState?.table?.worlds ?? null}
+      {showLibrary && <SpellLibraryModal known={spells} worlds={worlds ?? castState?.table?.worlds ?? null} entity={entity}
         onAdd={addFromLibrary} onClose={() => setShowLibrary(false)}
         onImport={(list) => { if (setSpells([...spells, ...list]) && typeof toast === 'function') toast(`Imported ${list.length} spell${list.length === 1 ? '' : 's'}`, 'success'); }} />}
     </div>
@@ -36143,7 +36386,8 @@ function spellPackImport(data, known = []) {
     const key = String(raw.name).trim().toLowerCase();
     if (have.has(key)) { skipped.push(String(raw.name).trim()); continue; }
     have.add(key);
-    spells.push(spellFromLibrary(raw));
+    // v26.109: an imported spell names its edition, as a stored one does (11na)
+    spells.push(contentWithEdition(spellFromLibrary(raw)));
   }
   return { ok: true, reason: '', spells, refused, skipped };
 }
@@ -36156,8 +36400,10 @@ function spellPackSummary(res) {
 }
 // v8.43: browse the standard spell library and add a spell to the spellbook
 // instead of building it from scratch. Searchable + level-filtered.
-function SpellLibraryModal({ known, onAdd, onClose, worlds = null, onImport = null }) {
+function SpellLibraryModal({ known, onAdd, onClose, worlds = null, onImport = null, entity = null }) {
   useEscClose(onClose);
+  // v26.109: the table's edition, both, and the character's own (11na)
+  const showContent = useContentFilter(entity);
   const [q, setQ] = useState('');
   // v26.107: Import spells (CONTRACT 11my)
   const packRef = useRef(null);
@@ -36191,7 +36437,7 @@ function SpellLibraryModal({ known, onAdd, onClose, worlds = null, onImport = nu
   // v10.5: the table's enabled worlds gate the catalogue BEFORE search and
   // facets, so no query can reach a world the GM has switched off.
   const lib = spellsForWorlds(
-    (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []), worlds);
+    (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []), worlds).filter(showContent);
   const knownNames = new Set((known || []).map(s => (s.name || '').toLowerCase()));
   const filtered = filterCatalog(lib, { query: q, facets,
     defs: SPELL_FACET_DEFS, textOf: spellSearchText });
@@ -36217,6 +36463,7 @@ function SpellLibraryModal({ known, onAdd, onClose, worlds = null, onImport = nu
     <Modal label="Spell library" onClose={() => onClose()}>
       <div className="modal slide-up spell-lib-modal">
         <div className="float-panel-header"><span>📖 Spell library</span><button className="icon-btn" aria-label="Close" onClick={onClose}>✕</button></div>
+        <EditionFilterToggle />
         {onImport && (
           <div className="spell-lib-import">
             <button type="button" className="btn sm" onClick={() => packRef.current && packRef.current.click()}
@@ -36245,21 +36492,23 @@ function SpellLibraryModal({ known, onAdd, onClose, worlds = null, onImport = nu
               <div className="spell-lib-lvl">{l === 0 ? 'Cantrips' : `Level ${l}`}</div>
               {byLevel[l].map(s => {
                 const have = knownNames.has(s.name.toLowerCase());
-                const open = expanded.has(s.name);
+                // v26.109: keyed by id, so two editions of a spell sit side by side
+                const sid = contentIdOf('spell', s);
+                const open = expanded.has(sid);
                 const card = open ? spellReferenceCard(s) : null;
                 return (
-                  <div key={s.name} className={`spell-lib-row ${open ? 'is-open' : ''}`}>
+                  <div key={sid} className={`spell-lib-row ${open ? 'is-open' : ''}`}>
                     <div className="spell-lib-line">
                       {/* v9.87: the name is the disclosure. The row used to carry
                           the description in a `title` tooltip, which does not
                           exist on a touchscreen - on a phone there was no way to
                           read a spell at all before adding it. */}
                       <button type="button" className="spell-lib-info" aria-expanded={open}
-                        onClick={() => toggle(s.name)}
+                        onClick={() => toggle(sid)}
                         title={open ? 'Hide the details' : 'Show the full spell'}>
                         <span className="spell-lib-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
                         <span className="spell-lib-text">
-                          <span className="spell-lib-name">{s.name} <span className="spell-lib-school">{s.school}</span></span>
+                          <span className="spell-lib-name">{s.name} <span className="spell-lib-school">{s.school}</span> <ContentSourceBadge record={s} /></span>
                           <span className="spell-lib-summ">{summ(s)}</span>
                         </span>
                       </button>
@@ -36371,6 +36620,7 @@ function HitDiceManager({ entity, canEdit, onField, onSpendHitDie = null }) {
 // next level grants. Nothing here restates a class's contents - it renders the
 // table.
 function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp = null }) {
+  const showContent = useContentFilter(entity); // v26.109 (11na)
   if (!entity || entity.type !== 'PC') return null;
   // v9.00: the panel is multiclass-aware. Each class is levelled independently;
   // the character level, proficiency bonus and cantrip scaling come from the
@@ -36519,7 +36769,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
                 ...(p.class === entries[0]?.class ? { subclass: e.target.value } : {}),
               })}>
               <option value="">- choose -</option>
-              {p.from.map(s => <option key={s} value={s}>{s}</option>)}
+              {shownContentNames(p.from, n => CLASS_PROGRESSION[p.class]?.subclasses?.[n], showContent).map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
         );
@@ -36538,7 +36788,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
               <select className="bg-select sm" disabled={!canEdit} value=""
                 onChange={(e) => e.target.value && takeAsi(p.level, { feat: e.target.value })}>
                 <option value="">- choose a feat -</option>
-                {FEAT_NAMES.map(f => {
+                {shownContentNames(FEAT_NAMES, n => FEATS[n], showContent).map(f => {
                   const ok = featPrereqMet(entity, f);
                   return <option key={f} value={f} disabled={!ok.ok}>{f}{ok.ok ? '' : ` (${ok.reason})`}</option>;
                 })}
@@ -36613,6 +36863,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
   );
 }
 function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
+  const showContent = useContentFilter(entity); // v26.109 (11na)
   if (!entity) return null;
   const set = (patch) => canEdit && onField(patch);
   const res = resolveProficiencies(entity);
@@ -36620,7 +36871,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
   const isCustom = String(entity.background || '') === 'Custom';
   // every tool choice the background offers that has not been made yet
   const toolSlots = [];
-  for (const c of (BACKGROUND_DEFS[entity.background]?.toolChoices || [])) {
+  for (const c of (backgroundDefOf(entity)?.toolChoices || [])) {
     for (let i = 0; i < (Number(c.pick) || 1); i++) toolSlots.push(c.from || []);
   }
   const chosenTools = entity.backgroundToolChoices || [];
@@ -36650,13 +36901,17 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
         <select className="bg-select" value={entity.background || ''} disabled={!canEdit}
           onChange={(e) => set({ background: e.target.value })}>
           <option value="">- none -</option>
-          {BACKGROUND_NAMES.map(n => <option key={n} value={n}>{n}</option>)}
+          {shownContentNames(BACKGROUND_NAMES, n => BACKGROUND_DEFS[n], showContent, entity.background).map(n => <option key={n} value={n}>{n}</option>)}
           <option value="Custom">Custom…</option>
         </select>
+        {BACKGROUND_DEFS[entity.background] && <ContentSourceBadge record={BACKGROUND_DEFS[entity.background]} />}
+        <EditionFilterToggle />
       </div>
 
       {isCustom && (
         <div className="bg-custom">
+          <EditionSelect record={entity.customBackground || { edition: characterRulesetOf(entity) }} disabled={!canEdit}
+            onChange={(v) => set({ customBackground: { ...(entity.customBackground || {}), edition: v } })} />
           <input className="bg-custom-name" placeholder="Background name" disabled={!canEdit}
             value={entity.customBackground?.name || ''}
             onChange={(e) => set({ customBackground: { ...(entity.customBackground || {}), name: e.target.value } })} />
@@ -36824,6 +37079,7 @@ function ProficiencyManager({ entity, canEdit, onField, writeVerdict = null }) {
   );
 }
 function ArmorManager({ entity, canEdit, onField, writeVerdict = null }) {
+  const showContent = useContentFilter(entity); // v26.109 (11na)
   const armor = entity?.armor || null;
   const shield = entity?.shield || null;
   const profs = armorProfsFor(entity);
@@ -36930,7 +37186,7 @@ function ArmorManager({ entity, canEdit, onField, writeVerdict = null }) {
           <option value="">- Unarmoured (10 + Dex) -</option>
           {['light', 'medium', 'heavy'].map(cat => (
             <optgroup key={cat} label={`${cat[0].toUpperCase() + cat.slice(1)}${profs[cat] ? '' : ' (not proficient)'}`}>
-              {ARMOR_PRESETS.filter(a => a.category === cat).map(a => (
+              {ARMOR_PRESETS.filter(a => a.category === cat && (a.name === armor?.name || showContent(a))).map(a => (
                 <option key={a.name} value={a.name} title={profs[cat] ? undefined : `Not proficient with ${cat} armour - you may still wear it, with penalties`}>
                   {a.name} - AC {a.baseAc}{a.dexCap > 0 ? `+Dex${a.dexCap < 90 ? ` (max ${a.dexCap})` : ''}` : ''}{a.strReq ? `, STR ${a.strReq}` : ''}{a.stealthDis ? ', stealth ▼' : ''}
                 </option>
@@ -37035,6 +37291,7 @@ function LanguagePicker({ value, onChange, worlds = null }) {
 function InventoryManager({ entity, canEdit, onField, onPlace, worlds = null,
   onHpAdjust = null, onToggleCondition = null, onActivateItem = null,
   onAttuneItem = null }) {
+  const showContent = useContentFilter(entity); // v26.109 (11na)
   const items = entity.items || [];
   const [tab, setTab] = useState('equipment');
   const [preset, setPreset] = useState('');
@@ -37044,7 +37301,7 @@ function InventoryManager({ entity, canEdit, onField, onPlace, worlds = null,
   const patchEffect = (id, ep) => setItems(items.map(i => i.id === id ? { ...i, effect: { ...(i.effect || emptyEffect()), ...ep } } : i));
   const remove = (id) => setItems(items.filter(i => i.id !== id));
   const listItems = items.filter(i => (i.list || 'misc') === tab);
-  const listPresets = ITEM_PRESETS.filter(p => p.list === tab);
+  const listPresets = ITEM_PRESETS.filter(p => p.list === tab && showContent(p));
   const [showLibrary, setShowLibrary] = useState(false);
   // ids created blank in this session, so Cancel can undo the creation
   const [newIds, setNewIds] = useState(() => new Set());
@@ -37380,7 +37637,7 @@ function InventoryManager({ entity, canEdit, onField, onPlace, worlds = null,
         </>
       )}
       {showLibrary && (
-        <ItemLibraryModal known={items} worlds={worlds}
+        <ItemLibraryModal known={items} worlds={worlds} entity={entity}
           onAdd={addFromLibrary} onClose={() => setShowLibrary(false)} />
       )}
       {canEdit && editId && (() => {
@@ -37459,9 +37716,10 @@ function matchesFacets(entry, defs, selected) {
   }
   return true;
 }
-function filterCatalog(items, { query, facets, defs, textOf }) {
+function filterCatalog(items, { query, facets, defs, textOf, show = null }) {
   const parsed = parseSearchQuery(query);
-  return (items || []).filter(it =>
+  // v26.109: `show` is the picker's edition gate, applied first, like the worlds (11na)
+  return (items || []).filter(it => (!show || show(it)) &&
     matchesFacets(it, defs, facets) && matchesSearchQuery(textOf ? textOf(it) : '', parsed));
 }
 // Which facets are actually narrowing anything - for the "clear" chips.
@@ -37691,7 +37949,7 @@ function bnbWeaponPresets() {
     // never shows two rows called "Bite" that quietly differ.
     const label = nameCount.get(e.name) > 1 ? `${e.name} (${e.count}d${e.sides})` : e.name;
     out.push({
-      name: label, world: 'bnb', category: 'bnb-natural', hands: 0,
+      name: label, world: 'bnb', category: 'bnb-natural', hands: 0, edition: 'shared', source: 'bnb',
       natural: true, ranged: e.range >= 20,
       props: ['natural'], creatures: e.from.slice().sort(),
       // The source damage carries the CREATURE'S ability modifier (44 of the
@@ -37924,6 +38182,7 @@ function ItemBuilder({ item, entity, onSave, onCancel, isNew = false }) {
               {field('Quantity', num(draft.qty ?? 1, v => set({ qty: Math.max(0, v) }), { min: 0 }))}
               {field('Weight (lb)', num(draft.weight ?? 0, v => set({ weight: Math.max(0, v) }), { min: 0, step: '0.1' }))}
               {field('Cost', <input type="text" value={draft.cost || ''} onChange={e => set({ cost: e.target.value })} />)}
+              {field('Edition', <EditionSelect record={draft} onChange={(v) => set({ edition: v })} />)}
             </div>
             {field('Description', <textarea rows="2" value={draft.note || ''} onChange={e => set({ note: e.target.value })} />)}
           </section>
@@ -38369,8 +38628,9 @@ function itemPresetsForWorlds(worlds) {
   return ITEM_PRESETS.filter(p => p.preset !== 'custom' && on.has(itemPresetWorld(p)));
 }
 
-function ItemLibraryModal({ known, onAdd, onClose, worlds = null }) {
+function ItemLibraryModal({ known, onAdd, onClose, worlds = null, entity = null }) {
   useEscClose(onClose);
+  const showContent = useContentFilter(entity); // v26.109 (11na)
   const [q, setQ] = useState('');
   const [facets, setFacets] = useState({});
   const [expanded, setExpanded] = useState(() => new Set());
@@ -38387,7 +38647,7 @@ function ItemLibraryModal({ known, onAdd, onClose, worlds = null }) {
   });
   const carried = new Map((known || []).filter(i => i && i.preset)
     .map(i => [i.preset, (Number(i.qty) || 1)]));
-  const catalogue = itemPresetsForWorlds(worlds);
+  const catalogue = itemPresetsForWorlds(worlds).filter(showContent);
   // v13.2: search and the secondary facets apply first; the side menu narrows
   // what is left. Counts come from THAT set, so a category's number is what the
   // reader gets if they click it - not the catalogue total, which would promise
@@ -38450,6 +38710,7 @@ function ItemLibraryModal({ known, onAdd, onClose, worlds = null }) {
             ))}
           </nav>
           <div className="item-lib-main">
+        <EditionFilterToggle />
         <CatalogFilterBar defs={ITEM_FACET_DEFS} facets={facets} onFacets={setFacets}
           query={q} onQuery={setQ} count={list.length} total={catalogue.length} autoFocus
           items={catalogue}
@@ -38543,6 +38804,7 @@ function ItemLibraryModal({ known, onAdd, onClose, worlds = null }) {
 // flat `<select>` of 19 names: no grouping, no properties, no way to compare a
 // longsword with a battleaxe without adding both and reading their dice.
 function WeaponLibraryModal({ known, entity, onAdd, onClose, worlds = null }) {
+  const showContent = useContentFilter(entity); // v26.109 (11na)
   useEscClose(onClose);
   const [q, setQ] = useState('');
   // v9.96: facets replace the single group dropdown
@@ -38558,7 +38820,7 @@ function WeaponLibraryModal({ known, entity, onAdd, onClose, worlds = null }) {
   // table with B&B switched off should not be offered a beak by any route,
   // including a search that happens to match one.
   const catalogue = weaponPresetsForWorlds(worlds);
-  const list = filterCatalog(catalogue, { query: q, facets,
+  const list = filterCatalog(catalogue, { query: q, facets, show: showContent,
     defs: WEAPON_FACET_DEFS, textOf: weaponSearchText });
   const groups = WEAPON_GROUPS.filter(g => list.some(p => p.category === g.key));
 
@@ -38571,8 +38833,9 @@ function WeaponLibraryModal({ known, entity, onAdd, onClose, worlds = null }) {
           <span>&#9876;&#65039; Armoury</span>
           <button className="icon-btn" aria-label="Close" onClick={onClose}>&#10005;</button>
         </div>
+        <EditionFilterToggle />
         <CatalogFilterBar defs={WEAPON_FACET_DEFS} facets={facets} onFacets={setFacets}
-          query={q} onQuery={setQ} count={list.length} total={catalogue.length} autoFocus items={catalogue}
+          query={q} onQuery={setQ} count={list.length} total={catalogue.filter(showContent).length} autoFocus items={catalogue.filter(showContent)}
           placeholder={'Search weapons - try "finesse piercing" or -heavy'} />
         <div className="wpn-lib-body">
           {groups.length === 0 && (
@@ -40531,6 +40794,8 @@ const BACKGROUNDS = [
 
 function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, statPool = null, worlds = null,
   review = null, onWithdrawReview = () => {} }) {
+  // v26.109: the builder offers the table's edition and both (11na)
+  const showBuilderContent = useContentFilter();
   const saved = useRef(loadCreation()).current || {};
   // v26.96: 'rolled' (the DM's dice) or 'manual' (the player types the final
   // numbers from paper; the GM reviews the whole sheet first). (CONTRACT 11mn)
@@ -40731,7 +40996,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
             <select aria-label="Class" className="class-select" value={cls} disabled={classLocked}
               onChange={e => setCls(e.target.value)}>
               <option value="">- Choose a class -</option>
-              {DND_CLASSES.map(c => <option key={c} value={c}>{c}</option>)}
+              {shownContentNames(DND_CLASSES, c => CLASS_PROGRESSION[c], showBuilderContent, cls).map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
           {cls && CLASS_INFO[cls] && (
@@ -40923,7 +41188,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
         <div className="cc-body">
           <div className="cc-sub">Choose a background. It grants an ability boost you assign yourself.</div>
           <div className="cc-bg-grid">
-            {BACKGROUNDS.map(bg => (
+            {BACKGROUNDS.filter(bg => bg.name === background || showBuilderContent(BACKGROUND_DEFS[bg.name])).map(bg => (
               <button key={bg.name} type="button"
                 className={`cc-bg-card ${background === bg.name ? 'on' : ''}`}
                 onClick={() => setBackground(bg.name)}>
@@ -51425,6 +51690,10 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
   const [state, dispatch] = useReducer(reducer, null, () => makeDefaultState());
   // v26.108: the render root draws under its table's ruleset (CONTRACT 11mz)
   setRenderRuleset(state);
+  // v26.109: the GM's "Show other edition" filter, read by every picker (11na)
+  const [showOtherEdition, setShowOtherEdition] = useState(false);
+  const editionView = useMemo(() => ({ isGM: auth.mode === 'dm', showOther: showOtherEdition, setShowOther: setShowOtherEdition }),
+    [auth.mode, showOtherEdition]);
   const [hydrated, setHydrated] = useState(false);
   const [awaitingApproval, setAwaitingApproval] = useState(false); // v8.9: held pending DM admit
   // v8.37: surface the table's default theme to the root so a player with no
@@ -53276,6 +53545,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
     return (
       /* v17.0: each interface has its own boundary, so a crash in one does
          not have to take the topbar and the toasts with it. */
+      <EditionViewContext.Provider value={editionView}>
       <ErrorBoundary label="dm">
         <DMInterface
         state={state}
@@ -53321,6 +53591,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         }}
       />
       </ErrorBoundary>
+      </EditionViewContext.Provider>
     );
   }
 
@@ -53342,6 +53613,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
          not have to take the topbar and the toasts with it.
          v26.88: in braces. Written bare here, between JSX children, it was
          TEXT, and every player saw it across the top of the screen. (11me) */}
+      <EditionViewContext.Provider value={editionView}>
       <ErrorBoundary label="player">
         <PlayerInterface
         state={state}
@@ -53361,6 +53633,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         onCloseSettings={onCloseSettings}
       />
       </ErrorBoundary>
+      </EditionViewContext.Provider>
     </>
   );
 }

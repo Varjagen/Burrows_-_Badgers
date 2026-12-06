@@ -308,6 +308,117 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11na. Edition and source on every content record (v26.109)
+
+R2 of the ruleset plan. No behaviour changes at a 2014 table: every
+built-in is a 2014 record or one for both rulesets, so every picker lists
+what it listed before (a test walks every built-in through the picker rule
+at 2014). No existing test file was edited.
+
+**The catalogue (rulesets.js).** `CONTENT_KINDS` names the nine kinds:
+class, subclass, species, background, feat, spell, item, monster,
+condition. A record's `edition` is '2014', '2024' or 'shared' (fits both);
+`contentEditionOf` reads it (then the old `rulesVersion`, then 2014).
+Its `source` is one of `CONTENT_SOURCES`: 'srd-5.1', 'srd-5.2.1', 'bnb'
+(this setting's own), 'non-srd' (a built-in in neither SRD) or 'homebrew'
+(anything that names none). `NON_SRD_BUILTINS` lists, from the Phase 0
+audit, the 12 subclasses (Eldritch Knight, Arcane Trickster, Totem Warrior,
+Way of Shadow, College of Valor, War Domain, Circle of the Moon, Oath of
+Vengeance, Beast Master, Wild Magic, The Archfey, School of Abjuration),
+the 12 backgrounds from the 2014 PHB (Charlatan, Criminal, Entertainer,
+Folk Hero, Guild Artisan, Hermit, Noble, Outlander, Sage, Sailor, Soldier,
+Urchin) and the 5 feats (Observant, Alert, Tough, Heavily Armored, Heavy
+Armor Master; none is in SRD 5.1. The approval named 4; the audit table
+lists 5, and all 5 are treated alike). `BNB_BUILTINS` lists the 7 setting
+backgrounds (Outlaw, Wanderer, Artisan, Scholar, Healer, Guardian,
+Forager): they keep the 2014 background shape, so they are 2014 records
+with source 'bnb'. A Burrows & Badgers creature, item or weapon is
+'shared'. Everything else built in is SRD 5.1, 2014.
+
+**Stamping.** `stampBuiltinContent(kind, records, nameKey, worldOf)` runs
+once at load beside each table: CONDITION_RULES, MAGIC_ITEMS,
+BACKGROUND_DEFS, CLASS_PROGRESSION and each class's subclasses, FEATS,
+DND_RACES, ITEM_PRESETS, WEAPON_PRESETS, ARMOR_PRESETS, and (from
+game-data.js) BUILTIN_TOKEN_PRESETS, SRD_FAMILIAR_PRESETS and
+STANDARD_SPELLS. The generated Burrows & Badgers weapons are written
+'shared'/'bnb'. On a built-in the two fields are NON-ENUMERABLE: every
+lookup reads them, but a built-in keeps its shape, so `{ ...def }`, the
+spellbook copy `spellFromLibrary` makes, every snapshot test and the
+condition clause scan are unchanged. A copy that must keep them writes
+them out (`contentWithEdition`, `contentCopyOf`).
+
+**Spells.** `edition` joins `SPELL_META_KEYS`. `migrateSpellbook` (run by
+migrateState and on every spellbook a reducer step writes) writes `edition`
+on every stored spell from its `rulesVersion`; a spell with neither is
+2014. `rulesVersion` is kept and read as an alias for one release.
+`migrateSpellV2Fill` writes both; `spellPackImport` writes `edition` on an
+imported spell. `standardSpellsById()` keys the library by
+`contentIdOf('spell', s)` (`spell:2014:fog-cloud`), so a 2014 and a 2024
+record of one spell sit side by side; `librarySpellNamed(name, table)`
+picks the table's edition, then 'shared', then the other
+(`pickByEdition`). `migrateSpellZones` and `migrateSpellAreas`, which
+correct 2014 library spells by name, now match the same edition only.
+The name index used to migrate pre-v8.43 records is unchanged (all of
+those are 2014, and the 2014 records come first in the library).
+
+**Pickers.** `contentShownFor(view, record)`: a picker lists a record if
+it is for the table's ruleset, for both, homebrew (the table wrote it), or
+for the character's own ruleset when the picker belongs to a character;
+`view.showOther` (the GM's filter) lists everything. Components read the
+view with `useContentFilter(entity)`, which takes the table's ruleset from
+the render root and the filter from `EditionViewContext`, provided by the
+session root (`isGM` from the DM session; the player session's
+`setShowOther` is never offered). `EditionFilterToggle` ("Show other
+edition") renders for the GM only. Wired into: SpellLibraryModal (rows
+keyed by id now), BestiaryMenu, ItemLibraryModal, WeaponLibraryModal
+(through a new `show` option on `filterCatalog`, applied before search,
+like the worlds), InventoryManager, ArmorManager, ClassSelect, RaceSelect,
+NewCharacterBuilder (class and background cards), BackgroundSelector and
+LevelUpPanel (subclass and feat choices). A picker always keeps the value
+already chosen. `ContentSourceBadge` shows a record's source on the spell
+library rows and the background picker, and its edition when that is not
+the table's.
+
+**Homebrew editors.** `EditionSelect` (2014 rules, 2024 rules, Both
+rulesets) in the spell editor, StatblockEditor (writes the entity's
+`edition`), ItemBuilder and the custom background. A new homebrew spell
+starts at the table's ruleset. `edition` on a creature is a DM field.
+
+**Copies of the non-SRD built-ins.** `embedContentCopies(entity)` copies
+each non-SRD subclass (per class), background and feat (from
+`asiChoices`) a character uses into `entity.contentCopies` ({ subclass:
+{ [class]: { [name]: def } }, background, feat }), with `edition` and
+`source` written out. `contentCopyOf` makes it plain data: a resource whose
+`max` is a function (War Priest) becomes `maxByLevel`, which
+`resolveProgression` reads. It runs in migrateState for every character
+and in `reducerStep` for every character a step changed (not on a player's
+REPLACE); an existing copy is never overwritten. Lookups read the built-in
+first and the copy after: `subclassDefOf` (resolveProgression,
+subclassCasterKind), `featDefOf` (feats taken), `backgroundDefOf`. A test
+deletes War Domain, Sage and Alert from the built-in tables and shows the
+character's progression, resources, background, feats, proficiencies and
+caster classes read the same. `contentCopies` is a DM field (no player
+writes it) and is sent to the player, whose sheet needs it.
+Nothing is deleted in this release; the release that removes the
+built-ins and ships the pack waits on the GM's answer.
+
+**The host.** `contentMisfitsInPatch(patch, entity, state)` holds what a
+player's patch ADDS to `contentFitsCharacter`, for: class, subclass, the
+classes list (new classes and subclasses), race, background, a custom
+background whose edition changed, feats newly taken in `asiChoices`, and
+gear (items, inventory, weapons, armour, shield) that names an edition.
+`filterPlayerPatch` refuses each such field with `edition: true` and the
+reason; what the character already has stays; the GM is never filtered.
+A change that needs GM approval (subclass under the default permissions)
+is refused for that reason first, and the GM's approval is the GM's call.
+
+**Tests.** `tests/content-editions.test.js` (27), also in the shared 2024
+run (now 48 files). Mutation checks, each failing the file: the spell
+library's filter removed; the host check off; `embedContentCopies` a
+no-op; the background fallback removed; the spellbook edition fill
+removed; homebrew no longer always listed; the reducer's copy pass
+removed; `featDefOf` reading only the built-ins.
+
 ## 11mz. One engine, two rulesets: the plumbing (v26.108)
 
 R1 of the ruleset plan (Phase 0 design approved 2026-12-06). No behaviour

@@ -3,6 +3,39 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.109 - edition and source on every content record
+
+The second release of the 2014 and 2024 ruleset plan (R2). Nothing changes
+at a 2014 table: every built-in is a 2014 record or one for both rulesets,
+so every picker lists what it listed before. Detail in CONTRACT 11na.
+
+### Added
+- **Edition and source on every record.** Classes, subclasses, species,
+  backgrounds, feats, spells, items, monsters and conditions say which
+  ruleset they are written for (2014, 2024 or both) and where they come
+  from (SRD 5.1, SRD 5.2.1, Burrows & Badgers, not in either SRD, or
+  homebrew). (11na)
+- **Spells store `edition`**, migrated from `rulesVersion` on load; the old
+  field is kept as an alias for one release. The spell index is keyed by id
+  (`spell:2014:fog-cloud`), so two versions of a spell can sit side by side;
+  a lookup by name prefers the table's edition. (11na)
+- **Pickers follow the table's ruleset.** The spell, item and weapon
+  libraries, the bestiary, inventory, armour, class, species, background,
+  subclass and feat pickers list the table's edition, content for both
+  rulesets, homebrew, and (on a character) the character's own ruleset.
+  The GM has a **Show other edition** filter; players do not. Library
+  cards show where each record comes from. (11na)
+- **An Edition field** in the spell editor, the stat block editor, the item
+  builder and the custom background. A new homebrew spell starts at the
+  table's ruleset. (11na)
+- **Characters keep a copy of the non-SRD built-ins they use** (12
+  subclasses, 12 backgrounds, 5 feats), made on load and whenever a
+  character takes one. A later release removes those built-ins and ships
+  them as a pack; no character will break. (11na)
+- **The host checks every kind of content a player adds** against the
+  table's ruleset and the character's: class, subclass, species,
+  background, feat and gear, as it already did for spells. (11na)
+
 ## v26.108 - one engine, two rulesets: the plumbing
 
 The first release of the 2014 and 2024 ruleset plan (R1). Nothing changes

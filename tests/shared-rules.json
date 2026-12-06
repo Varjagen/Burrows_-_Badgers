@@ -9,6 +9,7 @@
     "movement", "movement-transaction", "movement-complete", "jumping", "positioning", "terrain-zones",
     "lighting", "sight-zones", "time-of-day-light",
     "hit-dice", "pact-magic", "spell-scaling", "spell-attack-rules", "concentration-library",
-    "armor", "magic-items", "item-effects", "item-requirements", "legendary-resistance", "monsters"
+    "armor", "magic-items", "item-effects", "item-requirements", "legendary-resistance", "monsters",
+    "content-editions"
   ]
 }
