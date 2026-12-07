@@ -2758,6 +2758,22 @@
   .content-source.other-edition { color: var(--gold); border-color: var(--gold); }
   .edition-filter { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--ink-dim); cursor: pointer; margin: 4px 0; }
   .edition-filter input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  /* v26.111: the ruleset switch, the partial badge and the procedures (CONTRACT 11nc) */
+  .ruleset-partial { display: inline-block; font-size: var(--fs-xs); font-weight: 600; color: var(--gold); border: 1px solid var(--gold); border-radius: var(--radius-sm); padding: 0 4px; margin-left: 6px; }
+  .tcfg-seg.on .ruleset-partial { color: inherit; border-color: currentColor; }
+  .ruleset-pending { margin-top: var(--space-1); }
+  .ruleset-switch { margin-top: var(--space-2); padding: var(--space-2); border: 1px solid var(--gold); border-radius: var(--radius-sm); background: var(--bg-2); }
+  .ruleset-switch-title { font-weight: 600; margin-bottom: var(--space-1); }
+  .ruleset-switch-list { margin: var(--space-1) 0; padding-left: 18px; font-size: var(--fs-sm); }
+  .ruleset-switch-char { margin-top: var(--space-1); padding-top: var(--space-1); border-top: 1px solid var(--border-soft); font-size: var(--fs-sm); }
+  .ruleset-switch-actions { display: flex; justify-content: flex-end; gap: var(--space-1); margin-top: var(--space-2); }
+  .rule-modules { margin-top: var(--space-2); }
+  .rule-modules summary { cursor: pointer; }
+  .rule-modules summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .rule-module-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: 4px 0; border-bottom: 1px solid var(--border-soft); font-size: var(--fs-sm); }
+  .rule-module-name { flex: 1 1 140px; }
+  .rule-module-row select { width: auto; flex: 0 0 auto; max-width: 100%; }
+  .rule-module-edition { color: var(--ink-mute); font-size: var(--fs-xs); }
   .settings-label-sub {
     font-family: 'Inter', sans-serif;
     color: var(--ink-mute);

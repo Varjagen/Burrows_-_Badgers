@@ -50,7 +50,13 @@ function rulesetIdOfState(state) {
 function normalizeTableRuleset(table) {
   var t = table && typeof table === 'object' ? table : {};
   var want = rulesetStorageId(t.rulesVersion);
-  return t.rulesVersion === want ? t : Object.assign({}, t, { rulesVersion: want });
+  var out = t.rulesVersion === want ? t : Object.assign({}, t, { rulesVersion: want });
+  // v26.111: module overrides keep only known procedures and rulesets (11nc)
+  if ('ruleModules' in out) {
+    var mods = normalizeRuleModules(out.ruleModules);
+    if (JSON.stringify(mods) !== JSON.stringify(out.ruleModules)) out = Object.assign({}, out, { ruleModules: mods });
+  }
+  return out;
 }
 // A table patch with the ruleset taken out: only TABLE_SET_RULESET changes it.
 function withoutRulesetFields(patch) {
@@ -95,9 +101,14 @@ function stampCharacterRuleset(state, entity) {
 }
 // May a player add this record to this character? Only content written for
 // the table's ruleset, the character's own, or both. The host enforces it.
-function contentFitsCharacter(state, entity, record) {
+// v26.111: `kind` (optional) also accepts the kind's fallback edition: at a
+// table whose ruleset has no built-in records of that kind yet, the 2014 ones
+// (CONTENT_FALLBACK, decision of the 2026-12-06 review).
+function contentFitsCharacter(state, entity, record, kind) {
   var ed = contentEditionOf(record);
-  return ed === 'shared' || ed === rulesetIdOfState(state) || ed === characterRulesetOf(entity);
+  var table = rulesetIdOfState(state);
+  if (ed === 'shared' || ed === table || ed === characterRulesetOf(entity)) return true;
+  return !!kind && ed === contentFallbackEdition(kind, table);
 }
 
 // ---- Content records: edition and source (v26.109, CONTRACT 11na) ----------
@@ -163,6 +174,7 @@ function stampBuiltinContent(kind, records, nameKey, worldOf) {
     if (!normalizeContentEdition(rec.edition)) hiddenField(rec, 'edition', normalizeRulesetId(rec.rulesVersion) || meta.edition);
     if (!CONTENT_SOURCES[rec.source]) hiddenField(rec, 'source', meta.source);
   };
+  noteBuiltinSource(kind, records);
   if (Array.isArray(records)) records.forEach(function (r) { stamp(r, r && r[nameKey || 'name']); });
   else Object.keys(records).forEach(function (k) { stamp(records[k], k); });
   return records;
@@ -195,6 +207,37 @@ function withContentEdition(record, edition) {
   if (!ed) return record;
   return Object.assign({}, record, { edition: ed });
 }
+// ---- Fallback while a ruleset is partial (v26.111, CONTRACT 11nc) --------------
+// The editions the built-in records of each kind are written for, noted as
+// they are stamped. Until a kind has built-ins for a table's ruleset, its
+// pickers also list the default ruleset's records, labelled with their
+// edition, and a player may add them.
+// The lists are read live (a later release, or a test, may add records).
+var BUILTIN_SOURCES = {};
+function noteBuiltinSource(kind, records) {
+  if (!kind || !records) return;
+  var list = BUILTIN_SOURCES[kind] = BUILTIN_SOURCES[kind] || [];
+  if (list.indexOf(records) < 0) list.push(records);
+}
+function builtinsHaveEdition(kind, ed) {
+  var lists = BUILTIN_SOURCES[kind] || [];
+  for (var i = 0; i < lists.length; i++) {
+    var recs = Array.isArray(lists[i]) ? lists[i] : Object.keys(lists[i]).map(function (k) { return lists[i][k]; });
+    for (var j = 0; j < recs.length; j++) {
+      if (recs[j] && typeof recs[j] === 'object' && contentSourceOf(recs[j]) !== 'homebrew' && contentEditionOf(recs[j]) === ed) return true;
+    }
+  }
+  return false;
+}
+function contentFallbackEdition(kind, tableId) {
+  var table = normalizeRulesetId(tableId) || defaultRulesetId();
+  if (!kind || table === RULESET_DEFAULT_ID) return null;
+  return builtinsHaveEdition(kind, table) ? null : RULESET_DEFAULT_ID;
+}
+// The kinds that list the 2014 records at a table of `tableId`.
+function contentFallbackKinds(tableId) {
+  return CONTENT_KINDS.filter(function (k) { return !!contentFallbackEdition(k, tableId); });
+}
 // What a picker shows. Everyone sees content for the table's ruleset, content
 // for both, and homebrew (the table wrote it); a character's picker also
 // shows content for the character's own ruleset. `showOther` (the GM's
@@ -205,12 +248,15 @@ function contentShownFor(view, record) {
   if (contentSourceOf(record) === 'homebrew') return true;
   var ed = contentEditionOf(record);
   if (ed === 'shared' || ed === view.table) return true;
+  if (view.fallback && ed === view.fallback) return true;
   return !!view.character && ed === view.character;
 }
-// The picker view of a table (and, optionally, one character).
-function contentViewOf(tableId, entity, showOther) {
-  return { table: normalizeRulesetId(tableId) || defaultRulesetId(),
-    character: entity ? characterRulesetOf(entity) : null, showOther: !!showOther };
+// The picker view of a table (and, optionally, one character) for records of
+// `kind` (optional: without it there is no fallback).
+function contentViewOf(tableId, entity, showOther, kind) {
+  var table = normalizeRulesetId(tableId) || defaultRulesetId();
+  return { table: table, character: entity ? characterRulesetOf(entity) : null, showOther: !!showOther,
+    kind: kind || null, fallback: contentFallbackEdition(kind, table) };
 }
 // Of several records with one name, the one a table reads: its own edition,
 // then one for both, then the other edition.
@@ -243,6 +289,7 @@ var RULESET_2014 = {
   modules: {
     // CONDITION and EXHAUSTION rules: six cumulative levels (EXHAUSTION_LEVELS)
     exhaustion: {
+      summary: 'Six levels, each adding an effect: disadvantage on ability checks, half speed, disadvantage on attacks and saves, half hit point maximum, speed 0, death.',
       effects: function (level) { return exhaustionEffects2014(level); },
       description: function (level) { return exhaustionDescription2014(level); },
       maxLevel: function () { return EXHAUSTION_MAX; },
@@ -250,13 +297,33 @@ var RULESET_2014 = {
     // A surprised creature takes no action, bonus action, reaction or move on
     // its first turn.
     surprise: {
+      summary: 'A surprised creature cannot move or take an action on its first turn, nor a reaction until that turn ends.',
       blocksTurn: function (entity) { return !!(entity && entity.surprised); },
     },
     // Long rest: half the total Hit Dice back (minimum 1); one long rest in 24
     // hours unless the GM turns the limit off.
     rest: {
+      summary: 'A long rest restores half your total Hit Dice (minimum 1); one long rest in 24 hours.',
       longRestHitDice: function (total) { return Math.max(1, Math.floor(total / 2)); },
       longRestLimitDefault: true,
+    },
+    // v26.111: the procedures the 2024 rules change that no engine code reads
+    // through a module yet. Each is the 2014 rule, described; the release
+    // that brings its 2024 version moves the engine onto it (CONTRACT 11nc).
+    grapple: {
+      summary: 'Grapple and shove replace one attack: a Strength (Athletics) check contested by the target\'s Athletics or Acrobatics.',
+    },
+    hiding: {
+      summary: 'Hide is a Dexterity (Stealth) check contested by the searcher\'s Wisdom (Perception).',
+    },
+    inspiration: {
+      summary: 'Inspiration comes from the GM; spend it for advantage on one attack roll, saving throw or ability check.',
+    },
+    weaponMastery: {
+      summary: 'No weapon mastery properties.',
+    },
+    slotPerTurn: {
+      summary: 'After casting a bonus-action spell, the only other spell that turn is a cantrip with a casting time of one action.',
     },
     // Spells: a spell written for another ruleset is refused at the cast.
     content: {
@@ -269,20 +336,39 @@ var RULESET_2014 = {
         if (own === 'shared' || own === table) return null;
         return ((spell && spell.name) || 'That spell') + ' is written for the ' + own + ' rules, but this table uses ' + table + '.';
       },
+      // the note a spell's row carries when it is not the table's edition:
+      // at a 2014 table, the refusal it will meet at the cast
+      spellFlag: function (spell, state) { return this.spellRefusal(spell, state) || ''; },
     },
   },
 };
+// '2014 rules: this table plays 2024' for a spell from another edition, '' otherwise.
+function spellEditionFlag(spell, state) {
+  var ed = contentEditionOf(spell);
+  var table = rulesetIdOfState(state);
+  if (ed === 'shared' || ed === table) return '';
+  return 'Written for the ' + ed + ' rules; this table plays ' + table + '. It works as written.';
+}
 
 // ---- The 2024 rules (SRD 5.2.1) ---------------------------------------------
-// Not choosable yet: every module is still the 2014 one. Each release that
-// brings a 2024 module replaces it here and takes its name off `pending`.
+// v26.111: choosable, shown as PARTIAL while `pending` names a procedure that
+// still follows 2014. Each release that brings a 2024 module replaces it here,
+// checked against the SRD 5.2.1 text with the section cited, and takes its
+// name off `pending`. (CONTRACT 11nc)
 var RULESET_2024 = {
   id: '2024',
   label: '2024 rules (SRD 5.2.1)',
   srd: 'SRD 5.2.1',
-  selectable: false,
-  pending: Object.keys(RULESET_2014.modules),
-  modules: Object.assign({}, RULESET_2014.modules),
+  selectable: true,
+  pending: ['exhaustion', 'surprise', 'grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn', 'rest'],
+  modules: Object.assign({}, RULESET_2014.modules, {
+    // A spell written for 2014 is not refused at a 2024 table: the record
+    // carries its own rules, and its row is flagged (design, decision 1).
+    content: {
+      spellRefusal: function () { return null; },
+      spellFlag: function (spell, state) { return spellEditionFlag(spell, state); },
+    },
+  }),
 };
 
 var RULESETS = { '2014': RULESET_2014, '2024': RULESET_2024 };
@@ -296,6 +382,76 @@ var SRD_ATTRIBUTIONS = [
 var SRD_ADAPTATION_NOTE = 'Adapted for Burrows & Badgers; rules text may be shortened.';
 
 function rulesetById(id) { return RULESETS[normalizeRulesetId(id) || defaultRulesetId()]; }
+// A ruleset is partial while some of its procedures still follow another's.
+function rulesetIsPartial(r) { return !!(r && r.pending && r.pending.length); }
+
+// ---- Module overrides (v26.111, CONTRACT 11nc) ----------------------------------
+// The GM may take any of eight self-contained procedures from the other
+// ruleset. Classes, subclasses, species, backgrounds and feats are not
+// overridable: mixing those is what homebrew and "Show other edition" are for.
+// Stored as state.table.ruleModules = { [module]: '2014' | '2024' }; a module
+// not named follows the table's ruleset.
+var RULE_MODULE_OVERRIDES = ['exhaustion', 'surprise', 'grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn', 'rest'];
+var RULE_MODULE_LABELS = {
+  exhaustion: 'Exhaustion', surprise: 'Surprise', grapple: 'Grapple and shove', hiding: 'Hiding',
+  inspiration: 'Heroic Inspiration', weaponMastery: 'Weapon mastery', slotPerTurn: 'One spell slot per turn', rest: 'Long-rest recovery',
+};
+function normalizeRuleModules(m) {
+  var out = {};
+  if (!m || typeof m !== 'object') return out;
+  RULE_MODULE_OVERRIDES.forEach(function (k) { var id = normalizeRulesetId(m[k]); if (id) out[k] = id; });
+  return out;
+}
+function ruleModulesOfState(state) { return normalizeRuleModules(state && state.table && state.table.ruleModules); }
+// The table with one module set ('2014', '2024') or back to following the
+// ruleset (anything else); null for a module that cannot be overridden.
+function tableWithRuleModule(table, key, id) {
+  if (RULE_MODULE_OVERRIDES.indexOf(key) < 0) return null;
+  var mods = normalizeRuleModules(table && table.ruleModules);
+  var want = normalizeRulesetId(id);
+  if (want) mods[key] = want; else delete mods[key];
+  return Object.assign({}, table || {}, { ruleModules: mods });
+}
+function ruleModulesKey(mods) {
+  return RULE_MODULE_OVERRIDES.filter(function (k) { return mods && mods[k]; }).map(function (k) { return k + ':' + mods[k]; }).join(',');
+}
+var COMPOSED_RULESETS = {};
+// The ruleset a table plays: its ruleset, with each overridden module taken
+// from the ruleset the GM named. With no override it IS the base object.
+function composeRuleset(id, mods) {
+  var base = RULESETS[normalizeRulesetId(id) || defaultRulesetId()];
+  var key = ruleModulesKey(mods);
+  if (!key) return base;
+  var full = base.id + '|' + key;
+  var cached = COMPOSED_RULESETS[full];
+  // a cached composition holds only while the modules it was built from do
+  var fresh = cached && cached.base === base && cached.pendingKey === base.pending.join() && RULE_MODULE_OVERRIDES.every(function (k) {
+    return cached.ruleset.modules[k] === ((mods[k] && mods[k] !== base.id) ? RULESETS[mods[k]].modules[k] : base.modules[k]);
+  });
+  if (!fresh) {
+    var modules = Object.assign({}, base.modules);
+    var overrides = {};
+    RULE_MODULE_OVERRIDES.forEach(function (k) {
+      if (mods[k] && mods[k] !== base.id) { modules[k] = RULESETS[mods[k]].modules[k]; overrides[k] = mods[k]; }
+    });
+    var pending = base.pending.filter(function (k) { return !(mods[k] && mods[k] !== base.id); });
+    COMPOSED_RULESETS[full] = { base: base, pendingKey: base.pending.join(),
+      ruleset: Object.assign({}, base, { modules: modules, overrides: overrides, pending: pending }) };
+  }
+  return COMPOSED_RULESETS[full].ruleset;
+}
+// Which ruleset each procedure follows at a table: { module: '2014' | '2024' }.
+// A pending module follows 2014 whatever the table says.
+function procedureEditions(state) {
+  var id = rulesetIdOfState(state);
+  var mods = ruleModulesOfState(state);
+  var out = {};
+  RULE_MODULE_OVERRIDES.forEach(function (k) {
+    var from = mods[k] || id;
+    out[k] = RULESETS[from].pending.indexOf(k) >= 0 ? RULESET_DEFAULT_ID : from;
+  });
+  return out;
+}
 function selectableRulesets() {
   return RULESET_IDS.map(function (id) { return RULESETS[id]; }).filter(function (r) { return r.selectable; });
 }
@@ -303,6 +459,8 @@ function selectableRulesets() {
 // ---- The context every entry point sets --------------------------------------
 var RULESET_CONTEXT = {
   stack: [],        // ids pushed by withTableRules, innermost last
+  modules: [],      // v26.111: the table's module overrides, beside each id
+  renderModules: null, // and the render root's
   render: null,     // the id the render root last drew with
   fallback: null,   // the test harness's default (BNB_TEST_RULESET)
   strict: false,    // throw on a rule run outside an entry point or under another table's ruleset
@@ -316,12 +474,14 @@ function currentRulesetId() {
 // Run `fn` with the table's ruleset in force, and restore the one before.
 function withTableRules(state, fn) {
   RULESET_CONTEXT.stack.push(rulesetIdOfState(state));
-  try { return fn(); } finally { RULESET_CONTEXT.stack.pop(); }
+  RULESET_CONTEXT.modules.push(ruleModulesOfState(state));
+  try { return fn(); } finally { RULESET_CONTEXT.stack.pop(); RULESET_CONTEXT.modules.pop(); }
 }
 // The render root draws one table; what it draws, and every handler it
 // wires, follows that table's ruleset.
 function setRenderRuleset(state) {
   RULESET_CONTEXT.render = rulesetIdOfState(state);
+  RULESET_CONTEXT.renderModules = ruleModulesOfState(state);
   return RULESET_CONTEXT.render;
 }
 function activeRules() {
@@ -331,7 +491,14 @@ function activeRules() {
     id = defaultRulesetId();
   }
   if (RULESET_CONTEXT.trace) RULESET_CONTEXT.trace.push(id);
-  return RULESETS[id];
+  return composeRuleset(id, currentRuleModules());
+}
+// The module overrides beside the current id (innermost entry point, then render root).
+function currentRuleModules() {
+  var m = RULESET_CONTEXT.modules;
+  if (m.length) return m[m.length - 1];
+  if (RULESET_CONTEXT.stack.length) return null;
+  return RULESET_CONTEXT.renderModules;
 }
 // The ruleset of the table this state belongs to. Under `strict`, asking for
 // it inside an entry point working on a different table throws.
@@ -340,7 +507,7 @@ function rules(state) {
   var cur = RULESET_CONTEXT.stack.length ? RULESET_CONTEXT.stack[RULESET_CONTEXT.stack.length - 1] : null;
   if (RULESET_CONTEXT.strict && cur && cur !== id) throw new Error('ruleset: a rule ran under ' + cur + ' for a ' + id + ' table');
   if (RULESET_CONTEXT.trace) RULESET_CONTEXT.trace.push(id);
-  return RULESETS[id];
+  return composeRuleset(id, ruleModulesOfState(state));
 }
 
 if (typeof module !== 'undefined' && module.exports) {

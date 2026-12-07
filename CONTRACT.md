@@ -308,6 +308,79 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nc. The ruleset switch: 2024 selectable, partial (v26.111)
+
+Ruleset PR R3 of the approved plan.
+
+**Selectable, partial.** `RULESET_2024.selectable` is true. A ruleset is
+partial while its `pending` list names a procedure it still takes from 2014
+(`rulesetIsPartial`). 2024's `pending` is the eight overridable procedures;
+each R release that brings one replaces the module, checked against the
+SRD 5.2.1 text with the section cited in its PR, and takes it off `pending`.
+The `content` module is not pending: 2024's `spellRefusal` returns null.
+`RULESET_DEFAULT_ID` stays 2014, so new tables are 2014 until R13. Every
+2014 module now carries a `summary` (what the rule is, in a sentence); the
+five procedures no engine code reads through a module yet (grapple, hiding,
+inspiration, weaponMastery, slotPerTurn) are summaries only, and the release
+that brings each one moves the engine onto it.
+
+**Overrides.** `state.table.ruleModules = { [module]: '2014' | '2024' }`,
+over `RULE_MODULE_OVERRIDES` only (classes, species, backgrounds, feats and
+content are not overridable). Player-visible (it rides on `table`). Set only
+by `TABLE_SET_RULE_MODULE { module, rulesetId }` (null clears), a host action
+no player message reaches; `TABLE_CONFIG_SET` strips the field as before.
+`normalizeTableRuleset` (migrateState) keeps known keys and rulesets and
+drops the rest; an old save is not given the field. `withTableRules` and
+`setRenderRuleset` carry the overrides beside the id, and `activeRules()` and
+`rules(state)` return `composeRuleset(id, overrides)`: the base object
+itself when nothing is overridden, else a cached copy whose overridden
+modules come from the named ruleset and whose `pending` drops them. The
+trace still records the base id, and the strict mismatch check is unchanged.
+`procedureEditions(state)` says which edition each procedure follows in
+practice (a pending module follows 2014 whatever is chosen).
+
+**The switch.** `TABLE_SET_RULESET` (host only, unchanged gate) now appends
+one public chat line naming the new ruleset and the procedures still on
+2014, and, from `rulesetSwitchReport(state, toId)`, one whisper to each
+claiming peer about their own character (`rulesetSwitchLines`). Setting the
+ruleset already in force says nothing. The report holds: procedures whose
+module object changes, with both summaries; each creature with exhaustion,
+before and after, when exhaustion changes; per PC, whether it keeps its own
+ruleset, each class, subclass, species, background, feat and spell not
+written for the new ruleset with whether a built-in counterpart exists
+(`contentCounterpart`), and each feature, trait, feat or sheet feature whose
+text names a changed procedure (`PROCEDURE_KEYWORDS`;
+`proceduresDependentFeatures`). Bardic Inspiration is not the Inspiration
+rule. The report itself is the GM's: the Settings confirm panel
+(`RulesetSwitchPanel`) shows it before the switch; players get only their
+whisper.
+
+**Fallback while partial.** `stampBuiltinContent` registers each built-in
+list per kind (`noteBuiltinSource`). `contentFallbackEdition(kind, table)` is
+'2014' while no built-in (homebrew excluded) of that kind is written for the
+table's ruleset; it is read live, so it ends for a kind the moment one is
+added. `contentViewOf(..., kind)` lists the fallback edition; every picker's
+`useContentFilter(entity, kind)` names its kind, and select options carry
+`editionSuffix` ("Fighter (2014 rules)"). `contentFitsCharacter(state,
+entity, record, kind)` accepts the fallback, and `contentMisfitsInPatch` and
+the spellbook check pass their kind, so the host accepts what the picker
+offered. Without a kind the R2 rule holds.
+
+**Spells.** At a 2014 table a 2024 spell is refused at the cast, exactly as
+before. At a 2024 table a 2014 spell casts as written; its spellbook row
+carries a "2014 rules" tag whose title is the module's `spellFlag`
+(`spellRowFlag`).
+
+**Tests.** `tests/ruleset-switch.test.js` (26). Ten mutations (no fallback,
+no composition, the 2014 refusal at 2024, overrides not carried by
+withTableRules, Bardic Inspiration counted, whispers made public, the host
+ignoring the kind, no row flag, no procedure diff, overrides never cleared)
+each fail it. In `tests/rulesets.test.js` three assertions that said 2024
+cannot be chosen, and the door's source pattern, were updated; no other
+existing test was edited.
+
+---
+
 ## 11nb. Spell areas: rings, auras, drifting and movable zones (v26.110)
 
 Spell PR 5 of the data-driven spell plan. An area record says what the

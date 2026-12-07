@@ -1,13 +1,21 @@
-# Remaining issues (v26.109)
+# Remaining issues (v26.111)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
 
 ## Rulesets (v26.108)
 
-- **2024 cannot be chosen yet.** The ruleset plumbing is in (CONTRACT 11mz);
-  every 2024 module is still the 2014 one until R4 onwards, and the switch,
-  its warning and the per-character report come in R3.
+- **2024 is partial.** A GM can choose it since v26.111 (CONTRACT 11nc), but
+  all eight procedures (exhaustion, surprise, grapple, hiding, inspiration,
+  weapon mastery, one slot per turn, long-rest recovery) still follow 2014,
+  and no 2024 class, species, background, feat, spell, item or monster is
+  built in yet, so every picker lists the 2014 records, labelled. R4 onwards
+  bring each one. New tables stay on 2014 until R13.
+- **The switch report finds procedure-dependent features by keyword.** A
+  feature whose text mentions exhaustion, grappling, hiding and so on is
+  listed for the GM to adjudicate; a feature that depends on a procedure
+  without naming it is missed. Each R release that changes a procedure should
+  add its features' ids to the report if the keyword misses them.
 - **The non-SRD built-ins are still in the app** (12 subclasses, 12
   backgrounds, 5 feats; CONTRACT 11na lists them). Every character that uses
   one keeps its own copy since v26.109, and the test suite proves a
@@ -20,8 +28,6 @@ Each has a manual path a GM can use today.
   the edition onto the copy a character carries.
 - **Homebrew creature presets name no edition until edited.** They list at
   every table (homebrew always does); the stat block editor sets one.
-- **A 2014 spell is refused at a 2024 table** (the v8.82 check, kept in R1).
-  R3 turns the refusal into a flag, as the approved design says.
 
 ## Gameplay
 

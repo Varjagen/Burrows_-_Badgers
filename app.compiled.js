@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.110";
+const APP_VERSION = "26.111";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -11918,25 +11918,26 @@ function canPlayerWriteField(field, ctx = {}) {
 // Only what the patch ADDS is held to it; what the character already has stays.
 function contentMisfitsInPatch(patch, entity, state) {
   const out = {};
-  const misfit = (field, name, record) => {
-    if (record && !contentFitsCharacter(state, entity, record)) (out[field] = out[field] || []).push(name);
+  // v26.111: `kind` lets a partial ruleset's fallback records through (11nc)
+  const misfit = (field, name, record, kind) => {
+    if (record && !contentFitsCharacter(state, entity, record, kind)) (out[field] = out[field] || []).push(name);
   };
   const p = patch || {};
-  if ('class' in p && p.class !== entity.class) misfit('class', p.class, CLASS_PROGRESSION[p.class]);
+  if ('class' in p && p.class !== entity.class) misfit('class', p.class, CLASS_PROGRESSION[p.class], 'class');
   if ('subclass' in p && p.subclass !== entity.subclass) {
-    misfit('subclass', p.subclass, subclassDefOf(entity, 'class' in p ? p.class : entity.class, p.subclass));
+    misfit('subclass', p.subclass, subclassDefOf(entity, 'class' in p ? p.class : entity.class, p.subclass), 'subclass');
   }
   if ('classes' in p && Array.isArray(p.classes)) {
     const before = classEntriesOf(entity);
     for (const c of p.classes) {
       if (!c || !c.class) continue;
       const was = before.find(b => b.class === c.class);
-      if (!was) misfit('classes', c.class, CLASS_PROGRESSION[c.class]);
-      if (c.subclass && (!was || was.subclass !== c.subclass)) misfit('classes', c.subclass, subclassDefOf(entity, c.class, c.subclass));
+      if (!was) misfit('classes', c.class, CLASS_PROGRESSION[c.class], 'class');
+      if (c.subclass && (!was || was.subclass !== c.subclass)) misfit('classes', c.subclass, subclassDefOf(entity, c.class, c.subclass), 'subclass');
     }
   }
-  if ('race' in p && p.race !== entity.race) misfit('race', p.race, DND_RACES.find(r => r.name === p.race));
-  if ('background' in p && p.background !== entity.background) misfit('background', p.background, BACKGROUND_DEFS[p.background]);
+  if ('race' in p && p.race !== entity.race) misfit('race', p.race, DND_RACES.find(r => r.name === p.race), 'species');
+  if ('background' in p && p.background !== entity.background) misfit('background', p.background, BACKGROUND_DEFS[p.background], 'background');
   if ('customBackground' in p && p.customBackground && declaredEditionOf(p.customBackground) && !sameContentEdition(p.customBackground, entity.customBackground || {
     edition: characterRulesetOf(entity)
   })) {
@@ -11944,7 +11945,7 @@ function contentMisfitsInPatch(patch, entity, state) {
   }
   if ('asiChoices' in p && p.asiChoices && typeof p.asiChoices === 'object') {
     const had = new Set(Object.values(entity.asiChoices || {}).map(a => a && a.feat).filter(Boolean));
-    for (const a of Object.values(p.asiChoices)) if (a && a.feat && !had.has(a.feat)) misfit('asiChoices', a.feat, featDefOf(entity, a.feat));
+    for (const a of Object.values(p.asiChoices)) if (a && a.feat && !had.has(a.feat)) misfit('asiChoices', a.feat, featDefOf(entity, a.feat), 'feat');
   }
   // gear: a record that names its edition, newly added (or changed to another)
   for (const field of ['items', 'inventory', 'weapons']) {
@@ -11953,14 +11954,14 @@ function contentMisfitsInPatch(patch, entity, state) {
     for (const it of p[field]) {
       if (!it || typeof it !== 'object' || !declaredEditionOf(it)) continue;
       const was = it.id ? before.get(it.id) : null;
-      if (!was || !sameContentEdition(was, it)) misfit(field, it.name || 'An item', it);
+      if (!was || !sameContentEdition(was, it)) misfit(field, it.name || 'An item', it, 'item');
     }
   }
   for (const field of ['armor', 'shield']) {
     const it = p[field];
     if (!it || typeof it !== 'object' || !declaredEditionOf(it)) continue;
     const was = entity[field];
-    if (!was || was.name !== it.name || !sameContentEdition(was, it)) misfit(field, it.name || 'That armour', it);
+    if (!was || was.name !== it.name || !sameContentEdition(was, it)) misfit(field, it.name || 'That armour', it, 'item');
   }
   return out;
 }
@@ -11997,7 +11998,7 @@ function filterPlayerPatch(patch, ctx = {}) {
   // the character's own; one already in the book stays (CONTRACT 11mz)
   if ('spellbook' in allowed && ctx.entity && !ctx.isDM && Array.isArray(allowed.spellbook)) {
     const had = new Set((ctx.entity.spellbook || []).map(sp => sp && sp.id).filter(Boolean));
-    const misfit = allowed.spellbook.filter(sp => sp && typeof sp === 'object' && !had.has(sp.id) && !contentFitsCharacter(ctx.state || null, ctx.entity, sp));
+    const misfit = allowed.spellbook.filter(sp => sp && typeof sp === 'object' && !had.has(sp.id) && !contentFitsCharacter(ctx.state || null, ctx.entity, sp, 'spell'));
     if (misfit.length) {
       delete allowed.spellbook;
       refused.push({
@@ -36549,10 +36550,46 @@ function reducerCore(state, action) {
     case 'TABLE_SET_RULESET':
       {
         const table = tableWithRuleset(state.table, action.rulesetId);
-        return table ? {
+        if (!table || rulesetIdOfState({
+          table
+        }) === rulesetIdOfState(state)) return table ? {
           ...state,
           table
         } : state;
+        // v26.111: the table hears of the switch, and each player is told, in a
+        // whisper, what it changes for their own character (CONTRACT 11nc)
+        const report = rulesetSwitchReport(state, rulesetIdOfState({
+          table
+        }));
+        return {
+          ...state,
+          table,
+          chat: [...(state.chat || []), ...rulesetSwitchChat(state, report)]
+        };
+      }
+    // v26.111: the GM takes one procedure from the other ruleset, or sets it
+    // back to follow the table's (null). Host only, like the ruleset; every
+    // player sees the result in Settings. (CONTRACT 11nc)
+    case 'TABLE_SET_RULE_MODULE':
+      {
+        const table = tableWithRuleModule(state.table, action.module, action.rulesetId);
+        if (!table) return state;
+        const label = RULE_MODULE_LABELS[action.module];
+        const id = normalizeRulesetId(action.rulesetId);
+        const text = id ? `${label} now follows the ${RULESETS[id].label}.` : `${label} follows the table's ruleset again.`;
+        return {
+          ...state,
+          table,
+          chat: [...(state.chat || []), {
+            id: uid('msg_'),
+            ts: Date.now(),
+            senderId: 'system',
+            senderName: '📖 Rules',
+            text,
+            whisperTo: null,
+            whisperToName: null
+          }]
+        };
       }
     case 'TABLE_CONFIG_SET':
       {
@@ -39601,12 +39638,21 @@ const EditionViewContext = createContext({
   showOther: false,
   setShowOther: null
 });
-function useContentFilter(entity = null) {
+// v26.111: `kind` names what the picker lists, so that at a partial 2024
+// table a kind with no 2024 records yet falls back to the labelled 2014 ones.
+function useContentFilter(entity = null, kind = null) {
   const ctx = useContext(EditionViewContext);
-  const view = contentViewOf(activeRules().id, entity, ctx.isGM && ctx.showOther);
+  const view = contentViewOf(activeRules().id, entity, ctx.isGM && ctx.showOther, kind);
   const show = record => contentShownFor(view, record);
-  show.key = `${view.table}|${view.character || ''}|${view.showOther ? 1 : 0}`; // for memo dependencies
+  show.key = `${view.table}|${view.character || ''}|${view.showOther ? 1 : 0}|${view.fallback || ''}`; // for memo dependencies
   return show;
+}
+// " (2014 rules)" after an option that is not written for the table's
+// ruleset, so a fallback record is never mistaken for the table's own.
+function editionSuffix(record) {
+  if (!record) return '';
+  const ed = contentEditionOf(record);
+  return ed === 'shared' || ed === activeRules().id ? '' : ` (${contentEditionLabel(record)})`;
 }
 function EditionFilterToggle() {
   const ctx = useContext(EditionViewContext);
@@ -45318,7 +45364,7 @@ function BestiaryMenu({
   onClose
 }) {
   // v26.109: the table's edition and both; the GM may show the other (11na)
-  const showContent = useContentFilter();
+  const showContent = useContentFilter(null, 'monster');
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('All');
   const [activeTags, setActiveTags] = useState(() => new Set()); // "dim:value"
@@ -49035,18 +49081,251 @@ function TableSetupModal({
   }, "Begin the campaign →"))));
 }
 
+// ---- v26.111: WHAT A RULESET SWITCH CHANGES (CONTRACT 11nc) ----------------
+// Read by the GM's switch dialog before the switch, and whispered to each
+// player, for their own character, after it. Characters keep the ruleset they
+// were made under; the report says what is not written for the new one, what
+// procedure now plays differently, and which features lean on one of those.
+// Words in a feature's text that tie it to a procedure the 2024 rules change.
+// Bardic Inspiration is a class feature, not the Inspiration rule.
+const PROCEDURE_KEYWORDS = {
+  exhaustion: /exhaust/i,
+  surprise: /surpris/i,
+  grapple: /grappl|\bshove/i,
+  hiding: /\bhid(e|es|ing|den)\b/i,
+  inspiration: /(?<!bardic )\binspiration\b/i,
+  weaponMastery: /\bmastery\b/i,
+  slotPerTurn: /bonus action[^.]*\b(cast|spell)|\b(cast|spell)[^.]*bonus action/i,
+  rest: /hit di(c|e)/i
+};
+// Every feature, trait and feat text a character has: { name, text, from }.
+function characterRuleTexts(entity) {
+  const out = [];
+  if (!entity) return out;
+  let prog = null;
+  try {
+    prog = resolveMulticlassProgression(entity);
+  } catch {
+    prog = null;
+  }
+  for (const f of prog?.features || []) out.push({
+    name: f.name,
+    text: `${f.name}. ${f.desc || ''}`,
+    from: 'class'
+  });
+  for (const name of new Set([...(prog?.feats || []), ...Object.values(entity.asiChoices || {}).map(a => a && a.feat).filter(Boolean)])) {
+    const def = featDefOf(entity, name);
+    out.push({
+      name,
+      text: `${name}. ${def?.desc || ''}`,
+      from: 'feat'
+    });
+  }
+  const race = DND_RACES.find(r => r.name === entity.race);
+  if (race) out.push({
+    name: race.name,
+    text: `${race.name}. ${race.bonus || ''}`,
+    from: 'species'
+  });
+  const bg = backgroundDefOf(entity);
+  if (bg?.feature) out.push({
+    name: bg.feature.name,
+    text: `${bg.feature.name}. ${bg.feature.desc || ''}`,
+    from: 'background'
+  });
+  for (const f of Array.isArray(entity.features) ? entity.features : []) {
+    const name = typeof f === 'string' ? f : f?.name || '';
+    if (name) out.push({
+      name,
+      text: typeof f === 'string' ? f : `${name}. ${f.desc || f.description || ''}`,
+      from: 'sheet'
+    });
+  }
+  return out;
+}
+// The features of `entity` that depend on any of `procedures`.
+function proceduresDependentFeatures(entity, procedures) {
+  const out = [];
+  for (const t of characterRuleTexts(entity)) {
+    const hits = procedures.filter(k => PROCEDURE_KEYWORDS[k] && PROCEDURE_KEYWORDS[k].test(t.text));
+    if (hits.length) out.push({
+      name: t.name,
+      from: t.from,
+      procedures: hits
+    });
+  }
+  return out;
+}
+// The content a character has, with the record each name reads.
+function characterContentRecords(entity) {
+  const out = [];
+  const add = (kind, name, record) => {
+    if (name && record) out.push({
+      kind,
+      name,
+      record
+    });
+  };
+  for (const c of classEntriesOf(entity)) {
+    add('class', c.class, CLASS_PROGRESSION[c.class]);
+    if (c.subclass) add('subclass', c.subclass, subclassDefOf(entity, c.class, c.subclass));
+  }
+  add('species', entity.race, DND_RACES.find(r => r.name === entity.race));
+  add('background', entity.background, BACKGROUND_DEFS[entity.background] ? backgroundDefOf(entity) : null);
+  for (const a of Object.values(entity.asiChoices || {})) if (a && a.feat) add('feat', a.feat, featDefOf(entity, a.feat));
+  for (const sp of Array.isArray(entity.spellbook) ? entity.spellbook : []) if (sp && typeof sp === 'object') add('spell', sp.name, sp);
+  return out;
+}
+// Does `kind` named `name` have a built-in written for edition `ed`?
+function contentCounterpart(kind, name, ed) {
+  const fits = r => r && (contentEditionOf(r) === ed || contentEditionOf(r) === 'shared');
+  if (kind === 'spell') {
+    const r = librarySpellNamed(name, ed);
+    return fits(r) ? r : null;
+  }
+  if (kind === 'class') return fits(CLASS_PROGRESSION[name]) ? CLASS_PROGRESSION[name] : null;
+  if (kind === 'subclass') {
+    for (const t of Object.values(CLASS_PROGRESSION)) if (fits(t.subclasses?.[name])) return t.subclasses[name];
+    return null;
+  }
+  if (kind === 'species') {
+    const r = DND_RACES.find(x => x.name === name);
+    return fits(r) ? r : null;
+  }
+  if (kind === 'background') return fits(BACKGROUND_DEFS[name]) ? BACKGROUND_DEFS[name] : null;
+  if (kind === 'feat') return fits(FEATS[name]) ? FEATS[name] : null;
+  return null;
+}
+function rulesetSwitchReport(state, toId) {
+  const from = rulesetIdOfState(state);
+  const to = normalizeRulesetId(toId) || from;
+  const mods = ruleModulesOfState(state);
+  const before = composeRuleset(from, mods);
+  const after = composeRuleset(to, mods);
+  // a procedure changes when the module the engine reads is another one
+  const changed = RULE_MODULE_OVERRIDES.filter(k => before.modules[k] !== after.modules[k]);
+  const editionsAfter = procedureEditions({
+    table: {
+      ...(state.table || {}),
+      rulesVersion: to
+    }
+  });
+  const characters = [];
+  const creatures = [];
+  for (const e of Object.values(state.entities || {})) {
+    if (!e) continue;
+    const lvl = exhaustionLevelOf(e);
+    if (lvl > 0 && changed.includes('exhaustion')) {
+      // a description is a list of { level, text } lines, or one string
+      const say = d => Array.isArray(d) ? d.map(x => x && x.text || String(x)).join('; ') : String(d || '');
+      creatures.push({
+        id: e.id,
+        name: e.name,
+        level: lvl,
+        before: say(before.modules.exhaustion.description(lvl)),
+        after: say(after.modules.exhaustion.description(lvl))
+      });
+    }
+    if (e.type !== 'PC') continue;
+    const own = characterRulesetOf(e);
+    const content = characterContentRecords(e).filter(c => {
+      const ed = contentEditionOf(c.record);
+      return ed !== 'shared' && ed !== to;
+    }).map(c => ({
+      kind: c.kind,
+      name: c.name,
+      edition: contentEditionOf(c.record),
+      counterpart: !!contentCounterpart(c.kind, c.name, to)
+    }));
+    characters.push({
+      id: e.id,
+      name: e.name,
+      own,
+      keepsOwn: own !== to,
+      content,
+      features: proceduresDependentFeatures(e, changed)
+    });
+  }
+  return {
+    from,
+    to,
+    fromLabel: RULESETS[from].label,
+    toLabel: RULESETS[to].label,
+    partial: rulesetIsPartial(after),
+    pending: after.pending.map(k => RULE_MODULE_LABELS[k] || k),
+    changed: changed.map(k => ({
+      module: k,
+      label: RULE_MODULE_LABELS[k],
+      before: before.modules[k].summary || '',
+      after: after.modules[k].summary || ''
+    })),
+    editionsAfter,
+    characters,
+    creatures,
+    fallback: contentFallbackKinds(to)
+  };
+}
+// The report for one character, in lines a player can read.
+function rulesetSwitchLines(report, c) {
+  const lines = [];
+  if (c.keepsOwn) lines.push(`${c.name} stays a ${c.own} rules character.`);
+  if (c.content.length) {
+    lines.push(`Not written for the ${report.to} rules: ` + c.content.map(x => `${x.name} (${x.kind}${x.counterpart ? `, a ${report.to} version exists` : ''})`).join(', ') + '.');
+  }
+  if (c.features.length) {
+    lines.push('Ask the GM how these play now: ' + c.features.map(f => `${f.name} (${f.procedures.map(k => RULE_MODULE_LABELS[k]).join(', ')})`).join(', ') + '.');
+  }
+  return lines;
+}
+// The public line and one whisper for each player whose character it touches.
+function rulesetSwitchChat(state, report) {
+  const msg = (text, to) => ({
+    id: uid('msg_'),
+    ts: Date.now(),
+    senderId: 'system',
+    senderName: '📖 Rules',
+    text,
+    whisperTo: to || null,
+    whisperToName: to ? displayNameForPeer(state, to) : null
+  });
+  const pub = `This table now plays the ${report.toLabel}.` + (report.partial ? ` Still on the 2014 rules for now: ${report.pending.join(', ')}.` : '');
+  const out = [msg(pub)];
+  const byId = Object.fromEntries(report.characters.map(c => [c.id, c]));
+  for (const [peerId, claim] of Object.entries(state.claims || {})) {
+    const c = claim && byId[claim.pc];
+    if (!c) continue;
+    const lines = rulesetSwitchLines(report, c);
+    if (lines.length) out.push(msg(lines.join(' '), peerId));
+  }
+  return out;
+}
+
 // v26.108: which rules the table plays (CONTRACT 11mz). The GM's buttons
 // dispatch TABLE_SET_RULESET; nobody else gets them.
+// v26.111: both rulesets can be chosen; the 2024 one carries a "partial"
+// badge and names the procedures still on 2014. Choosing one opens a confirm
+// panel with the switch report (`rulesetSwitchReport`), the GM's alone. Below,
+// the eight procedures and which ruleset each follows; the GM may override
+// each, a player sees them. (CONTRACT 11nc)
 function RulesetSection({
   table,
-  onRulesetChange = null
+  onRulesetChange = null,
+  rulesState = null,
+  onRuleModuleChange = null
 }) {
   const current = rulesetById(rulesetIdOfState({
     table
   }));
   const all = RULESET_IDS.map(id => RULESETS[id]);
+  const [asking, setAsking] = useState(null);
+  const playing = composeRuleset(current.id, normalizeRuleModules(table?.ruleModules));
+  const editions = procedureEditions({
+    table
+  });
+  const mods = normalizeRuleModules(table?.ruleModules);
+  const report = useMemo(() => asking && rulesState ? rulesetSwitchReport(rulesState, asking) : null, [asking, rulesState]);
   return /*#__PURE__*/React.createElement("div", {
-    className: "settings-section"
+    className: "settings-section ruleset-section"
   }, /*#__PURE__*/React.createElement("label", {
     className: "settings-label"
   }, "Ruleset ", /*#__PURE__*/React.createElement("span", {
@@ -49058,17 +49337,103 @@ function RulesetSection({
   }, all.map(r => /*#__PURE__*/React.createElement("button", {
     key: r.id,
     type: "button",
-    className: `tcfg-seg ${r === current ? 'on' : ''}`,
-    "aria-pressed": r === current,
+    className: `tcfg-seg ${r.id === current.id ? 'on' : ''}`,
+    "aria-pressed": r.id === current.id,
     disabled: !r.selectable,
     onClick: () => {
-      if (r.selectable && r !== current) onRulesetChange(r.id);
+      if (r.selectable && r.id !== current.id) setAsking(r.id);
     }
-  }, r.label))), /*#__PURE__*/React.createElement("div", {
+  }, r.label, rulesetIsPartial(r) && /*#__PURE__*/React.createElement("span", {
+    className: "ruleset-partial"
+  }, "Partial")))), /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, all.filter(r => !r.selectable).map(r => `${r.label} is not available yet.`).join(' '), ' ', "Existing tables and characters stay on ", current.label, ".")) : /*#__PURE__*/React.createElement("div", {
+  }, all.filter(r => !r.selectable).map(r => `${r.label} is not available yet.`).join(' '), ' ', "New tables start on the ", RULESETS[RULESET_DEFAULT_ID].label, ". Characters keep the ruleset they were made under.")) : /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, "This table plays the ", current.label, "."));
+  }, "This table plays the ", current.label, ".", rulesetIsPartial(playing) && /*#__PURE__*/React.createElement("span", {
+    className: "ruleset-partial"
+  }, "Partial")), rulesetIsPartial(playing) && /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint ruleset-pending"
+  }, "Still on the 2014 rules: ", playing.pending.map(k => RULE_MODULE_LABELS[k]).join(', '), "."), asking && /*#__PURE__*/React.createElement(RulesetSwitchPanel, {
+    report: report,
+    onCancel: () => setAsking(null),
+    onConfirm: () => {
+      onRulesetChange(asking);
+      setAsking(null);
+    }
+  }), /*#__PURE__*/React.createElement("details", {
+    className: "rule-modules"
+  }, /*#__PURE__*/React.createElement("summary", {
+    className: "settings-label"
+  }, "Procedures ", /*#__PURE__*/React.createElement("span", {
+    className: "settings-label-sub"
+  }, "- which rules each one follows")), RULE_MODULE_OVERRIDES.map(k => /*#__PURE__*/React.createElement("div", {
+    key: k,
+    className: "rule-module-row"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "rule-module-name"
+  }, RULE_MODULE_LABELS[k]), onRuleModuleChange ? /*#__PURE__*/React.createElement("select", {
+    "aria-label": `${RULE_MODULE_LABELS[k]} rules`,
+    value: mods[k] || '',
+    onChange: e => onRuleModuleChange(k, e.target.value || null)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Follow the table (", current.id, ")"), RULESET_IDS.map(id => /*#__PURE__*/React.createElement("option", {
+    key: id,
+    value: id
+  }, id, " rules"))) : null, /*#__PURE__*/React.createElement("span", {
+    className: "rule-module-edition"
+  }, editions[k], " rules", mods[k] && mods[k] !== editions[k] ? ` (${mods[k]} chosen, not ready yet)` : '')))));
+}
+// The confirm panel: what switching changes, before the GM commits to it.
+function RulesetSwitchPanel({
+  report,
+  onCancel,
+  onConfirm
+}) {
+  if (!report) return null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ruleset-switch",
+    role: "dialog",
+    "aria-label": `Switch to the ${report.toLabel}`
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ruleset-switch-title"
+  }, "Switch to the ", report.toLabel, "?"), report.partial && /*#__PURE__*/React.createElement("p", {
+    className: "settings-hint"
+  }, "This ruleset is partial. Still on the 2014 rules: ", report.pending.join(', '), "."), report.fallback.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "settings-hint"
+  }, "Until they have ", report.to, " records, pickers also list the 2014 ones, labelled: ", report.fallback.join(', '), "."), report.changed.length > 0 ? /*#__PURE__*/React.createElement("ul", {
+    className: "ruleset-switch-list"
+  }, report.changed.map(c => /*#__PURE__*/React.createElement("li", {
+    key: c.module
+  }, /*#__PURE__*/React.createElement("b", null, c.label, ":"), " ", c.after))) : /*#__PURE__*/React.createElement("p", {
+    className: "settings-hint"
+  }, "No procedure plays differently yet."), report.creatures.map(c => /*#__PURE__*/React.createElement("p", {
+    key: c.id,
+    className: "settings-hint"
+  }, c.name, ", exhaustion ", c.level, ": now ", c.after, " (was ", c.before, ").")), report.characters.map(c => {
+    const lines = rulesetSwitchLines(report, c);
+    return /*#__PURE__*/React.createElement("div", {
+      key: c.id,
+      className: "ruleset-switch-char"
+    }, /*#__PURE__*/React.createElement("b", null, c.name), lines.length ? lines.map((l, i) => /*#__PURE__*/React.createElement("div", {
+      key: i,
+      className: "settings-hint"
+    }, l)) : /*#__PURE__*/React.createElement("div", {
+      className: "settings-hint"
+    }, "Nothing changes for this character."));
+  }), /*#__PURE__*/React.createElement("p", {
+    className: "settings-hint"
+  }, "Each player is told, in a whisper, what this means for their own character."), /*#__PURE__*/React.createElement("div", {
+    className: "ruleset-switch-actions"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    onClick: onCancel
+  }, "Cancel"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn primary",
+    onClick: onConfirm
+  }, "Switch")));
 }
 // v26.108: the attribution both SRDs' licence asks for, for everyone at the
 // table (CONTRACT 11mz).
@@ -49096,6 +49461,8 @@ function SettingsModal({
   table = null,
   onTableChange = null,
   onRulesetChange = null,
+  rulesState = null,
+  onRuleModuleChange = null,
   perms = null,
   onPermsChange = null,
   uiPrefs = null,
@@ -49388,7 +49755,9 @@ function SettingsModal({
     className: "settings-hint"
   }, "Disable if you find the motion distracting or experience motion sensitivity."))), tab === 'gameplay' && /*#__PURE__*/React.createElement(React.Fragment, null, table && /*#__PURE__*/React.createElement(RulesetSection, {
     table: table,
-    onRulesetChange: mode === 'dm' ? onRulesetChange : null
+    onRulesetChange: mode === 'dm' ? onRulesetChange : null,
+    rulesState: mode === 'dm' ? rulesState : null,
+    onRuleModuleChange: mode === 'dm' ? onRuleModuleChange : null
   }), mode === 'dm' && table && onTableChange && /*#__PURE__*/React.createElement("div", {
     className: "settings-section"
   }, /*#__PURE__*/React.createElement("label", {
@@ -55388,7 +55757,7 @@ function ClassSelect({
   className
 }) {
   const v = value || '';
-  const showContent = useContentFilter(); // v26.109 (11na)
+  const showContent = useContentFilter(null, 'class'); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
   if (editing) {
     return /*#__PURE__*/React.createElement("div", {
@@ -55419,7 +55788,7 @@ function ClassSelect({
   }, v), shownContentNames(DND_CLASSES, c => CLASS_PROGRESSION[c], showContent, v).map(c => /*#__PURE__*/React.createElement("option", {
     key: c,
     value: c
-  }, c)), /*#__PURE__*/React.createElement("option", {
+  }, c, editionSuffix(CLASS_PROGRESSION[c]))), /*#__PURE__*/React.createElement("option", {
     value: "__other"
   }, "✎ Other / homebrew…"));
 }
@@ -55432,7 +55801,7 @@ function RaceSelect({
   className
 }) {
   const v = value || '';
-  const showContent = useContentFilter(); // v26.109 (11na)
+  const showContent = useContentFilter(null, 'species'); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
   if (editing) {
     return /*#__PURE__*/React.createElement("div", {
@@ -55464,7 +55833,7 @@ function RaceSelect({
   }, v), names.map(c => /*#__PURE__*/React.createElement("option", {
     key: c,
     value: c
-  }, c)), /*#__PURE__*/React.createElement("option", {
+  }, c, editionSuffix(DND_RACES.find(r => r.name === c)))), /*#__PURE__*/React.createElement("option", {
     value: "__other"
   }, "✎ Other / homebrew…"));
 }
@@ -58784,6 +59153,17 @@ function SpellSlotGrid({
     onClick: onLongRest
   }, "Long rest (restore all)")));
 }
+
+// v26.111: the note on a spellbook row whose spell is not written for the
+// table's ruleset ('' when it is). Read through the ruleset (CONTRACT 11nc).
+function spellRowFlag(spell) {
+  const r = activeRules();
+  return r.modules.content.spellFlag ? r.modules.content.spellFlag(spell, {
+    table: {
+      rulesVersion: r.id
+    }
+  }) : '';
+}
 function SpellManager({
   entity,
   canEdit,
@@ -59137,7 +59517,15 @@ function SpellManager({
     }, s.name || 'Unnamed spell'), s.concentration && /*#__PURE__*/React.createElement("span", {
       className: "spell-conc-tag",
       title: "Concentration"
-    }, "◈")), /*#__PURE__*/React.createElement("div", {
+    }, "◈"), (() => {
+      // v26.111: a spell from another edition is flagged; at a 2024
+      // table it still casts, as written (CONTRACT 11nc)
+      const flag = spellRowFlag(s);
+      return flag ? /*#__PURE__*/React.createElement("span", {
+        className: "content-source other-edition spell-edition-flag",
+        title: flag
+      }, contentEditionLabel(s)) : null;
+    })()), /*#__PURE__*/React.createElement("div", {
       className: "spell-ctrl-row"
     }, canEdit && s.level > 0 && /*#__PURE__*/React.createElement("button", {
       className: `spell-prep ${s.prepared ? 'on' : ''}`,
@@ -59811,7 +60199,7 @@ function SpellLibraryModal({
 }) {
   useEscClose(onClose);
   // v26.109: the table's edition, both, and the character's own (11na)
-  const showContent = useContentFilter(entity);
+  const showContent = useContentFilter(entity, 'spell');
   const [q, setQ] = useState('');
   // v26.107: Import spells (CONTRACT 11my)
   const packRef = useRef(null);
@@ -60071,7 +60459,8 @@ function LevelUpPanel({
   writeVerdict = null,
   onLevelUp = null
 }) {
-  const showContent = useContentFilter(entity); // v26.109 (11na)
+  const showContent = useContentFilter(entity, 'subclass'); // v26.109 (11na)
+  const showFeat = useContentFilter(entity, 'feat'); // v26.111: feats fall back on their own (11nc)
   if (!entity || entity.type !== 'PC') return null;
   // v9.00: the panel is multiclass-aware. Each class is levelled independently;
   // the character level, proficiency bonus and cantrip scaling come from the
@@ -60243,7 +60632,7 @@ function LevelUpPanel({
     }, "- choose -"), shownContentNames(p.from, n => CLASS_PROGRESSION[p.class]?.subclasses?.[n], showContent).map(s => /*#__PURE__*/React.createElement("option", {
       key: s,
       value: s
-    }, s))));
+    }, s, editionSuffix(CLASS_PROGRESSION[p.class]?.subclasses?.[s])))));
     if (p.kind === 'asi') return /*#__PURE__*/React.createElement("div", {
       key: i,
       className: "lvl-choice"
@@ -60277,13 +60666,13 @@ function LevelUpPanel({
       })
     }, /*#__PURE__*/React.createElement("option", {
       value: ""
-    }, "- choose a feat -"), shownContentNames(FEAT_NAMES, n => FEATS[n], showContent).map(f => {
+    }, "- choose a feat -"), shownContentNames(FEAT_NAMES, n => FEATS[n], showFeat).map(f => {
       const ok = featPrereqMet(entity, f);
       return /*#__PURE__*/React.createElement("option", {
         key: f,
         value: f,
         disabled: !ok.ok
-      }, f, ok.ok ? '' : ` (${ok.reason})`);
+      }, f, editionSuffix(FEATS[f]), ok.ok ? '' : ` (${ok.reason})`);
     }))));
     const pool = p.kind === 'expertise' ? expertisePool : p.from || [];
     const made = entity.featureChoices?.[p.id];
@@ -60366,7 +60755,7 @@ function BackgroundSelector({
   onField,
   writeVerdict = null
 }) {
-  const showContent = useContentFilter(entity); // v26.109 (11na)
+  const showContent = useContentFilter(entity, 'background'); // v26.109 (11na)
   if (!entity) return null;
   const set = patch => canEdit && onField(patch);
   const res = resolveProficiencies(entity);
@@ -60422,7 +60811,7 @@ function BackgroundSelector({
   }, "- none -"), shownContentNames(BACKGROUND_NAMES, n => BACKGROUND_DEFS[n], showContent, entity.background).map(n => /*#__PURE__*/React.createElement("option", {
     key: n,
     value: n
-  }, n)), /*#__PURE__*/React.createElement("option", {
+  }, n, editionSuffix(BACKGROUND_DEFS[n]))), /*#__PURE__*/React.createElement("option", {
     value: "Custom"
   }, "Custom…")), BACKGROUND_DEFS[entity.background] && /*#__PURE__*/React.createElement(ContentSourceBadge, {
     record: BACKGROUND_DEFS[entity.background]
@@ -60719,7 +61108,7 @@ function ArmorManager({
   onField,
   writeVerdict = null
 }) {
-  const showContent = useContentFilter(entity); // v26.109 (11na)
+  const showContent = useContentFilter(entity, 'item'); // v26.109 (11na)
   const armor = entity?.armor || null;
   const shield = entity?.shield || null;
   const profs = armorProfsFor(entity);
@@ -60992,7 +61381,7 @@ function InventoryManager({
   onActivateItem = null,
   onAttuneItem = null
 }) {
-  const showContent = useContentFilter(entity); // v26.109 (11na)
+  const showContent = useContentFilter(entity, 'item'); // v26.109 (11na)
   const items = entity.items || [];
   const [tab, setTab] = useState('equipment');
   const [preset, setPreset] = useState('');
@@ -63049,7 +63438,7 @@ function ItemLibraryModal({
   entity = null
 }) {
   useEscClose(onClose);
-  const showContent = useContentFilter(entity); // v26.109 (11na)
+  const showContent = useContentFilter(entity, 'item'); // v26.109 (11na)
   const [q, setQ] = useState('');
   const [facets, setFacets] = useState({});
   const [expanded, setExpanded] = useState(() => new Set());
@@ -63259,7 +63648,7 @@ function WeaponLibraryModal({
   onClose,
   worlds = null
 }) {
-  const showContent = useContentFilter(entity); // v26.109 (11na)
+  const showContent = useContentFilter(entity, 'item'); // v26.109 (11na)
   useEscClose(onClose);
   const [q, setQ] = useState('');
   // v9.96: facets replace the single group dropdown
@@ -66561,7 +66950,8 @@ function NewCharacterBuilder({
   onWithdrawReview = () => {}
 }) {
   // v26.109: the builder offers the table's edition and both (11na)
-  const showBuilderContent = useContentFilter();
+  const showBuilderContent = useContentFilter(null, 'class');
+  const showBuilderBackground = useContentFilter(null, 'background'); // v26.111 (11nc)
   const saved = useRef(loadCreation()).current || {};
   // v26.96: 'rolled' (the DM's dice) or 'manual' (the player types the final
   // numbers from paper; the GM reviews the whole sheet first). (CONTRACT 11mn)
@@ -66873,7 +67263,7 @@ function NewCharacterBuilder({
   }, "- Choose a class -"), shownContentNames(DND_CLASSES, c => CLASS_PROGRESSION[c], showBuilderContent, cls).map(c => /*#__PURE__*/React.createElement("option", {
     key: c,
     value: c
-  }, c)))), cls && CLASS_INFO[cls] && /*#__PURE__*/React.createElement("div", {
+  }, c, editionSuffix(CLASS_PROGRESSION[c]))))), cls && CLASS_INFO[cls] && /*#__PURE__*/React.createElement("div", {
     className: "cc-info cc-class"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "Primary"), " ", CLASS_INFO[cls].primary, " · ", /*#__PURE__*/React.createElement("b", null, "Saves"), " ", CLASS_INFO[cls].saves, " · ", /*#__PURE__*/React.createElement("b", null, "Hit die"), " d", CLASS_HIT_DIE[cls]), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "Skills"), " ", CLASS_INFO[cls].skills), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "Weapons"), " ", CLASS_INFO[cls].weapons, " · ", /*#__PURE__*/React.createElement("b", null, "Armor"), " ", CLASS_INFO[cls].armor), CLASS_INFO[cls].tools !== 'None' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "Tools"), " ", CLASS_INFO[cls].tools), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "Equipment"), " ", CLASS_INFO[cls].equipment)), /*#__PURE__*/React.createElement("div", {
     className: "builder-field grow"
@@ -67098,7 +67488,7 @@ function NewCharacterBuilder({
     className: "cc-sub"
   }, "Choose a background. It grants an ability boost you assign yourself."), /*#__PURE__*/React.createElement("div", {
     className: "cc-bg-grid"
-  }, BACKGROUNDS.filter(bg => bg.name === background || showBuilderContent(BACKGROUND_DEFS[bg.name])).map(bg => /*#__PURE__*/React.createElement("button", {
+  }, BACKGROUNDS.filter(bg => bg.name === background || showBuilderBackground(BACKGROUND_DEFS[bg.name])).map(bg => /*#__PURE__*/React.createElement("button", {
     key: bg.name,
     type: "button",
     className: `cc-bg-card ${background === bg.name ? 'on' : ''}`,
@@ -74682,6 +75072,12 @@ function DMInterface({
     onRulesetChange: id => dispatch({
       type: 'TABLE_SET_RULESET',
       rulesetId: id
+    }),
+    rulesState: state,
+    onRuleModuleChange: (module, rulesetId) => dispatch({
+      type: 'TABLE_SET_RULE_MODULE',
+      module,
+      rulesetId
     })
   }), !state.table?.configured && /*#__PURE__*/React.createElement(TableSetupModal, {
     table: state.table,

@@ -13,7 +13,7 @@ That is a deliberate design rule, not a per-feature accident.
 
 ## Rulesets: 2014 and 2024
 
-Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what each section below describes. The 2024 column says what a 2024 table gets today: **Shared** means the rule is the same in both editions and its tests also run under 2024 (`npm run test:2024`); otherwise the 2014 rule still applies and the column names the release that brings the 2024 rule. 2024 cannot be chosen by a table until R3.
+Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what each section below describes. The 2024 column says what a 2024 table gets today: **Shared** means the rule is the same in both editions and its tests also run under 2024 (`npm run test:2024`); otherwise the 2014 rule still applies and the column names the release that brings the 2024 rule. Since v26.111 a GM can choose 2024 (CONTRACT 11nc); it is marked **partial** and Settings lists the procedures still on 2014.
 
 | Section | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) |
 | --- | --- | --- |
@@ -47,6 +47,23 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 23. Environmental rules | Automated | 2014 until R4 (exhaustion from hazards); travel data later |
 | 24. Magic items | Automated | 2014 records until R12 |
 
+**The switch and the procedure overrides (v26.111, CONTRACT 11nc).** The GM switches the ruleset through a confirm panel that reports, per character, content not written for the new ruleset (with whether a counterpart exists), each procedure that plays differently, each creature's exhaustion before and after, and the features that lean on a changed procedure, for the GM to adjudicate. Each player gets a whisper about their own character. The GM may take each of eight procedures from either ruleset.
+
+| Procedure | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) | Override |
+| --- | --- | --- | --- |
+| Exhaustion | Automated | 2014 rule until R4 | Settings, Procedures |
+| Surprise | Automated | 2014 rule until R6 | Settings, Procedures |
+| Grapple and shove | Automated | 2014 rule until R6 | Settings, Procedures |
+| Hiding | Manual (GM) | 2014 rule until R6 | Settings, Procedures |
+| Heroic Inspiration | Manual (GM) | 2014 rule until R6 | Settings, Procedures |
+| Weapon mastery | none in 2014 | not yet (R7) | Settings, Procedures |
+| One spell slot per turn | Automated (bonus-action rule) | 2014 rule until R5 | Settings, Procedures |
+| Long-rest recovery | Automated | 2014 rule until R4 | Settings, Procedures |
+| A spell from the other edition | Refused at the cast | Flagged on its row, casts as written | n/a |
+| Pickers while partial | n/a | each kind with no 2024 built-ins lists the 2014 ones, labelled "(2014 rules)"; a player may add them | n/a |
+
+Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one that does not checks that 2014 is the default), `rulesets`, `content-editions`.
+
 **Content editions (v26.109, CONTRACT 11na).** Every content record carries an edition and a source; pickers list the table's edition, content for both, homebrew and the character's own; the GM has a "Show other edition" filter; the host refuses a player's addition that fits neither the table nor the character. Tests: `content-editions` (also in the shared 2024 run), `rulesets`.
 
 | Content | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) |
@@ -56,7 +73,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | Species | 9, SRD 5.1 | none yet (R8) |
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | none yet (R8) |
 | Feats | 5, none in SRD 5.1, copied | none yet (R8) |
-| Spells | 52, SRD 5.1 | none yet (spell coverage) |
+| Spells | 52, SRD 5.1 | none yet (spell coverage); the 2014 ones list, labelled, and cast as written |
 | Items, weapons, armour | SRD 5.1; Burrows & Badgers gear fits both | none yet (R7, R12) |
 | Monsters | SRD 5.1; Burrows & Badgers creatures fit both | none yet (R12) |
 | Conditions | SRD 5.1; this app's extra states fit both | 2014 rules until R4 |

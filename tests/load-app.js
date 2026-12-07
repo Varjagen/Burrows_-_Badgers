@@ -367,7 +367,12 @@ function loadApp() {
     'setRenderRuleset', 'rulesetIdOfState', 'normalizeRulesetId', 'contentEditionOf', 'contentFitsCharacter',
     'characterRulesetOf', 'stampCharacterRuleset', 'tableWithRuleset', 'withoutRulesetFields', 'selectableRulesets',
     'exhaustionEffects', 'exhaustionEffects2014', 'exhaustionDescription', 'exhaustionDescription2014',
-    'filterPlayerPatch', 'adjudicateIntent', 'makeDefaultState', 'validateSessionImport'];
+    'filterPlayerPatch', 'adjudicateIntent', 'makeDefaultState', 'validateSessionImport',
+    // v26.111: the switch and the module overrides (CONTRACT 11nc)
+    'rulesetIsPartial', 'RULE_MODULE_OVERRIDES', 'RULE_MODULE_LABELS', 'normalizeRuleModules', 'tableWithRuleModule',
+    'composeRuleset', 'procedureEditions', 'contentFallbackEdition', 'contentFallbackKinds', 'contentShownFor', 'contentViewOf',
+    'rulesetSwitchReport', 'rulesetSwitchLines', 'rulesetSwitchChat', 'proceduresDependentFeatures', 'characterRuleTexts',
+    'contentMisfitsInPatch', 'spellRowFlag', 'spellEditionFlag', 'prepareSpellCast', 'reducer', 'migrateState', 'STANDARD_SPELLS'];
   // Top-level `const`/`let` in a script do NOT become sandbox globals, so lift
   // any still-missing names out of the bundle's own scope explicitly.
   for (const name of need) {

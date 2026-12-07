@@ -39,15 +39,18 @@ function traced(fn) {
 }
 
 describe('the ruleset objects', () => {
-  test('2014 and 2024 exist; only 2014 can be chosen in this release', () => {
+  test('2014 and 2024 exist; both can be chosen from v26.111, 2024 marked partial', () => {
     assert.deepEqual([...A.RULESET_IDS], ['2014', '2024']);
     assert.equal(A.RULESETS['2014'].selectable, true);
-    assert.equal(A.RULESETS['2024'].selectable, false);
-    assert.deepEqual([...A.selectableRulesets().map(r => r.id)], ['2014']);
+    assert.equal(A.RULESETS['2024'].selectable, true);
+    assert.deepEqual([...A.selectableRulesets().map(r => r.id)], ['2014', '2024']);
+    assert.equal(A.rulesetIsPartial(A.RULESETS['2024']), true);
+    assert.equal(A.rulesetIsPartial(A.RULESETS['2014']), false);
   });
-  test('2024 lists every module it still takes from 2014', () => {
+  test('2024 lists every procedure it still takes from 2014', () => {
     const r24 = A.RULESETS['2024'];
-    assert.deepEqual([...r24.pending].sort(), Object.keys(A.RULESETS['2014'].modules).sort());
+    assert.deepEqual([...r24.pending].sort(), [...A.RULE_MODULE_OVERRIDES].sort());
+    for (const k of r24.pending) assert.equal(r24.modules[k], A.RULESETS['2014'].modules[k], k + ' is the 2014 module itself');
   });
   test('the 2014 exhaustion module is the code the engine ran before v26.108', () => {
     for (let lvl = 0; lvl <= 6; lvl++) {
@@ -195,7 +198,7 @@ describe('only the GM sets the ruleset', () => {
   test('TABLE_SET_RULESET sets a ruleset that can be chosen, and nothing else', () => {
     const s = A.migrateState(world('dnd5e-2014'));
     assert.equal(A.reducer(s, { type: 'TABLE_SET_RULESET', rulesetId: '2014' }).table.rulesVersion, 'dnd5e-2014');
-    assert.equal(A.reducer(s, { type: 'TABLE_SET_RULESET', rulesetId: '2024' }), s, '2024 is not offered yet');
+    assert.equal(A.reducer(s, { type: 'TABLE_SET_RULESET', rulesetId: '2024' }).table.rulesVersion, 'dnd5e-2024', 'offered from v26.111');
     assert.equal(A.reducer(s, { type: 'TABLE_SET_RULESET', rulesetId: 'gurps' }), s);
     assert.equal(A.reducer(s, { type: 'TABLE_SET_RULESET' }), s);
   });
@@ -221,7 +224,7 @@ describe('only the GM sets the ruleset', () => {
   });
   test('the door: the GM\'s Settings has the ruleset buttons, wired to TABLE_SET_RULESET', () => {
     assert.match(APP_SRC, /onRulesetChange=\{\(id\) => dispatch\(\{ type: 'TABLE_SET_RULESET', rulesetId: id \}\)\}/);
-    assert.match(APP_SRC, /<RulesetSection table=\{table\} onRulesetChange=\{mode === 'dm' \? onRulesetChange : null\} \/>/);
+    assert.match(APP_SRC, /<RulesetSection table=\{table\} onRulesetChange=\{mode === 'dm' \? onRulesetChange : null\}\s+rulesState=\{mode === 'dm' \? rulesState : null\} onRuleModuleChange=\{mode === 'dm' \? onRuleModuleChange : null\} \/>/);
   });
 });
 
