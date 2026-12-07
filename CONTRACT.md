@@ -308,6 +308,48 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ne. The built-in relay: no account (v26.113)
+
+**Why.** After 11nd a table with no relay set had none, and the GM's only
+remedy was a relay account. Varge's rule: joining needs no account of any
+kind, as for the past year (when the app borrowed the now-retired
+`openrelayproject` login). Two browsers on one PC still failed: the GM
+answered, ICE never connected, so the stage was `link`.
+
+**The relay.** `RELAY_DEFAULTS.mode` and `normalizeRelaySettings` default to
+`'public'` (a stored `'none'` stays `'none'`). `PUBLIC_RELAY` is the Open
+Relay Project's shared-secret relay, `staticauth.openrelay.metered.ca`, with
+the secret its public page prints (`openrelayprojectsecret`), not a
+credential of any table. `sharedSecretCredential` makes the TURN REST login
+coturn's use-auth-secret checks: username `<now + ttl>:bnb`, credential
+base64(HMAC-SHA1(secret, username)), ttl 7 days, by `hmacSha1Base64`, a
+plain-script SHA-1 and HMAC (`sha1Bytes`, `utf8Bytes`): synchronous, so the
+link is still made in the same tick, and it works outside a secure context,
+where Web Crypto is missing (a table served over http on a LAN).
+`buildIceConfig` handles `'public'` (URLs from `publicRelayUrls`: UDP and TCP
+on 80 and 443, TLS on 443). GM and player both start with it: a player on a
+strict network needs nothing entered.
+
+**Diagnosis.** The player's link records each local candidate type and each
+`icecandidateerror` (listeners beside PeerJS's own). On a `link` failure
+`sync.lastDetail = linkDiagnosis(...)`: what the browser offered (this
+device, its public address, the relay) and, with a relay set and no relay
+address, `relayFailureDetail`. The banner shows it under the reason.
+
+**Risk.** A shared free service: it may be slow, rate limited or gone, which
+the app cannot fix; Test connection says so on the spot and Settings,
+Connection takes the table's own relay. If it goes, the fallback is a table's
+own relay (11nd), or a new no-account default.
+
+**Tests.** 7 more in `tests/relay-server.test.js` (all fail on v26.112), the
+HMAC checked against RFC 2202 and Node's own, including long keys, several
+blocks and UTF-8. `tools/e2e-relay.js PUBLIC=1`: the
+local TURN server accepts only a login whose credential is the HMAC of its
+name under the secret and whose expiry is ahead; the GM keeps the default
+and forces the relay; the link's chosen local candidate is `relay`. With
+`BADSECRET=1` Test connection reports the refused login. Not verified: the
+real `staticauth.openrelay.metered.ca`.
+
 ## 11nd. The table's own relay (TURN) server (v26.112)
 
 **The fault.** Players could not join on the live site: the player stayed on

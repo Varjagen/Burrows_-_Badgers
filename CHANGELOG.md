@@ -3,6 +3,28 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.113 - a relay with no account: the built-in free relay
+
+v26.112 left the relay to each table, which meant a relay account; with no
+relay set, two browsers that could not link directly (even on one PC behind
+a firewall or VPN) still could not join. The table must work with no account
+of any kind, as it did for a year. Detail in CONTRACT 11ne.
+
+### Added
+- **Built-in free relay, the default for GM and players.** The Open Relay
+  Project's published shared-secret relay; its login is made in the page
+  (TURN REST scheme: HMAC-SHA1 of "expiry:name"), valid a week, with no
+  dependence on Web Crypto, so it also works on a plain-http LAN host. No signup.
+  A table's own relay still replaces it in Settings, Connection. (11ne)
+- **What the player's browser found,** under a failed join: its own address,
+  its public address, a relay address, and why the relay gave none. (11ne)
+- **`npm run e2e:relay` PUBLIC scenario:** the local TURN server checks each
+  login the way coturn's use-auth-secret does. (11ne)
+
+### Not verified
+- Whether `staticauth.openrelay.metered.ca` is up. It is a shared free
+  service this sandbox cannot reach; Test connection on a real browser says.
+
 ## v26.112 - players can join again: the table's own relay server
 
 Players could not join a table on the live site: the player sat on

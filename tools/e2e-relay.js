@@ -17,6 +17,14 @@
 //   BADCRED=1       the GM's credential is wrong: Test connection must say the
 //                   login was refused, the join must fail, and both sides must
 //                   say why (no endless "Connecting")
+//   PUBLIC=1        the built-in no-account relay (v26.113, 11ne): the GM keeps
+//                   the default "Built-in free relay" and only ticks "Always
+//                   use the relay"; the local TURN server stands in for the
+//                   public one on port 80 and checks each login the way
+//                   coturn's use-auth-secret does (HMAC-SHA1 of "expiry:name"
+//                   under the shared secret, expiry in the future)
+//   PUBLIC=1 BADSECRET=1  the same, with the server holding another secret:
+//                   Test connection must say the login was refused
 //   SHOTS=<dir>     also save screenshots there
 // Each check prints PASS or FAIL; any FAIL exits 1.
 // Not part of `npm test`: it needs a browser and the packages above.
@@ -36,8 +44,21 @@ const srv = http.createServer((req, res) => {
   fs.readFile(p, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : p.endsWith('.svg') ? 'image/svg+xml' : 'text/html' }); res.end(d); });
 }).listen(8099, '127.0.0.1');
 const express = require('express'); const app = express(); const psrv = app.listen(9099, '127.0.0.1'); app.use('/', ExpressPeerServer(psrv, { path: '/' }));
-const turn = new Turn({ authMech: 'long-term', credentials: { bnb: 'relaypass' }, realm: 'bnb', listeningPort: 3478,
-  listeningIps: [RELAY_HOST], relayIps: [RELAY_HOST], debugLevel: 'OFF' });
+// PUBLIC: a use-auth-secret check. The server knows no users, only the secret;
+// a login is accepted when its credential is the HMAC of its name and the
+// expiry in that name has not passed.
+const SECRET = process.env.BADSECRET ? 'not-the-published-secret' : 'openrelayprojectsecret';
+const sharedSecretLogins = [];
+const sharedSecretUsers = new Proxy({}, { get(_, user) {
+  if (typeof user !== 'string') return undefined;
+  const m = /^(\d+):/.exec(user);
+  if (!m || Number(m[1]) < Date.now() / 1000) return undefined;
+  if (!sharedSecretLogins.includes(user)) sharedSecretLogins.push(user);
+  return require('crypto').createHmac('sha1', SECRET).update(user).digest('base64');
+} });
+const turn = new Turn(process.env.PUBLIC
+  ? { authMech: 'long-term', credentials: sharedSecretUsers, realm: 'openrelay', listeningPort: 80, listeningIps: [RELAY_HOST], relayIps: [RELAY_HOST], debugLevel: 'OFF' }
+  : { authMech: 'long-term', credentials: { bnb: 'relaypass' }, realm: 'bnb', listeningPort: 3478, listeningIps: [RELAY_HOST], relayIps: [RELAY_HOST], debugLevel: 'OFF' });
 turn.start();
 // Signalling goes to the local broker; the ICE config is the app's own.
 const patch = `(() => { let real; Object.defineProperty(window, 'Peer', { configurable: true,
@@ -92,6 +113,9 @@ const linkTypes = (page) => page.evaluate(async () => {
     await persistSessionToIDB(s);
   }, { pid });
   await dm.reload();
+  // PUBLIC: the built-in relay's host is this machine's stand-in
+  const pointPublicRelay = (page) => page.evaluate((h) => { PUBLIC_RELAY.host = h; }, RELAY_HOST);
+  if (process.env.PUBLIC) { await dm.waitForFunction(() => typeof PUBLIC_RELAY === 'object'); await pointPublicRelay(dm); }
   await dm.fill('input[type=password]', 'Hellfire');
   await dm.fill('input[placeholder="e.g. curse-of-strahd"]', 'e2eroom');
   await dm.click('text=Open the Session');
@@ -101,22 +125,35 @@ const linkTypes = (page) => page.evaluate(async () => {
   const relayUrls = `turn:${RELAY_HOST}:3478?transport=udp\nturn:${RELAY_HOST}:3478?transport=tcp`;
   await dm.click('button[aria-label="Settings"]');
   await dm.click('text=🔌 Connection');
-  await dm.click('text=Server details');
-  await dm.fill('.relay-field textarea', relayUrls);
-  await dm.fill('.relay-field input[type=text]', 'bnb');
-  await dm.fill('.relay-field input[type=password]', process.env.BADCRED ? 'wrong' : 'relaypass');
+  if (process.env.PUBLIC) {
+    check(await dm.isChecked('label:has-text("Built-in free relay") input'), 'the built-in no-account relay is the default');
+  } else {
+    await dm.click('text=Server details');
+    await dm.fill('.relay-field textarea', relayUrls);
+    await dm.fill('.relay-field input[type=text]', 'bnb');
+    await dm.fill('.relay-field input[type=password]', process.env.BADCRED ? 'wrong' : 'relaypass');
+  }
   await dm.check('label:has-text("Always use the relay") input');
   await dm.click('.relay-actions button:has-text("Save")');
-  await dm.click('text=Test connection');
+  await dm.click('.relay-actions button:has-text("Test connection")');
   await dm.waitForSelector('.relay-result', { timeout: 15000 }).catch(() => {});
   const testText = (await dm.textContent('.relay-result').catch(() => '')) || '';
-  if (process.env.BADCRED) check(/refused the login|No relay address/.test(testText), 'Test connection reports a bad login', testText.trim());
-  else check(/relay address/.test(testText) && testText.includes('✓'), 'Test connection got a relay address', testText.trim());
+  if (process.env.BADSECRET) check(/refused the login|No relay address/.test(testText), 'Test connection reports the refused login', testText.trim());
+  else if (process.env.BADCRED) check(/refused the login|No relay address/.test(testText), 'Test connection reports a bad login', testText.trim());
+  else check(/relay address/.test(testText) && testText.includes('✓'), 'Test connection got a relay address', testText.trim() || 'no result shown');
   if (process.env.SHOTS) await dm.screenshot({ path: path.join(process.env.SHOTS, `gm-connection${process.env.BADCRED ? '-badcred' : ''}.png`) });
   const stored = await dm.evaluate(() => localStorage.getItem('plagues-call.relay.v1') || '');
   check(stored.includes('"forceRelay":true'), 'the relay is saved on the GM device');
   await dm.click('.modal .close-x');
 
+  if (process.env.BADSECRET) {
+    await browser.close(); srv.close(); psrv.close(); turn.stop();
+    process.exit(failed ? 1 : 0);
+  }
+  if (process.env.PUBLIC) { await pl.waitForFunction(() => typeof PUBLIC_RELAY === 'object'); await pointPublicRelay(pl); }
+  // Without PUBLIC or PLAYER_RELAY the player has no relay at all, which is
+  // what proves the GM's relay alone is enough
+  if (!process.env.PUBLIC && !process.env.PLAYER_RELAY) await pl.evaluate(() => saveRelaySettings({ mode: 'none' }));
   if (process.env.PLAYER_RELAY) {
     await pl.evaluate((urls) => saveRelaySettings({ mode: 'server', urls, username: 'bnb', credential: 'relaypass', forceRelay: true }), relayUrls);
   }
@@ -145,7 +182,9 @@ const linkTypes = (page) => page.evaluate(async () => {
     check(d.length === 1 && d[0].policy === 'relay' && d[0].local === 'relay', 'the GM end of the link is the relay');
     check(p.length === 1 && p[0].remote === 'relay', 'the player reaches the GM through the relay');
     if (process.env.PLAYER_RELAY) check(p[0].local === 'relay', 'the player end is the relay too');
+    else if (process.env.PUBLIC) check(p.length === 1 && p[0].turn, 'the player has the built-in relay too, with nothing entered');
     else check(p.length === 1 && !p[0].turn, 'the player needed no relay details');
+    if (process.env.PUBLIC) check(sharedSecretLogins.length > 0, 'the relay accepted a shared-secret login', sharedSecretLogins.slice(0, 2).join(', '));
     // the relay details never travel: the player's state holds no trace of them
     const plState = await pl.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(Object.keys(window)));
     check(process.env.PLAYER_RELAY || !plState.includes('relaypass'), 'the player never received the credential');

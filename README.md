@@ -136,19 +136,32 @@ and `assets/`.
 - **Signalling.** PeerJS uses its free public broker to introduce the GM's
   browser and each player's. Google's public STUN servers tell each browser its
   public address.
-- **Relay (optional, your own).** No relay is built in. Set one in
-  **Settings, Connection** if players cannot join. See below.
+- **Relay.** When a direct link is blocked, the link goes through a relay
+  (TURN) server. A free shared one that needs no account is built in; you can
+  set your own in **Settings, Connection**. See below.
 
-### Players cannot join: set up a relay (TURN) server
+### Players cannot join: the relay (TURN) server
 
 Most players connect straight to the GM's browser. A player whose router,
 firewall, school or office network, or mobile carrier blocks that direct link
-sits on "Connecting to the table..." and then reads "Found the table, but your
-browser and the GM's could not form a link". A relay server carries the link
-for them. Up to v26.111 the app used a shared public relay login; its provider
-retired it, so the relay is now your own.
+needs a relay server to carry it. Up to v26.111 the app used a shared public
+relay login that its provider (Metered's Open Relay Project) has since
+retired; v26.112 left the relay to each table, which needed an account.
 
-**A relay on the GM's side is enough for almost every player.** The GM's
+**Since v26.113 no account is needed.** The default, **Built-in free relay**,
+is the Open Relay Project's published shared-secret relay
+(`staticauth.openrelay.metered.ca`). The app makes its login in the browser
+from the secret that page publishes, so nobody signs up for anything, GM or
+player. It is a free service shared by many apps: it can be slow, rate
+limited, or switched off without notice. **Settings, Connection, Test
+connection** says whether it works right now.
+
+If the built-in relay is down, or you would rather not depend on it, set your
+own (below). A join that fails says why, and below that what the player's
+browser found (its own address, its public address, a relay address), which
+is what to send when asking for help.
+
+**With your own relay, the GM's side is enough for almost every player.** The GM's
 browser gets an address on the relay, and the player's browser only has to
 send to it, which any network that lets a player browse the web normally
 allows. A player needs the relay details too only on a network that blocks
@@ -160,7 +173,7 @@ The details are kept in that browser only (`plagues-call.relay.v1` in local
 storage). They are never in the repository, the saved session, its export, or
 anything sent to another player.
 
-**Free relay account (Metered Open Relay, 20 GB a month free):**
+**Your own relay, free account (Metered Open Relay, 20 GB a month free):**
 
 1. Sign up at [metered.ca/tools/openrelay](https://www.metered.ca/tools/openrelay/)
    and create an app. Note its name and your API key.

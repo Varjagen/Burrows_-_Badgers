@@ -1,4 +1,4 @@
-# Remaining issues (v26.112)
+# Remaining issues (v26.113)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -31,13 +31,13 @@ Each has a manual path a GM can use today.
 
 ## Connection (v26.112)
 
-- **No relay is built in.** Since the shared public relay login was retired,
-  each GM sets their own in Settings, Connection (CONTRACT 11nd). Until they
-  do, a player whose network blocks a direct link cannot join; both sides are
-  now told so, and the README explains the free and self-hosted options.
+- **The built-in relay is a shared free service** (Open Relay Project's
+  shared-secret relay, CONTRACT 11ne). It needs no account, but it is
+  unverified from here and can be slow or switched off without notice. Test
+  connection says whether it works; a table's own relay (11nd) replaces it.
 - **Checked only in headless Chromium with local servers.** The relay path is
   proven by `npm run e2e:relay` (a local PeerJS broker and a local TURN
-  server, relay forced). It has not been checked against Metered's service, on
+  server, relay forced; PUBLIC=1 for the built-in relay's login scheme). It has not been checked against Metered's service, on
   the live GitHub Pages site, on Safari or Firefox, or on a real mobile
   network.
 - **Relay details are stored in plain text** in that browser's local storage.
