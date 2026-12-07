@@ -31,7 +31,7 @@ const KNOWN_GLOBALS = new Set([
   'alert', 'confirm', 'prompt', 'atob', 'btoa', 'undefined', 'NaN', 'Infinity', 'arguments',
   'module', 'exports', 'require', 'process', 'Buffer', '__dirname', '__filename',
   // libraries loaded as globals by index.html
-  'React', 'ReactDOM', 'Peer', 'indexedDB', 'IDBKeyRange',
+  'React', 'ReactDOM', 'Peer', 'RTCPeerConnection', 'indexedDB', 'IDBKeyRange',
   // globals declared by game-data.js (loaded before app.compiled.js)
   'BNB_TOKEN_PRESETS', 'BUILTIN_TOKEN_PRESETS', 'SRD_FAMILIAR_PRESETS', 'STANDARD_SPELLS', 'SPELL_LIBRARY',
   // globals declared by rulesets.js (loaded first, v26.108)

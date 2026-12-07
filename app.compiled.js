@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.111";
+const APP_VERSION = "26.112";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -37770,22 +37770,302 @@ function reducerCore(state, action) {
 }
 
 // ICE server config shared by both host and join.
-// STUN alone fails on mobile cellular (symmetric NAT / CGNAT).
-// The Open Relay Project provides free public TURN servers that cover
-// those cases - no registration required.
+// v26.112: STUN only by default. The app shipped a public TURN relay login
+// (openrelay.metered.ca, user 'openrelayproject'); Metered retired that shared
+// login and the server refuses it, so no relay address was ever obtained and
+// any player whose router or mobile network blocks a direct link could not
+// join at all. A relay is now the table's own: the GM (or a player) enters a
+// TURN server's details, or a provider's credentials link, in Settings,
+// Connection. They are kept on that device only (RELAY_KEY), never in the
+// session, its export, or anything sent to another browser. (CONTRACT 11nd)
+const STUN_SERVERS = [{
+  urls: 'stun:stun.l.google.com:19302'
+}, {
+  urls: 'stun:stun1.l.google.com:19302'
+}, {
+  urls: 'stun:stun2.l.google.com:19302'
+}];
 const ICE_SERVERS = {
-  iceServers: [{
-    urls: 'stun:stun.l.google.com:19302'
-  }, {
-    urls: 'stun:stun1.l.google.com:19302'
-  }, {
-    urls: 'stun:stun2.l.google.com:19302'
-  }, {
-    urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
-    username: 'openrelayproject',
-    credential: 'openrelayproject'
-  }]
+  iceServers: STUN_SERVERS
 };
+const RELAY_KEY = 'plagues-call.relay.v1';
+const RELAY_MODES = ['none', 'server', 'provider'];
+const RELAY_DEFAULTS = {
+  mode: 'none',
+  urls: '',
+  username: '',
+  credential: '',
+  credentialsUrl: '',
+  forceRelay: false
+};
+const RELAY_CHANGED_EVENT = 'bnb-relay-changed';
+const RELAY_URL_RE = /^(turns?|stun):[^\s]+$/i;
+// The relay settings as stored, made safe: unknown keys dropped, strings capped.
+function normalizeRelaySettings(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const str = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
+  return {
+    mode: RELAY_MODES.includes(r.mode) ? r.mode : 'none',
+    urls: str(r.urls, 2000),
+    username: str(r.username, 500),
+    credential: str(r.credential, 500),
+    credentialsUrl: str(r.credentialsUrl, 2000),
+    forceRelay: r.forceRelay === true
+  };
+}
+function loadRelaySettings() {
+  try {
+    return normalizeRelaySettings(JSON.parse(localStorage.getItem(RELAY_KEY) || 'null'));
+  } catch {
+    return {
+      ...RELAY_DEFAULTS
+    };
+  }
+}
+function saveRelaySettings(relay) {
+  const clean = normalizeRelaySettings(relay);
+  try {
+    localStorage.setItem(RELAY_KEY, JSON.stringify(clean));
+  } catch {}
+  try {
+    window.dispatchEvent(new CustomEvent(RELAY_CHANGED_EVENT));
+  } catch {}
+  return clean;
+}
+// The URLs typed into the setting: one per line, or separated by commas.
+function parseRelayUrls(text) {
+  return String(text || '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+}
+// What is wrong with the settings, in words, or null. A relay that is switched
+// on but cannot work is reported here, not discovered at the table.
+function relaySettingsProblem(relay) {
+  const r = normalizeRelaySettings(relay);
+  if (r.mode === 'server') {
+    const urls = parseRelayUrls(r.urls);
+    if (!urls.length) return 'Enter at least one relay URL, such as turn:relay.example.com:3478.';
+    const bad = urls.find(u => !RELAY_URL_RE.test(u));
+    if (bad) return `"${bad}" is not a relay URL. It must start with turn:, turns: or stun:.`;
+    if (!urls.some(u => /^turns?:/i.test(u))) return 'At least one URL must be a relay (turn: or turns:).';
+    if (!r.username || !r.credential) return 'A relay needs its username and credential.';
+  }
+  if (r.mode === 'provider') {
+    if (!/^https:\/\/[^\s]+$/i.test(r.credentialsUrl)) return 'The credentials link must be an https:// address.';
+  }
+  return null;
+}
+// Pull a list of ICE servers out of a provider's answer: a bare array (Metered)
+// or { iceServers: [...] }. Only well-formed entries are kept.
+function iceServersFromProvider(json) {
+  const list = Array.isArray(json) ? json : Array.isArray(json?.iceServers) ? json.iceServers : [];
+  const out = [];
+  for (const s of list) {
+    if (!s || typeof s !== 'object') continue;
+    const urls = (Array.isArray(s.urls) ? s.urls : [s.urls ?? s.url]).filter(u => typeof u === 'string' && RELAY_URL_RE.test(u));
+    if (!urls.length) continue;
+    const entry = {
+      urls
+    };
+    if (typeof s.username === 'string') entry.username = s.username;
+    if (typeof s.credential === 'string') entry.credential = s.credential;
+    out.push(entry);
+  }
+  return out;
+}
+function hasRelayServer(iceServers) {
+  return (iceServers || []).some(s => [].concat(s.urls || []).some(u => /^turns?:/i.test(u)));
+}
+// The RTCConfiguration for a set of servers. "Always use the relay" applies
+// only when there is a relay to use; with none it would block every link.
+function iceConfigFrom(extra, forceRelay) {
+  const iceServers = [...STUN_SERVERS, ...extra];
+  return forceRelay && hasRelayServer(extra) ? {
+    iceServers,
+    iceTransportPolicy: 'relay'
+  } : {
+    iceServers
+  };
+}
+// The config for settings that need no network: STUN alone, or STUN and the
+// GM's own TURN server.
+function buildIceConfig(relay) {
+  const r = normalizeRelaySettings(relay);
+  if (r.mode !== 'server' || relaySettingsProblem(r)) return iceConfigFrom([], false);
+  return iceConfigFrom([{
+    urls: parseRelayUrls(r.urls),
+    username: r.username,
+    credential: r.credential
+  }], r.forceRelay);
+}
+// The config for any settings: a provider's credentials link is fetched (it
+// hands out the relay's login). Resolves to { config, error }; on a failure the
+// table still opens with STUN alone and the error says why.
+async function resolveIceConfig(relay, fetchImpl = typeof fetch === 'function' ? fetch : null) {
+  const r = normalizeRelaySettings(relay);
+  const problem = r.mode === 'none' ? null : relaySettingsProblem(r);
+  if (problem) return {
+    config: iceConfigFrom([], false),
+    error: problem
+  };
+  if (r.mode !== 'provider') return {
+    config: buildIceConfig(r),
+    error: null
+  };
+  try {
+    if (!fetchImpl) throw new Error('no fetch');
+    const res = await fetchImpl(r.credentialsUrl, {
+      cache: 'no-store',
+      credentials: 'omit'
+    });
+    if (!res?.ok) return {
+      config: iceConfigFrom([], false),
+      error: `The relay provider refused the credentials link (HTTP ${res?.status ?? '?'}). Check the link and its API key.`
+    };
+    const servers = iceServersFromProvider(await res.json());
+    if (!hasRelayServer(servers)) return {
+      config: iceConfigFrom([], false),
+      error: 'The relay provider answered, but with no relay server in the list.'
+    };
+    return {
+      config: iceConfigFrom(servers, r.forceRelay),
+      error: null
+    };
+  } catch {
+    return {
+      config: iceConfigFrom([], false),
+      error: 'Could not reach the relay provider\'s credentials link. Check the link and your connection.'
+    };
+  }
+}
+// Does this config get a relay address? Gathers candidates for a throwaway
+// connection that may only use the relay, and reports the first relay one.
+// Resolves to { ok, ms, detail }. (CONTRACT 11nd)
+async function testRelayConfig(config, {
+  timeoutMs = 10000,
+  RTC = typeof RTCPeerConnection === 'function' ? RTCPeerConnection : null
+} = {}) {
+  if (!hasRelayServer(config?.iceServers || [])) return {
+    ok: false,
+    ms: 0,
+    detail: 'No relay server is set, so there is nothing to test.'
+  };
+  if (!RTC) return {
+    ok: false,
+    ms: 0,
+    detail: 'This browser cannot make WebRTC connections.'
+  };
+  const t0 = Date.now();
+  let pc;
+  try {
+    pc = new RTC({
+      iceServers: config.iceServers,
+      iceTransportPolicy: 'relay'
+    });
+  } catch (e) {
+    return {
+      ok: false,
+      ms: 0,
+      detail: `The browser rejected the relay settings: ${e?.message || 'invalid'}.`
+    };
+  }
+  const errors = [];
+  return new Promise(resolve => {
+    let done = false;
+    const finish = res => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        pc.close();
+      } catch {}
+      resolve({
+        ...res,
+        ms: Date.now() - t0
+      });
+    };
+    const timer = setTimeout(() => finish({
+      ok: false,
+      detail: relayFailureDetail(errors)
+    }), timeoutMs);
+    pc.onicecandidate = ev => {
+      const c = ev?.candidate;
+      if (c && (c.type === 'relay' || / typ relay /.test(c.candidate || ''))) {
+        finish({
+          ok: true,
+          detail: `Got a relay address${c.address ? ` (${c.address})` : ''}. Players on strict networks can reach this table through it.`
+        });
+      } else if (!c) {
+        finish({
+          ok: false,
+          detail: relayFailureDetail(errors)
+        });
+      }
+    };
+    pc.onicecandidateerror = ev => {
+      errors.push({
+        code: ev?.errorCode,
+        text: ev?.errorText || '',
+        url: ev?.url || ''
+      });
+    };
+    try {
+      pc.createDataChannel('relay-test');
+      pc.createOffer().then(o => pc.setLocalDescription(o)).catch(e => finish({
+        ok: false,
+        detail: `Could not start the test: ${e?.message || 'error'}.`
+      }));
+    } catch (e) {
+      finish({
+        ok: false,
+        detail: `Could not start the test: ${e?.message || 'error'}.`
+      });
+    }
+  });
+}
+// Why no relay address came back, from the browser's candidate errors.
+function relayFailureDetail(errors) {
+  const codes = (errors || []).map(e => Number(e?.code));
+  if (codes.some(c => c === 401 || c === 403 || c === 400 || c === 431 || c === 441)) {
+    return 'The relay refused the login. Check the username and credential (a provider\'s credentials can expire).';
+  }
+  if (codes.some(c => c === 701)) {
+    return 'The relay could not be reached. Check the URL and port; a turns: URL on port 443 gets through the most firewalls.';
+  }
+  return 'No relay address came back. Check the URL, username and credential.';
+}
+// v26.112: why a player's join did not complete, in words, for the stage it
+// stopped at. 'broker': the connection server was never reached. 'no-table':
+// it was, and has no table by that name. 'no-answer': the table never answered
+// the request. 'link': both browsers found each other but no link could form,
+// which is what a blocking router or mobile network does when there is no
+// working relay. (CONTRACT 11nd)
+function joinFailureMessage(stage, {
+  roomCode = '',
+  relaySet = false
+} = {}) {
+  if (stage === 'broker') return 'Could not reach the connection server. Check your internet connection and try again; if it keeps failing, the free server may be down for a while.';
+  if (stage === 'no-table') return `No table called "${roomCode}" is open. Check the table name with your GM, and that the GM's page is open.`;
+  if (stage === 'no-answer') return 'The table did not answer. The GM\'s page may be closed or asleep: ask the GM to bring it to the front or reload it, then try again.';
+  return relaySet ? 'Found the table, but no link could form, even through your relay. Use Settings, Connection, Test connection to check the relay, and ask your GM to check theirs.' : 'Found the table, but your browser and the GM\'s could not form a link. A router, firewall or mobile network is blocking it. Ask your GM to set up a relay server (Settings, Connection), or join from the same Wi-Fi as the GM.';
+}
+// The same for the GM, about a player whose link did not form.
+function hostLinkFailureMessage(playerName) {
+  const who = playerName || 'A player';
+  return `${who} tried to join, but no link could form between your browsers. Their network or yours is blocking it. Set up a relay server in Settings, Connection; see the README for a free one.`;
+}
+// The stage a join stopped at, from what the link reached. (CONTRACT 11nd)
+// `answered`: the GM's browser sent its answer back (a link with no usable
+// address on one side never leaves ICE's 'new', but it was answered).
+function joinFailureStage({
+  brokerOpen = false,
+  peerUnavailable = false,
+  iceState = 'new',
+  answered = false
+} = {}) {
+  if (!brokerOpen) return 'broker';
+  if (peerUnavailable) return 'no-table';
+  if (!answered && (!iceState || iceState === 'new')) return 'no-answer';
+  return 'link';
+}
 
 // How long to wait for the PeerJS broker WebSocket + WebRTC handshake
 // before giving up and showing an error. Without this, mobile users on
@@ -37841,9 +38121,16 @@ class SyncManager {
     onTokenPos,
     onSoundData,
     onAwaitingApproval,
-    onAdmissionChange
+    onAdmissionChange,
+    iceConfig = null,
+    onLinkFailed = null
   }) {
     this.mode = mode;
+    // v26.112: the ICE config the links use: STUN, plus the relay from this
+    // device's Connection settings. A promise while a provider's credentials
+    // are fetched. onLinkFailed tells the host a player's link did not form. (11nd)
+    this.iceConfig = iceConfig || ICE_SERVERS;
+    this.onLinkFailed = typeof onLinkFailed === 'function' ? onLinkFailed : null;
     this.peer = null;
     this.roomCode = null;
     this.connections = new Map(); // for DM
@@ -37925,6 +38212,49 @@ class SyncManager {
     this.status = s;
     this.onStatusChange?.(s);
   }
+  // v26.112: the config for the next link. A provider's credentials are
+  // fetched once; until then this waits. A plain config is used at once, so a
+  // link is made in the same tick as before. (11nd)
+  _iceNow() {
+    return this.iceConfig && typeof this.iceConfig.then === 'function' ? null : this.iceConfig;
+  }
+  async _iceResolved() {
+    const now = this._iceNow();
+    if (now) return now;
+    const cfg = await this.iceConfig;
+    this.iceConfig = cfg || ICE_SERVERS;
+    return this.iceConfig;
+  }
+  // v26.112: a relay saved while the table is open applies to the next link.
+  // PeerJS reads the peer's options.config for each new connection, so the
+  // live peer takes it without the table closing. (11nd)
+  setIceConfig(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    this.iceConfig = cfg;
+    try {
+      if (this.peer?.options) this.peer.options.config = cfg;
+    } catch {}
+  }
+  // v26.112: the host's side of a link that never opens. A player whose network
+  // blocks the link used to leave no trace at the GM's end. (11nd)
+  _watchHostLink(conn) {
+    const name = typeof conn?.metadata?.playerName === 'string' ? conn.metadata.playerName.trim().slice(0, 40) : '';
+    let reported = false;
+    const report = () => {
+      if (reported || conn.open || this._destroyed) return;
+      reported = true;
+      this.onLinkFailed?.({
+        peerId: conn.peer,
+        playerName: name
+      });
+    };
+    const timer = setTimeout(report, CONNECT_TIMEOUT_MS);
+    conn.on('open', () => clearTimeout(timer));
+    conn.on('error', () => {
+      clearTimeout(timer);
+      report();
+    });
+  }
   async hostSession(roomCode) {
     this.setStatus('connecting');
     this.roomCode = roomCode;
@@ -37935,8 +38265,13 @@ class SyncManager {
       }
     }, CONNECT_TIMEOUT_MS);
     try {
+      const config = this._iceNow() || (await this._iceResolved());
+      if (this._destroyed) {
+        clearTimeout(timeout);
+        return;
+      }
       this.peer = new Peer(PEER_PREFIX + roomCode, {
-        config: ICE_SERVERS
+        config
       });
       this.peer.on('open', id => {
         clearTimeout(timeout);
@@ -37959,6 +38294,7 @@ class SyncManager {
           return;
         }
         this._guardConnection(conn); // v26.81 (11lx)
+        this._watchHostLink(conn); // v26.112 (11nd)
         conn.on('open', () => {
           this.connections.set(conn.peer, conn);
           this.onPeerListChange?.(Array.from(this.connections.keys()));
@@ -38049,6 +38385,8 @@ class SyncManager {
       this._retries = 0;
       this._kicked = false;
     }
+    this.lastError = '';
+    this.lastFailure = null; // v26.112 (11nd)
     this._destroyed = false;
     if (this._retryTimer) {
       clearTimeout(this._retryTimer);
@@ -38059,29 +38397,63 @@ class SyncManager {
     this.roomCode = roomCode;
     this.playerId = playerId;
     this.playerName = playerName;
+    // v26.112: how far this attempt got, so a failure says why (11nd)
+    const reached = this._reached = {
+      brokerOpen: false,
+      peerUnavailable: false,
+      conn: null
+    };
+    const fail = () => {
+      const pc = reached.conn?.peerConnection;
+      const iceState = pc?.iceConnectionState || 'new';
+      const stage = joinFailureStage({
+        ...reached,
+        iceState,
+        answered: !!pc?.remoteDescription
+      });
+      const msg = joinFailureMessage(stage, {
+        roomCode,
+        relaySet: hasRelayServer((this._iceNow() || ICE_SERVERS).iceServers)
+      });
+      this.lastFailure = stage;
+      this.lastError = msg; // the banner shows it until the next try
+      this.setStatus('error');
+      this.onError?.(msg);
+    };
     const timeout = setTimeout(() => {
       if (gen !== this._gen) return;
       if (this.status === 'connecting' || this.status === 'reconnecting') {
         if (this._lostLink(gen)) return;
-        this.setStatus('error');
-        this.onError?.('Could not connect to the table. Check your connection - mobile data may need a moment, or try WiFi.');
+        fail();
       }
     }, CONNECT_TIMEOUT_MS);
     try {
+      const config = this._iceNow() || (await this._iceResolved());
+      if (gen !== this._gen) {
+        clearTimeout(timeout);
+        return;
+      }
       this.peer = new Peer(undefined, {
-        config: ICE_SERVERS
+        config
       });
       this.peer.on('open', id => {
         if (gen !== this._gen) return;
+        reached.brokerOpen = true;
         // v26.86: the timeout runs until the TABLE answers, not just the
         // signalling server: a link to a host that never opens it hung in
         // 'connecting' for good (11mc)
         this.myPeerId = id;
         this.onPeerId?.(id);
+        // v26.112: the name rides on the request, so a GM whose end never
+        // opens the link can say who could not get in (11nd)
         const conn = this.peer.connect(PEER_PREFIX + roomCode, {
-          reliable: true
+          reliable: true,
+          metadata: {
+            playerName: String(playerName || '').slice(0, 40)
+          }
         });
         this.dmConnection = conn;
+        reached.conn = conn;
         conn.on('open', () => {
           if (gen !== this._gen) return;
           clearTimeout(timeout);
@@ -38120,7 +38492,9 @@ class SyncManager {
         });
         conn.on('error', () => {
           if (gen !== this._gen) return;
-          if (!this._lostLink(gen)) this.setStatus('error');
+          if (this._lostLink(gen)) return;
+          clearTimeout(timeout);
+          fail(); // v26.112: say why, not a bare red dot (11nd)
         });
       });
       // v26.86: the signalling server dropping us loses no game link, but it
@@ -38135,6 +38509,12 @@ class SyncManager {
         if (gen !== this._gen) return;
         clearTimeout(timeout);
         if (this._lostLink(gen)) return;
+        // v26.112: say which stage failed (11nd)
+        if (err?.type === 'peer-unavailable') reached.peerUnavailable = true;
+        if (err?.type === 'peer-unavailable' || err?.type === 'negotiation-failed' || err?.type === 'webrtc' || err?.type === 'network' || err?.type === 'server-error' || err?.type === 'socket-error' || !reached.brokerOpen) {
+          fail();
+          return;
+        }
         this.setStatus('error');
         this.onError?.(err.message || 'Could not connect');
       });
@@ -38144,6 +38524,18 @@ class SyncManager {
       this.setStatus('error');
       this.onError?.(err.message);
     }
+  }
+  // v26.112: the banner's Try again: a fresh first join, with whatever relay
+  // the Connection settings now hold (11nd)
+  retryJoin() {
+    if (this.mode !== 'player' || !this.roomCode) return false;
+    try {
+      this.peer?.destroy();
+    } catch {}
+    this.peer = null;
+    this.dmConnection = null;
+    this.joinSession(this.roomCode, this.playerId, this.playerName);
+    return true;
   }
   sendPlayerAction(action) {
     if (this.mode !== 'player' || !this.dmConnection?.open) return false;
@@ -49451,6 +49843,138 @@ function AboutLicencesSection() {
     className: "settings-hint"
   }, SRD_ADAPTATION_NOTE, " Burrows & Badgers is not affiliated with or endorsed by Wizards of the Coast.")));
 }
+const SETTINGS_TABS = ['aesthetic', 'gameplay', 'connection'];
+// v26.112: Settings, Connection. The relay (TURN) server this device's links
+// may use. Kept in this browser only (RELAY_KEY): never in the session, its
+// export, or anything sent to another browser. (CONTRACT 11nd)
+function RelaySettingsSection({
+  mode = 'dm',
+  testImpl = null
+}) {
+  const [draft, setDraft] = useState(() => loadRelaySettings());
+  const [saved, setSaved] = useState(() => loadRelaySettings());
+  const [test, setTest] = useState(null); // null | 'running' | { ok, ms, detail }
+  const set = patch => {
+    setDraft(d => ({
+      ...d,
+      ...patch
+    }));
+    setTest(null);
+  };
+  const problem = draft.mode === 'none' ? null : relaySettingsProblem(draft);
+  const dirty = JSON.stringify(normalizeRelaySettings(draft)) !== JSON.stringify(saved);
+  const save = () => {
+    if (!problem) setSaved(saveRelaySettings(draft));
+  };
+  const runTest = async () => {
+    setTest('running');
+    const {
+      config,
+      error
+    } = await resolveIceConfig(draft);
+    if (error) {
+      setTest({
+        ok: false,
+        ms: 0,
+        detail: error
+      });
+      return;
+    }
+    setTest(await (testImpl || testRelayConfig)(config));
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "settings-section relay-settings"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "settings-label"
+  }, "Relay (TURN) server ", /*#__PURE__*/React.createElement("span", {
+    className: "settings-label-sub"
+  }, "- kept on this device only")), /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint"
+  }, mode === 'dm' ? 'Players whose router, firewall or mobile network blocks a direct link reach your table through a relay. Set one here and your players need nothing in most cases. See the README for a free relay account.' : 'Usually only the GM sets a relay. Set one here too only if your GM asks you to, for a network that blocks almost everything.'), /*#__PURE__*/React.createElement("div", {
+    className: "relay-modes",
+    role: "radiogroup",
+    "aria-label": "Relay"
+  }, [['none', 'No relay'], ['server', 'Server details'], ['provider', 'Provider credentials link']].map(([m, label]) => /*#__PURE__*/React.createElement("label", {
+    key: m,
+    className: "relay-mode"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "radio",
+    name: "relay-mode",
+    checked: draft.mode === m,
+    onChange: () => set({
+      mode: m
+    })
+  }), /*#__PURE__*/React.createElement("span", null, label)))), draft.mode === 'server' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
+    className: "relay-field"
+  }, /*#__PURE__*/React.createElement("span", null, "Relay URLs, one per line"), /*#__PURE__*/React.createElement("textarea", {
+    rows: 3,
+    value: draft.urls,
+    spellCheck: false,
+    placeholder: 'turn:relay.example.com:3478\nturns:relay.example.com:443?transport=tcp',
+    onChange: e => set({
+      urls: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement("label", {
+    className: "relay-field"
+  }, /*#__PURE__*/React.createElement("span", null, "Username"), /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    autoComplete: "off",
+    spellCheck: false,
+    value: draft.username,
+    onChange: e => set({
+      username: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement("label", {
+    className: "relay-field"
+  }, /*#__PURE__*/React.createElement("span", null, "Credential"), /*#__PURE__*/React.createElement("input", {
+    type: "password",
+    autoComplete: "off",
+    value: draft.credential,
+    onChange: e => set({
+      credential: e.target.value
+    })
+  }))), draft.mode === 'provider' && /*#__PURE__*/React.createElement("label", {
+    className: "relay-field"
+  }, /*#__PURE__*/React.createElement("span", null, "Credentials link, with your API key"), /*#__PURE__*/React.createElement("input", {
+    type: "password",
+    autoComplete: "off",
+    spellCheck: false,
+    value: draft.credentialsUrl,
+    placeholder: "https://yourapp.metered.live/api/v1/turn/credentials?apiKey=...",
+    onChange: e => set({
+      credentialsUrl: e.target.value
+    })
+  })), draft.mode !== 'none' && /*#__PURE__*/React.createElement("label", {
+    className: "toggle-row",
+    title: "Every link goes through the relay. Use it to check the relay, or to keep your address from other players."
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: draft.forceRelay,
+    onChange: e => set({
+      forceRelay: e.target.checked
+    })
+  }), /*#__PURE__*/React.createElement("span", null, "Always use the relay")), problem && /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint relay-problem",
+    role: "alert"
+  }, problem), /*#__PURE__*/React.createElement("div", {
+    className: "relay-actions"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn btn-sm",
+    disabled: !!problem || !dirty,
+    onClick: save
+  }, dirty ? 'Save' : 'Saved'), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn btn-sm",
+    disabled: draft.mode === 'none' || !!problem || test === 'running',
+    onClick: runTest
+  }, test === 'running' ? 'Testing…' : 'Test connection')), test && test !== 'running' && /*#__PURE__*/React.createElement("div", {
+    className: `settings-hint relay-result ${test.ok ? 'ok' : 'fail'}`,
+    role: "status"
+  }, test.ok ? '✓ ' : '✗ ', test.detail), /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint"
+  }, "A saved relay applies to the next link at once. Players already at the table stay connected."));
+}
 function SettingsModal({
   settings,
   onChange,
@@ -49466,10 +49990,11 @@ function SettingsModal({
   perms = null,
   onPermsChange = null,
   uiPrefs = null,
-  onUiPrefs = null
+  onUiPrefs = null,
+  initialTab = undefined
 }) {
   useEscClose(onClose);
-  const [tab, setTab] = useState('aesthetic');
+  const [tab, setTab] = useState(SETTINGS_TABS.includes(initialTab) ? initialTab : 'aesthetic');
   return /*#__PURE__*/React.createElement(Modal, {
     label: "Settings",
     onClose: () => onClose()
@@ -49494,7 +50019,12 @@ function SettingsModal({
   }, "🎨 Aesthetic"), /*#__PURE__*/React.createElement("button", {
     className: `settings-tab ${tab === 'gameplay' ? 'active' : ''}`,
     onClick: () => setTab('gameplay')
-  }, "🎲 Gameplay")), tab === 'aesthetic' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, "🎲 Gameplay"), /*#__PURE__*/React.createElement("button", {
+    className: `settings-tab ${tab === 'connection' ? 'active' : ''}`,
+    onClick: () => setTab('connection')
+  }, "🔌 Connection")), tab === 'connection' && /*#__PURE__*/React.createElement(RelaySettingsSection, {
+    mode: mode
+  }), tab === 'aesthetic' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "settings-section"
   }, /*#__PURE__*/React.createElement("label", {
     className: "settings-label"
@@ -75054,6 +75584,7 @@ function DMInterface({
     onChange: onSettingsChange,
     onClose: onCloseSettings,
     mode: "dm",
+    initialTab: typeof showSettings === 'string' ? showSettings : undefined,
     mapScale: state.mapScale || 1,
     onMapScaleChange: v => dispatch({
       type: 'MAP_SCALE_SET',
@@ -81265,8 +81796,19 @@ function PlayerInterface({
   }, `${state.entities?.[state.pendingOpportunity.moverId]?.name || 'Your character'} is leaving ` + `${state.entities?.[state.pendingOpportunity.reactorId]?.name || 'an enemy'}'s reach. ` + 'The move finishes once the GM decides on the opportunity attack.')), syncStatus !== 'live' && /*#__PURE__*/React.createElement("div", {
     className: "canvas-overlay bottom-center"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "forced-view-banner"
-  }, syncStatus === 'connecting' ? 'Connecting to the table…' : syncStatus === 'reconnecting' ? 'Connection to the table lost - reconnecting… Moves made now will not reach the table.' : syncStatus === 'error' ? 'Connection lost. Reopen the page to retry.' : 'Offline')), showInit &&
+    className: `forced-view-banner${syncStatus === 'error' && sync?.lastError ? ' join-fail' : ''}`,
+    role: "status"
+  }, syncStatus === 'connecting' ? 'Connecting to the table…' : syncStatus === 'reconnecting' ? 'Connection to the table lost - reconnecting… Moves made now will not reach the table.' : syncStatus === 'error' ? sync?.lastError || 'Connection lost. Reopen the page to retry.' : 'Offline', syncStatus === 'error' && sync?.lastError && /*#__PURE__*/React.createElement("span", {
+    className: "join-fail-actions"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn btn-sm",
+    onClick: () => sync.retryJoin()
+  }, "Try again"), onOpenSettings && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn btn-sm",
+    onClick: () => onOpenSettings('connection')
+  }, "Connection settings")))), showInit &&
   /*#__PURE__*/
   // v9.57: `FloatPanel`, the pattern every other panel uses. This was
   // written with a `modal-scrim` / `modal` wrapper that HAS NO CSS -
@@ -82144,7 +82686,8 @@ function PlayerInterface({
     settings: settings,
     onChange: onSettingsChange,
     onClose: onCloseSettings,
-    mode: "player"
+    mode: "player",
+    initialTab: typeof showSettings === 'string' ? showSettings : undefined
     /* v12.4: the personal half of "Both" is for PLAYERS above all, and
        this mount passed no table, so the choice could never appear. */,
     table: state.table,
@@ -82331,7 +82874,7 @@ function Root() {
     onSettingsChange: updateSettings,
     onTableTheme: setTableTheme,
     showSettings: showSettings,
-    onOpenSettings: () => setShowSettings(true),
+    onOpenSettings: tab => setShowSettings(typeof tab === 'string' ? tab : true),
     onCloseSettings: () => setShowSettings(false)
   });
 }
@@ -82793,6 +83336,21 @@ function Session({
       onPeerListChange: setPeerList,
       onPeerId: setMyPeerId,
       onError: msg => toast(msg, 'error'),
+      // v26.112: the relay from this device's Connection settings, and word to
+      // the GM when a player's link does not form (11nd)
+      iceConfig: (() => {
+        const r = loadRelaySettings();
+        return r.mode === 'provider' ? resolveIceConfig(r).then(({
+          config,
+          error
+        }) => {
+          if (error) toast(error, 'error');
+          return config;
+        }) : buildIceConfig(r);
+      })(),
+      onLinkFailed: ({
+        playerName
+      }) => toast(hostLinkFailureMessage(playerName), 'error', 12000),
       // v7.2: map image bytes arrive separately. Cache in IDB and
       // merge into state so the map layer renders.
       onMapImage: (mapId, dataUrl, layerId) => {
@@ -82872,7 +83430,21 @@ function Session({
       sync.joinSession(auth.roomCode, auth.playerId, auth.playerName);
       dlog(`[plagues-call] player joining room ${auth.roomCode}`);
     }
+
+    // v26.112: a relay saved in Settings applies to the next link at once (11nd)
+    const onRelayChanged = () => {
+      resolveIceConfig(loadRelaySettings()).then(({
+        config,
+        error
+      }) => {
+        if (syncRef.current !== sync) return;
+        if (error) toast(error, 'error');
+        sync.setIceConfig(config);
+      });
+    };
+    window.addEventListener(RELAY_CHANGED_EVENT, onRelayChanged);
     return () => {
+      window.removeEventListener(RELAY_CHANGED_EVENT, onRelayChanged);
       sync.destroy();
     };
   }, [auth.roomCode, auth.mode, auth.local]);

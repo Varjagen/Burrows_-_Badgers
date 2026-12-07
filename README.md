@@ -133,15 +133,68 @@ and `assets/`.
 - **Fonts.** `index.html` loads Cinzel, Cormorant Garamond, Inter and JetBrains
   Mono from Google Fonts. Offline, or with that host blocked, the app works and
   falls back to system fonts.
-- **Signalling and relay.** PeerJS uses its public broker to introduce peers,
-  and a public STUN/TURN relay when a direct connection fails. See below.
+- **Signalling.** PeerJS uses its free public broker to introduce the GM's
+  browser and each player's. Google's public STUN servers tell each browser its
+  public address.
+- **Relay (optional, your own).** No relay is built in. Set one in
+  **Settings, Connection** if players cannot join. See below.
 
-### TURN relay note
+### Players cannot join: set up a relay (TURN) server
 
-Peer-to-peer connections use a public STUN/TURN relay (openrelay). Players behind
-symmetric NATs occasionally can't connect and will see "could not connect"; if
-that happens often, run your own [peerjs-server](https://github.com/peers/peerjs-server)
-or TURN relay and point the PeerJS config at it.
+Most players connect straight to the GM's browser. A player whose router,
+firewall, school or office network, or mobile carrier blocks that direct link
+sits on "Connecting to the table..." and then reads "Found the table, but your
+browser and the GM's could not form a link". A relay server carries the link
+for them. Up to v26.111 the app used a shared public relay login; its provider
+retired it, so the relay is now your own.
+
+**A relay on the GM's side is enough for almost every player.** The GM's
+browser gets an address on the relay, and the player's browser only has to
+send to it, which any network that lets a player browse the web normally
+allows. A player needs the relay details too only on a network that blocks
+everything except web browsing (strict offices, some schools): then the GM
+sends those details privately and the player enters them in their own
+**Settings, Connection**.
+
+The details are kept in that browser only (`plagues-call.relay.v1` in local
+storage). They are never in the repository, the saved session, its export, or
+anything sent to another player.
+
+**Free relay account (Metered Open Relay, 20 GB a month free):**
+
+1. Sign up at [metered.ca/tools/openrelay](https://www.metered.ca/tools/openrelay/)
+   and create an app. Note its name and your API key.
+2. In the app, as GM: **Settings, Connection, Provider credentials link**, and
+   paste `https://<app name>.metered.live/api/v1/turn/credentials?apiKey=<API key>`.
+   Or pick **Server details** and copy the TURN URLs, username and credential
+   from the Metered dashboard.
+3. Press **Save**, then **Test connection**. It should say "Got a relay
+   address". Players already at the table stay connected; new joins use the
+   relay.
+4. To check that the relay really carries the game, tick **Always use the
+   relay**, have a player join, and untick it afterwards.
+
+A text game uses very little relay traffic; map images and sounds sent through
+the relay count against the allowance.
+
+**Self-hosted alternative:** run [coturn](https://github.com/coturn/coturn) on
+any small server with a public address (open UDP and TCP 3478 and, for strict
+networks, TLS on 443). A minimal `turnserver.conf`:
+
+```
+listening-port=3478
+tls-listening-port=443
+fingerprint
+lt-cred-mech
+user=bnb:choose-a-long-password
+realm=your-domain.example
+cert=/etc/letsencrypt/live/your-domain.example/fullchain.pem
+pkey=/etc/letsencrypt/live/your-domain.example/privkey.pem
+```
+
+Then in **Settings, Connection, Server details** enter
+`turn:your-domain.example:3478` and `turns:your-domain.example:443?transport=tcp`,
+the username `bnb` and that password.
 
 ---
 
@@ -164,8 +217,10 @@ players see only revealed tokens plus their own character.
 - **DM passphrase** - edit the `DM_PASSWORD` constant near the top of `app.js`,
   then rebuild and redeploy. It's a client-side gate, **not real security** (the
   source is public); fine for a trusted group, not for public hosting.
+- **Relay (TURN) server** - per device, in **Settings, Connection** (see
+  "Players cannot join" above). Nothing to edit in the code.
 - **PeerJS broker** - defaults to the free public cloud broker. To self-host,
-  adjust the `new Peer(...)` / `ICE_SERVERS` config in `app.js`
+  adjust the `new Peer(...)` calls in `app.js`
   (see [peerjs-server](https://github.com/peers/peerjs-server)).
 - **Behavioural knobs** - timings and limits live in the `TUNING` object at the
   top of `app.js` (see CONTRACT.md).

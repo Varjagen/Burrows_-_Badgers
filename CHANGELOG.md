@@ -3,6 +3,40 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.112 - players can join again: the table's own relay server
+
+Players could not join a table on the live site: the player sat on
+"Connecting to the table..." and the GM read "0 players". The app used a
+shared public relay (TURN) login that its provider has retired, so a player
+whose network blocks a direct link had no way in. Detail in CONTRACT 11nd.
+
+### Fixed
+- **The retired relay login is gone.** The links use Google's STUN servers
+  and, when set, the table's own relay. (11nd)
+- **A join that fails says why,** after about 20 seconds at most, instead of
+  an endless "Connecting": the connection server cannot be reached, no table
+  by that name is open, the table did not answer, or the link could not form
+  (with what to do). The player's banner offers **Try again** and
+  **Connection settings**; the GM is told "... tried to join, but no link
+  could form". (11nd)
+
+### Added
+- **Settings, Connection: Relay (TURN) server,** for the GM and for players:
+  server URLs with a username and credential, or a provider's credentials
+  link (Metered's, with its API key). Kept in that browser only, never in the
+  session, its export or anything sent to another browser. A relay saved
+  while the table is open applies to the next link at once. (11nd)
+- **Test connection,** which reports whether a relay address was obtained,
+  and if not, whether the login was refused or the relay could not be
+  reached. (11nd)
+- **Always use the relay,** to prove the relay carries the game, or to keep
+  your address from other players. (11nd)
+- **README and DEPLOY:** setting up a free relay account, and running coturn
+  yourself. (11nd)
+- **`npm run e2e:relay`:** two real browsers joined through a local relay
+  only, with WebRTC's own statistics read to confirm the link ran through
+  it. (11nd)
+
 ## v26.111 - the ruleset switch (2024 can be chosen, partial)
 
 Ruleset PR R3. A GM can now switch a table to the 2024 rules. The 2024

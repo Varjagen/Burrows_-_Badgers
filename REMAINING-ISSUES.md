@@ -1,4 +1,4 @@
-# Remaining issues (v26.111)
+# Remaining issues (v26.112)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -28,6 +28,24 @@ Each has a manual path a GM can use today.
   the edition onto the copy a character carries.
 - **Homebrew creature presets name no edition until edited.** They list at
   every table (homebrew always does); the stat block editor sets one.
+
+## Connection (v26.112)
+
+- **No relay is built in.** Since the shared public relay login was retired,
+  each GM sets their own in Settings, Connection (CONTRACT 11nd). Until they
+  do, a player whose network blocks a direct link cannot join; both sides are
+  now told so, and the README explains the free and self-hosted options.
+- **Checked only in headless Chromium with local servers.** The relay path is
+  proven by `npm run e2e:relay` (a local PeerJS broker and a local TURN
+  server, relay forced). It has not been checked against Metered's service, on
+  the live GitHub Pages site, on Safari or Firefox, or on a real mobile
+  network.
+- **Relay details are stored in plain text** in that browser's local storage.
+  Anyone using the GM's browser profile can read them; a provider API key
+  should be one that can be revoked from the provider's dashboard.
+- **The PeerJS broker is still the shared free one.** If it is down, the
+  player is told the connection server cannot be reached; there is no
+  setting for another broker yet.
 
 ## Gameplay
 
@@ -286,4 +304,5 @@ Each has a manual path a GM can use today.
     it rewrites `game-data.js`. The orphan checker notes it on every run.
 12. **The two-browser e2e is outside `npm test`.** It needs Playwright, a local
     PeerJS server and a browser. Run it with `npm run e2e:two-browsers` after
-    the setup in its header.
+    the setup in its header. The relay-only check (`npm run e2e:relay`, v26.112)
+    is outside it for the same reason, and also needs `node-turn`.

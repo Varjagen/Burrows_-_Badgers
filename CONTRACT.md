@@ -308,6 +308,68 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nd. The table's own relay (TURN) server (v26.112)
+
+**The fault.** Players could not join on the live site: the player stayed on
+"Connecting to the table...", the GM read "0 players". Both browsers reached
+the PeerJS broker; the WebRTC link between them never opened. `ICE_SERVERS`
+carried a public TURN login (`openrelay.metered.ca`, `openrelayproject`) that
+Metered has retired, so no relay candidate was ever gathered, and a player
+whose router, firewall or carrier blocks a direct link had no route. No code
+in v26.108 to v26.111 touched joining; the relay had been dead for a while.
+
+**The relay is per device.** `RELAY_KEY` (`plagues-call.relay.v1`) holds
+`{ mode: 'none' | 'server' | 'provider', urls, username, credential,
+credentialsUrl, forceRelay }`, normalised by `normalizeRelaySettings`. It is
+not in `SETTINGS_KEY`, not in state, not in the export (which writes state),
+and never sent over a link. Player-visible: no, and not GM-visible either
+beyond the device that entered it. `relaySettingsProblem` names what is wrong
+in words. `buildIceConfig` makes the RTCConfiguration: `STUN_SERVERS` always,
+plus the TURN entry; `forceRelay` sets `iceTransportPolicy: 'relay'` only
+when a relay exists. `resolveIceConfig` also handles a provider's credentials
+link (fetched once per table open; a bare array or `{ iceServers }`, entries
+filtered by `iceServersFromProvider`); on failure the table opens on STUN and
+the error is toasted.
+
+**Is the GM's relay enough?** Yes for almost every network. The GM's browser
+gets a relay address; the relay's permission is per IP, so a player behind a
+symmetric NAT or carrier NAT still reaches it by sending out, which any
+network that allows web browsing allows. A player needs the details only on a
+network that blocks UDP and all but web ports: then the GM sends them
+privately and the player enters them in their own Settings, Connection. The
+same section serves both. `npm run e2e:relay` proves both cases: GM relay
+only (the GM's chosen local candidate is `relay`, the player's is `host`, the
+player's config has no TURN), and both relayed.
+
+**SyncManager.** New options `iceConfig` (object, or a promise while a
+provider is fetched; a plain object is used in the same tick, as before) and
+`onLinkFailed`. `setIceConfig` writes `peer.options.config`, which PeerJS
+reads for each new connection, so a relay saved mid-session needs no
+reconnect; the App listens for `RELAY_CHANGED_EVENT`. The player's request
+carries `metadata.playerName` (capped at 40, display only, never trusted for
+admission). `_watchHostLink`: an incoming connection that has not opened
+after `CONNECT_TIMEOUT_MS`, or errors first, calls `onLinkFailed`; the GM gets
+`hostLinkFailureMessage` for 12 seconds.
+
+**A failed join says why.** `joinFailureStage({ brokerOpen, peerUnavailable,
+iceState, answered })` gives `broker`, `no-table` (PeerJS
+`peer-unavailable`), `no-answer` (no answer SDP and ICE still `new`) or
+`link`; `joinFailureMessage` words each, the `link` one naming the relay.
+The timeout and PeerJS's `negotiation-failed` both reach it. The message is
+kept on `sync.lastError`; the player's banner shows it with Try again
+(`retryJoin`, a fresh first join) and Connection settings (opens Settings on
+that tab via `initialTab`).
+
+**Test connection.** `testRelayConfig(config)` gathers candidates for a
+throwaway RTCPeerConnection with `iceTransportPolicy: 'relay'` and returns on
+the first relay candidate; otherwise `relayFailureDetail` reads the candidate
+errors (401 and other STUN auth codes: login refused; 701: unreachable).
+
+**Tests.** `tests/relay-server.test.js` (26; all but one fail on v26.111,
+which guards the export). `tools/e2e-relay.js` with a local `node-turn` server,
+three scenarios, all PASS in headless Chromium. Not checked: Metered's real
+service, the live site, Safari, Firefox, a real mobile network.
+
 ## 11nc. The ruleset switch: 2024 selectable, partial (v26.111)
 
 Ruleset PR R3 of the approved plan.
