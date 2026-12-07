@@ -1,6 +1,6 @@
 # D&D 5e Rules Traceability Matrix (2014 and 2024)
 
-**Audit date:** v26.103 (ruleset columns: v26.108, content editions: v26.109, area options: v26.110) · **Suite:** 281 test files, 7793 tests, 0 failures ·
+**Audit date:** v26.103 (ruleset columns: v26.108, content editions: v26.109, area options: v26.110; v26.112 changes no rule, only how players connect) · **Suite:** 281 test files, 7793 tests, 0 failures ·
 **Gates:** all 14 pretest checks pass, including build freshness, undefined identifiers, spell schema and 17/17 integration.
 
 Every row records: what is **implemented**, the **source module** (function or

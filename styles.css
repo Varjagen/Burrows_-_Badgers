@@ -7811,3 +7811,23 @@ span.ability-score { display: inline-block; }
 .area-count-note { display: inline-flex; align-items: center; gap: var(--space-1); }
 .area-spare { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: var(--space-1); }
 .area-spare-label { color: var(--ink-dim); }
+/* v26.112: Settings, Connection, and a failed join that says why (CONTRACT 11nd) */
+.relay-settings .relay-modes { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-2); }
+.relay-settings .relay-mode { text-transform: none; letter-spacing: 0; font-family: 'Inter', sans-serif; font-weight: 400; display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-size: var(--fs-sm); color: var(--ink); cursor: pointer; padding: var(--space-1) 0; }
+.relay-settings .relay-mode input[type="radio"] { width: auto; height: auto; flex: none; margin: 0; accent-color: var(--accent); }
+.relay-settings .relay-field { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); font-size: var(--fs-sm); color: var(--ink-dim); }
+.relay-settings .relay-field textarea,
+.relay-settings .relay-field input { font-family: 'JetBrains Mono', monospace; font-size: var(--fs-sm); }
+.relay-settings .relay-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.relay-settings .relay-problem { color: var(--warning); }
+.relay-settings .relay-result.ok { color: var(--accent-strong); }
+.relay-settings .relay-result.fail { color: var(--critical); }
+.forced-view-banner.join-fail {
+  flex-direction: column; align-items: center; text-align: center;
+  text-transform: none; letter-spacing: 0; font-family: inherit; font-size: var(--fs-sm);
+  max-width: min(560px, calc(100vw - var(--space-6))); animation: none;
+}
+@media (max-width: 768px) {
+  .forced-view-banner.join-fail { margin-bottom: calc(var(--space-6) * 2); }
+}
+.join-fail-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }

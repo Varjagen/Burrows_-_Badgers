@@ -1,6 +1,6 @@
 {
   "name": "burrows-and-badgers-vtt",
-  "version": "26.111.0",
+  "version": "26.112.0",
   "private": true,
   "description": "Burrows & Badgers - a single-page peer-to-peer D&D 5e virtual tabletop. app.js (JSX) compiles to app.compiled.js, which is what the browser and GitHub Pages serve. Storage keys keep the internal plagues-call.* prefix so saved sessions survive.",
   "scripts": {
@@ -25,7 +25,8 @@
     "check:collection": "node tools/check-test-collection.js",
     "check:collection:locate": "node tools/check-test-collection.js --locate",
     "check:arity": "node tools/check-call-arity.js",
-    "e2e:two-browsers": "node tools/e2e-two-browsers.js"
+    "e2e:two-browsers": "node tools/e2e-two-browsers.js",
+    "e2e:relay": "node tools/e2e-relay.js ."
   },
   "devDependencies": {
     "@babel/core": "^8.0.1",
