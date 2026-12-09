@@ -47,7 +47,7 @@ function with2024Module(key, mod, fn) {
   const r = RULESETS['2024'];
   const oldMod = r.modules[key], oldPending = r.pending.slice();
   r.modules[key] = mod;
-  r.pending.splice(r.pending.indexOf(key), 1);
+  if (r.pending.indexOf(key) >= 0) r.pending.splice(r.pending.indexOf(key), 1);
   try { return fn(); } finally { r.modules[key] = oldMod; r.pending.length = 0; r.pending.push(...oldPending); }
 }
 const fake2024Exhaustion = {
@@ -66,7 +66,8 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
   test('the 2024 ruleset names the eight procedures still on 2014', () => {
     const r = RULESETS['2024'];
     assert.equal(get('rulesetIsPartial')(r), true);
-    assert.deepEqual([...r.pending], ['exhaustion', 'surprise', 'grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn', 'rest']);
+    // v26.116 (R4) brought exhaustion, surprise and rest
+    assert.deepEqual([...r.pending], ['grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn']);
     for (const k of r.pending) assert.ok(RULESETS['2014'].modules[k].summary, `${k} says what the 2014 rule is`);
   });
   test('the GM\'s Settings: both buttons work, 2024 carries a Partial badge, and the pending list shows', () => {
@@ -76,7 +77,7 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     assert.match(html, /2024 rules \(SRD 5\.2\.1\)<span class="ruleset-partial">Partial<\/span>/);
     assert.match(html, /New tables start on the 2014 rules/);
     const at24 = H.renderToString(Section, { table: { rulesVersion: 'dnd5e-2024' }, onRulesetChange: () => {}, rulesState: world('dnd5e-2024'), onRuleModuleChange: () => {} });
-    assert.match(at24, /Still on the 2014 rules: Exhaustion, Surprise, Grapple and shove, Hiding, Heroic Inspiration, Weapon mastery, One spell slot per turn, Long-rest recovery\./);
+    assert.match(at24, /Still on the 2014 rules: Grapple and shove, Hiding, Heroic Inspiration, Weapon mastery, One spell slot per turn\./);
   });
   test('a player sees the ruleset, the badge and each procedure, with no control', () => {
     const html = H.renderToString(get('RulesetSection'), { table: { rulesVersion: 'dnd5e-2024', ruleModules: { rest: '2014' } } });
@@ -116,18 +117,18 @@ describe('the switch report', () => {
     finally { STANDARD_SPELLS.pop(); }
     assert.deepEqual(J(report(s, '2014').characters[0].content), [], 'nothing to report staying on 2014');
   });
-  test('no procedure changes while 2024 is wholly pending; each would once its module lands', () => {
+  test('the procedures 2024 has brought change at the switch; a pending one changes once its module lands', () => {
     const s = migrateState(world('dnd5e-2014', { p: pc({ exhaustion: 2 }) }));
     const r = report(s, '2024');
-    assert.deepEqual(J(r.changed), []);
-    assert.deepEqual(J(r.creatures), []);
-    with2024Module('exhaustion', fake2024Exhaustion, () => {
+    // v26.116 (R4): exhaustion, surprise, rest, conditions and concentration
+    assert.deepEqual(J(r.changed.map(c => c.module)), ['exhaustion', 'surprise', 'rest', 'conditions', 'concentration']);
+    assert.deepEqual(J(r.creatures), [{ id: 'p', name: 'Wren', level: 2,
+      before: 'Disadvantage on ability checks; Speed halved', after: '-4 to D20 Tests, Speed -10 ft' }]);
+    assert.ok(!r.changed.some(c => c.module === 'grapple'));
+    with2024Module('grapple', { summary: 'A save, not a contest.' }, () => {
       const r2 = report(s, '2024');
-      assert.deepEqual(J(r2.changed.map(c => c.module)), ['exhaustion']);
-      assert.equal(r2.changed[0].after, fake2024Exhaustion.summary);
-      assert.equal(r2.creatures.length, 1);
-      assert.equal(r2.creatures[0].after, '-4 to d20 tests');
-      assert.ok(!r2.pending.includes('Exhaustion'));
+      assert.ok(r2.changed.some(c => c.module === 'grapple' && c.after === 'A save, not a contest.'));
+      assert.ok(!r2.pending.includes('Grapple and shove'));
     });
   });
   test('features that depend on a procedure the switch changes are listed for the GM to adjudicate', () => {
@@ -135,11 +136,11 @@ describe('the switch report', () => {
     const bard = { name: 'Bardic Inspiration', desc: 'Give an ally a Bardic Inspiration die.' };
     const grappler = { name: 'Wrestler', desc: 'You have advantage when you grapple.' };
     const s = migrateState(world('dnd5e-2014', { p: pc({ features: [feat, bard, grappler] }) }));
-    assert.deepEqual(J(report(s, '2024').characters[0].features), [], 'nothing has changed yet');
-    with2024Module('exhaustion', fake2024Exhaustion, () => {
-      const f = report(s, '2024').characters[0].features;
-      assert.deepEqual(J(f), [{ name: 'Tireless March', from: 'sheet', procedures: ['exhaustion'] }]);
-    });
+    assert.deepEqual(J(report(s, '2014').characters[0].features), [], 'nothing changes staying on 2014');
+    // v26.116 (R4): exhaustion and the conditions table now change at the switch
+    const f = report(s, '2024').characters[0].features;
+    assert.deepEqual(J(f), [{ name: 'Tireless March', from: 'sheet', procedures: ['exhaustion'] },
+      { name: 'Wrestler', from: 'sheet', procedures: ['conditions'] }]);
     // the keyword table: each procedure, and Bardic Inspiration is not the Inspiration rule
     const dep = (desc, procs) => J(get('proceduresDependentFeatures')(pc({ features: [{ name: 'X', desc }] }), procs).map(x => x.procedures.join()));
     assert.deepEqual(dep('Give a Bardic Inspiration die.', ['inspiration']), []);
@@ -162,7 +163,7 @@ describe('the switch report', () => {
     const fresh = out.chat.slice(s.chat.length);
     const pub = fresh.filter(m => !m.whisperTo);
     assert.equal(pub.length, 1);
-    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Exhaustion/);
+    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Grapple and shove/);
     const w1 = fresh.filter(m => m.whisperTo === 'p1'), w2 = fresh.filter(m => m.whisperTo === 'p2');
     assert.equal(w1.length, 1); assert.equal(w2.length, 1);
     assert.match(w1[0].text, /^Wren stays a 2014 rules character\./);
@@ -224,11 +225,12 @@ describe('the eight procedure overrides', () => {
     });
   });
   test('an override of a procedure the other ruleset has not brought yet changes nothing, and says so', () => {
-    const t14 = world('dnd5e-2014', undefined, { ruleModules: { exhaustion: '2024' } });
-    assert.equal(get('withTableRules')(t14, () => get('activeRules')()).modules.exhaustion, RULESETS['2014'].modules.exhaustion);
-    assert.equal(get('procedureEditions')(t14).exhaustion, '2014');
+    // v26.116: exhaustion has landed, so the pending example is now grapple
+    const t14 = world('dnd5e-2014', undefined, { ruleModules: { grapple: '2024' } });
+    assert.equal(get('withTableRules')(t14, () => get('activeRules')()).modules.grapple, RULESETS['2014'].modules.grapple);
+    assert.equal(get('procedureEditions')(t14).grapple, '2014');
     const html = H.renderToString(get('RulesetSection'), { table: t14.table });
-    assert.match(html, /Exhaustion<\/span><span class="rule-module-edition">2014 rules \(2024 chosen, not ready yet\)/);
+    assert.match(html, /Grapple and shove<\/span><span class="rule-module-edition">2014 rules \(2024 chosen, not ready yet\)/);
   });
   test('with no override, the ruleset is the base object itself', () => {
     assert.equal(get('composeRuleset')('2024', {}), RULESETS['2024']);

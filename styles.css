@@ -6755,7 +6755,7 @@
   background: rgba(0, 0, 0, 0.2); color: inherit;
 }
 .sb-input.tiny { flex: 0 0 52px; text-align: center; }
-/* v26.115: a select never shrinks below its longest size name (11ng) */
+/* v26.117: a select never shrinks below its longest size name (11ni) */
 .sb-input.sb-size { min-width: 9em; }
 .sb-field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 5px; }
 .sb-field > label { font-size: var(--fs-xs); opacity: 0.75; }

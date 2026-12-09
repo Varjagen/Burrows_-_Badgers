@@ -1,5 +1,5 @@
 // ============================================================================
-// The stat block's size dropdown is usable (v26.115, CONTRACT 11ng)
+// The stat block's size dropdown is usable (v26.117, CONTRACT 11ni)
 // ----------------------------------------------------------------------------
 // The reach box beside it had no class, so the global `input { width: 100% }`
 // filled the row and the size select (`flex: 1; min-width: 0`, basis 0) was
