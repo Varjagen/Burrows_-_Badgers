@@ -2,17 +2,17 @@
 
 <!-- BEGIN GENERATED TOTALS -->
 
-**Generated from `node --test` on 2026-12-07. Do not edit by hand.**
+**Generated from `node --test` on 2026-12-09. Do not edit by hand.**
 
 | | |
 | --- | --- |
-| Test files | 291 |
-| Tests | 8057 |
-| Passing | 8056 |
-| Failing | 1 |
+| Test files | 292 |
+| Tests | 8087 |
+| Passing | 8087 |
+| Failing | 0 |
 | Node | `22.23.5` |
 
-_**1 failing.** The totals above are reported as measured, not as intended._
+_All tests pass._
 
 <!-- END GENERATED TOTALS -->
 

@@ -308,6 +308,74 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nh. The 2024 core procedures (v26.116)
+
+Ruleset PR R4. Five modules of `RULESET_2024` are now its own, each checked
+against SRD 5.2.1 with the section named in rulesets.js; `pending` drops
+exhaustion, surprise and rest. Two modules are new in both rulesets and not
+overridable: `conditions` (`rule(name)`) and `concentration` (`saveDc`).
+`RULE_MODULE_REPORTED` (the eight plus these two) is what the switch report
+compares.
+
+**Exhaustion.** `exhaustionEffects2024(level)`: one clause set
+`{ movement: { speedPenaltyFt: 5L }, d20: { penalty: 2L } }`, and
+`{ death: true }` at 6. `d20TestPenalty(entity)` sums `d20.penalty` (0 under
+2014). It is taken in `abilityCheckMod`, `skillCheckMod` (all three paths,
+printed values too) and `savingThrowMod` (printed too), which carries it to
+initiative, the roll list, the cinematic's save modifiers and every check and
+save through `resolveD20`; `resolveD20` takes it for `attack` and `death`
+kinds with an actor, as an audit line "Exhaustion N". Passive scores add it
+back (`passiveCheckOf`, `passivePerceptionOf`, the default hide DC, the
+dock's passive Perception). `rollBreakdownFor` shows it as its own part. The
+module's `levelLabel` feeds the track's pips; `longRestNeedsFood` false lets
+`exhaustionAfterLongRest` ignore `foodAndDrink: false`.
+
+**Conditions.** `CONDITION_RULES_2024` spreads `CONDITION_RULES` and replaces
+Grappled (`attack: { self: 'disadvantage', selfExceptAgainstSource: true }`),
+Incapacitated (`speech: false`, `concentration: { ends: true }`,
+`initiative: 'disadvantage'`) and Invisible (`initiative: 'advantage'`; its
+`visibility` is kept while hiding is the 2014 procedure). The three are
+stamped edition 2024, source srd-5.2.1; the other twelve are the same objects.
+Every rule read goes through `conditionRule(name)` (the module); only the
+name list `CORE_CONDITIONS` and a tooltip read `CONDITION_RULES` directly.
+The profile gains `initiative` and `endsConcentration`; `conditionRollContext`
+skips a `selfExceptAgainstSource` clause when the target is the source or
+unknown. `ENTITY_TOGGLE_CONDITION` ends concentration for an incapacitating
+condition (as since v8.54) or one whose rule says so
+(`conditionEndsConcentration`).
+
+**Initiative.** `initiativeAdvantage(entity)` combines the conditions'
+clauses and `modules.surprise.initiative(entity)`; `rollInitiativeFor`
+rolls one d20, or two keeping the higher or lower. The DM's Roll all,
+`initiativeWithEntity` and nothing else rolled initiative; both use it. A
+player's own roll shows the mode in the roll list (`entityCheckAdvMode`).
+
+**Surprise.** 2024 `blocksTurn` is false; `initiative` returns disadvantage
+for a surprised creature; `badge` is the surprise pill's title.
+
+**Concentration.** `concentrationSaveDc(damage)` in both HP paths; 2024
+`Math.min(30, ...)`.
+
+**Long rest.** 2024 `longRestHitDice(total)` is the total. `hitDicePhrase`
+and `confirmNote` build the GM's party-rest prompt (the 2014 prompt is word
+for word as before); `interruptedBy` says what interrupts a rest. There is
+no rest timer, so an interruption is the GM's call.
+
+**Tests.** `tests/core-procedures-2024.test.js` (23), each rule under both
+rulesets through `withTableRules`. Seventeen mutations each fail it. In
+`tests/rulesets.test.js` and `tests/ruleset-switch.test.js` the assertions
+that named the R3 pending list (and examples that used exhaustion as the
+pending module) were moved to the R4 state; the `with2024Module` helper no
+longer removes a module that is not pending. The shared 2024 run
+(`tools/run-shared-2024.js`) now reads `only2014` in `tests/shared-rules.json`:
+four tests inside listed files that check a 2014 rule 2024 replaces
+(exhaustion halving speed, half the Hit Dice back, a surprised creature
+losing its move, twice). The 2024 run skips exactly those; each entry must
+match a test in a listed file and say where its 2024 rule is tested, or the
+run fails.
+
+---
+
 ## 11ne. The built-in relay: no account (v26.113)
 
 **Why.** After 11nd a table with no relay set had none, and the GM's only

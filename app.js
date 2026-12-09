@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.113";
+const APP_VERSION = "26.116";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -620,6 +620,33 @@ const CONDITION_RULES = {
   },
 };
 stampBuiltinContent('condition', CONDITION_RULES, null, (r) => (r.nonCore || r.terminal) ? 'bnb' : 'dnd'); // v26.109: edition and source (11na)
+// v26.116: THE 2024 CONDITION TABLE (SRD 5.2.1, Rules Glossary, conditions)
+// (CONTRACT 11nh). Every entry not named here reads as in SRD 5.1, the same
+// object. Two new clause kinds: `initiative` (advantage or disadvantage on the
+// initiative roll while the condition holds) and `concentration.ends`
+// (gaining it ends concentration). And one new attack variant:
+// `attack.selfExceptAgainstSource` (disadvantage against anyone but the
+// creature that caused it).
+//  - Grappled: "Disadvantage on attack rolls against any target other than
+//    the grappler." Speed 0 and the drag cost are as before.
+//  - Incapacitated: no action, Bonus Action or Reaction; Concentration is
+//    broken; can't speak; Disadvantage on Initiative rolls.
+//  - Invisible: Advantage on Initiative rolls; attacks against it have
+//    Disadvantage and its attacks Advantage, unless the other creature can
+//    see it. Its part in hiding follows the hiding procedure, still 2014
+//    until R6, so `visibility` is kept as it was.
+const CONDITION_RULES_2024 = {
+  ...CONDITION_RULES,
+  Grappled: { ...CONDITION_RULES.Grappled, attack: { self: 'disadvantage', selfExceptAgainstSource: true } },
+  Incapacitated: { ...CONDITION_RULES.Incapacitated, speech: false, concentration: { ends: true }, initiative: 'disadvantage' },
+  Invisible: { ...CONDITION_RULES.Invisible, initiative: 'advantage' },
+};
+for (const n of ['Grappled', 'Incapacitated', 'Invisible']) {
+  hiddenField(CONDITION_RULES_2024[n], 'edition', '2024');
+  hiddenField(CONDITION_RULES_2024[n], 'source', 'srd-5.2.1');
+}
+// The table's rule for a condition (the ruleset decides which table).
+function conditionRule(name) { return activeRules().modules.conditions.rule(name); }
 // The fourteen core 2014 conditions, in book order. Non-core statuses (On Fire,
 // Blessed, Hidden, ...) remain labels with no entry in CONDITION_RULES, and the
 // services below simply contribute nothing for them.
@@ -1185,7 +1212,7 @@ function initiativeWithEntity(initiative, entities, entityId, rollValue) {
   const currentEntityId = initiative.entries[initiative.turn]?.entityId;
   const r = (typeof rollValue === 'number' && isFinite(rollValue))
     ? rollValue
-    : roll(20) + initiativeModifierOf(ent);
+    : rollInitiativeFor(ent);   // v26.116 (11nh)
   // an entry the app rolled is `auto`: the player may still roll their own
   const entries = sortInitiativeEntries([...initiative.entries,
     { entityId, roll: r, ...(typeof rollValue === 'number' && isFinite(rollValue) ? {} : { auto: true }) }], entities);
@@ -1561,7 +1588,7 @@ function conditionClosure(names) {
   const walk = (n) => {
     if (!n || out.has(n)) return;
     out.add(n);
-    for (const imp of (CONDITION_RULES[n]?.implies || [])) walk(imp);
+    for (const imp of (conditionRule(n)?.implies || [])) walk(imp);
   };
   for (const n of (names || [])) walk(n);
   return out;
@@ -1577,7 +1604,7 @@ function conditionImmunitiesOf(entity) {
     out.add(match || String(c).trim());
   }
   for (const n of conditionClosure(entity?.conditions || [])) {
-    for (const imm of (CONDITION_RULES[n]?.immuneConditions || [])) out.add(imm);
+    for (const imm of (conditionRule(n)?.immuneConditions || [])) out.add(imm);
   }
   return out;
 }
@@ -1631,11 +1658,13 @@ function conditionProfile(entity) {
     onApply: { dropHeldItems: false, fallProne: false },
     weightMultiplier: 1, ageless: false,
     sources: {},
+    // v26.116: the 2024 clause kinds (CONTRACT 11nh)
+    initiative: [], endsConcentration: null,
   };
   // v8.91: exhaustion contributes clauses in the same vocabulary, so the merge
   // below handles conditions and exhaustion levels identically.
   const sources = [
-    ...names.map(n => ({ name: n, rule: CONDITION_RULES[n] })),
+    ...names.map(n => ({ name: n, rule: conditionRule(n) })),
     ...exhaustionEffects(exhaustionLevelOf(entity)).map(e => ({ name: e.name, rule: e.rule })),
     ...armorClauses(entity),
     ...magicItemClauses(entity),
@@ -1695,7 +1724,8 @@ function conditionProfile(entity) {
       // an ability-gated attack clause applies only to attacks made with one of
       // the listed abilities; an ungated one applies to every attack
       if (r.attack.selfByAbility) p.attackSelfByAbility.push({ condition: name, abilities: r.attack.selfByAbility, mode: r.attack.self });
-      else p.attackSelf.push({ condition: name, mode: r.attack.self, requiresSourceInSight: !!r.attack.selfRequiresSourceInSight });
+      else p.attackSelf.push({ condition: name, mode: r.attack.self, requiresSourceInSight: !!r.attack.selfRequiresSourceInSight,
+        exceptAgainstSource: !!r.attack.selfExceptAgainstSource });
     }
     if (r.spellcasting?.blocked) p.spellcasting = { blocked: true, reason: r.spellcasting.reason, source: name };
     // v8.94: a magic item grants advantage on a specific roll the wearer makes,
@@ -1714,10 +1744,43 @@ function conditionProfile(entity) {
     if (r.onApply?.fallProne) p.onApply.fallProne = true;
     if (r.weightMultiplier) p.weightMultiplier = Math.max(p.weightMultiplier, r.weightMultiplier);
     if (r.ageless) p.ageless = true;
+    // v26.116: advantage or disadvantage on the initiative roll, and a
+    // condition whose onset ends concentration (11nh)
+    if (r.initiative === 'advantage' || r.initiative === 'disadvantage') p.initiative.push({ condition: name, mode: r.initiative });
+    if (r.concentration?.ends && !p.endsConcentration) p.endsConcentration = name;
   }
   return p;
 }
 
+// v26.116: does gaining `condition` (or anything it implies) end
+// concentration? Read from the table's `concentration.ends` clause. (11nh)
+function conditionEndsConcentration(condition) {
+  for (const n of conditionClosure([condition])) if (conditionRule(n)?.concentration?.ends) return true;
+  return false;
+}
+// v26.116: the Constitution save DC to keep concentrating after `damage`
+// (2024: capped at 30). (CONTRACT 11nh)
+function concentrationSaveDc(damage) { return activeRules().modules.concentration.saveDc(damage); }
+// v26.116: advantage or disadvantage on a creature's initiative roll, from
+// its conditions (2024: Invisible, Incapacitated) and from surprise (2024:
+// disadvantage). Under 2014 nothing gives either. (CONTRACT 11nh)
+function initiativeAdvantage(entity) {
+  const modes = [], reasons = [];
+  if (entity) {
+    for (const e of conditionProfile(entity).initiative) { modes.push(e.mode); reasons.push(`${e.condition}: ${e.mode} on initiative`); }
+    const s = activeRules().modules.surprise.initiative(entity);
+    if (s) { modes.push(s); reasons.push(`Surprised: ${s} on initiative`); }
+  }
+  return { mode: combineAdvModes(modes.map(toShortAdv)), reasons };
+}
+// One initiative roll: d20 (two, with advantage or disadvantage) + modifier.
+// With neither, exactly one d20 is rolled, as before.
+function rollInitiativeFor(entity) {
+  const { mode } = initiativeAdvantage(entity);
+  const a = roll(20);
+  const nat = mode === 'normal' ? a : (mode === 'advantage' ? Math.max(a, roll(20)) : Math.min(a, roll(20)));
+  return nat + initiativeModifierOf(entity);
+}
 // --- Action economy, speech, awareness ---------------------------------------
 // `isIncapacitated` is now DERIVED: a creature is incapacitated exactly when its
 // profile has taken away actions and reactions. Dead is treated the same way.
@@ -1783,7 +1846,7 @@ function conditionApproachRestriction(state, moverId, from, to) {
   const tokens = Object.values(state?.tokens || {});
   const tokenFor = (id) => tokens.find(t => t.entityId === id);
   for (const [cond, ids] of Object.entries(p.sources)) {
-    if (!(CONDITION_RULES[cond]?.movement?.cannotApproachSource)) continue;
+    if (!(conditionRule(cond)?.movement?.cannotApproachSource)) continue;
     if (cond === 'Frightened' && frightenedSuppressed(state, mover)) continue;   // v26.15
     for (const sid of ids) {
       const st = tokenFor(sid);
@@ -1946,6 +2009,9 @@ function conditionRollContext(state, ctx = {}) {
       for (const e of ap.attackSelf) {
         if (e.condition === 'Frightened' && frightenedSuppressed(state, actor)) continue;   // v26.15
         if (e.requiresSourceInSight && !conditionSourceInSight(state, actor, e.condition, ctx)) continue;
+        // v26.116: Grappled (2024) spares attacks on the grappler; with no
+        // known target the rule cannot be applied, so it adds nothing (11nh)
+        if (e.exceptAgainstSource && (!ctx.targetId || conditionSourceIds(actor, e.condition).includes(ctx.targetId))) continue;
         modes.push(e.mode); out.reasons.push(`${e.condition}: ${e.mode} on attacks`);
         out.modifiers.push(conditionModifier(e.condition, ctx.actorId, e.mode, 'self'));
       }
@@ -2001,7 +2067,7 @@ function conditionRollContext(state, ctx = {}) {
       const ab = String(ctx.ability || '').toLowerCase();
       if (ap.saves.autoFail.has(ab)) {
         out.autoFail = true;
-        const from = [...conditionSet(actor)].find(n => (CONDITION_RULES[n]?.saves?.autoFail || []).includes(ab));
+        const from = [...conditionSet(actor)].find(n => (conditionRule(n)?.saves?.autoFail || []).includes(ab));
         out.autoFailReason = `${from} - automatic failure on ${ab.toUpperCase()} saving throws`;
         out.reasons.push(out.autoFailReason);
       }
@@ -2038,7 +2104,7 @@ function conditionRollContext(state, ctx = {}) {
       if (ap.saves.disadvantage.has(ab)) {
         // the specific source: a per-ability clause (Restrained on DEX) if one
         // exists, otherwise the blanket clause (exhaustion 3)
-        const from = [...conditionSet(actor)].find(n => (CONDITION_RULES[n]?.saves?.disadvantage || []).includes(ab))
+        const from = [...conditionSet(actor)].find(n => (conditionRule(n)?.saves?.disadvantage || []).includes(ab))
           || ap.saves.disadvantageAllFrom || 'condition';
         modes.push('disadvantage'); out.reasons.push(`${from}: disadvantage on ${ab.toUpperCase()} saves`);
         out.modifiers.push(conditionModifier(from, ctx.actorId, 'disadvantage', 'save'));
@@ -2309,7 +2375,7 @@ function conditionSocialAdvantage(state, checkerId, subjectId) {
   const subject = state?.entities?.[subjectId];
   if (!subject) return { advantage: false, reason: null };
   for (const n of conditionSet(subject)) {
-    if (!CONDITION_RULES[n]?.checks?.sourceAdvantageOnSocial) continue;
+    if (!conditionRule(n)?.checks?.sourceAdvantageOnSocial) continue;
     if (conditionSourceIds(subject, n).includes(checkerId)) {
       return { advantage: true, condition: n,
         reason: `${subject.name || 'The target'} is ${n.toLowerCase()} - advantage on social interaction checks` };
@@ -2322,14 +2388,14 @@ function conditionSocialAdvantage(state, checkerId, subjectId) {
 // table via the implication closure - the reducer no longer carries a list.
 function conditionIsIncapacitating(name) {
   for (const n of conditionClosure([name])) {
-    if (CONDITION_RULES[n]?.economy?.action === false) return true;
+    if (conditionRule(n)?.economy?.action === false) return true;
   }
   return false;
 }
 // Does gaining this condition deprive a creature of movement (so a flier falls)?
 function conditionDeprivesMovement(name) {
   for (const n of conditionClosure([name])) {
-    const m = CONDITION_RULES[n]?.movement || {};
+    const m = conditionRule(n)?.movement || {};
     if (m.canMove === false || m.mustCrawl || m.speed === 0) return true;
   }
   return false;
@@ -2421,7 +2487,7 @@ function dawnsBetween(fromHour, toHour) {
 // in the table as `onApply`, applied here so every code path that adds a
 // condition gets it - the reducer, spell effects and the host all call this.
 function applyConditionOnset(entity, condition, opts = {}) {
-  const rule = CONDITION_RULES[condition];
+  const rule = conditionRule(condition);
   const result = { entity, added: [], dropped: [], notes: [] };
   if (!rule || !entity) return result;
   let next = entity;
@@ -2461,7 +2527,7 @@ function conditionAutoEnds(state, entityId) {
   if (!ent) return [];
   const ends = [];
   for (const n of conditionSet(ent)) {
-    const reasons = CONDITION_RULES[n]?.endsWhen || [];
+    const reasons = conditionRule(n)?.endsWhen || [];
     if (!reasons.length) continue;
     for (const sid of conditionSourceIds(ent, n)) {
       const src = state.entities?.[sid];
@@ -2541,6 +2607,38 @@ function exhaustionDescription2014(level) {
   for (let i = 1; i <= lvl; i++) lines.push({ level: i, text: EXHAUSTION_LEVELS[i].label });
   return lines;
 }
+// v26.116: the 2024 meaning (SRD 5.2.1, Rules Glossary, "Exhaustion
+// [Condition]"): no table of effects. Each level takes 2 from every D20 Test
+// and 5 ft from Speed; level 6 is death. Expressed in the same clause
+// vocabulary: `movement.speedPenaltyFt` (as heavy armour uses) and the new
+// `d20.penalty`, which `d20TestPenalty` reads. (CONTRACT 11nh)
+function exhaustionEffects2024(level) {
+  const lvl = Math.max(0, Math.min(EXHAUSTION_MAX, Math.floor(Number(level) || 0)));
+  if (!lvl) return [];
+  const out = [{ level: lvl, name: `Exhaustion ${lvl}`, rule: { movement: { speedPenaltyFt: 5 * lvl }, d20: { penalty: 2 * lvl } } }];
+  if (lvl >= EXHAUSTION_MAX) out.push({ level: EXHAUSTION_MAX, name: `Exhaustion ${EXHAUSTION_MAX}`, rule: { death: true } });
+  return out;
+}
+function exhaustionLevelLabel2024(level) {
+  const lvl = Math.max(0, Math.min(EXHAUSTION_MAX, Math.floor(Number(level) || 0)));
+  if (!lvl) return 'None';
+  if (lvl >= EXHAUSTION_MAX) return 'Death';
+  return `-${2 * lvl} to D20 Tests, Speed -${5 * lvl} ft`;
+}
+function exhaustionDescription2024(level) {
+  const lvl = Math.max(0, Math.min(EXHAUSTION_MAX, Math.floor(Number(level) || 0)));
+  return lvl ? [{ level: lvl, text: exhaustionLevelLabel2024(lvl) }] : [];
+}
+// What the table's exhaustion rules take from a creature's D20 Tests (0 under
+// 2014, whose levels impose disadvantage instead). Ability checks, skills,
+// saving throws and initiative carry it in their modifier; attack rolls and
+// death saves get it in `resolveD20`. Passive scores are not rolls and add it
+// back (SRD 5.2.1: "the roll is reduced"). (CONTRACT 11nh)
+function d20TestPenalty(entity) {
+  let n = 0;
+  for (const e of exhaustionEffects(exhaustionLevelOf(entity))) n += Number(e.rule?.d20?.penalty) || 0;
+  return n;
+}
 // Level 6 is death.
 function exhaustionIsLethal(level) { return exhaustionLevelOf({ exhaustion: level }) >= EXHAUSTION_MAX; }
 // The maximum-HP multiplier currently in force (1 or 0.5).
@@ -2609,7 +2707,8 @@ function adjustExhaustion(entity, delta, opts = {}) {
 function exhaustionAfterLongRest(entity, opts = {}) {
   const level = exhaustionLevelOf(entity);
   if (level <= 0) return { entity, from: level, to: level, changed: false, reason: 'no exhaustion' };
-  if (opts.foodAndDrink === false) {
+  // v26.116: the 2024 rule asks no food or drink of it (11nh)
+  if (opts.foodAndDrink === false && activeRules().modules.exhaustion.longRestNeedsFood !== false) {
     return { entity, from: level, to: level, changed: false, reason: 'no food or drink - exhaustion is not reduced' };
   }
   const r = adjustExhaustion(entity, -1);
@@ -5911,7 +6010,7 @@ function passivePerceptionOf(entity, opts = {}) {
   const printed = Number(entity?.passivePerception);
   const state = opts.state || null;
   const skill = opts.skill || 'Perception';
-  let base = 10 + skillCheckMod(entity, skill) + featPassiveBonus(entity, skill) + itemPpBonus(entity);
+  let base = 10 + skillCheckMod(entity, skill) + d20TestPenalty(entity) + featPassiveBonus(entity, skill) + itemPpBonus(entity);
   if (Number.isFinite(printed) && printed > 0 && !opts.ignorePrinted) base = printed;
   // advantage and disadvantage on the check are worth +/-5 to a passive score
   const modes = [];
@@ -5935,7 +6034,7 @@ function noticesHiddenCreature(state, observerId, hiddenId, opts = {}) {
   const seen = canSeeCreature(state, observerId, hiddenId);
   const pp = passivePerceptionOf(observer, { state, obscurity: seen.obscurity });
   const stealth = Number.isFinite(Number(opts.stealth)) ? Number(opts.stealth)
-    : Number(hidden.hideCheck) || (10 + skillCheckMod(hidden, 'Stealth'));
+    : Number(hidden.hideCheck) || (10 + skillCheckMod(hidden, 'Stealth') + d20TestPenalty(hidden));
   return {
     notices: pp.score >= stealth, passive: pp.score, stealth,
     reason: pp.score >= stealth ? 'passive Perception meets the Stealth check' : 'the hidden creature goes unnoticed',
@@ -16441,7 +16540,7 @@ function applyHpTransaction(entity, txn = {}) {
       const result = { ...inner.result, originalHp: beastHp, tempAbsorbed: absorbed, hpLost: beastHp + inner.result.hpLost,
         wildShapeEnded: { form: entity.wildShape.form, excess },
         concentrationCheck: entity.concentratingOn && total > 0
-          ? { casterId: entity.id, spell: entity.concentratingOn, dc: Math.max(10, Math.floor(total / 2)) } : null };
+          ? { casterId: entity.id, spell: entity.concentratingOn, dc: concentrationSaveDc(total) } : null };
       return { entity: inner.entity, result };
     }
   }
@@ -16477,7 +16576,7 @@ function applyHpTransaction(entity, txn = {}) {
     if (maxHp > 0 && newHp === 0 && overkill >= maxHp) result.massive = true;
     // concentration check when any damage lands on a concentrating creature
     if (entity?.concentratingOn && (result.hpLost > 0 || result.tempAbsorbed > 0)) {
-      result.concentrationCheck = { casterId: entity.id, spell: entity.concentratingOn, dc: Math.max(10, Math.floor((result.hpLost + result.tempAbsorbed) / 2)) };
+      result.concentrationCheck = { casterId: entity.id, spell: entity.concentratingOn, dc: concentrationSaveDc(result.hpLost + result.tempAbsorbed) };
     }
     if (newHp === 0) {
       result.reachedZero = true;
@@ -18615,7 +18714,8 @@ function reducerCore(state, action) {
         next = { ...next, chat: [...(next.chat || []), { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: `\u26A0\uFE0F ${action.condition}`, text: note }] };
       }
       // v8.54: becoming incapacitated ends concentration.
-      if (!has && e.concentratingOn && conditionIsIncapacitating(action.condition)) {
+      // v26.116: or a condition whose rule says it ends concentration (11nh)
+      if (!has && e.concentratingOn && (conditionIsIncapacitating(action.condition) || conditionEndsConcentration(action.condition))) {
         const spell = e.concentratingOn;
         next = endConcentration(next, action.id);
         next = { ...next, chat: [...(next.chat || []), { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '🌀 Concentration', text: `${e.name} is ${action.condition} - concentration on ${spell} ends` }] };
@@ -20454,7 +20554,7 @@ function reducerCore(state, action) {
           for (const h of Object.values(out.entities || {})) {
             if (!isHiddenFrom(out, h, entityId)) continue;
             if (!canSeeCreature(out, entityId, h.id).canSee) continue;
-            const stealth = Number(h.hideCheck) || (10 + skillCheckMod(h, 'Stealth'));
+            const stealth = Number(h.hideCheck) || (10 + skillCheckMod(h, 'Stealth') + d20TestPenalty(h));
             if (r.total < stealth) continue;
             found.push(h.name);
             const cur = out.entities[h.id];
@@ -26794,7 +26894,7 @@ function ExhaustionTrack({ level = 0, onChange, canEdit = true, maxHp = null, ba
         {Array.from({ length: EXHAUSTION_MAX }, (_, i) => i + 1).map(i => (
           <span key={i}
             className={`exh-pip ${i <= lvl ? 'on' : ''} ${i === EXHAUSTION_MAX ? 'fatal' : ''}`}
-            title={`${i}. ${EXHAUSTION_LEVELS[i].label}`} />
+            title={`${i}. ${activeRules().modules.exhaustion.levelLabel(i)}`} />
         ))}
       </div>
       {lvl > 0 && (
@@ -27271,7 +27371,7 @@ function InitiativeTracker({ state, dispatch, mode, onClose }) {
       if (!e || seen.has(e.id)) continue;
       seen.add(e.id);
       // `auto`: the app rolled it, so the player may replace it with their own
-      entries.push({ entityId: e.id, roll: roll(20) + initiativeModifierOf(e), auto: true });
+      entries.push({ entityId: e.id, roll: rollInitiativeFor(e), auto: true });   // v26.116 (11nh)
     }
     dispatch({ type: 'INIT_SET', initiative: { active: true, entries: sortInitiativeEntries(entries, entities), turn: 0, round: 1 } });
   };
@@ -29038,7 +29138,7 @@ function ActionEconomyBar({ entity, canEdit, onToggleSlot, onStandardAction, sta
   const attacksLeft = summary?.present ? summary.economy.attacksLeft : attacksRemaining(entity);
   return (
     <div className="econ-bar">
-      {entity?.surprised && <div className="econ-surprise" title="Surprised: no actions, movement, or reactions until this turn ends">😯 Surprised</div>}
+      {entity?.surprised && <div className="econ-surprise" title={activeRules().modules.surprise.badge}>😯 Surprised</div>}
       {blockedBy && !entity?.surprised && (
         <div className="econ-surprise" title={`No actions available: ${blockedBy}`}>⊘ {blockedBy}</div>
       )}
@@ -30611,6 +30711,9 @@ const PROCEDURE_KEYWORDS = {
   weaponMastery: /\bmastery\b/i,
   slotPerTurn: /bonus action[^.]*\b(cast|spell)|\b(cast|spell)[^.]*bonus action/i,
   rest: /hit di(c|e)/i,
+  // v26.116 (11nh)
+  conditions: /grappl|incapacitat|invisib/i,
+  concentration: /concentrat/i,
 };
 // Every feature, trait and feat text a character has: { name, text, from }.
 function characterRuleTexts(entity) {
@@ -30677,7 +30780,7 @@ function rulesetSwitchReport(state, toId) {
   const before = composeRuleset(from, mods);
   const after = composeRuleset(to, mods);
   // a procedure changes when the module the engine reads is another one
-  const changed = RULE_MODULE_OVERRIDES.filter(k => before.modules[k] !== after.modules[k]);
+  const changed = RULE_MODULE_REPORTED.filter(k => before.modules[k] !== after.modules[k]);   // v26.116: and conditions, concentration
   const editionsAfter = procedureEditions({ table: { ...(state.table || {}), rulesVersion: to } });
   const characters = [];
   const creatures = [];
@@ -34636,7 +34739,8 @@ function rollBreakdownFor(entity, kind, key) {
   const ab = kind === 'save' ? key
     : kind === 'skill' ? ((CHECK_SKILLS.find(([k]) => k === key) || [null, 'dex'])[1])
     : kind === 'initiative' ? 'dex' : key;
-  const abilMod = abilityCheckMod(entity, ab);
+  // v26.116: the exhaustion penalty abilityCheckMod carries is its own part, below (11nh)
+  const abilMod = abilityCheckMod(entity, ab) + d20TestPenalty(entity);
   parts.push({ source: 'ability', label: String(ab).toUpperCase(), value: abilMod });
 
   const prof = proficiencyBonusOf(entity);
@@ -34655,6 +34759,9 @@ function rollBreakdownFor(entity, kind, key) {
     const feat = featInitiativeBonus(entity) || 0;
     if (feat) parts.push({ source: 'feat', label: 'Feat', value: feat });
   }
+  // v26.116: 2024 exhaustion is a number (11nh)
+  const exh = d20TestPenalty(entity);
+  if (exh) parts.push({ source: 'exhaustion', label: `Exhaustion ${exhaustionLevelOf(entity)}`, value: -exh });
   // conditions and effects do not change the NUMBER; they change the dice.
   // Reported separately so the player is not left wondering.
   const advMode = kind === 'save' ? entitySaveAdvMode(entity, key) : entityCheckAdvMode(entity, kind, key);
@@ -34691,6 +34798,8 @@ function entityCheckAdvMode(entity, kind, key) {
     const prof = conditionProfile(c);
     for (const m of (prof?.checks?.modes || [])) if (m) modes.push(m);
   }
+  // v26.116: the initiative roll's own advantage (2024 rules) (11nh)
+  if (kind === 'initiative') { const ia = toShortAdv(initiativeAdvantage(entity).mode); if (ia) modes.push(ia); }
   return combineAdvModes(modes);
 }
 // THE model. One entry per rollable thing the surface offers.
@@ -34804,7 +34913,7 @@ function abilityCheckMod(entity, ability) {
   let mod = abilityMod(effectiveStat(entity, ab));
   // v8.95: Jack of All Trades applies to any ability check, not only skills.
   if (halfProficiencyApplies(entity, { ability: ab })) mod += Math.floor(proficiencyBonusOf(entity) / 2);
-  return mod;
+  return mod - d20TestPenalty(entity);   // v26.116: 2024 exhaustion (11nh)
 }
 // Skill check modifier: ability mod + training (expertise x2, half x0.5 down) +
 // equipped-item bonuses. A monster's flat skillBonuses[skill] OVERRIDES the
@@ -34814,30 +34923,33 @@ function skillCheckMod(entity, skill) {
   const ability = CHECK_ABILITY_OF[skill] || 'dex';
   const item = itemSkillBonus(entity, skill);
   const override = entity?.skillBonuses;
+  // v26.116: 2024 exhaustion takes from every D20 Test (11nh)
+  const exh = d20TestPenalty(entity);
   if (override && (skill in override) && Number.isFinite(Number(override[skill]))) {
-    return Number(override[skill]) + item;
+    return Number(override[skill]) + item - exh;
   }
   let mod = abilityMod(effectiveStat(entity, ability));
   const prof = proficiencyBonusOf(entity);
   const lvl = skillProfLevel(entity, skill);
   // v9.01: a stat block's printed skill total REPLACES the derived value
   const printedSkill = monsterSkillBonus(entity, skill);
-  if (printedSkill != null) return printedSkill + item;
+  if (printedSkill != null) return printedSkill + item - exh;
   if (lvl === 'expertise') mod += prof * 2;
   else if (lvl === 'proficient') mod += prof;
   else if (lvl === 'half') mod += Math.floor(prof / 2);
   // v8.95: Jack of All Trades / Remarkable Athlete add half the bonus to checks
   // that do NOT already include it - so only when untrained.
   else if (halfProficiencyApplies(entity, { skill })) mod += Math.floor(prof / 2);
-  return mod + item;
+  return mod + item - exh;
 }
 // Saving throw modifier: ability mod + proficiency (if trained). A monster's
 // flat saveBonuses[ability] OVERRIDES the calculation.
 // v9.01: a stat block's printed saving-throw total REPLACES the derived value.
 function savingThrowMod(entity, ability) {
   const printed = monsterSaveBonus(entity, ability);
-  if (printed != null) return printed;
-  return derivedSavingThrowMod(entity, ability);
+  // v26.116: 2024 exhaustion takes from every D20 Test (11nh)
+  if (printed != null) return printed - d20TestPenalty(entity);
+  return derivedSavingThrowMod(entity, ability) - d20TestPenalty(entity);
 }
 function derivedSavingThrowMod(entity, ability) {
   const ab = String(ability).toLowerCase();
@@ -34851,7 +34963,7 @@ function derivedSavingThrowMod(entity, ability) {
 }
 // Passive check for a skill (5e: 10 + the skill modifier). No dice.
 function passiveCheckOf(entity, skill) {
-  return 10 + skillCheckMod(entity, skill);
+  return 10 + skillCheckMod(entity, skill) + d20TestPenalty(entity);   // v26.116: not a roll (11nh)
 }
 // Precompute a target's saving-throw modifier for every ability, so an attack's
 // cinematic (which only carries stats) can show the correct save including
@@ -34913,6 +35025,10 @@ function resolveD20(actor, opts = {}) {
   if (parts && parts.length && parts.reduce((n, x) => n + Number(x.value), 0) === flatMod) {
     for (const x of parts) audit.push({ label: x.label || 'modifier', value: Number(x.value) });
   } else if (flatMod) audit.push({ label: opts.flatLabel || 'modifier', value: flatMod });
+  // v26.116: 2024 exhaustion on an attack roll or a death save. Checks and
+  // saves carry it in their modifier already (d20BaseMod). (CONTRACT 11nh)
+  const exhPenalty = (actor && (opts.kind === 'attack' || opts.kind === 'death')) ? d20TestPenalty(actor) : 0;
+  if (exhPenalty) audit.push({ label: `Exhaustion ${exhaustionLevelOf(actor)}`, value: -exhPenalty });
 
   // 3. dice modifiers supplied by the caller (e.g. +1d4 / -1d4). The resolver is
   //    GENERIC: it never knows which effect produced a modifier, only its label.
@@ -34927,7 +35043,7 @@ function resolveD20(actor, opts = {}) {
     audit.push({ label: dm.label || `${sign < 0 ? '-' : '+'}${count}d${sides}`, value: sign * sum, dice: `${count}d${sides}` });
   }
 
-  const modTotal = base.mod + flatMod + diceMod;
+  const modTotal = base.mod + flatMod + diceMod - exhPenalty;
 
   // 4. the natural d20 (advantage/disadvantage on the die you actually use).
   // Injected d20a/d20b allow deterministic replay for the animation.
@@ -47005,7 +47121,9 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
   // v3: Long rest. Restores every PC + Familiar to full HP, clears
   // recoverable conditions, resets sickness to 0, resets death saves.
   const longRestAll = () => {
-    if (!confirm('Long rest the party? Restores all HP, recovers Hit Dice (up to half, min 1), and refreshes long-rest resources. Conditions and ongoing effects are left for you to manage per token.')) return;
+    // v26.116: what a rest restores, and what interrupts one, from the table's rules (11nh)
+    const restRules = rules(state).modules.rest;
+    if (!confirm(`Long rest the party? Restores all HP, ${restRules.hitDicePhrase}, and refreshes long-rest resources. Conditions and ongoing effects are left for you to manage per token.${restRules.confirmNote ? ` ${restRules.confirmNote}` : ''}`)) return;
     // v8.80: under dnd5e-2014 the one-per-24h limit is ON unless the GM turns it off
     const enforceLimit = longRestLimitEnabled(state);
     const now = Date.now();
@@ -49049,7 +49167,7 @@ function PlayerCharacterPanel({ state, entityId, onOpenFullSheet, onRoll = null 
         <div><span className="dockpanel-k">Proficiency</span><span className="mono">+{prof}</span></div>
         <div><span className="dockpanel-k">Initiative</span><span className="mono">{fmtMod(abilityCheckMod(e, 'dex') + (featInitiativeBonus(e) || 0))}</span></div>
         <div><span className="dockpanel-k">Speed</span><span className="mono">{e.speeds?.walk ?? 30} ft</span></div>
-        <div><span className="dockpanel-k">Passive Perception</span><span className="mono">{10 + skillCheckMod(e, 'Perception')}</span></div>
+        <div><span className="dockpanel-k">Passive Perception</span><span className="mono">{10 + skillCheckMod(e, 'Perception') + d20TestPenalty(e)}</span></div>
       </div>
 
       <div className="dockpanel-block">
