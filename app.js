@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.116";
+const APP_VERSION = "26.117";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -27827,11 +27827,17 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
       <div className="sb-group">
         <div className="sb-cap">Size &amp; reach</div>
         <div className="sb-row">
-          <select className="sb-input" disabled={!canEdit} value={p.size}
+          {/* v26.117: the reach box had no class, so the global `input { width:
+              100% }` took the whole row and squeezed the size select (basis 0)
+              to 12px. Both are labelled now, and reach is a fixed narrow box.
+              (CONTRACT 11ni) */}
+          <select className="sb-input sb-size" aria-label="Size" disabled={!canEdit} value={p.size}
             onChange={(e) => set({ size: e.target.value, sizeCategory: e.target.value })}>
             {Object.keys(SIZE_INFO).map(s => <option key={s} value={s}>{s}</option>)}
           </select>
-          <LiveNumberInput value={entity.reach ?? p.reachFt} onCommit={(v) => set({ reach: v })} min={0} max={60} step={5} />
+          <span className="sb-lbl">Reach</span>
+          <LiveNumberInput className="sb-input tiny" aria-label="Reach in feet" value={entity.reach ?? p.reachFt} onCommit={(v) => set({ reach: v })} min={0} max={60} step={5} />
+          <span className="sb-lbl">ft</span>
         </div>
       </div>
 

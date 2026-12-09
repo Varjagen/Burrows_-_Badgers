@@ -3,6 +3,21 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.117 - the stat block's size dropdown is usable
+
+On a monster's stat block the Size dropdown in "Size & reach" was 12px wide
+at every screen width, so the size could not be read or picked. Detail in
+CONTRACT 11ni.
+
+### Fixed
+- **Size dropdown.** The reach box beside it had no class, so the global
+  `input { width: 100% }` rule let it take the whole row. It is now a small
+  number box like the others, labelled "Reach in feet", and the dropdown is
+  labelled "Size" with a 9em minimum width. Measured: 420px at 1440 and 768,
+  210px at 390 (was 12px). (11ni)
+- Picking a size now writes both `size` and `sizeCategory`, so the stat block
+  and the rules that read the size category agree. Token sizes on the map
+  are unchanged; they stay per token.
 ## v26.116 - the 2024 core procedures (R4)
 
 Ruleset PR R4. At a 2024 table, exhaustion, surprise, long-rest recovery,
