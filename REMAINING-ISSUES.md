@@ -34,6 +34,10 @@ Each has a manual path a GM can use today.
   player character"; 2024: when gaining a second one) is the GM's: take it
   from one sheet and award it on the other. The Human's Resourceful trait
   (Heroic Inspiration on every long rest) arrives with the 2024 species in R8.
+  On a phone the Character drawer has no roll surface (it never had one), so
+  the roll-surface doors (2014 advantage on a check or save, the 2024 reroll
+  of the last roll) are on the desktop layout only; the attack flow and the
+  attack card offer it at every width.
 - **A reroll that turns a miss into a hit** (Heroic Inspiration, and before
   it Bardic Inspiration, Guided Strike and War God's Blessing) keeps the
   damage the cinematic already rolled: Sneak Attack and Improved Divine
