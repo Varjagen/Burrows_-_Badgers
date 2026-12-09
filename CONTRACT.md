@@ -364,6 +364,22 @@ combat there is no turn and no limit. 2014 records nothing new.
 `rulesets` and `ruleset-switch` name the new pending list and the two
 procedures that now change at the switch.
 
+## 11ni. The stat block's size dropdown is usable (v26.117)
+
+**What was wrong.** In `StatblockEditor`'s "Size & reach" row the reach
+input had no class, so the global `input { width: 100% }` rule made it take
+the row and the `.sb-input` size select shrank to 12px at every width.
+
+**What changed.**
+- The reach box is a `LiveNumberInput` with `sb-input tiny` and
+  `aria-label="Reach in feet"`; the select has `sb-input sb-size`,
+  `aria-label="Size"`, and `.sb-input.sb-size { min-width: 9em }`.
+- Changing the select writes `{ size, sizeCategory }` together
+  (`sizeCategoryOf` reads `sizeCategory` first). Token scale is untouched.
+
+**Tests.** `tests/statblock-size-row.test.js` (3): the rendered row has the
+labels and classes, the select writes both fields, the CSS rule exists. All
+three fail without the change.
 ## 11nh. The 2024 core procedures (v26.116)
 
 Ruleset PR R4. Five modules of `RULESET_2024` are now its own, each checked

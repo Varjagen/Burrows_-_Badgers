@@ -45474,7 +45474,8 @@ function StatblockEditor({
   }, "Size & reach"), /*#__PURE__*/React.createElement("div", {
     className: "sb-row"
   }, /*#__PURE__*/React.createElement("select", {
-    className: "sb-input",
+    className: "sb-input sb-size",
+    "aria-label": "Size",
     disabled: !canEdit,
     value: p.size,
     onChange: e => set({
@@ -45484,7 +45485,11 @@ function StatblockEditor({
   }, Object.keys(SIZE_INFO).map(s => /*#__PURE__*/React.createElement("option", {
     key: s,
     value: s
-  }, s))), /*#__PURE__*/React.createElement(LiveNumberInput, {
+  }, s))), /*#__PURE__*/React.createElement("span", {
+    className: "sb-lbl"
+  }, "Reach"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    className: "sb-input tiny",
+    "aria-label": "Reach in feet",
     value: entity.reach ?? p.reachFt,
     onCommit: v => set({
       reach: v
@@ -45492,7 +45497,9 @@ function StatblockEditor({
     min: 0,
     max: 60,
     step: 5
-  }))), !thing && /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "sb-lbl"
+  }, "ft"))), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
