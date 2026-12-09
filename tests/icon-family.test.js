@@ -83,7 +83,7 @@ describe('The icon component', () => {
 // ============================================================================
 describe('The DM toolbar carries no emoji', () => {
   const BAR = (() => {
-    const i = SRC.indexOf('<span className="mode-badge dm">');
+    const i = SRC.indexOf('<span className="mode-badge dm"');
     return SRC.slice(i, SRC.indexOf('<div className={`main ', i));
   })();
 
