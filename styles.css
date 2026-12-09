@@ -1583,6 +1583,35 @@
     background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 26%, var(--bg-2)), var(--bg-2));
     color: var(--ink); border-color: var(--gold-dim);
   }
+  /* v26.120: the sheet is one fixed size per screen and its body scrolls
+     inside, so switching tabs never moves or resizes the window. `.modal`
+     (max-width 560px, later in this file) no longer wins: the two classes
+     together outrank it. Tabs stay on one row and scroll sideways. (11nl) */
+  .modal.csheet-modal {
+    width: min(1120px, 94vw); max-width: none;
+    height: min(820px, 88vh); max-height: none;
+  }
+  .modal.csheet-modal > .csheet-scroll { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+  .csheet-tabbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .csheet-tab { flex: 0 0 auto; white-space: nowrap; min-height: 32px; }
+  @media (max-width: 900px) {
+    .modal.csheet-modal { width: 96vw; height: 92vh; }
+  }
+  @media (max-width: 640px) {
+    .modal-overlay:has(> .csheet-modal), .modal-overlay:has(.csheet-modal) { padding: 0; }
+    .modal.csheet-modal { width: 100vw; height: 100dvh; border-radius: 0; border: none; }
+    .csheet-tab { min-height: 40px; }
+    /* a toast would land on the sheet's tab row; it goes to the bottom */
+    body:has(.csheet-modal) .toast-container { top: auto; bottom: 12px; left: 12px; right: 12px; }
+  }
+  .csheet .btn.xs { min-height: 24px; }
+  /* touch targets: 32px on a phone or a coarse pointer (finding 18) */
+  @media (max-width: 640px), (pointer: coarse) {
+    .csheet button, .csheet select, .csheet input:not([type=checkbox]):not([type=radio]),
+    .csheet .coin-step, .csheet .btn.xs { min-height: 32px; min-width: 32px; }
+    .csheet input[type=checkbox], .csheet input[type=radio] { width: 24px; height: 24px; }
+    .csheet-modal .close-x { min-width: 40px; min-height: 40px; }
+  }
   .csheet-body { display: flex; flex-direction: column; gap: 12px; }
   .csheet-block { display: flex; flex-direction: column; }
   .csheet-block > label, .csheet-field > label {

@@ -3,6 +3,27 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.120 - the sheet is one size, its tabs one row, every input named
+
+Sheet redesign, step 1b (findings 9, 17, 18, 19 and 20 of the sheet review).
+Detail in CONTRACT 11nl.
+
+### Fixed
+- **One size per screen.** The sheet was 560px wide at 1440 and grew or
+  shrank with each tab, moving the window. It is now 1120 by 792 at 1440,
+  96% of the screen on a tablet and the whole screen on a phone, and the
+  body scrolls inside.
+- **One row of tabs.** Two rows at 1440, three on a phone; now one row that
+  scrolls sideways, with the chosen tab kept in view. The tab row is a
+  tablist: arrow keys, Home and End move along it.
+- **Every input has a name a screen reader can say.** Was 12 of 24 unnamed
+  on the player's Overview and 42 on a monster's stat block; now 0 on every
+  tab for a character, a monster and an object, GM and player.
+- **Touch targets** are at least 32px on a phone or a touch screen; the
+  sheet's small buttons are at least 24px on a desktop.
+- **Toasts** go to the bottom of a phone screen while the sheet is open,
+  instead of covering its tabs.
+
 ## v26.119 - the player's sheet shows what they can change
 
 The player's sheet offered AC, Prof, the speeds, Max HP, Hit Dice, Class,

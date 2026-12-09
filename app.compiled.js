@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.119";
+const APP_VERSION = "26.120";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -45401,6 +45401,7 @@ function StatblockEditor({
     className: "sb-field"
   }, /*#__PURE__*/React.createElement("label", null, label), /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": label,
     placeholder: placeholder,
     disabled: !canEdit,
     value: typeof entity[key] === 'string' ? entity[key] : (entity[key] || []).join(', '),
@@ -45424,6 +45425,7 @@ function StatblockEditor({
     }, cols.map(([f, ph, w]) => /*#__PURE__*/React.createElement("input", {
       key: f,
       className: "sb-input",
+      "aria-label": `${key} ${i + 1}: ${f}`,
       style: {
         flex: w || 1
       },
@@ -45511,6 +45513,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", null, ab.toUpperCase()), /*#__PURE__*/React.createElement("input", {
     className: "sb-input tiny",
     type: "number",
+    "aria-label": `${ab.toUpperCase()} saving throw total`,
     disabled: !canEdit,
     value: entity.saveBonuses?.[ab] ?? '',
     placeholder: "-",
@@ -45529,6 +45532,7 @@ function StatblockEditor({
   }, s), /*#__PURE__*/React.createElement("input", {
     className: "sb-input tiny",
     type: "number",
+    "aria-label": `${s} total`,
     disabled: !canEdit,
     value: entity.skillBonuses?.[s] ?? '',
     placeholder: "-",
@@ -45561,6 +45565,7 @@ function StatblockEditor({
     className: "sb-cap"
   }, "Multiattack"), /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": "Multiattack description",
     placeholder: "One bite and two claws.",
     disabled: !canEdit,
     value: entity.multiattack?.desc || '',
@@ -45579,6 +45584,7 @@ function StatblockEditor({
     className: "sb-row"
   }, /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": `Multiattack attack ${i + 1}`,
     placeholder: "Bite",
     disabled: !canEdit,
     value: r.name || '',
@@ -45594,6 +45600,7 @@ function StatblockEditor({
   }), /*#__PURE__*/React.createElement("input", {
     className: "sb-input tiny",
     type: "number",
+    "aria-label": `Multiattack attack ${i + 1} count`,
     min: "1",
     disabled: !canEdit,
     value: r.count ?? 1,
@@ -45658,6 +45665,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Actions per round"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Legendary actions per round",
     value: entity.legendaryActions?.max ?? 0,
     min: 0,
     max: 5,
@@ -45678,6 +45686,7 @@ function StatblockEditor({
     className: "sb-row"
   }, /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": `Legendary action ${i + 1}`,
     placeholder: "Wing Attack",
     disabled: !canEdit,
     value: o.name || '',
@@ -45693,6 +45702,7 @@ function StatblockEditor({
   }), /*#__PURE__*/React.createElement("input", {
     className: "sb-input tiny",
     type: "number",
+    "aria-label": `Legendary action ${i + 1} cost`,
     min: "1",
     max: "3",
     disabled: !canEdit,
@@ -45732,6 +45742,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Legendary Resistances / day"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Legendary resistances per day",
     value: entity.legendaryResistances?.max ?? 0,
     min: 0,
     max: 5,
@@ -45753,6 +45764,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Lair action initiative"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Lair action initiative",
     value: entity.lairActions?.initiative ?? LAIR_ACTION_INITIATIVE,
     min: 0,
     max: 30,
@@ -45772,6 +45784,7 @@ function StatblockEditor({
     className: "sb-row"
   }, /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": `Lair action ${i + 1}`,
     placeholder: "Magma erupts",
     disabled: !canEdit,
     value: o.name || '',
@@ -45822,6 +45835,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Save DC"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Spell save DC",
     value: entity.spellcasting?.saveDc ?? 0,
     min: 0,
     max: 30,
@@ -45835,6 +45849,7 @@ function StatblockEditor({
   }), /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Attack"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Spell attack bonus",
     value: entity.spellcasting?.attackBonus ?? 0,
     min: -5,
     max: 20,
@@ -45851,6 +45866,7 @@ function StatblockEditor({
     className: "sb-lbl"
   }, "Ability"), /*#__PURE__*/React.createElement("select", {
     className: "sb-input",
+    "aria-label": "Spellcasting ability",
     disabled: !canEdit,
     value: entity.innateSpellcasting?.ability || entity.spellcasting?.ability || '',
     onChange: e => set({
@@ -45871,6 +45887,7 @@ function StatblockEditor({
     className: "sb-field"
   }, /*#__PURE__*/React.createElement("label", null, "Innate at will"), /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": "Innate spells at will",
     placeholder: "Minor Illusion, Dancing Lights",
     disabled: !canEdit,
     value: (entity.innateSpellcasting?.atWill || []).join(', '),
@@ -45896,6 +45913,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("input", {
     className: "sb-input tiny",
     type: "number",
+    "aria-label": `${label} in feet`,
     min: "0",
     step: "5",
     disabled: !canEdit,
@@ -57000,7 +57018,8 @@ function ClassSelect({
   onCommit,
   className,
   disabled = false,
-  'data-field': dataField
+  'data-field': dataField,
+  'aria-label': ariaLabel
 }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'class'); // v26.109 (11na)
@@ -57009,6 +57028,7 @@ function ClassSelect({
     return /*#__PURE__*/React.createElement("div", {
       className: "class-select-wrap"
     }, /*#__PURE__*/React.createElement(LiveInput, {
+      "aria-label": ariaLabel,
       value: v,
       onCommit: onCommit,
       placeholder: "Type a class…"
@@ -57025,6 +57045,7 @@ function ClassSelect({
     value: v,
     disabled: disabled || undefined,
     "data-field": dataField,
+    "aria-label": ariaLabel,
     onChange: e => {
       const nv = e.target.value;
       if (nv === '__other') setEditing(true);else onCommit(nv);
@@ -57048,7 +57069,8 @@ function RaceSelect({
   onCommit,
   className,
   disabled = false,
-  'data-field': dataField
+  'data-field': dataField,
+  'aria-label': ariaLabel
 }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'species'); // v26.109 (11na)
@@ -57057,6 +57079,7 @@ function RaceSelect({
     return /*#__PURE__*/React.createElement("div", {
       className: "class-select-wrap"
     }, /*#__PURE__*/React.createElement(LiveInput, {
+      "aria-label": ariaLabel,
       value: v,
       onCommit: onCommit,
       placeholder: "Type a race…"
@@ -57074,6 +57097,7 @@ function RaceSelect({
     value: v,
     disabled: disabled || undefined,
     "data-field": dataField,
+    "aria-label": ariaLabel,
     onChange: e => {
       const nv = e.target.value;
       if (nv === '__other') setEditing(true);else onCommit(nv);
@@ -61846,6 +61870,7 @@ function LevelUpPanel({
     className: "bg-cap"
   }, "Add a class"), /*#__PURE__*/React.createElement("select", {
     className: "bg-select sm",
+    "aria-label": "Add a class",
     value: "",
     onChange: e => e.target.value && levelClass(e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
@@ -61885,6 +61910,7 @@ function LevelUpPanel({
       className: "lvl-at"
     }, p.class, " ", p.level)), /*#__PURE__*/React.createElement("select", {
       className: "bg-select sm",
+      "aria-label": `${p.label}, ${p.class} ${p.level}`,
       disabled: !canEdit,
       value: entries.find(c => c.class === p.class)?.subclass || '',
       onChange: e => setM({
@@ -61931,6 +61957,7 @@ function LevelUpPanel({
       className: "lvl-sub"
     }, "or take a feat:"), /*#__PURE__*/React.createElement("select", {
       className: "bg-select sm",
+      "aria-label": "Take a feat instead",
       disabled: !canEdit,
       value: "",
       onChange: e => e.target.value && takeAsi(p.level, {
@@ -62073,6 +62100,7 @@ function BackgroundSelector({
     className: "bg-row"
   }, /*#__PURE__*/React.createElement("select", {
     className: "bg-select",
+    "aria-label": "Background",
     value: entity.background || '',
     disabled: !canEdit,
     onChange: e => set({
@@ -62118,6 +62146,7 @@ function BackgroundSelector({
   }, "Skills (choose 2)"), [0, 1].map(i => /*#__PURE__*/React.createElement("select", {
     key: i,
     className: "bg-select sm",
+    "aria-label": `Background skill ${i + 1}`,
     disabled: !canEdit,
     value: entity.customBackground?.skills?.[i] || '',
     onChange: e => {
@@ -62160,6 +62189,7 @@ function BackgroundSelector({
     className: "bg-cap"
   }, "Choose tool"), /*#__PURE__*/React.createElement("select", {
     className: "bg-select sm",
+    "aria-label": `Background tool ${i + 1}`,
     disabled: !canEdit,
     value: chosenTools[i] || '',
     onChange: e => setToolChoice(i, e.target.value)
@@ -62194,6 +62224,7 @@ function BackgroundSelector({
     className: "bg-conflict"
   }, /*#__PURE__*/React.createElement("b", null, c.name), " is granted twice (", c.existing.name, " and ", c.duplicate.name, "). The duplicate does not stack - choose a different skill instead:", /*#__PURE__*/React.createElement("select", {
     className: "bg-select sm",
+    "aria-label": "Replacement skill",
     disabled: !canEdit,
     value: (entity.proficiencyReplacements || {})[c.name] || '',
     onChange: e => replaceSkill(c.name, e.target.value)
@@ -62509,6 +62540,7 @@ function ArmorManager({
     className: "armor-lbl"
   }, "Body"), /*#__PURE__*/React.createElement("select", {
     className: "armor-select",
+    "aria-label": "Armour",
     value: armor?.name || '',
     onChange: e => {
       const p = ARMOR_PRESETS.find(x => x.name === e.target.value);
@@ -62529,6 +62561,7 @@ function ArmorManager({
     className: "armor-lbl"
   }, "Shield"), shield ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("select", {
     className: "armor-select",
+    "aria-label": "Shield",
     value: shield.name,
     onChange: e => setShieldPreset(e.target.value)
   }, SHIELD_PRESETS.map(s => /*#__PURE__*/React.createElement("option", {
@@ -62630,6 +62663,7 @@ function LanguagePicker({
     className: "lang-add"
   }, /*#__PURE__*/React.createElement("input", {
     className: "obj-input",
+    "aria-label": "Add a homebrew language",
     placeholder: "Add homebrew language…",
     value: custom,
     onChange: e => setCustom(e.target.value),
@@ -65744,6 +65778,7 @@ function AbilityScoreBlock({
       className: "ability-key"
     }, k.toUpperCase()), canEdit ? /*#__PURE__*/React.createElement(LiveNumberInput, {
       className: "mono ability-score",
+      "aria-label": `${k.toUpperCase()} score`,
       value: score,
       onCommit: v => onField({
         stats: {
@@ -66353,11 +66388,41 @@ function CharacterSheet({
   return /*#__PURE__*/React.createElement("div", {
     className: "csheet"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "csheet-tabbar"
+    className: "csheet-tabbar",
+    role: "tablist",
+    "aria-label": "Sheet sections",
+    onKeyDown: e => {
+      const keys = ALL_TABS.map(([k]) => k);
+      const at = keys.indexOf(tab);
+      const to = e.key === 'ArrowRight' ? keys[(at + 1) % keys.length] : e.key === 'ArrowLeft' ? keys[(at - 1 + keys.length) % keys.length] : e.key === 'Home' ? keys[0] : e.key === 'End' ? keys[keys.length - 1] : null;
+      if (!to) return;
+      e.preventDefault();
+      setTab(to);
+      const bar = e.currentTarget;
+      requestAnimationFrame(() => {
+        const b = bar.querySelector(`[data-tab="${to}"]`);
+        b?.focus();
+        b?.scrollIntoView?.({
+          block: 'nearest',
+          inline: 'nearest'
+        });
+      });
+    }
   }, ALL_TABS.map(([k, l]) => /*#__PURE__*/React.createElement("button", {
     key: k,
+    type: "button",
+    role: "tab",
+    "data-tab": k,
+    "aria-selected": tab === k,
+    tabIndex: tab === k ? 0 : -1,
     className: `csheet-tab ${tab === k ? 'active' : ''}`,
-    onClick: () => setTab(k)
+    onClick: e => {
+      setTab(k);
+      e?.currentTarget?.scrollIntoView?.({
+        block: 'nearest',
+        inline: 'nearest'
+      });
+    }
   }, l))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-body"
   }, /*#__PURE__*/React.createElement("fieldset", {
@@ -66406,6 +66471,7 @@ function CharacterSheet({
     onCommit: v => onField({
       name: v
     }),
+    "aria-label": "Name",
     readOnly: ro('name'),
     "data-field": df('name')
   })), showGmBlock && /*#__PURE__*/React.createElement("div", {
@@ -66462,6 +66528,7 @@ function CharacterSheet({
     }),
     min: 1,
     max: 30,
+    "aria-label": "Level",
     readOnly: ro('level'),
     "data-field": df('level')
   }))), isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
@@ -66473,6 +66540,7 @@ function CharacterSheet({
     onCommit: v => onField({
       class: v
     }),
+    "aria-label": "Class",
     disabled: ro('class'),
     "data-field": df('class')
   })), /*#__PURE__*/React.createElement("div", {
@@ -66482,6 +66550,7 @@ function CharacterSheet({
     onCommit: v => onField({
       race: v
     }),
+    "aria-label": "Race or kin",
     disabled: ro('race'),
     "data-field": df('race')
   }))), /*#__PURE__*/React.createElement("div", {
@@ -66493,6 +66562,7 @@ function CharacterSheet({
     onCommit: v => onField({
       background: v
     }),
+    "aria-label": "Background",
     readOnly: ro('background'),
     "data-field": df('background')
   })), /*#__PURE__*/React.createElement("div", {
@@ -66503,6 +66573,7 @@ function CharacterSheet({
       alignment: v
     }),
     placeholder: "e.g. NG",
+    "aria-label": "Alignment",
     readOnly: ro('alignment'),
     "data-field": df('alignment')
   }))), /*#__PURE__*/React.createElement("div", {
@@ -66514,6 +66585,7 @@ function CharacterSheet({
     onCommit: v => onField({
       playerName: v
     }),
+    "aria-label": "Player",
     readOnly: ro('playerName'),
     "data-field": df('playerName')
   })), /*#__PURE__*/React.createElement("div", {
@@ -66526,6 +66598,7 @@ function CharacterSheet({
     min: 0,
     max: 1e9,
     step: 10,
+    "aria-label": "Experience points",
     readOnly: ro('xp'),
     "data-field": df('xp')
   })))), entity.type === 'Familiar' && /*#__PURE__*/React.createElement("div", {
@@ -66762,6 +66835,7 @@ function CharacterSheet({
   }, /*#__PURE__*/React.createElement("label", null, "Max"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     value: entity.hp.max,
     onCommit: v => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0))),
+    "aria-label": "Maximum hit points",
     readOnly: !onMaxHp || ro('hpMax'),
     "data-field": df('hpMax'),
     min: 0,
@@ -66777,6 +66851,7 @@ function CharacterSheet({
       hitDice: v
     }),
     placeholder: "3d8",
+    "aria-label": "Hit dice",
     readOnly: ro('hitDice'),
     "data-field": df('hitDice')
   })), onHpAdjust && /*#__PURE__*/React.createElement("div", {
@@ -66957,6 +67032,7 @@ function CharacterSheet({
     min: 0,
     max: 600,
     step: 5,
+    "aria-label": "Darkvision in feet",
     readOnly: ro('darkvision'),
     "data-field": df('darkvision')
   })), /*#__PURE__*/React.createElement("div", {
@@ -66969,6 +67045,7 @@ function CharacterSheet({
     min: 0,
     max: 600,
     step: 5,
+    "aria-label": "Light radius in feet",
     readOnly: ro('lightRadius'),
     "data-field": df('lightRadius')
   })))), entity.type === 'PC' && /*#__PURE__*/React.createElement("div", {
@@ -67078,6 +67155,7 @@ function CharacterSheet({
       }
     }, "Fill any of these to make this object readable. Leave blank for a plain object."), /*#__PURE__*/React.createElement("input", {
       className: "obj-input",
+      "aria-label": "Book title",
       placeholder: "Title",
       value: book.title || '',
       onChange: e => setBook({
@@ -67085,6 +67163,7 @@ function CharacterSheet({
       })
     }), /*#__PURE__*/React.createElement("input", {
       className: "obj-input",
+      "aria-label": "Book subtitle",
       placeholder: "Subtitle",
       value: book.subtitle || '',
       onChange: e => setBook({
@@ -67094,6 +67173,7 @@ function CharacterSheet({
       className: "obj-row"
     }, /*#__PURE__*/React.createElement("input", {
       className: "obj-input",
+      "aria-label": "Book author",
       placeholder: "Author",
       value: book.author || '',
       onChange: e => setBook({
@@ -67101,6 +67181,7 @@ function CharacterSheet({
       })
     }), /*#__PURE__*/React.createElement("input", {
       className: "obj-input",
+      "aria-label": "When the book was published",
       placeholder: "Published (e.g. 3rd Age, 214)",
       value: book.published || '',
       onChange: e => setBook({
@@ -67150,6 +67231,7 @@ function CharacterSheet({
       onChange: e => setBook({
         content: e.target.value
       }),
+      "aria-label": "Book text",
       placeholder: "The full text. It flows across pages automatically; readers can flip through."
     }));
   })(), tab === 'spells' && canCast && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SpellManager, {

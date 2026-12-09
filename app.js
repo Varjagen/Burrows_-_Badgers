@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.119";
+const APP_VERSION = "26.120";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -27982,7 +27982,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
   const listField = (key, label, placeholder) => (
     <div className="sb-field">
       <label>{label}</label>
-      <input className="sb-input" placeholder={placeholder} disabled={!canEdit}
+      <input className="sb-input" aria-label={label} placeholder={placeholder} disabled={!canEdit}
         value={typeof entity[key] === 'string' ? entity[key] : (entity[key] || []).join(', ')}
         onChange={(e) => set({ [key]: e.target.value })} />
     </div>
@@ -27995,7 +27995,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         {list.map((r, i) => (
           <div key={i} className="sb-row">
             {cols.map(([f, ph, w]) => (
-              <input key={f} className="sb-input" style={{ flex: w || 1 }} placeholder={ph} disabled={!canEdit}
+              <input key={f} className="sb-input" aria-label={`${key} ${i + 1}: ${f}`} style={{ flex: w || 1 }} placeholder={ph} disabled={!canEdit}
                 value={r[f] ?? ''} onChange={(e) => upd(i, { [f]: e.target.value })} />
             ))}
             {canEdit && <button className="btn xs" onClick={() => set({ [key]: list.filter((_, n) => n !== i) })}>×</button>}
@@ -28040,7 +28040,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
           {ABILITIES.map(ab => (
             <div key={ab} className="sb-cell">
               <span>{ab.toUpperCase()}</span>
-              <input className="sb-input tiny" type="number" disabled={!canEdit}
+              <input className="sb-input tiny" type="number" aria-label={`${ab.toUpperCase()} saving throw total`} disabled={!canEdit}
                 value={entity.saveBonuses?.[ab] ?? ''} placeholder="-"
                 onChange={(e) => setSave(ab, e.target.value)} />
             </div>
@@ -28056,7 +28056,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
           {SKILL_NAMES.map(s => (
             <div key={s} className="sb-cell">
               <span title={s}>{s}</span>
-              <input className="sb-input tiny" type="number" disabled={!canEdit}
+              <input className="sb-input tiny" type="number" aria-label={`${s} total`} disabled={!canEdit}
                 value={entity.skillBonuses?.[s] ?? ''} placeholder="-"
                 onChange={(e) => setSkill(s, e.target.value)} />
             </div>
@@ -28088,15 +28088,15 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
       {!thing && (
       <div className="sb-group">
         <div className="sb-cap">Multiattack</div>
-        <input className="sb-input" placeholder="One bite and two claws." disabled={!canEdit}
+        <input className="sb-input" aria-label="Multiattack description" placeholder="One bite and two claws." disabled={!canEdit}
           value={entity.multiattack?.desc || ''}
           onChange={(e) => set({ multiattack: { ...(entity.multiattack || { routine: [] }), desc: e.target.value } })} />
         <div className="sb-rows">
           {(entity.multiattack?.routine || []).map((r, i) => (
             <div key={i} className="sb-row">
-              <input className="sb-input" placeholder="Bite" disabled={!canEdit} value={r.name || ''}
+              <input className="sb-input" aria-label={`Multiattack attack ${i + 1}`} placeholder="Bite" disabled={!canEdit} value={r.name || ''}
                 onChange={(e) => set({ multiattack: { ...entity.multiattack, routine: entity.multiattack.routine.map((x, n) => n === i ? { ...x, name: e.target.value } : x) } })} />
-              <input className="sb-input tiny" type="number" min="1" disabled={!canEdit} value={r.count ?? 1}
+              <input className="sb-input tiny" type="number" aria-label={`Multiattack attack ${i + 1} count`} min="1" disabled={!canEdit} value={r.count ?? 1}
                 onChange={(e) => set({ multiattack: { ...entity.multiattack, routine: entity.multiattack.routine.map((x, n) => n === i ? { ...x, count: Number(e.target.value) } : x) } })} />
               {canEdit && <button className="btn xs" onClick={() => set({ multiattack: { ...entity.multiattack, routine: entity.multiattack.routine.filter((_, n) => n !== i) } })}>×</button>}
             </div>
@@ -28130,16 +28130,16 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         <div className="sb-cap">Legendary</div>
         <div className="sb-row">
           <span className="sb-lbl">Actions per round</span>
-          <LiveNumberInput value={entity.legendaryActions?.max ?? 0} min={0} max={5} step={1}
+          <LiveNumberInput aria-label="Legendary actions per round" value={entity.legendaryActions?.max ?? 0} min={0} max={5} step={1}
             onCommit={(v) => set({ legendaryActions: v > 0 ? { ...(entity.legendaryActions || { options: [] }), max: v, used: Math.min(v, entity.legendaryActions?.used || 0) } : null })} />
         </div>
         {p.legendaryActions && (
           <div className="sb-rows">
             {(entity.legendaryActions.options || []).map((o, i) => (
               <div key={i} className="sb-row">
-                <input className="sb-input" placeholder="Wing Attack" disabled={!canEdit} value={o.name || ''}
+                <input className="sb-input" aria-label={`Legendary action ${i + 1}`} placeholder="Wing Attack" disabled={!canEdit} value={o.name || ''}
                   onChange={(e) => set({ legendaryActions: { ...entity.legendaryActions, options: entity.legendaryActions.options.map((x, n) => n === i ? { ...x, name: e.target.value } : x) } })} />
-                <input className="sb-input tiny" type="number" min="1" max="3" disabled={!canEdit} value={o.cost ?? 1}
+                <input className="sb-input tiny" type="number" aria-label={`Legendary action ${i + 1} cost`} min="1" max="3" disabled={!canEdit} value={o.cost ?? 1}
                   onChange={(e) => set({ legendaryActions: { ...entity.legendaryActions, options: entity.legendaryActions.options.map((x, n) => n === i ? { ...x, cost: Number(e.target.value) } : x) } })} />
                 {canEdit && <button className="btn xs" onClick={() => set({ legendaryActions: { ...entity.legendaryActions, options: entity.legendaryActions.options.filter((_, n) => n !== i) } })}>×</button>}
               </div>
@@ -28150,7 +28150,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         )}
         <div className="sb-row">
           <span className="sb-lbl">Legendary Resistances / day</span>
-          <LiveNumberInput value={entity.legendaryResistances?.max ?? 0} min={0} max={5} step={1}
+          <LiveNumberInput aria-label="Legendary resistances per day" value={entity.legendaryResistances?.max ?? 0} min={0} max={5} step={1}
             onCommit={(v) => set({ legendaryResistances: v > 0 ? { max: v, used: Math.min(v, entity.legendaryResistances?.used || 0) } : null })} />
         </div>
         {p.legendaryResistances && <div className="sb-note">{p.legendaryResistances.remaining} of {p.legendaryResistances.max} left.</div>}
@@ -28162,14 +28162,14 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         <div className="sb-cap">Lair &amp; region</div>
         <div className="sb-row">
           <span className="sb-lbl">Lair action initiative</span>
-          <LiveNumberInput value={entity.lairActions?.initiative ?? LAIR_ACTION_INITIATIVE} min={0} max={30} step={1}
+          <LiveNumberInput aria-label="Lair action initiative" value={entity.lairActions?.initiative ?? LAIR_ACTION_INITIATIVE} min={0} max={30} step={1}
             onCommit={(v) => set({ lairActions: { ...(entity.lairActions || { options: [] }), initiative: v } })} />
         </div>
         {entity.lairActions && (
           <div className="sb-rows">
             {(entity.lairActions.options || []).map((o, i) => (
               <div key={i} className="sb-row">
-                <input className="sb-input" placeholder="Magma erupts" disabled={!canEdit} value={o.name || ''}
+                <input className="sb-input" aria-label={`Lair action ${i + 1}`} placeholder="Magma erupts" disabled={!canEdit} value={o.name || ''}
                   onChange={(e) => set({ lairActions: { ...entity.lairActions, options: entity.lairActions.options.map((x, n) => n === i ? { ...x, name: e.target.value } : x) } })} />
                 {canEdit && <button className="btn xs" onClick={() => set({ lairActions: { ...entity.lairActions, options: entity.lairActions.options.filter((_, n) => n !== i) } })}>×</button>}
               </div>
@@ -28193,15 +28193,15 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         <div className="sb-cap">Spellcasting</div>
         <div className="sb-row">
           <span className="sb-lbl">Save DC</span>
-          <LiveNumberInput value={entity.spellcasting?.saveDc ?? 0} min={0} max={30} step={1}
+          <LiveNumberInput aria-label="Spell save DC" value={entity.spellcasting?.saveDc ?? 0} min={0} max={30} step={1}
             onCommit={(v) => set({ spellcasting: { ...(entity.spellcasting || {}), saveDc: v || undefined } })} />
           <span className="sb-lbl">Attack</span>
-          <LiveNumberInput value={entity.spellcasting?.attackBonus ?? 0} min={-5} max={20} step={1}
+          <LiveNumberInput aria-label="Spell attack bonus" value={entity.spellcasting?.attackBonus ?? 0} min={-5} max={20} step={1}
             onCommit={(v) => set({ spellcasting: { ...(entity.spellcasting || {}), attackBonus: v } })} />
         </div>
         <div className="sb-row">
           <span className="sb-lbl">Ability</span>
-          <select className="sb-input" disabled={!canEdit} value={entity.innateSpellcasting?.ability || entity.spellcasting?.ability || ''}
+          <select className="sb-input" aria-label="Spellcasting ability" disabled={!canEdit} value={entity.innateSpellcasting?.ability || entity.spellcasting?.ability || ''}
             onChange={(e) => set({ innateSpellcasting: { ...(entity.innateSpellcasting || { atWill: [], perDay: {} }), ability: e.target.value } })}>
             <option value="">-</option>
             {ABILITIES.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}
@@ -28209,7 +28209,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         </div>
         <div className="sb-field">
           <label>Innate at will</label>
-          <input className="sb-input" placeholder="Minor Illusion, Dancing Lights" disabled={!canEdit}
+          <input className="sb-input" aria-label="Innate spells at will" placeholder="Minor Illusion, Dancing Lights" disabled={!canEdit}
             value={(entity.innateSpellcasting?.atWill || []).join(', ')}
             onChange={(e) => set({ innateSpellcasting: { ...(entity.innateSpellcasting || { perDay: {} }), atWill: e.target.value.split(',').map(s => s.trim()).filter(Boolean) } })} />
         </div>
@@ -28223,7 +28223,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
           {[['darkvision', 'Darkvision'], ['blindsight', 'Blindsight'], ['tremorsense', 'Tremorsense'], ['truesight', 'Truesight'], ['lightRadius', 'Light radius']].map(([k, label]) => (
             <div key={k} className="sb-cell">
               <span>{label}</span>
-              <input className="sb-input tiny" type="number" min="0" step="5" disabled={!canEdit}
+              <input className="sb-input tiny" type="number" aria-label={`${label} in feet`} min="0" step="5" disabled={!canEdit}
                 value={entity[k] ?? 0} onChange={(e) => set({ [k]: Number(e.target.value) })} />
             </div>
           ))}
@@ -35645,21 +35645,21 @@ function migrateEntityProficiencies(e) {
 }
 // v7.8: roll one hit die (d-sided) for level-up HP.
 function rollHitDie(sides) { return 1 + Math.floor(Math.random() * sides); }
-function ClassSelect({ value, onCommit, className, disabled = false, 'data-field': dataField }) {
+function ClassSelect({ value, onCommit, className, disabled = false, 'data-field': dataField, 'aria-label': ariaLabel }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'class'); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
       <div className="class-select-wrap">
-        <LiveInput value={v} onCommit={onCommit} placeholder="Type a class…" />
+        <LiveInput aria-label={ariaLabel} value={v} onCommit={onCommit} placeholder="Type a class…" />
         <button type="button" className="class-select-toggle" title="Choose from the list" onClick={() => setEditing(false)}>▾</button>
       </div>
     );
   }
   const known = DND_CLASSES.includes(v);
   return (
-    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField}
+    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField} aria-label={ariaLabel}
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Class -</option>
       {v && !known && <option value={v}>{v}</option>}
@@ -35671,14 +35671,14 @@ function ClassSelect({ value, onCommit, className, disabled = false, 'data-field
 
 // v7.8: race picker mirroring ClassSelect - the standard 5e races plus a
 // homebrew text option. Preserves an existing custom value as its own option.
-function RaceSelect({ value, onCommit, className, disabled = false, 'data-field': dataField }) {
+function RaceSelect({ value, onCommit, className, disabled = false, 'data-field': dataField, 'aria-label': ariaLabel }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'species'); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
       <div className="class-select-wrap">
-        <LiveInput value={v} onCommit={onCommit} placeholder="Type a race…" />
+        <LiveInput aria-label={ariaLabel} value={v} onCommit={onCommit} placeholder="Type a race…" />
         <button type="button" className="class-select-toggle" title="Choose from the list" onClick={() => setEditing(false)}>▾</button>
       </div>
     );
@@ -35686,7 +35686,7 @@ function RaceSelect({ value, onCommit, className, disabled = false, 'data-field'
   const names = DND_RACES.filter(r => r.name === v || showContent(r)).map(r => r.name);
   const known = names.includes(v);
   return (
-    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField}
+    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField} aria-label={ariaLabel}
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Race -</option>
       {v && !known && <option value={v}>{v}</option>}
@@ -38233,7 +38233,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
       {canEdit && totalLvl < 20 && (
         <div className="mc-add">
           <span className="bg-cap">Add a class</span>
-          <select className="bg-select sm" value=""
+          <select className="bg-select sm" aria-label="Add a class" value=""
             onChange={(e) => e.target.value && levelClass(e.target.value)}>
             <option value="">- multiclass into -</option>
             {options.filter(o => !o.alreadyHas).map(o => (
@@ -38279,7 +38279,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
         if (p.kind === 'subclass') return (
           <div key={i} className="lvl-choice">
             <div className="lvl-choice-head">{p.label} <span className="lvl-at">{p.class} {p.level}</span></div>
-            <select className="bg-select sm" disabled={!canEdit}
+            <select className="bg-select sm" aria-label={`${p.label}, ${p.class} ${p.level}`} disabled={!canEdit}
               value={entries.find(c => c.class === p.class)?.subclass || ''}
               onChange={(e) => setM({
                 classes: entries.map(({ primary, ...c }) => (c.class === p.class ? { ...c, subclass: e.target.value } : c)),
@@ -38302,7 +38302,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
             </div>
             <div className="lvl-asi-row">
               <span className="lvl-sub">or take a feat:</span>
-              <select className="bg-select sm" disabled={!canEdit} value=""
+              <select className="bg-select sm" aria-label="Take a feat instead" disabled={!canEdit} value=""
                 onChange={(e) => e.target.value && takeAsi(p.level, { feat: e.target.value })}>
                 <option value="">- choose a feat -</option>
                 {shownContentNames(FEAT_NAMES, n => FEATS[n], showFeat).map(f => {
@@ -38415,7 +38415,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
       <ReadOnlyNote show={!canEdit} verdict={writeVerdict} />
       <label>Background</label>
       <div className="bg-row">
-        <select className="bg-select" value={entity.background || ''} disabled={!canEdit}
+        <select className="bg-select" aria-label="Background" value={entity.background || ''} disabled={!canEdit}
           onChange={(e) => set({ background: e.target.value })}>
           <option value="">- none -</option>
           {shownContentNames(BACKGROUND_NAMES, n => BACKGROUND_DEFS[n], showContent, entity.background).map(n => <option key={n} value={n}>{n}{editionSuffix(BACKGROUND_DEFS[n])}</option>)}
@@ -38435,7 +38435,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
           <div className="bg-custom-skills">
             <span className="bg-cap">Skills (choose 2)</span>
             {[0, 1].map(i => (
-              <select key={i} className="bg-select sm" disabled={!canEdit}
+              <select key={i} className="bg-select sm" aria-label={`Background skill ${i + 1}`} disabled={!canEdit}
                 value={entity.customBackground?.skills?.[i] || ''}
                 onChange={(e) => {
                   const sk = [...(entity.customBackground?.skills || [])];
@@ -38464,7 +38464,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
           {toolSlots.map((from, i) => (
             <div key={i} className="bg-grants">
               <span className="bg-cap">Choose tool</span>
-              <select className="bg-select sm" disabled={!canEdit} value={chosenTools[i] || ''}
+              <select className="bg-select sm" aria-label={`Background tool ${i + 1}`} disabled={!canEdit} value={chosenTools[i] || ''}
                 onChange={(e) => setToolChoice(i, e.target.value)}>
                 <option value="">- choose -</option>
                 {from.map(o => <option key={o} value={o}>{o}</option>)}
@@ -38494,7 +38494,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
         <div key={i} className="bg-conflict">
           <b>{c.name}</b> is granted twice ({c.existing.name} and {c.duplicate.name}).
           The duplicate does not stack - choose a different skill instead:
-          <select className="bg-select sm" disabled={!canEdit}
+          <select className="bg-select sm" aria-label="Replacement skill" disabled={!canEdit}
             value={(entity.proficiencyReplacements || {})[c.name] || ''}
             onChange={(e) => replaceSkill(c.name, e.target.value)}>
             <option value="">- choose a replacement -</option>
@@ -38696,7 +38696,7 @@ function ArmorManager({ entity, canEdit, onField, writeVerdict = null }) {
 
       <div className="armor-row">
         <span className="armor-lbl">Body</span>
-        <select className="armor-select" value={armor?.name || ''} onChange={e => {
+        <select className="armor-select" aria-label="Armour" value={armor?.name || ''} onChange={e => {
           const p = ARMOR_PRESETS.find(x => x.name === e.target.value);
           equipArmor(p || null);
         }}>
@@ -38718,7 +38718,7 @@ function ArmorManager({ entity, canEdit, onField, writeVerdict = null }) {
         <span className="armor-lbl">Shield</span>
         {shield ? (
           <>
-            <select className="armor-select" value={shield.name} onChange={e => setShieldPreset(e.target.value)}>
+            <select className="armor-select" aria-label="Shield" value={shield.name} onChange={e => setShieldPreset(e.target.value)}>
               {SHIELD_PRESETS.map(s => <option key={s.name} value={s.name}>{s.name} - +{s.acBonus} AC{s.strReq ? `, STR ${s.strReq}` : ''}{s.stealthDis ? ', stealth ▼' : ''}</option>)}
             </select>
             <button className="btn sm ghost" onClick={() => equipShield(false)}>Remove</button>
@@ -38798,7 +38798,7 @@ function LanguagePicker({ value, onChange, worlds = null }) {
         {homebrew.map(l => <button key={l} type="button" className="lang-chip on custom" onClick={() => toggle(l)} title="Homebrew - click to remove">{l} ×</button>)}
       </div>
       <div className="lang-add">
-        <input className="obj-input" placeholder="Add homebrew language…" value={custom} onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />
+        <input className="obj-input" aria-label="Add a homebrew language" placeholder="Add homebrew language…" value={custom} onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />
         <button className="btn sm" type="button" onClick={addCustom}>Add</button>
       </div>
     </div>
@@ -40807,7 +40807,7 @@ function AbilityScoreBlock({ entity, canEdit, onField }) {
                 <span className="ability-key">{k.toUpperCase()}</span>
                 {/* the SCORE is real data and stays editable */}
                 {canEdit ? (
-                  <LiveNumberInput className="mono ability-score" value={score}
+                  <LiveNumberInput className="mono ability-score" aria-label={`${k.toUpperCase()} score`} value={score}
                     onCommit={(v) => onField({ stats: { ...entity.stats, [k]: Number(v) || 10 } })} />
                 ) : <span className="mono ability-score">{score}</span>}
                 {/* the MODIFIER is derived, so it is shown, not typed */}
@@ -41254,9 +41254,24 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
 
   return (
     <div className="csheet">
-      <div className="csheet-tabbar">
+      {/* v26.120: one row of tabs that scrolls sideways; the arrow keys,
+          Home and End move along it, and the chosen tab is kept in view (11nl) */}
+      <div className="csheet-tabbar" role="tablist" aria-label="Sheet sections" onKeyDown={(e) => {
+        const keys = ALL_TABS.map(([k]) => k);
+        const at = keys.indexOf(tab);
+        const to = e.key === 'ArrowRight' ? keys[(at + 1) % keys.length]
+          : e.key === 'ArrowLeft' ? keys[(at - 1 + keys.length) % keys.length]
+          : e.key === 'Home' ? keys[0] : e.key === 'End' ? keys[keys.length - 1] : null;
+        if (!to) return;
+        e.preventDefault();
+        setTab(to);
+        const bar = e.currentTarget;
+        requestAnimationFrame(() => { const b = bar.querySelector(`[data-tab="${to}"]`); b?.focus(); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
+      }}>
         {ALL_TABS.map(([k, l]) => (
-          <button key={k} className={`csheet-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{l}</button>
+          <button key={k} type="button" role="tab" data-tab={k} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
+            className={`csheet-tab ${tab === k ? 'active' : ''}`}
+            onClick={(e) => { setTab(k); e?.currentTarget?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }}>{l}</button>
         ))}
       </div>
 
@@ -41309,7 +41324,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               </div>
               <div className="csheet-id-fields">
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Name</label><LiveInput value={entity.name} onCommit={(v) => onField({ name: v })} readOnly={ro('name')} data-field={df('name')} /></div>
+                  <div className="csheet-field grow"><label>Name</label><LiveInput value={entity.name} onCommit={(v) => onField({ name: v })} aria-label="Name" readOnly={ro('name')} data-field={df('name')} /></div>
                   {/* v26.97: what kind of entity this is; the GM's to change (11mo) */}
                   {showGmBlock && (
                     <div className="csheet-field"><label htmlFor={`csheet-type-${entity.id}`}>Type</label>
@@ -41334,22 +41349,22 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                         </div>
                       );
                     })() : (
-                      <LiveNumberInput value={workingEntity.level} onCommit={(v) => onField({ level: Math.max(1, v) })} min={1} max={30} readOnly={ro('level')} data-field={df('level')} />
+                      <LiveNumberInput value={workingEntity.level} onCommit={(v) => onField({ level: Math.max(1, v) })} min={1} max={30} aria-label="Level" readOnly={ro('level')} data-field={df('level')} />
                     )}
                   </div>}
                 </div>
                 {isCreature && <>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Class</label><ClassSelect value={entity.class || ''} onCommit={(v) => onField({ class: v })} disabled={ro('class')} data-field={df('class')} /></div>
-                  <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => onField({ race: v })} disabled={ro('race')} data-field={df('race')} /></div>
+                  <div className="csheet-field grow"><label>Class</label><ClassSelect value={entity.class || ''} onCommit={(v) => onField({ class: v })} aria-label="Class" disabled={ro('class')} data-field={df('class')} /></div>
+                  <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => onField({ race: v })} aria-label="Race or kin" disabled={ro('race')} data-field={df('race')} /></div>
                 </div>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Background</label><LiveInput value={workingEntity.background || ''} onCommit={(v) => onField({ background: v })} readOnly={ro('background')} data-field={df('background')} /></div>
-                  <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. NG" readOnly={ro('alignment')} data-field={df('alignment')} /></div>
+                  <div className="csheet-field grow"><label>Background</label><LiveInput value={workingEntity.background || ''} onCommit={(v) => onField({ background: v })} aria-label="Background" readOnly={ro('background')} data-field={df('background')} /></div>
+                  <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. NG" aria-label="Alignment" readOnly={ro('alignment')} data-field={df('alignment')} /></div>
                 </div>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Player</label><LiveInput value={entity.playerName || ''} onCommit={(v) => onField({ playerName: v })} readOnly={ro('playerName')} data-field={df('playerName')} /></div>
-                  <div className="csheet-field"><label>XP</label><LiveNumberInput value={workingEntity.xp || 0} onCommit={(v) => onField({ xp: Math.max(0, v) })} min={0} max={1e9} step={10} readOnly={ro('xp')} data-field={df('xp')} /></div>
+                  <div className="csheet-field grow"><label>Player</label><LiveInput value={entity.playerName || ''} onCommit={(v) => onField({ playerName: v })} aria-label="Player" readOnly={ro('playerName')} data-field={df('playerName')} /></div>
+                  <div className="csheet-field"><label>XP</label><LiveNumberInput value={workingEntity.xp || 0} onCommit={(v) => onField({ xp: Math.max(0, v) })} min={0} max={1e9} step={10} aria-label="Experience points" readOnly={ro('xp')} data-field={df('xp')} /></div>
                 </div>
                 </>}
                 {/* v26.97: a familiar's bond is shared with its player, so it
@@ -41443,8 +41458,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                     else if (delta && onHpAdjust) onHpAdjust(delta, { source: 'sheet edit' });
                   }} readOnly={!onSetHp && !onHpAdjust} min={0} max={10000} aria-label="Current hit points" data-op="hp" /></div>
                   <div className="csheet-field csheet-temphp"><label>Temp HP</label><LiveNumberInput value={entity.tempHp || 0} onCommit={(v) => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onTempHp} aria-label="Temporary hit points" data-op="tempHp" min={0} max={10000} /><span className="csheet-temphp-hint" title="Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature.">?</span></div>
-                  <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
-                  {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder="3d8" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
+                  <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} aria-label="Maximum hit points" readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
+                  {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder="3d8" aria-label="Hit dice" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
                   {onHpAdjust && (
                     <div className="csheet-hpquick">
                       <button className="btn danger sm" onClick={() => { if (hpDelta) onHpAdjust(-Math.abs(hpDelta)); setHpDelta(0); }}>− Dmg</button>
@@ -41545,8 +41560,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               <div className="csheet-block">
                 <label>Vision <span className="csheet-hint">- feet</span></label>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Darkvision</label><LiveNumberInput value={entity.darkvision || 0} onCommit={(v) => onField({ darkvision: v })} min={0} max={600} step={5} readOnly={ro('darkvision')} data-field={df('darkvision')} /></div>
-                  <div className="csheet-field grow"><label>Light Radius</label><LiveNumberInput value={entity.lightRadius || 0} onCommit={(v) => onField({ lightRadius: v })} min={0} max={600} step={5} readOnly={ro('lightRadius')} data-field={df('lightRadius')} /></div>
+                  <div className="csheet-field grow"><label>Darkvision</label><LiveNumberInput value={entity.darkvision || 0} onCommit={(v) => onField({ darkvision: v })} min={0} max={600} step={5} aria-label="Darkvision in feet" readOnly={ro('darkvision')} data-field={df('darkvision')} /></div>
+                  <div className="csheet-field grow"><label>Light Radius</label><LiveNumberInput value={entity.lightRadius || 0} onCommit={(v) => onField({ lightRadius: v })} min={0} max={600} step={5} aria-label="Light radius in feet" readOnly={ro('lightRadius')} data-field={df('lightRadius')} /></div>
                 </div>
               </div>
             )}
@@ -41622,11 +41637,11 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
 
               <label style={{ marginTop: 14 }}>Book / readable text</label>
               <div className="settings-hint" style={{ marginBottom: 6 }}>Fill any of these to make this object readable. Leave blank for a plain object.</div>
-              <input className="obj-input" placeholder="Title" value={book.title || ''} onChange={e => setBook({ title: e.target.value })} />
-              <input className="obj-input" placeholder="Subtitle" value={book.subtitle || ''} onChange={e => setBook({ subtitle: e.target.value })} />
+              <input className="obj-input" aria-label="Book title" placeholder="Title" value={book.title || ''} onChange={e => setBook({ title: e.target.value })} />
+              <input className="obj-input" aria-label="Book subtitle" placeholder="Subtitle" value={book.subtitle || ''} onChange={e => setBook({ subtitle: e.target.value })} />
               <div className="obj-row">
-                <input className="obj-input" placeholder="Author" value={book.author || ''} onChange={e => setBook({ author: e.target.value })} />
-                <input className="obj-input" placeholder="Published (e.g. 3rd Age, 214)" value={book.published || ''} onChange={e => setBook({ published: e.target.value })} />
+                <input className="obj-input" aria-label="Book author" placeholder="Author" value={book.author || ''} onChange={e => setBook({ author: e.target.value })} />
+                <input className="obj-input" aria-label="When the book was published" placeholder="Published (e.g. 3rd Age, 214)" value={book.published || ''} onChange={e => setBook({ published: e.target.value })} />
               </div>
               <div className="obj-row">
                 <label>Language<input className="obj-input" placeholder="Common" value={book.language || ''} onChange={e => setBook({ language: e.target.value })} /></label>
@@ -41638,7 +41653,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               </div>
               <div className="settings-hint">If set, a reader who knows the language must pass this check to read it; failure keeps the text scrambled.</div>
               <label style={{ marginTop: 10 }}>Contents</label>
-              <AutoTextarea className="obj-textarea" value={book.content || ''} onChange={e => setBook({ content: e.target.value })} placeholder="The full text. It flows across pages automatically; readers can flip through." />
+              <AutoTextarea className="obj-textarea" value={book.content || ''} onChange={e => setBook({ content: e.target.value })} aria-label="Book text" placeholder="The full text. It flows across pages automatically; readers can flip through." />
             </div>
           );
         })()}
