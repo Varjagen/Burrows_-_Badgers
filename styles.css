@@ -7726,6 +7726,15 @@ span.ability-score { display: inline-block; }
   border-color: var(--gold); background: var(--glow-gold); font-weight: 600;
 }
 .roll-adv-note { font-size: var(--fs-xs); opacity: 0.75; }
+/* v26.118: the last roll, with a Heroic Inspiration reroll (2024 rules) */
+.roll-last {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  font-size: var(--fs-xs); padding: 4px 7px; border-radius: var(--radius-sm);
+  background: var(--bg-2); border: 1px solid var(--border-soft);
+}
+/* v26.118: Inspiration on the sheet */
+.insp-toggle { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.insp-toggle .insp-note { font-size: var(--fs-xs); opacity: 0.75; }
 .roll-group { display: flex; flex-direction: column; gap: 2px; }
 .roll-group-head {
   font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.75;

@@ -7,10 +7,11 @@ Each has a manual path a GM can use today.
 
 - **2024 is partial.** A GM can choose it since v26.111 (CONTRACT 11nc).
   Since v26.116 exhaustion, surprise, long-rest recovery, the conditions and
-  the concentration DC follow SRD 5.2.1 (11nh); grapple, hiding, inspiration,
-  weapon mastery and one slot per turn still follow 2014, and no 2024 class,
-  species, background, feat, spell, item or monster is built in yet, so
-  every picker lists the 2014 records, labelled. R5 onwards bring each one.
+  the concentration DC follow SRD 5.2.1 (11nh), and since v26.118 Heroic
+  Inspiration and one spell slot per turn (11nj); grapple, hiding and weapon
+  mastery still follow 2014, and no 2024 class, species, background, feat,
+  spell, item or monster is built in yet, so every picker lists the 2014
+  records, labelled. R6 onwards bring each one.
   New tables stay on 2014 until R13.
 - **A 2024 long rest is not interrupted automatically.** The engine has no
   rest in progress: a long rest is one action. The GM's party-rest prompt
@@ -20,6 +21,31 @@ Each has a manual path a GM can use today.
   initiative show the penalty in their number; an attack roll takes it in the
   roll (the breakdown names it), but the to-hit printed on a weapon row does
   not include it.
+- **Heroic Inspiration: what is not offered yet (v26.118).** A reroll is
+  offered on the attack card (the attacker's to-hit d20 on a miss, the
+  target's failed save, the lowest damage die on a hit) and on the last roll
+  made on the player's roll surface (not initiative, which has already been
+  placed in the order). It is not offered on a spell attack's or area spell's
+  damage dice rolled elsewhere, a death save, a contest, or a roll the GM
+  makes from the dice tray; the GM can take the flag off and adjust by hand.
+  The engine rerolls the lower d20 or the lowest damage die rather than
+  asking which: for a d20 that is always the better choice, for damage
+  nearly always. Passing it to another character (2014: "give it to another
+  player character"; 2024: when gaining a second one) is the GM's: take it
+  from one sheet and award it on the other. The Human's Resourceful trait
+  (Heroic Inspiration on every long rest) arrives with the 2024 species in R8.
+  On a phone the Character drawer has no roll surface (it never had one), so
+  the roll-surface doors (2014 advantage on a check or save, the 2024 reroll
+  of the last roll) are on the desktop layout only; the attack flow and the
+  attack card offer it at every width.
+- **A reroll that turns a miss into a hit** (Heroic Inspiration, and before
+  it Bardic Inspiration, Guided Strike and War God's Blessing) keeps the
+  damage the cinematic already rolled: Sneak Attack and Improved Divine
+  Smite, which are added only on a hit when the attack is built, are not
+  added afterwards. A reroll to a natural 20 does double the dice.
+- **One spell slot per turn counts what the cast transaction spends.** A slot
+  spent outside a cast (Divine Smite under the 2014 class data) does not
+  count, and a slot spent before v26.118 on the same turn is not known.
 - **2014 Incapacitated already ends concentration** through the v8.54 rule,
   not through the table; the 2024 table states it as a clause. Same result.
 - **The switch report finds procedure-dependent features by keyword.** A
