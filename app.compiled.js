@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.119";
+const APP_VERSION = "26.121";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -38247,11 +38247,11 @@ const ICE_SERVERS = {
   iceServers: STUN_SERVERS
 };
 const RELAY_KEY = 'plagues-call.relay.v1';
-const RELAY_MODES = ['public', 'none', 'server', 'provider'];
-// v26.113: the default is the built-in public relay, which needs no account
+const RELAY_MODES = ['none', 'server', 'provider'];
+// v26.121: the default is no relay; the built-in public one is gone (11nm)
 // (CONTRACT 11ne)
 const RELAY_DEFAULTS = {
-  mode: 'public',
+  mode: 'none',
   urls: '',
   username: '',
   credential: '',
@@ -38265,7 +38265,8 @@ function normalizeRelaySettings(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const str = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
   return {
-    mode: RELAY_MODES.includes(r.mode) ? r.mode : 'public',
+    mode: RELAY_MODES.includes(r.mode) ? r.mode : 'none',
+    // v26.121: 'public' is gone (11nm)
     urls: str(r.urls, 2000),
     username: str(r.username, 500),
     credential: str(r.credential, 500),
@@ -38334,99 +38335,11 @@ function iceServersFromProvider(json) {
 function hasRelayServer(iceServers) {
   return (iceServers || []).some(s => [].concat(s.urls || []).some(u => /^turns?:/i.test(u)));
 }
-// v26.113: THE BUILT-IN PUBLIC RELAY, no account. Metered's Open Relay
-// Project publishes a shared-secret relay for apps that cannot hold a login
-// (Nextcloud Talk and others): the secret below is printed on its public page
-// (metered.ca/tools/openrelay), not a credential of this table. Its login is
-// made in the browser by the standard TURN REST scheme coturn's
-// use-auth-secret checks: username "<expiry>:<name>", credential
-// base64(HMAC-SHA1(secret, username)). It is a shared free service and may be
-// slow or gone; Test connection says which, and a table's own relay in
-// Settings, Connection replaces it. (CONTRACT 11ne)
-const PUBLIC_RELAY = {
-  host: 'staticauth.openrelay.metered.ca',
-  secret: 'openrelayprojectsecret',
-  ttlSeconds: 7 * 24 * 3600,
-  label: 'Open Relay Project (Metered), shared and free'
-};
-const publicRelayUrls = (host = PUBLIC_RELAY.host) => [`turn:${host}:80`, `turn:${host}:80?transport=tcp`, `turn:${host}:443`, `turn:${host}:443?transport=tcp`, `turns:${host}:443?transport=tcp`];
-// The login for a shared-secret relay. Made synchronously in plain script:
-// Web Crypto is async and missing outside a secure context (a table served
-// over plain http on a LAN), and the link is made in the same tick as before.
-// `hmac` is injectable for tests.
-function sharedSecretCredential(secret, {
-  nowMs = Date.now(),
-  ttlSeconds = PUBLIC_RELAY.ttlSeconds,
-  name = 'bnb',
-  hmac = hmacSha1Base64
-} = {}) {
-  const username = `${Math.floor(nowMs / 1000) + ttlSeconds}:${name}`;
-  return {
-    username,
-    credential: hmac(secret, username)
-  };
-}
-function utf8Bytes(str) {
-  const out = [];
-  for (const ch of String(str)) {
-    const c = ch.codePointAt(0);
-    if (c < 0x80) out.push(c);else if (c < 0x800) out.push(0xc0 | c >> 6, 0x80 | c & 63);else if (c < 0x10000) out.push(0xe0 | c >> 12, 0x80 | c >> 6 & 63, 0x80 | c & 63);else out.push(0xf0 | c >> 18, 0x80 | c >> 12 & 63, 0x80 | c >> 6 & 63, 0x80 | c & 63);
-  }
-  return out;
-}
-// SHA-1 (FIPS 180-4) over a byte array, returning the 20-byte digest.
-function sha1Bytes(bytes) {
-  const msg = bytes.slice();
-  const bitLen = msg.length * 8;
-  msg.push(0x80);
-  while (msg.length % 64 !== 56) msg.push(0);
-  const hi = Math.floor(bitLen / 0x100000000),
-    lo = bitLen >>> 0;
-  msg.push(hi >>> 24 & 255, hi >>> 16 & 255, hi >>> 8 & 255, hi & 255, lo >>> 24 & 255, lo >>> 16 & 255, lo >>> 8 & 255, lo & 255);
-  let h0 = 0x67452301,
-    h1 = 0xEFCDAB89,
-    h2 = 0x98BADCFE,
-    h3 = 0x10325476,
-    h4 = 0xC3D2E1F0;
-  const w = new Array(80);
-  const rotl = (x, n) => x << n | x >>> 32 - n;
-  for (let i = 0; i < msg.length; i += 64) {
-    for (let t = 0; t < 16; t++) w[t] = msg[i + 4 * t] << 24 | msg[i + 4 * t + 1] << 16 | msg[i + 4 * t + 2] << 8 | msg[i + 4 * t + 3];
-    for (let t = 16; t < 80; t++) w[t] = rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16], 1);
-    let a = h0,
-      b = h1,
-      c = h2,
-      d = h3,
-      e = h4;
-    for (let t = 0; t < 80; t++) {
-      const f = t < 20 ? b & c | ~b & d : t < 40 ? b ^ c ^ d : t < 60 ? b & c | b & d | c & d : b ^ c ^ d;
-      const k = t < 20 ? 0x5A827999 : t < 40 ? 0x6ED9EBA1 : t < 60 ? 0x8F1BBCDC : 0xCA62C1D6;
-      const tmp = rotl(a, 5) + f + e + k + w[t] | 0;
-      e = d;
-      d = c;
-      c = rotl(b, 30);
-      b = a;
-      a = tmp;
-    }
-    h0 = h0 + a | 0;
-    h1 = h1 + b | 0;
-    h2 = h2 + c | 0;
-    h3 = h3 + d | 0;
-    h4 = h4 + e | 0;
-  }
-  const out = [];
-  for (const h of [h0, h1, h2, h3, h4]) out.push(h >>> 24 & 255, h >>> 16 & 255, h >>> 8 & 255, h & 255);
-  return out;
-}
-// HMAC-SHA1 (RFC 2104), base64: the credential of a TURN REST login.
-function hmacSha1Base64(secret, text) {
-  let key = utf8Bytes(secret);
-  if (key.length > 64) key = sha1Bytes(key);
-  while (key.length < 64) key.push(0);
-  const inner = sha1Bytes(key.map(b => b ^ 0x36).concat(utf8Bytes(text)));
-  const mac = sha1Bytes(key.map(b => b ^ 0x5c).concat(inner));
-  return btoa(String.fromCharCode(...mac));
-}
+// v26.121: the built-in public relay of v26.113 (Metered's shared-secret
+// staticauth.openrelay.metered.ca) is gone: its host name no longer resolves
+// (Chrome: "TURN host lookup received error", 701), so it only added errors
+// and a misleading "even through your relay". A table on 'public' reads as
+// 'none'; a table's own relay is unchanged. (CONTRACT 11nm)
 // The RTCConfiguration for a set of servers. "Always use the relay" applies
 // only when there is a relay to use; with none it would block every link.
 function iceConfigFrom(extra, forceRelay) {
@@ -38438,16 +38351,11 @@ function iceConfigFrom(extra, forceRelay) {
     iceServers
   };
 }
-// The config for settings that need no network: STUN alone, the built-in
-// relay, or the GM's own TURN server. A provider's link goes through
+// The config for settings that need no network: STUN alone, or the GM's own
+// TURN server. A provider's link goes through
 // resolveIceConfig.
 function buildIceConfig(relay) {
   const r = normalizeRelaySettings(relay);
-  // v26.113: the built-in relay, no account; its login is made here (11ne)
-  if (r.mode === 'public') return iceConfigFrom([{
-    urls: publicRelayUrls(),
-    ...sharedSecretCredential(PUBLIC_RELAY.secret)
-  }], r.forceRelay);
   if (r.mode !== 'server' || relaySettingsProblem(r)) return iceConfigFrom([], false);
   return iceConfigFrom([{
     urls: parseRelayUrls(r.urls),
@@ -38620,6 +38528,9 @@ function linkDiagnosis({
   if (!t.has('srflx')) parts.push('It could not learn its public address (STUN), so a firewall may be blocking it.');
   if (relaySet && !t.has('relay')) parts.push(`The relay gave no address: ${relayFailureDetail(errors)}`);
   if (!relaySet) parts.push('No relay is set (Settings, Connection).');
+  // v26.121: on one computer or one Wi-Fi the direct route needs the other
+  // browser's local name (mDNS); Windows Firewall can block it (11nm)
+  if (t.has('host')) parts.push('If you and the GM are on the same computer or Wi-Fi, Windows Firewall may be blocking Chrome\'s or Edge\'s "mDNS-In" rule; see the README.');
   return parts.join(' ');
 }
 // The same for the GM, about a player whose link did not form.
@@ -50528,11 +50439,11 @@ function RelaySettingsSection({
     className: "settings-label-sub"
   }, "- kept on this device only")), /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, mode === 'dm' ? 'When a router, firewall or mobile network blocks a direct link, the link goes through a relay. The built-in free relay needs no account. If it is slow or down, set your own here.' : 'When your network blocks a direct link to the GM, the link goes through a relay. The built-in free relay needs no account; change this only if your GM asks you to.'), /*#__PURE__*/React.createElement("div", {
+  }, mode === 'dm' ? 'Most players link straight to you. When a router, firewall or mobile network blocks that, the link can go through a relay server of your own, set here. See the README.' : 'Usually only the GM sets a relay. Set one here too only if your GM asks you to, for a network that blocks almost everything.'), /*#__PURE__*/React.createElement("div", {
     className: "relay-modes",
     role: "radiogroup",
     "aria-label": "Relay"
-  }, [['public', 'Built-in free relay'], ['none', 'No relay'], ['server', 'Server details'], ['provider', 'Provider credentials link']].map(([m, label]) => /*#__PURE__*/React.createElement("label", {
+  }, [['none', 'No relay'], ['server', 'Server details'], ['provider', 'Provider credentials link']].map(([m, label]) => /*#__PURE__*/React.createElement("label", {
     key: m,
     className: "relay-mode"
   }, /*#__PURE__*/React.createElement("input", {
@@ -50542,9 +50453,7 @@ function RelaySettingsSection({
     onChange: () => set({
       mode: m
     })
-  }), /*#__PURE__*/React.createElement("span", null, label)))), draft.mode === 'public' && /*#__PURE__*/React.createElement("div", {
-    className: "settings-hint"
-  }, `${PUBLIC_RELAY.label}. No signup. Shared by many apps, so it can be slow or unavailable; Test connection checks it now.`), draft.mode === 'server' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
+  }), /*#__PURE__*/React.createElement("span", null, label)))), draft.mode === 'server' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
     className: "relay-field"
   }, /*#__PURE__*/React.createElement("span", null, "Relay URLs, one per line"), /*#__PURE__*/React.createElement("textarea", {
     rows: 3,

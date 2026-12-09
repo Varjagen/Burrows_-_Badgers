@@ -298,7 +298,8 @@ describe('The door: Settings, Connection', () => {
     const tree = H.renderTree(get('RelaySettingsSection'), { mode: 'dm', testImpl: async (c) => { tested = c; return { ok: true, ms: 5, detail: 'Got a relay address.' }; } });
     const radio = (label) => tree.root.findAll(n => n.type === 'label' && n.props.className === 'relay-mode')
       .find(l => l.findByType('span').props.children === label).findByType('input');
-    assert.equal(radio('Built-in free relay').props.checked, true, 'the no-account relay is the default');
+    assert.equal(radio('No relay').props.checked, true, 'no relay is the default (v26.121)');
+    assert.equal(tree.root.findAll(n => n.type === 'label' && n.props.className === 'relay-mode').length, 3, 'no built-in relay option');
     H.act(() => radio('Server details').props.onChange());
     const field = (label) => tree.root.findAll(n => n.type === 'label' && n.props.className === 'relay-field')
       .find(l => l.findByType('span').props.children === label).findByType(label === 'Relay URLs, one per line' ? 'textarea' : 'input');
@@ -320,57 +321,31 @@ describe('The door: Settings, Connection', () => {
 });
 
 // ============================================================================
-// v26.113: THE BUILT-IN PUBLIC RELAY, NO ACCOUNT (CONTRACT 11ne)
-// Players must be able to join with no account of any kind, as they did for a
-// year. The default relay is Metered's published shared-secret relay, its
-// login made in the browser by the standard TURN REST scheme.
+// v26.121: THE BUILT-IN PUBLIC RELAY IS GONE (CONTRACT 11nm)
+// v26.113 defaulted every table to Metered's shared-secret relay,
+// staticauth.openrelay.metered.ca. Its host name no longer resolves (Chrome:
+// "TURN host lookup received error", 701, in Varge's WebRTC dump of
+// 2026-12-09), so it only added errors and a misleading "even through your
+// relay". It is removed; a table's own relay is unchanged.
 // ============================================================================
-const nodeCrypto = require('crypto');
-const nodeHmac = (secret, text) => nodeCrypto.createHmac('sha1', secret).update(text).digest('base64');
-
-describe('The built-in relay needs no account', () => {
-  test('with nothing saved, the relay is the built-in one', () => {
+describe('No built-in relay', () => {
+  test('the default is no relay, and a table saved on the built-in one reads as none', () => {
     H.sandbox.localStorage.removeItem('plagues-call.relay.v1');
-    assert.equal(get('loadRelaySettings')().mode, 'public');
-    assert.equal(get('normalizeRelaySettings')({}).mode, 'public');
-    assert.equal(get('normalizeRelaySettings')({ mode: 'none' }).mode, 'none', 'a GM who chose no relay keeps that');
-  });
-  test('its login is the TURN REST scheme: expiry:name, and HMAC-SHA1 of it under the secret', () => {
-    const nowMs = Date.UTC(2026, 11, 7, 12, 0, 0);
-    const login = get('sharedSecretCredential')('openrelayprojectsecret', { nowMs, ttlSeconds: 3600 });
-    assert.equal(login.username, `${nowMs / 1000 + 3600}:bnb`);
-    assert.equal(login.credential, nodeHmac('openrelayprojectsecret', login.username));
-  });
-  test('the in-page HMAC-SHA1 matches the standard one (RFC 2202 vectors and odd inputs)', () => {
-    const h = get('hmacSha1Base64');
-    const b64 = (hex) => Buffer.from(hex, 'hex').toString('base64');
-    assert.equal(h('Jefe', 'what do ya want for nothing?'), b64('effcdf6ae5eb2fa2d27416d5f184df9c259a7c79'), 'RFC 2202 case 2');
-    assert.equal(h('', ''), nodeHmac('', ''));
-    assert.equal(h('k'.repeat(80), 'a long key is hashed first'), nodeHmac('k'.repeat(80), 'a long key is hashed first'));
-    assert.equal(h('openrelayprojectsecret', 'x'.repeat(200)), nodeHmac('openrelayprojectsecret', 'x'.repeat(200)), 'several blocks');
-    assert.equal(h('sécret', '1765113600:bnb ✓'), nodeHmac('sécret', '1765113600:bnb ✓'), 'UTF-8');
-  });
-  test('the config carries the relay with a login valid for a week, made in the same tick', () => {
-    const t0 = Math.floor(Date.now() / 1000);
-    const config = get('buildIceConfig')({ mode: 'public' });
-    const t = turnEntries(config);
-    assert.equal(t.length, 1);
-    assert.ok([...t[0].urls].every(u => /staticauth\.openrelay\.metered\.ca:(80|443)/.test(u)));
-    assert.ok([...t[0].urls].some(u => /^turns:.*:443\?transport=tcp$/.test(u)), 'TLS on 443 for strict networks');
-    const expiry = Number(t[0].username.split(':')[0]);
-    assert.ok(expiry >= t0 + 7 * 24 * 3600 - 5 && expiry <= t0 + 7 * 24 * 3600 + 5);
-    assert.equal(t[0].credential, nodeHmac('openrelayprojectsecret', t[0].username));
-    assert.ok(config.iceServers.some(s => /^stun:/.test(s.urls)), 'STUN kept for direct links');
-  });
-  test('GM and player both start with it, so a player on a strict network needs nothing either', () => withPeers((peers) => {
-    H.sandbox.localStorage.removeItem('plagues-call.relay.v1');
+    assert.equal(get('loadRelaySettings')().mode, 'none');
+    assert.equal(get('normalizeRelaySettings')({ mode: 'public', forceRelay: true }).mode, 'none');
+    H.sandbox.localStorage.setItem('plagues-call.relay.v1', JSON.stringify({ mode: 'public' }));
     const cfg = get('buildIceConfig')(get('loadRelaySettings')());
-    const SM = get('SyncManager');
-    const dm = new SM({ mode: 'dm', iceConfig: cfg }); dm.hostSession('room');
-    const pl = new SM({ mode: 'player', iceConfig: cfg }); pl.joinSession('room', 'pid', 'Ann');
-    for (const p of peers) assert.ok(turnEntries(p.opts.config).some(e => [].concat(e.urls).some(u => /staticauth/.test(u))));
-    dm.destroy(); pl.destroy();
-  }));
+    assert.equal(turnEntries(cfg).length, 0, 'no relay in the config');
+    assert.equal(cfg.iceTransportPolicy, undefined);
+    H.sandbox.localStorage.removeItem('plagues-call.relay.v1');
+  });
+  test('the dead relay host is nowhere in the code', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').replace(/\/\/.*$/gm, '');
+    assert.ok(!/staticauth\.openrelay|openrelayprojectsecret/.test(src));
+  });
+  test('a table\'s own relay still works as before', () => {
+    assert.equal(turnEntries(get('buildIceConfig')(SERVER)).length, 1);
+  });
 });
 
 describe('A link that did not form is diagnosed in words', () => {
@@ -380,6 +355,8 @@ describe('A link that did not form is diagnosed in words', () => {
       /offered: this device\. It could not learn its public address.*relay gave no address: The relay could not be reached/);
     assert.match(d({ types: new Set(['host', 'srflx']), relaySet: true, errors: [{ code: 401 }] }), /your public address.*refused the login/);
     assert.match(d({ types: new Set(['host', 'srflx']), relaySet: false }), /No relay is set/);
+    assert.match(d({ types: new Set(['host', 'srflx']) }), /same computer or Wi-Fi, Windows Firewall .*mDNS-In/, 'the one-PC cause is named (v26.121)');
+    assert.doesNotMatch(d({ types: new Set(['srflx']) }), /mDNS/, 'not when no local address was offered');
     assert.doesNotMatch(d({ types: new Set(['host', 'srflx', 'relay']), relaySet: true }), /relay gave no address/);
   });
   test('the player\'s failed join records it from the link\'s own candidates', () => withPeers((peers) => H.withFakeTimers(({ tick }) => {

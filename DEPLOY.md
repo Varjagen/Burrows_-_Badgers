@@ -58,11 +58,11 @@ first: it is far more common.
 A deploy that loads but where players stay on "Connecting to the table..." is
 a network matter, not a missing file: the player's network blocks a direct
 link to the GM's browser. Since v26.112 the player is told so after about 20
-seconds, and the GM sees "... tried to join, but no link could form". Since
-v26.113 a free shared relay that needs no account is built in and on by
-default; **Settings, Connection, Test connection** says whether it is working.
-If it is not, the README section "Players cannot join: the relay (TURN)
-server" has a free account and a self-hosted option. Relay details stay in the browser that enters them and are never part
+seconds, and the GM sees "... tried to join, but no link could form". Two
+browsers on one Windows PC can also fail this way when Windows Firewall blocks
+mDNS; a player on another device still gets in. The README section "Players
+cannot join: the relay (TURN) server" covers both, with a free relay account
+and a self-hosted option. No relay is built in (v26.121). Relay details stay in the browser that enters them and are never part
 of the deploy.
 
 To check the relay path before a session, run the two-browser relay check

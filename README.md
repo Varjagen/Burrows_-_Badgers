@@ -136,9 +136,9 @@ and `assets/`.
 - **Signalling.** PeerJS uses its free public broker to introduce the GM's
   browser and each player's. Google's public STUN servers tell each browser its
   public address.
-- **Relay.** When a direct link is blocked, the link goes through a relay
-  (TURN) server. A free shared one that needs no account is built in; you can
-  set your own in **Settings, Connection**. See below.
+- **Relay (optional).** When a direct link is blocked, the link can go
+  through a relay (TURN) server of your own, set in **Settings, Connection**.
+  None is built in. See below.
 
 ### Players cannot join: the relay (TURN) server
 
@@ -148,18 +148,24 @@ needs a relay server to carry it. Up to v26.111 the app used a shared public
 relay login that its provider (Metered's Open Relay Project) has since
 retired; v26.112 left the relay to each table, which needed an account.
 
-**Since v26.113 no account is needed.** The default, **Built-in free relay**,
-is the Open Relay Project's published shared-secret relay
-(`staticauth.openrelay.metered.ca`). The app makes its login in the browser
-from the secret that page publishes, so nobody signs up for anything, GM or
-player. It is a free service shared by many apps: it can be slow, rate
-limited, or switched off without notice. **Settings, Connection, Test
-connection** says whether it works right now.
+v26.113 built in a second shared relay that needed no account
+(`staticauth.openrelay.metered.ca`); its host name stopped resolving, and
+v26.121 removed it. No relay is built in now. Players on their own devices
+and ordinary home networks link to the GM directly and need none.
 
-If the built-in relay is down, or you would rather not depend on it, set your
-own (below). A join that fails says why, and below that what the player's
-browser found (its own address, its public address, a relay address), which
-is what to send when asking for help.
+A join that fails says why, and below that what the player's browser found
+(its own address, its public address, a relay address), which is what to
+send when asking for help.
+
+**GM and player on the same computer (or the same Wi-Fi).** Two browsers on
+one Windows PC find each other by a local name (`....local`, mDNS), and they
+cannot go out through the router and back in, which most home routers do not
+allow. If Windows Firewall blocks mDNS, the join fails even though players on
+other devices get in. To test on one PC, use a phone or a second device as
+the player, or turn the firewall rules back on: **Windows Defender Firewall
+with Advanced Security, Inbound Rules**, enable **Google Chrome (mDNS-In)**
+and **Microsoft Edge (mDNS-In)** (Allow, for your network profile), then
+restart the browsers.
 
 **With your own relay, the GM's side is enough for almost every player.** The GM's
 browser gets an address on the relay, and the player's browser only has to
