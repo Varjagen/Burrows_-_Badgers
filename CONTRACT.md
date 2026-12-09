@@ -308,6 +308,50 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nk. A player's control is read-only exactly when the host would refuse it (v26.119)
+
+**What was wrong.** `CharacterSheet` drew most controls from `canEdit` alone.
+For a player in play mode, AC and Passive (derived), Prof, size, the defence
+lists (DM fields), Max HP (`hpMax`, no category), Class, Race, Background,
+Hit Dice, the speeds and the languages (build fields outside edit mode) were
+all editable on screen, and `filterPlayerPatch` refused them on the host.
+The same held across the other tabs.
+
+**What changed.**
+- `CharacterSheet` has `writable(...fields)`: true for the GM, and for a
+  player only when every field the control writes passes
+  `canPlayerWriteField(field, writeCtx)` or is staged as a request
+  (`action: 'submit_request'`). `ro()` is its negation.
+- Each control names the fields it writes in `data-field`. A sheet manager
+  is wrapped in `.csheet-fieldgroup` (`display: contents`) naming its fields,
+  and gets `canEdit={writable(...)}`: AbilityScoreBlock (`stats`),
+  ProficiencyManager (`saveProfs`, `skillProfs`; the bonus needs
+  `proficiencyBonus`), ArmorManager, WeaponManager, InventoryManager,
+  LevelUpPanel, BackgroundSelector. Live values keep their ops and say so in
+  `data-op` (hit points, temporary hit points, the cast-at select).
+- SpellManager keeps `canEdit` for casting and spending; its build controls
+  (spellcasting ability, pact slot set-up, slot maximums through
+  `SpellSlotGrid canSetMax`, the spell editor) use the same gate.
+- `LiveInput`, `LiveNumberInput`, `LiveTextarea`, `ClassSelect` and
+  `RaceSelect` take `readOnly`/`disabled` and `data-field`.
+- `.csheet input[readonly]`, `textarea[readonly]` and `select:disabled` are
+  dashed and dimmed (contrast 6.7:1 or better in all 12 themes, measured).
+
+**Tests.** `tests/sheet-readonly-rule.test.js` (32): for each of the seven
+tabs in play and edit mode, every input, select and textarea on the player's
+sheet either names its fields or a live op, and none is editable where the
+gate refuses; a control that names its own fields is not read-only where the
+gate accepts; the Overview names the fields from the findings; on the GM's
+sheet every named control is editable. 24 of the 32 fail on v26.117, and 16
+fail if `writable` ignores the gate.
+
+**Found, not fixed.** The Personality Traits box writes `traits`, which is
+the DM field for a stat block's trait list (`COSMETIC_FIELDS` has
+`traits_text`, which nothing writes). So a player's personality traits were
+always refused, and now show read-only; for an NPC the box writes over the
+stat block's traits. Logged in REMAINING-ISSUES 6b.
+
+---
 ## 11nj. Inspiration and one spell slot per turn (v26.118)
 
 Ruleset PR R5. `RULESET_2024.modules.inspiration` and `.slotPerTurn` are its

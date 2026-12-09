@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.118";
+const APP_VERSION = "26.119";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -49271,6 +49271,8 @@ function TokenDetailPanel({
     onClick: () => applyHp(-1)
   }, "− Damage"), /*#__PURE__*/React.createElement("input", {
     type: "number",
+    "aria-label": "Damage or healing amount",
+    "data-op": "hp",
     value: hpDelta,
     onChange: e => setHpDelta(Math.abs(Number(e.target.value)) || 0)
   }), /*#__PURE__*/React.createElement("button", {
@@ -51124,7 +51126,10 @@ function LiveInput({
   placeholder,
   type = 'text',
   style,
-  'aria-label': ariaLabel
+  readOnly = false,
+  'aria-label': ariaLabel,
+  'data-field': dataField,
+  'data-op': dataOp
 }) {
   const [draft, setDraft] = useState(value ?? '');
   const [focused, setFocused] = useState(false);
@@ -51143,6 +51148,9 @@ function LiveInput({
     className: className,
     placeholder: placeholder,
     "aria-label": ariaLabel,
+    "data-field": dataField,
+    "data-op": dataOp,
+    readOnly: readOnly || undefined,
     style: style,
     value: draft,
     onFocus: () => setFocused(true),
@@ -51213,7 +51221,9 @@ function LiveNumberInput({
   step = 1,
   style,
   readOnly = false,
-  'aria-label': ariaLabel
+  'aria-label': ariaLabel,
+  'data-field': dataField,
+  'data-op': dataOp
 }) {
   const [draft, setDraft] = useState(String(value ?? 0));
   const [focused, setFocused] = useState(false);
@@ -51233,6 +51243,8 @@ function LiveNumberInput({
   return /*#__PURE__*/React.createElement("input", {
     type: "number",
     "aria-label": ariaLabel,
+    "data-field": dataField,
+    "data-op": dataOp,
     className: className,
     style: style,
     min: min,
@@ -51386,7 +51398,9 @@ function LiveTextarea({
   placeholder,
   style,
   rows,
-  'aria-label': ariaLabel
+  readOnly = false,
+  'aria-label': ariaLabel,
+  'data-field': dataField
 }) {
   const [draft, setDraft] = useState(value ?? '');
   const [focused, setFocused] = useState(false);
@@ -51410,6 +51424,8 @@ function LiveTextarea({
   return /*#__PURE__*/React.createElement("textarea", {
     ref: ref,
     "aria-label": ariaLabel,
+    "data-field": dataField,
+    readOnly: readOnly || undefined,
     rows: rows,
     style: {
       overflow: 'hidden',
@@ -56982,7 +56998,9 @@ function rollHitDie(sides) {
 function ClassSelect({
   value,
   onCommit,
-  className
+  className,
+  disabled = false,
+  'data-field': dataField
 }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'class'); // v26.109 (11na)
@@ -57005,6 +57023,8 @@ function ClassSelect({
   return /*#__PURE__*/React.createElement("select", {
     className: `class-select ${className || ''}`,
     value: v,
+    disabled: disabled || undefined,
+    "data-field": dataField,
     onChange: e => {
       const nv = e.target.value;
       if (nv === '__other') setEditing(true);else onCommit(nv);
@@ -57026,7 +57046,9 @@ function ClassSelect({
 function RaceSelect({
   value,
   onCommit,
-  className
+  className,
+  disabled = false,
+  'data-field': dataField
 }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'species'); // v26.109 (11na)
@@ -57050,6 +57072,8 @@ function RaceSelect({
   return /*#__PURE__*/React.createElement("select", {
     className: `class-select ${className || ''}`,
     value: v,
+    disabled: disabled || undefined,
+    "data-field": dataField,
     onChange: e => {
       const nv = e.target.value;
       if (nv === '__other') setEditing(true);else onCommit(nv);
@@ -60308,7 +60332,8 @@ function SpellSlotGrid({
   onLongRest,
   reclaimPending = {},
   isPlayer = false,
-  compact = false
+  compact = false,
+  canSetMax = canEdit
 }) {
   const [expanded, setExpanded] = useState(!compact);
   const max = spellSlotsMaxFor(entity);
@@ -60360,7 +60385,7 @@ function SpellSlotGrid({
       disabled: u <= 0 || pending,
       onClick: () => onReclaimSlot(l)
     }, pending ? '⏳' : '+')));
-  }), canEdit && /*#__PURE__*/React.createElement("div", {
+  }), canEdit && canSetMax && /*#__PURE__*/React.createElement("div", {
     className: "spell-slots-cfg"
   }, /*#__PURE__*/React.createElement("span", {
     className: "spell-slots-cfg-lbl"
@@ -60375,6 +60400,8 @@ function SpellSlotGrid({
     min: "0",
     max: "9",
     value: max[l] || 0,
+    "aria-label": `Level ${l} slots`,
+    "data-field": "spellSlotsMax",
     onChange: e => onSetMax(l, Math.max(0, Math.min(9, Number(e.target.value) || 0)))
   })))), canEdit && totalUsed > 0 && !isPlayer && /*#__PURE__*/React.createElement("button", {
     className: "btn sm ghost",
@@ -60555,6 +60582,12 @@ function SpellManager({
   const knownLimit = knownLimitOf(entity),
     knownCount = knownCountOf(entity);
   const isGM = !!writeCtx?.isDM && canEdit;
+  // v26.119: a build control here is editable exactly when the host would
+  // accept the write; casting and spending stay live (CONTRACT 11nk)
+  const canBuild = f => canEdit && (!!writeCtx?.isDM || (() => {
+    const v = canPlayerWriteField(f, writeCtx);
+    return v.ok || v.action === 'submit_request';
+  })());
   const setLimit = (field, raw) => onField({
     [field]: raw === '' ? null : Math.max(0, Math.min(99, Math.floor(Number(raw) || 0)))
   });
@@ -60568,7 +60601,10 @@ function SpellManager({
     value: spellcastingAbilityOf(entity),
     onChange: e => onField({
       spellcastingAbility: e.target.value
-    })
+    }),
+    disabled: !canBuild('spellcastingAbility') || undefined,
+    "data-field": "spellcastingAbility",
+    "aria-label": "Spellcasting ability"
   }, ABILITY_KEYS.map(a => /*#__PURE__*/React.createElement("option", {
     key: a,
     value: a
@@ -60673,6 +60709,9 @@ function SpellManager({
     style: {
       width: 40
     },
+    "aria-label": "Pact slot level",
+    readOnly: !canBuild('pactSlots') || undefined,
+    "data-field": "pactSlots",
     onChange: e => onField({
       pactSlots: {
         ...pact,
@@ -60687,6 +60726,9 @@ function SpellManager({
     style: {
       width: 40
     },
+    "aria-label": "Pact slots",
+    readOnly: !canBuild('pactSlots') || undefined,
+    "data-field": "pactSlots",
     onChange: e => onField({
       pactSlots: {
         ...pact,
@@ -60716,7 +60758,8 @@ function SpellManager({
     },
     onLongRest: () => onLongRest?.(),
     reclaimPending: reclaimPending,
-    isPlayer: !!onReclaimRequest
+    isPlayer: !!onReclaimRequest,
+    canSetMax: canBuild('spellSlotsMax')
   }), /*#__PURE__*/React.createElement("div", {
     className: "spell-list"
   }, spells.length === 0 && /*#__PURE__*/React.createElement("div", {
@@ -60764,6 +60807,7 @@ function SpellManager({
       className: "spell-cast-lvl"
     }, "at ", /*#__PURE__*/React.createElement("select", {
       className: "spell-upcast",
+      "data-op": "cast",
       title: "Cast at slot level (upcast)",
       value: castAt[s.id] || s.level,
       onChange: e => setCastAt(m => ({
@@ -60824,7 +60868,7 @@ function SpellManager({
       className: "spell-desc-caret"
     }, descId === s.id ? '▾' : '▸')), descId === s.id && /*#__PURE__*/React.createElement("div", {
       className: "spell-desc"
-    }, spellDescription(s, dc)), canEdit && openId === s.id && /*#__PURE__*/React.createElement("div", {
+    }, spellDescription(s, dc)), canEdit && canWriteSpells && openId === s.id && /*#__PURE__*/React.createElement("div", {
       className: "spell-edit"
     }, /*#__PURE__*/React.createElement("label", {
       className: "spell-desc-lbl"
@@ -62178,7 +62222,8 @@ function ProficiencyManager({
   entity,
   canEdit,
   onField,
-  writeVerdict = null
+  writeVerdict = null,
+  canSetBonus = canEdit
 }) {
   if (!entity) return null;
   const pbAuto = proficiencyBonusOf({
@@ -62245,8 +62290,10 @@ function ProficiencyManager({
     className: "prof-row"
   }, /*#__PURE__*/React.createElement("span", {
     className: "prof-cap"
-  }, "Bonus"), canEdit ? /*#__PURE__*/React.createElement(LiveNumberInput, {
+  }, "Bonus"), canEdit && canSetBonus ? /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono prof-pb",
+    "aria-label": "Proficiency bonus",
+    "data-field": "proficiencyBonus",
     value: Number(entity.proficiencyBonus) || pbAuto,
     onCommit: v => setField({
       proficiencyBonus: Math.max(0, Number(v) || 0)
@@ -66216,7 +66263,10 @@ function CharacterSheet({
     onCommit: v => onField({
       [field]: v
     }),
-    placeholder: placeholder
+    placeholder: placeholder,
+    "aria-label": label,
+    readOnly: ro(field),
+    "data-field": df(field)
   }));
 
   // v8.13: casters aren't only PCs - monsters and NPCs can have spells too.
@@ -66265,6 +66315,17 @@ function CharacterSheet({
   };
   const fieldOK = f => canEdit && fieldIsEditable(f, writeCtx);
   const fieldWhy = f => fieldReadOnlyReason(f, writeCtx);
+  // v26.119: on the player's sheet a control is read-only exactly when the
+  // host would refuse its write (CONTRACT 11nk). `fields` is every field the
+  // control writes; a staged request (submit_request) counts as writable,
+  // because the draft turns it into a request to the GM. The GM's own sheet
+  // writes as host and is not gated here.
+  const writable = (...fields) => canEdit && (viewerIsDM || fields.every(f => {
+    const v = canPlayerWriteField(f, writeCtx);
+    return v.ok || v.action === 'submit_request';
+  }));
+  const ro = (...fields) => !writable(...fields);
+  const df = (...fields) => fields.join(',');
   // v13.6: no "Actions" tab. It sat beside the Actions DRAWER - the surface a
   // player actually acts from - and held only a weapon readout, a free-text
   // box, a monster stat block, and a Features & Traits box that the Features
@@ -66344,7 +66405,9 @@ function CharacterSheet({
     value: entity.name,
     onCommit: v => onField({
       name: v
-    })
+    }),
+    readOnly: ro('name'),
+    "data-field": df('name')
   })), showGmBlock && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", {
@@ -66398,7 +66461,9 @@ function CharacterSheet({
       level: Math.max(1, v)
     }),
     min: 1,
-    max: 30
+    max: 30,
+    readOnly: ro('level'),
+    "data-field": df('level')
   }))), isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, /*#__PURE__*/React.createElement("div", {
@@ -66407,14 +66472,18 @@ function CharacterSheet({
     value: entity.class || '',
     onCommit: v => onField({
       class: v
-    })
+    }),
+    disabled: ro('class'),
+    "data-field": df('class')
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-field grow"
   }, /*#__PURE__*/React.createElement("label", null, "Race / Kin"), /*#__PURE__*/React.createElement(RaceSelect, {
     value: workingEntity.race || '',
     onCommit: v => onField({
       race: v
-    })
+    }),
+    disabled: ro('race'),
+    "data-field": df('race')
   }))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, /*#__PURE__*/React.createElement("div", {
@@ -66423,7 +66492,9 @@ function CharacterSheet({
     value: workingEntity.background || '',
     onCommit: v => onField({
       background: v
-    })
+    }),
+    readOnly: ro('background'),
+    "data-field": df('background')
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-field grow"
   }, /*#__PURE__*/React.createElement("label", null, "Alignment"), /*#__PURE__*/React.createElement(LiveInput, {
@@ -66431,7 +66502,9 @@ function CharacterSheet({
     onCommit: v => onField({
       alignment: v
     }),
-    placeholder: "e.g. NG"
+    placeholder: "e.g. NG",
+    readOnly: ro('alignment'),
+    "data-field": df('alignment')
   }))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, /*#__PURE__*/React.createElement("div", {
@@ -66440,7 +66513,9 @@ function CharacterSheet({
     value: entity.playerName || '',
     onCommit: v => onField({
       playerName: v
-    })
+    }),
+    readOnly: ro('playerName'),
+    "data-field": df('playerName')
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", null, "XP"), /*#__PURE__*/React.createElement(LiveNumberInput, {
@@ -66450,7 +66525,9 @@ function CharacterSheet({
     }),
     min: 0,
     max: 1e9,
-    step: 10
+    step: 10,
+    readOnly: ro('xp'),
+    "data-field": df('xp')
   })))), entity.type === 'Familiar' && /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, /*#__PURE__*/React.createElement("div", {
@@ -66473,13 +66550,17 @@ function CharacterSheet({
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn sm",
     type: "button",
-    onClick: uploadPortrait
+    onClick: uploadPortrait,
+    disabled: ro('imageUrl'),
+    "data-field": df('imageUrl')
   }, "⇧ Portrait"), entity.imageUrl && /*#__PURE__*/React.createElement("button", {
     className: "btn sm ghost",
     type: "button",
     onClick: () => onField({
       imageUrl: ''
-    })
+    }),
+    disabled: ro('imageUrl'),
+    "data-field": df('imageUrl')
   }, "Remove"), /*#__PURE__*/React.createElement("input", {
     type: "color",
     value: entity.color,
@@ -66487,6 +66568,9 @@ function CharacterSheet({
       color: e.target.value
     }),
     title: "Token color",
+    "aria-label": "Token colour",
+    disabled: ro('color'),
+    "data-field": df('color'),
     style: {
       width: 44,
       height: 24,
@@ -66521,13 +66605,16 @@ function CharacterSheet({
     title: "DEX, Jack of All Trades and feats"
   }, fmtMod(initiativeModifierOf(entity)))) : /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
+    "aria-label": lbl,
     value: entity[f] ?? 0,
     onCommit: v => onField({
       [f]: v
     }),
     min: mn,
     max: mx,
-    step: st
+    step: st,
+    readOnly: ro(f),
+    "data-field": df(f)
   })))), isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Movement speeds (ft)"), /*#__PURE__*/React.createElement("div", {
@@ -66538,6 +66625,7 @@ function CharacterSheet({
     className: "csheet-combatlbl"
   }, "🥾 Walk"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
+    "aria-label": "Walk speed",
     value: walkSpeedOf(entity),
     onCommit: v => onField({
       speed: v,
@@ -66548,13 +66636,16 @@ function CharacterSheet({
     }),
     min: 0,
     max: 300,
-    step: 5
+    step: 5,
+    readOnly: ro('speed', 'speeds'),
+    "data-field": df('speed', 'speeds')
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatlbl"
   }, "🪽 Fly"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
+    "aria-label": "Fly speed",
     value: entity.speeds?.fly ?? 0,
     onCommit: v => onField({
       speeds: {
@@ -66564,13 +66655,16 @@ function CharacterSheet({
     }),
     min: 0,
     max: 300,
-    step: 5
+    step: 5,
+    readOnly: ro('speeds'),
+    "data-field": df('speeds')
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatlbl"
   }, "🌊 Swim"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
+    "aria-label": "Swim speed",
     value: entity.speeds?.swim ?? 0,
     onCommit: v => onField({
       speeds: {
@@ -66580,13 +66674,16 @@ function CharacterSheet({
     }),
     min: 0,
     max: 300,
-    step: 5
+    step: 5,
+    readOnly: ro('speeds'),
+    "data-field": df('speeds')
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatlbl"
   }, "🧗 Climb"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
+    "aria-label": "Climb speed",
     value: entity.speeds?.climb ?? 0,
     onCommit: v => onField({
       speeds: {
@@ -66596,13 +66693,16 @@ function CharacterSheet({
     }),
     min: 0,
     max: 300,
-    step: 5
+    step: 5,
+    readOnly: ro('speeds'),
+    "data-field": df('speeds')
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatlbl"
   }, "🦗 Jump"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
+    "aria-label": "Jump speed",
     value: entity.speeds?.jump ?? 0,
     onCommit: v => onField({
       speeds: {
@@ -66612,7 +66712,9 @@ function CharacterSheet({
     }),
     min: 0,
     max: 300,
-    step: 5
+    step: 5,
+    readOnly: ro('speeds'),
+    "data-field": df('speeds')
   })))), !isLabel && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Hit Points"), obfuscateHp ? /*#__PURE__*/React.createElement("div", {
@@ -66639,13 +66741,17 @@ function CharacterSheet({
     },
     readOnly: !onSetHp && !onHpAdjust,
     min: 0,
-    max: 10000
+    max: 10000,
+    "aria-label": "Current hit points",
+    "data-op": "hp"
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-field csheet-temphp"
   }, /*#__PURE__*/React.createElement("label", null, "Temp HP"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     value: entity.tempHp || 0,
     onCommit: v => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0))),
     readOnly: !onTempHp,
+    "aria-label": "Temporary hit points",
+    "data-op": "tempHp",
     min: 0,
     max: 10000
   }), /*#__PURE__*/React.createElement("span", {
@@ -66656,7 +66762,8 @@ function CharacterSheet({
   }, /*#__PURE__*/React.createElement("label", null, "Max"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     value: entity.hp.max,
     onCommit: v => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0))),
-    readOnly: !onMaxHp,
+    readOnly: !onMaxHp || ro('hpMax'),
+    "data-field": df('hpMax'),
     min: 0,
     max: 10000
   }), itemHpMaxDelta(entity) !== 0 && /*#__PURE__*/React.createElement("span", {
@@ -66669,7 +66776,9 @@ function CharacterSheet({
     onCommit: v => onField({
       hitDice: v
     }),
-    placeholder: "3d8"
+    placeholder: "3d8",
+    readOnly: ro('hitDice'),
+    "data-field": df('hitDice')
   })), onHpAdjust && /*#__PURE__*/React.createElement("div", {
     className: "csheet-hpquick"
   }, /*#__PURE__*/React.createElement("button", {
@@ -66680,6 +66789,8 @@ function CharacterSheet({
     }
   }, "− Dmg"), /*#__PURE__*/React.createElement("input", {
     type: "number",
+    "aria-label": "Damage or healing amount",
+    "data-op": "hp",
     value: hpDelta,
     onChange: e => setHpDelta(Math.abs(Number(e.target.value)) || 0)
   }), /*#__PURE__*/React.createElement("button", {
@@ -66723,6 +66834,8 @@ function CharacterSheet({
       type: "button",
       className: `dmgmod-chip ${cur}`,
       onClick: cycle,
+      disabled: ro('resist', 'immune', 'vulnerable'),
+      "data-field": df('resist', 'immune', 'vulnerable'),
       title: `${t}: ${cur === 'weak' ? 'vulnerable' : cur}`,
       "aria-label": `${t}: ${cur === 'weak' ? 'vulnerable' : cur}`
     }, t);
@@ -66775,6 +66888,7 @@ function CharacterSheet({
       })
     }, "+"))) : /*#__PURE__*/React.createElement(LiveNumberInput, {
       className: "csheet-ability-score mono",
+      "aria-label": `${s.toUpperCase()} score`,
       value: score,
       onCommit: v => onField({
         stats: {
@@ -66782,7 +66896,9 @@ function CharacterSheet({
         }
       }),
       min: 1,
-      max: 30
+      max: 30,
+      readOnly: ro('stats'),
+      "data-field": df('stats')
     }));
   })), ['PC', 'Familiar', 'NPC'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
     className: "csheet-money"
@@ -66796,6 +66912,7 @@ function CharacterSheet({
     className: "money-val"
   }, workingEntity.money?.[k] || 0) : /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "money-val",
+    "aria-label": `${lbl} coins`,
     value: workingEntity.money?.[k] || 0,
     onCommit: v => onField({
       money: {
@@ -66803,7 +66920,9 @@ function CharacterSheet({
       }
     }),
     min: 0,
-    max: 999999
+    max: 999999,
+    readOnly: ro('money'),
+    "data-field": df('money')
   })))), requestMode && entity.awaitingHpRoll && /*#__PURE__*/React.createElement("div", {
     className: "levelup-hp"
   }, /*#__PURE__*/React.createElement("label", null, "⬆ Level ", entity.awaitingHpRoll.level, " - roll your new Hit Points"), /*#__PURE__*/React.createElement(LevelUpHpRoller, {
@@ -66812,13 +66931,17 @@ function CharacterSheet({
     onResult: roll => onRollLevelHp?.(roll)
   }))), isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Languages"), /*#__PURE__*/React.createElement(LanguagePicker, {
+  }, /*#__PURE__*/React.createElement("label", null, "Languages"), /*#__PURE__*/React.createElement("fieldset", {
+    className: "csheet-lock",
+    disabled: ro('languages'),
+    "data-field": df('languages')
+  }, /*#__PURE__*/React.createElement(LanguagePicker, {
     value: workingEntity.languages || '',
     worlds: castState?.table?.worlds || null,
     onChange: v => onField({
       languages: v
     })
-  })), ['PC', 'Familiar'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
+  }))), ['PC', 'Familiar'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Vision ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -66833,7 +66956,9 @@ function CharacterSheet({
     }),
     min: 0,
     max: 600,
-    step: 5
+    step: 5,
+    readOnly: ro('darkvision'),
+    "data-field": df('darkvision')
   })), /*#__PURE__*/React.createElement("div", {
     className: "csheet-field grow"
   }, /*#__PURE__*/React.createElement("label", null, "Light Radius"), /*#__PURE__*/React.createElement(LiveNumberInput, {
@@ -66843,7 +66968,9 @@ function CharacterSheet({
     }),
     min: 0,
     max: 600,
-    step: 5
+    step: 5,
+    readOnly: ro('lightRadius'),
+    "data-field": df('lightRadius')
   })))), entity.type === 'PC' && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, inspirationLabel()), /*#__PURE__*/React.createElement(InspirationToggle, {
@@ -67072,10 +67199,13 @@ function CharacterSheet({
     className: "csheet-coin-lbl"
   }, lbl), /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
+    "aria-label": `${lbl} coins`,
     value: money[k] || 0,
     onCommit: v => setMoney(k, v),
     min: 0,
-    max: 1e9
+    max: 1e9,
+    readOnly: ro('money'),
+    "data-field": df('money')
   }), /*#__PURE__*/React.createElement("div", {
     className: "coin-steps"
   }, [[-5, '\u22125'], [-1, '\u22121'], [1, '+1'], [5, '+5']].map(([d, lbl2]) => /*#__PURE__*/React.createElement("button", {
@@ -67085,28 +67215,34 @@ function CharacterSheet({
     disabled: !fieldOK('money') || d < 0 && (Number(money[k]) || 0) <= 0,
     title: `${d > 0 ? 'Add' : 'Remove'} ${Math.abs(d)} ${lbl}`,
     onClick: () => setMoney(k, Math.max(0, (Number(money[k]) || 0) + d))
-  }, lbl2))))))), /*#__PURE__*/React.createElement(ArmorManager, {
+  }, lbl2))))))), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-fieldgroup",
+    "data-field": df('armor', 'shield')
+  }, /*#__PURE__*/React.createElement(ArmorManager, {
     entity: workingEntity,
-    canEdit: canEdit,
+    canEdit: writable('armor', 'shield'),
     onField: onField,
     writeVerdict: canPlayerWriteField('armor', {
       sheetMode,
       isDM: !!isDM,
       owns: true
     })
-  }), /*#__PURE__*/React.createElement(WeaponManager, {
+  })), /*#__PURE__*/React.createElement(WeaponManager, {
     key: entity.id,
     initial: workingEntity.weapons || [],
-    canEdit: canEdit,
+    canEdit: writable('weapons'),
     abilities: entity.abilities,
     entity: workingEntity,
     worlds: castState?.table?.worlds || null,
     onChange: w => onField({
       weapons: w
     })
-  }), textBlock('Attacks & Weapons', 'attacks', 'Shortbow +5 to hit, 1d6+3 piercing, range 80/320\nShortsword +5, 1d6+3 slashing…'), /*#__PURE__*/React.createElement(InventoryManager, {
+  }), textBlock('Attacks & Weapons', 'attacks', 'Shortbow +5 to hit, 1d6+3 piercing, range 80/320\nShortsword +5, 1d6+3 slashing…'), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-fieldgroup",
+    "data-field": df('items')
+  }, /*#__PURE__*/React.createElement(InventoryManager, {
     entity: workingEntity,
-    canEdit: canEdit,
+    canEdit: writable('items'),
     onField: onField,
     onPlace: onPlaceItem,
     worlds: castState?.table?.worlds || null,
@@ -67114,7 +67250,7 @@ function CharacterSheet({
     onToggleCondition: onToggleCondition,
     onActivateItem: onActivateItem,
     onAttuneItem: onAttuneItem
-  })), tab === 'abilities' && /*#__PURE__*/React.createElement(React.Fragment, null, !isObject && /*#__PURE__*/React.createElement(WeaponAttackSection, {
+  }))), tab === 'abilities' && /*#__PURE__*/React.createElement(React.Fragment, null, !isObject && /*#__PURE__*/React.createElement(WeaponAttackSection, {
     entity: entity,
     onUse: onUseWeapon,
     onAttack: onAttackWeapon
@@ -67127,13 +67263,20 @@ function CharacterSheet({
     entityId: entity.id,
     isDM: !isPC,
     onRoll: onRoll
-  }), /*#__PURE__*/React.createElement(AbilityScoreBlock, {
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-fieldgroup",
+    "data-field": df('stats')
+  }, /*#__PURE__*/React.createElement(AbilityScoreBlock, {
     entity: workingEntity,
-    canEdit: canEdit,
+    canEdit: writable('stats'),
     onField: onField
-  }), /*#__PURE__*/React.createElement(ProficiencyManager, {
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-fieldgroup",
+    "data-field": df('saveProfs', 'skillProfs')
+  }, /*#__PURE__*/React.createElement(ProficiencyManager, {
     entity: workingEntity,
-    canEdit: canEdit,
+    canEdit: writable('saveProfs', 'skillProfs'),
+    canSetBonus: writable('proficiencyBonus'),
     onField: onField
     /* v18.9: the same verdict the write path uses, so the chip's
        disabled state and its explanation cannot drift */,
@@ -67142,11 +67285,14 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
-  }), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), tab === 'features' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(FeatureListBlock, {
+  })), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), tab === 'features' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(FeatureListBlock, {
     entity: entity
-  }), textBlock('Features & Traits', 'features', 'Class features, racial traits, feats, resistances…')), tab === 'build' && canEdit && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(LevelUpPanel, {
+  }), textBlock('Features & Traits', 'features', 'Class features, racial traits, feats, resistances…')), tab === 'build' && canEdit && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-fieldgroup",
+    "data-field": df('level')
+  }, /*#__PURE__*/React.createElement(LevelUpPanel, {
     entity: entity,
-    canEdit: canEdit,
+    canEdit: writable('level'),
     onField: onField,
     onRollLevelHp: onRollLevelHp,
     onLevelUp: onLevelUp,
@@ -67155,16 +67301,19 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
-  }), /*#__PURE__*/React.createElement(BackgroundSelector, {
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-fieldgroup",
+    "data-field": df('background')
+  }, /*#__PURE__*/React.createElement(BackgroundSelector, {
     entity: entity,
-    canEdit: canEdit,
+    canEdit: writable('background'),
     onField: onField,
     writeVerdict: canPlayerWriteField('background', {
       sheetMode,
       isDM: !!isDM,
       owns: true
     })
-  })), tab === 'biography' && !isCreature && textBlock('Description', 'playerDescription', 'What players see when this is revealed or hovered…'), tab === 'biography' && isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }))), tab === 'biography' && !isCreature && textBlock('Description', 'playerDescription', 'What players see when this is revealed or hovered…'), tab === 'biography' && isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, textBlock('Personality Traits', 'traits', 'I always have a plan for when things go wrong.'), textBlock('Ideals', 'ideals', 'Freedom. Tyrants must not be allowed to oppress…')), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"

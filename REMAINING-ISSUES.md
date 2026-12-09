@@ -1,4 +1,4 @@
-# Remaining issues (v26.118)
+# Remaining issues (v26.119)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -321,6 +321,14 @@ Each has a manual path a GM can use today.
    name, so an iron chest lists as "NPC 10/10 AC 10", and a Label shows hit
    points and AC it does not have. Found in the sheet review (v26.114); to be
    fixed with the monster and object sheet layouts.
+6b. **Personality Traits writes the stat block's `traits` field.** The
+   sheet's Personality Traits box writes `traits`, a DM field that holds a
+   stat block's trait list; `COSMETIC_FIELDS` names `traits_text`, which
+   nothing writes. A player's traits were always refused by the host (since
+   v26.119 the box shows read-only), and on an NPC the box overwrites the
+   stat block's traits. *To fix:* move the text to its own field through
+   `migrateState` (a string in `traits` moves across). Found in v26.119
+   (CONTRACT 11nk).
 7. **Spacing tokens are adopted for new rules only.** Most padding and margin
    values in `styles.css` are still literal pixels. Radii and type are fully
    converted.
