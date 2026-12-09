@@ -308,6 +308,50 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nl. The sheet frame: one size, one row of tabs, every input named (v26.120)
+
+**What was wrong.** `.modal { max-width: 560px }` comes after
+`.csheet-modal` at the same specificity, so the sheet was 560px wide at
+1440. The window sized itself to its content, so each tab moved it (heights
+789, 638, 330, 531, 526px at 1440; top from 56 to 295). `.csheet-tabbar`
+wrapped (two rows, three at 390). Inputs sat beside a `<label>` with no
+`htmlFor`; the stat block's had none. Sheet buttons were `btn xs` (21px).
+Toasts are top-anchored and landed on the phone sheet's tab row.
+
+**What changed.**
+- `.modal.csheet-modal` (two classes, so it outranks `.modal`): width
+  `min(1120px, 94vw)`, height `min(820px, 88vh)`; at 900px and below 96vw by
+  92vh; at 640px and below the full screen (`100vw` by `100dvh`, no border
+  or radius, the overlay's padding removed). `.csheet-scroll` inside it
+  takes the rest and scrolls.
+- `.csheet-tabbar` does not wrap and scrolls sideways; `.csheet-tab` does
+  not shrink. The tab bar is `role="tablist"` with `role="tab"`,
+  `aria-selected` and a roving `tabIndex`; ArrowLeft and ArrowRight (both
+  wrap), Home and End move the selection and focus, and the chosen tab is
+  scrolled into view.
+- `aria-label` on every input, select and textarea the sheet renders
+  (CharacterSheet, StatblockEditor, ProficiencyManager's bonus, the
+  background, level-up, armour, language and book editors, ClassSelect and
+  RaceSelect, which now take an `aria-label`).
+- `@media (max-width: 640px), (pointer: coarse)`: sheet buttons, selects and
+  inputs at least 32px, checkboxes 24px, the close button 40px. `.csheet
+  .btn.xs` at least 24px everywhere.
+- At 640px and below, `body:has(.csheet-modal) .toast-container` sits at the
+  bottom.
+
+**Tests.** `tests/sheet-frame.test.js` (12): 0 unnamed inputs on every tab
+for a character, a monster and an object, GM and player; the tab row is a
+tablist whose keys move the selection; the size, one-row, 32px and toast
+rules are in the stylesheet. All 12 fail on v26.119.
+
+**Also fixed.** `tests/vocabulary.test.js` proved its gate fails by writing a
+drifted label over the real `app.js` and restoring it; `node --test` runs
+files in parallel, so a file reading `app.js` at that moment saw a partial
+copy (it failed CI on this release's first push, and was a REMAINING-ISSUES
+entry). The drifted copy is now checked in a temporary folder.
+
+---
+
 ## 11nk. A player's control is read-only exactly when the host would refuse it (v26.119)
 
 **What was wrong.** `CharacterSheet` drew most controls from `canEdit` alone.
