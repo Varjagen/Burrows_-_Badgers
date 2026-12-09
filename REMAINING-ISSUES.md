@@ -303,13 +303,6 @@ Each has a manual path a GM can use today.
   apostrophe in a `//` comment inside a multi-line call can shift its string
   tracking and report a call far away. v26.90 avoided it by rewording; the
   checker itself is unchanged.
-- **`tests/vocabulary.test.js` rewrites the real `app.js` while other test
-  files run.** Its "FAILS when a label drifts back" case writes a changed copy
-  in place and restores it, and `node --test` runs files in parallel, so a
-  file that reads `app.js` at that moment can see a half-written file. It
-  happened once in three full runs during v26.90 (`weapon-armoury.test.js`
-  could not find `WEAPON_PRESETS`). *To fix:* run the gate against a copy in
-  a temporary folder, as `no-dashes.test.js` does.
 
 ## Interface
 

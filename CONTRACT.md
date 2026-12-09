@@ -344,6 +344,12 @@ for a character, a monster and an object, GM and player; the tab row is a
 tablist whose keys move the selection; the size, one-row, 32px and toast
 rules are in the stylesheet. All 12 fail on v26.119.
 
+**Also fixed.** `tests/vocabulary.test.js` proved its gate fails by writing a
+drifted label over the real `app.js` and restoring it; `node --test` runs
+files in parallel, so a file reading `app.js` at that moment saw a partial
+copy (it failed CI on this release's first push, and was a REMAINING-ISSUES
+entry). The drifted copy is now checked in a temporary folder.
+
 ---
 
 ## 11nk. A player's control is read-only exactly when the host would refuse it (v26.119)

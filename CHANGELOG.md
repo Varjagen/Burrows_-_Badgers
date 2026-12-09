@@ -23,6 +23,9 @@ Detail in CONTRACT 11nl.
   sheet's small buttons are at least 24px on a desktop.
 - **Toasts** go to the bottom of a phone screen while the sheet is open,
   instead of covering its tabs.
+- **Test suite:** the vocabulary gate's self-test no longer rewrites the
+  real `app.js` while other tests read it, which made full runs fail at
+  random.
 
 ## v26.119 - the player's sheet shows what they can change
 

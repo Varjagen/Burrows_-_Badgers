@@ -7,12 +7,12 @@
 | | |
 | --- | --- |
 | Test files | 297 |
-| Tests | 8170 |
-| Passing | 8168 |
-| Failing | 2 |
+| Tests | 8171 |
+| Passing | 8171 |
+| Failing | 0 |
 | Node | `22.23.5` |
 
-_**2 failing.** The totals above are reported as measured, not as intended._
+_All tests pass._
 
 <!-- END GENERATED TOTALS -->
 
