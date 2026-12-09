@@ -3,6 +3,22 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.115 - the stat block's size dropdown is usable
+
+On a monster's stat block the Size dropdown in "Size & reach" was 12px wide
+at every screen width, so the size could not be read or picked. Detail in
+CONTRACT 11ng.
+
+### Fixed
+- **Size dropdown.** The reach box beside it had no class, so the global
+  `input { width: 100% }` rule let it take the whole row. It is now a small
+  number box like the others, labelled "Reach in feet", and the dropdown is
+  labelled "Size" with a 9em minimum width. Measured: 420px at 1440 and 768,
+  210px at 390 (was 12px). (11ng)
+- Picking a size now writes both `size` and `sizeCategory`, so the stat block
+  and the rules that read the size category agree. Token sizes on the map
+  are unchanged; they stay per token.
+
 ## v26.114 - the phone top bar is one row; drawers open above it
 
 At 390px the GM's top bar wrapped to 112px and the player's to 239px, and
