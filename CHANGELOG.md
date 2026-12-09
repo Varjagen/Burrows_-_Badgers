@@ -3,6 +3,29 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.124 - one home for each thing on the sheet
+
+Sheet redesign, step 2c. Detail in CONTRACT 11np.
+
+### Fixed
+- **Saving throw chips read "STR +0 STR +0" to a screen reader.** Each chip
+  now says which save it is and its bonus, and reports whether it is
+  proficient as pressed or not pressed.
+- **Thieves' Tools was listed as a skill.** It is a tool check: it leaves the
+  skills list and counts tool proficiency (and expertise) instead of a skill
+  proficiency the character cannot have. The roll list shows it under Tool
+  checks, only for a character proficient with the tools.
+- **The Play / Edit switch flipped on its own** when a player opened the
+  Level & background tab. Opening a tab no longer changes the mode.
+- **The roll list showed an empty breakdown** for a plain roll with nothing
+  to add.
+
+### Changed
+- **Money lives on Inventory only.** Overview no longer repeats it.
+- **The bottom bar's sheet buttons use the tab names**: Resources, Overview,
+  Spells, Inventory and Biography for a character.
+- The Build tab is called **Level & background**.
+
 ## v26.123 - the sheet's Resources tab
 
 Sheet redesign, step 2b. Detail in CONTRACT 11no.

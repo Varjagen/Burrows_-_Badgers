@@ -180,17 +180,22 @@ describe('The GM SEES where a token would go', () => {
 });
 
 // ============================================================================
-describe('A build tab puts the sheet in edit mode', () => {
-  test('opening Spells switches to edit', () => {
-    // a player pressed Add on the Spells tab, the host refused it as a build
-    // field in play mode, and replied with a CHAT message they never saw
-    const i = SRC.indexOf('const BUILD_TABS =');
-    assert.ok(i > 0, 'nothing links the build tabs to the mode');
-    const block = SRC.slice(i, i + 400);
-    for (const t of ['spells', 'inventory', 'abilities', 'build']) {
-      assert.match(block, new RegExp(`'${t}'`), `${t} does not imply edit mode`);
-    }
-    assert.match(block, /setSheetMode\('edit'\)/);
+// v26.124: the opposite of v9.60. Opening a tab no longer flips the mode
+// (finding: "the mode flips by itself"). The refusal v9.60 worked around
+// cannot happen since v26.119: a control the host would refuse in Play is
+// read-only, and the Play/Edit switch is the one way into edit mode (11np).
+describe('Opening a tab leaves the mode alone', () => {
+  test('nothing links a tab to the mode', () => {
+    assert.equal(SRC.indexOf('const BUILD_TABS ='), -1, 'a tab still implies edit mode');
+    const i = SRC.indexOf('function EditMySheetModal(');
+    const block = SRC.slice(i, SRC.indexOf('\nfunction ', i + 10));
+    assert.equal(/BUILD_TABS\.includes\(t\)\) setSheetMode/.test(block), false);
+    assert.match(block, /const onTabChange = null;/);
+  });
+  test('in Play, the Spells tab offers no write the host would refuse', () => {
+    // the v9.60 complaint, answered by v26.119's rule rather than a mode flip
+    assert.equal(A.fieldIsEditable('spellbook', { owns: true, sheetMode: 'play' }),
+      A.filterPlayerPatch({ spellbook: [] }, { isDM: false, owns: true, sheetMode: 'play' }).allowed.spellbook !== undefined);
   });
   test('the sheet reports its tab changes', () => {
     assert.match(SRC, /onTabChange\?\.\(id\)/, 'the modal never learns the tab changed');

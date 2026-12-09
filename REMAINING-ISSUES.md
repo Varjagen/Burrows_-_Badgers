@@ -1,4 +1,4 @@
-# Remaining issues (v26.123)
+# Remaining issues (v26.124)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -329,6 +329,10 @@ Each has a manual path a GM can use today.
    set, so the two can differ (10 and 5 for a Poisoned character). *To
    fix:* sheet step 4, derived values with marked GM overrides. Found in
    v26.122 (CONTRACT 11nn).
+6d. **Picking a lock ignores tool proficiency.** The lock check adds DEX
+   and the item bonus from thieves' tools, but not proficiency with them;
+   the roll list's Tool checks row does count it. *To fix:* have the lock
+   check call `toolCheckMod`. Found in v26.124 (CONTRACT 11np).
 7. **Spacing tokens are adopted for new rules only.** Most padding and margin
    values in `styles.css` are still literal pixels. Radii and type are fully
    converted.

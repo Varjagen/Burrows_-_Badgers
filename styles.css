@@ -3772,11 +3772,6 @@
   .spell-cast-section .spell-row { gap: 6px; }
   .spell-cast-section select { flex: 1; min-width: 0; }
   .aim-banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 300; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: var(--radius-xl); background: color-mix(in srgb, #7a4bc4 30%, var(--bg-1)); border: 1px solid #c98bff; color: var(--ink); font-size: var(--fs-sm); box-shadow: var(--shadow-deep); }
-  .csheet-money { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
-  .money-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; background: var(--bg-0); border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
-  .money-lbl { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; color: var(--gold-dim); }
-  .money-val { width: 100%; text-align: center; font-size: var(--fs-sm); font-weight: 600; background: transparent; border: none; color: var(--ink); padding: 0; }
-  input.money-val:focus { }
   .csc-spells { margin-top: 10px; border-top: 1px solid var(--border-soft); padding-top: 8px; }
   .csc-spells-lbl { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.08em; color: var(--gold-dim); margin-bottom: 6px; }
   .csc-spell-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
