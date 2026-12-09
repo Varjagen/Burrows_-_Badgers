@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.117";
+const APP_VERSION = "26.119";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -30160,7 +30160,7 @@ function TokenDetailPanel({ state, token, entity, mode, dispatch, onClose, claim
             <label>Adjust HP {isOwnPC && !isDM && <span style={{ color: 'var(--gold-dim)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>- your character</span>}</label>
             <div className="hp-adjuster" style={{ marginBottom: 10 }}>
               <button className="btn danger" onClick={() => applyHp(-1)}>− Damage</button>
-              <input type="number" value={hpDelta} onChange={e => setHpDelta(Math.abs(Number(e.target.value)) || 0)} />
+              <input type="number" aria-label="Damage or healing amount" data-op="hp" value={hpDelta} onChange={e => setHpDelta(Math.abs(Number(e.target.value)) || 0)} />
               <button className="btn" onClick={() => applyHp(+1)}>+ Heal</button>
             </div>
           </>
@@ -31434,7 +31434,7 @@ function SettingsModal({ settings, onChange, onClose, mode, mapScale, onMapScale
 //
 // `value` is only read from props when the input is NOT focused, so server
 // updates during typing are ignored until the user leaves the field.
-function LiveInput({ value, onCommit, className, placeholder, type = 'text', style, 'aria-label': ariaLabel }) {
+function LiveInput({ value, onCommit, className, placeholder, type = 'text', style, readOnly = false, 'aria-label': ariaLabel, 'data-field': dataField, 'data-op': dataOp }) {
   const [draft, setDraft] = useState(value ?? '');
   const [focused, setFocused] = useState(false);
   // Sync from props when the external value changes AND the user isn't
@@ -31453,6 +31453,9 @@ function LiveInput({ value, onCommit, className, placeholder, type = 'text', sty
       className={className}
       placeholder={placeholder}
       aria-label={ariaLabel}
+      data-field={dataField}
+      data-op={dataOp}
+      readOnly={readOnly || undefined}
       style={style}
       value={draft}
       onFocus={() => setFocused(true)}
@@ -31489,7 +31492,7 @@ function LiveTextInput({ value, onCommit, className, placeholder, style }) {
     />
   );
 }
-function LiveNumberInput({ value, onCommit, className, min, max, step = 1, style, readOnly = false, 'aria-label': ariaLabel }) {
+function LiveNumberInput({ value, onCommit, className, min, max, step = 1, style, readOnly = false, 'aria-label': ariaLabel, 'data-field': dataField, 'data-op': dataOp }) {
   const [draft, setDraft] = useState(String(value ?? 0));
   const [focused, setFocused] = useState(false);
   useEffect(() => {
@@ -31509,6 +31512,8 @@ function LiveNumberInput({ value, onCommit, className, min, max, step = 1, style
     <input
       type="number"
       aria-label={ariaLabel}
+      data-field={dataField}
+      data-op={dataOp}
       className={className}
       style={style}
       min={min}
@@ -31652,7 +31657,7 @@ function useEscClose(onClose, active = true) {
 
 // Same draft-on-focus pattern for multi-line fields. Enter inserts a newline
 // (native textarea behavior); commit happens only on blur.
-function LiveTextarea({ value, onCommit, placeholder, style, rows, 'aria-label': ariaLabel }) {
+function LiveTextarea({ value, onCommit, placeholder, style, rows, readOnly = false, 'aria-label': ariaLabel, 'data-field': dataField }) {
   const [draft, setDraft] = useState(value ?? '');
   const [focused, setFocused] = useState(false);
   const ref = useRef(null);
@@ -31674,6 +31679,8 @@ function LiveTextarea({ value, onCommit, placeholder, style, rows, 'aria-label':
     <textarea
       ref={ref}
       aria-label={ariaLabel}
+      data-field={dataField}
+      readOnly={readOnly || undefined}
       rows={rows}
       style={{ overflow: 'hidden', resize: 'none', ...style }}
       placeholder={placeholder}
@@ -35414,7 +35421,7 @@ function migrateEntityProficiencies(e) {
 }
 // v7.8: roll one hit die (d-sided) for level-up HP.
 function rollHitDie(sides) { return 1 + Math.floor(Math.random() * sides); }
-function ClassSelect({ value, onCommit, className }) {
+function ClassSelect({ value, onCommit, className, disabled = false, 'data-field': dataField }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'class'); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
@@ -35428,7 +35435,7 @@ function ClassSelect({ value, onCommit, className }) {
   }
   const known = DND_CLASSES.includes(v);
   return (
-    <select className={`class-select ${className || ''}`} value={v}
+    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField}
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Class -</option>
       {v && !known && <option value={v}>{v}</option>}
@@ -35440,7 +35447,7 @@ function ClassSelect({ value, onCommit, className }) {
 
 // v7.8: race picker mirroring ClassSelect - the standard 5e races plus a
 // homebrew text option. Preserves an existing custom value as its own option.
-function RaceSelect({ value, onCommit, className }) {
+function RaceSelect({ value, onCommit, className, disabled = false, 'data-field': dataField }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'species'); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
@@ -35455,7 +35462,7 @@ function RaceSelect({ value, onCommit, className }) {
   const names = DND_RACES.filter(r => r.name === v || showContent(r)).map(r => r.name);
   const known = names.includes(v);
   return (
-    <select className={`class-select ${className || ''}`} value={v}
+    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField}
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Race -</option>
       {v && !known && <option value={v}>{v}</option>}
@@ -37128,7 +37135,7 @@ function StatusDurationEditor({ value, onChange, showCondition = true }) {
 // v8.24: spell slots as fillable boxes. A filled box = a spent slot. Players can
 // spend one directly; reclaiming asks the DM (isPlayer), while the DM just takes
 // it back. Max per level can be nudged up/down (an override on the class table).
-function SpellSlotGrid({ entity, canEdit, onUseSlot, onReclaimSlot, onSetMax, onLongRest, reclaimPending = {}, isPlayer = false, compact = false }) {
+function SpellSlotGrid({ entity, canEdit, onUseSlot, onReclaimSlot, onSetMax, onLongRest, reclaimPending = {}, isPlayer = false, compact = false, canSetMax = canEdit }) {
   const [expanded, setExpanded] = useState(!compact);
   const max = spellSlotsMaxFor(entity);
   const used = entity?.spellSlotsUsed || {};
@@ -37167,14 +37174,14 @@ function SpellSlotGrid({ entity, canEdit, onUseSlot, onReclaimSlot, onSetMax, on
               </div>
             );
           })}
-          {canEdit && (
+          {canEdit && canSetMax && (
             <div className="spell-slots-cfg">
               <span className="spell-slots-cfg-lbl">Adjust max</span>
               {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(l => (
                 <span key={l} className="spell-slot-cfg-item">
                   <span className="spell-slot-cfg-lvl">{l}</span>
                   <input className="spell-num" type="number" min="0" max="9" value={max[l] || 0}
-                    onChange={e => onSetMax(l, Math.max(0, Math.min(9, Number(e.target.value) || 0)))} />
+                    aria-label={`Level ${l} slots`} data-field="spellSlotsMax" onChange={e => onSetMax(l, Math.max(0, Math.min(9, Number(e.target.value) || 0)))} />
                 </span>
               ))}
             </div>
@@ -37291,6 +37298,12 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
   const cantripLimit = cantripsKnownLimitOf(entity), cantripCount = cantripCountOf(entity);
   const knownLimit = knownLimitOf(entity), knownCount = knownCountOf(entity);
   const isGM = !!writeCtx?.isDM && canEdit;
+  // v26.119: a build control here is editable exactly when the host would
+  // accept the write; casting and spending stay live (CONTRACT 11nk)
+  const canBuild = (f) => canEdit && (!!writeCtx?.isDM || (() => {
+    const v = canPlayerWriteField(f, writeCtx);
+    return v.ok || v.action === 'submit_request';
+  })());
   const setLimit = (field, raw) => onField({ [field]: raw === '' ? null : Math.max(0, Math.min(99, Math.floor(Number(raw) || 0))) });
 
   return (
@@ -37300,7 +37313,8 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
       <div className="spell-stats-row">
         {canEdit && (
           <label className="spell-ability">Ability
-            <select value={spellcastingAbilityOf(entity)} onChange={e => onField({ spellcastingAbility: e.target.value })}>
+            <select value={spellcastingAbilityOf(entity)} onChange={e => onField({ spellcastingAbility: e.target.value })}
+              disabled={!canBuild('spellcastingAbility') || undefined} data-field="spellcastingAbility" aria-label="Spellcasting ability">
               {ABILITY_KEYS.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}
             </select>
           </label>
@@ -37353,8 +37367,8 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
           )}
           {pact && canEdit && (
             <span className="spell-pact-cfg">
-              lvl <input type="number" min="1" max="5" value={pact.level} style={{ width: 40 }} onChange={e => onField({ pactSlots: { ...pact, level: Math.min(5, Math.max(1, Number(e.target.value) || 1)) } })} />
-              max <input type="number" min="1" max="4" value={pact.max} style={{ width: 40 }} onChange={e => onField({ pactSlots: { ...pact, max: Math.min(4, Math.max(1, Number(e.target.value) || 1)) } })} />
+              lvl <input type="number" min="1" max="5" value={pact.level} style={{ width: 40 }} aria-label="Pact slot level" readOnly={!canBuild('pactSlots') || undefined} data-field="pactSlots" onChange={e => onField({ pactSlots: { ...pact, level: Math.min(5, Math.max(1, Number(e.target.value) || 1)) } })} />
+              max <input type="number" min="1" max="4" value={pact.max} style={{ width: 40 }} aria-label="Pact slots" readOnly={!canBuild('pactSlots') || undefined} data-field="pactSlots" onChange={e => onField({ pactSlots: { ...pact, max: Math.min(4, Math.max(1, Number(e.target.value) || 1)) } })} />
             </span>
           )}
         </div>
@@ -37374,7 +37388,7 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
         onReclaimSlot={(l) => { if (onReclaimRequest) onReclaimRequest(l); else onRestoreSlot?.(l); }}
         onSetMax={(l, n) => { const ov = { ...(entity.spellSlotsMax || {}) }; ov[l] = n; onField({ spellSlotsMax: ov }); }}
         onLongRest={() => onLongRest?.()}
-        reclaimPending={reclaimPending} isPlayer={!!onReclaimRequest} />
+        reclaimPending={reclaimPending} isPlayer={!!onReclaimRequest} canSetMax={canBuild('spellSlotsMax')} />
 
       <div className="spell-list">
         {spells.length === 0 && <div className="settings-hint">No spells yet.</div>}
@@ -37402,7 +37416,7 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
                 <button className={`spell-prep ${s.prepared ? 'on' : ''}`} onClick={() => patch(s.id, { prepared: !s.prepared })}>{s.prepared ? '★ Prepared' : '☆ Prepare'}</button>
               )}
               {s.level > 0 && (
-                <label className="spell-cast-lvl">at <select className="spell-upcast" title="Cast at slot level (upcast)" value={castAt[s.id] || s.level} onChange={e => setCastAt(m => ({ ...m, [s.id]: Number(e.target.value) }))}>
+                <label className="spell-cast-lvl">at <select className="spell-upcast" data-op="cast" title="Cast at slot level (upcast)" value={castAt[s.id] || s.level} onChange={e => setCastAt(m => ({ ...m, [s.id]: Number(e.target.value) }))}>
                   {SPELL_LEVELS.slice(s.level).map((l, i) => <option key={i} value={s.level + i}>{l}</option>)}
                 </select></label>
               )}
@@ -37459,7 +37473,7 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
             </div>
             {descId === s.id && <div className="spell-desc">{spellDescription(s, dc)}</div>}
 
-            {canEdit && openId === s.id && (
+            {canEdit && canWriteSpells && openId === s.id && (
               <div className="spell-edit">
                 <label className="spell-desc-lbl">Description<LiveTextInput className="spell-desc-input" value={s.description || ''} placeholder="What the spell does, flavour…" onCommit={(v) => patch(s.id, { description: v })} /></label>
                 <div className="spell-row">
@@ -38289,7 +38303,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
 // and was thrown away one frame above the control. Passing the verdict keeps
 // the disabled state and its reason from the same source, which is the
 // fieldIsEditable / canPlayerWriteField pattern. (CONTRACT 11gb)
-function ProficiencyManager({ entity, canEdit, onField, writeVerdict = null }) {
+function ProficiencyManager({ entity, canEdit, onField, writeVerdict = null, canSetBonus = canEdit }) {
   if (!entity) return null;
   const pbAuto = proficiencyBonusOf({ ...entity, proficiencyBonus: 0 });
   const fmt = (n) => (n >= 0 ? '+' : '') + n;
@@ -38315,8 +38329,8 @@ function ProficiencyManager({ entity, canEdit, onField, writeVerdict = null }) {
       </div>
       <div className="prof-row">
         <span className="prof-cap">Bonus</span>
-        {canEdit
-          ? <LiveNumberInput className="mono prof-pb" value={Number(entity.proficiencyBonus) || pbAuto} onCommit={(v) => setField({ proficiencyBonus: Math.max(0, Number(v) || 0) })} min={0} max={12} />
+        {canEdit && canSetBonus
+          ? <LiveNumberInput className="mono prof-pb" aria-label="Proficiency bonus" data-field="proficiencyBonus" value={Number(entity.proficiencyBonus) || pbAuto} onCommit={(v) => setField({ proficiencyBonus: Math.max(0, Number(v) || 0) })} min={0} max={12} />
           : <b className="mono">{fmt(proficiencyBonusOf(entity))}</b>}
         <span className="prof-hint">auto {fmt(pbAuto)} at level {entity.level || 1}</span>
       </div>
@@ -40925,7 +40939,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   const textBlock = (label, field, placeholder, hint) => (
     <div className="csheet-block">
       <label>{label}{hint && <span className="csheet-hint"> - {hint}</span>}</label>
-      <LiveTextarea value={entity[field] || ''} onCommit={(v) => onField({ [field]: v })} placeholder={placeholder} />
+      <LiveTextarea value={entity[field] || ''} onCommit={(v) => onField({ [field]: v })} placeholder={placeholder}
+        aria-label={label} readOnly={ro(field)} data-field={df(field)} />
     </div>
   );
 
@@ -40964,6 +40979,17 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   const money = workingEntity.money || { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 };
   const fieldOK = (f) => canEdit && fieldIsEditable(f, writeCtx);
   const fieldWhy = (f) => fieldReadOnlyReason(f, writeCtx);
+  // v26.119: on the player's sheet a control is read-only exactly when the
+  // host would refuse its write (CONTRACT 11nk). `fields` is every field the
+  // control writes; a staged request (submit_request) counts as writable,
+  // because the draft turns it into a request to the GM. The GM's own sheet
+  // writes as host and is not gated here.
+  const writable = (...fields) => canEdit && (viewerIsDM || fields.every(f => {
+    const v = canPlayerWriteField(f, writeCtx);
+    return v.ok || v.action === 'submit_request';
+  }));
+  const ro = (...fields) => !writable(...fields);
+  const df = (...fields) => fields.join(',');
   // v13.6: no "Actions" tab. It sat beside the Actions DRAWER - the surface a
   // player actually acts from - and held only a weapon readout, a free-text
   // box, a monster stat block, and a Features & Traits box that the Features
@@ -41058,7 +41084,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               </div>
               <div className="csheet-id-fields">
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Name</label><LiveInput value={entity.name} onCommit={(v) => onField({ name: v })} /></div>
+                  <div className="csheet-field grow"><label>Name</label><LiveInput value={entity.name} onCommit={(v) => onField({ name: v })} readOnly={ro('name')} data-field={df('name')} /></div>
                   {/* v26.97: what kind of entity this is; the GM's to change (11mo) */}
                   {showGmBlock && (
                     <div className="csheet-field"><label htmlFor={`csheet-type-${entity.id}`}>Type</label>
@@ -41083,22 +41109,22 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                         </div>
                       );
                     })() : (
-                      <LiveNumberInput value={workingEntity.level} onCommit={(v) => onField({ level: Math.max(1, v) })} min={1} max={30} />
+                      <LiveNumberInput value={workingEntity.level} onCommit={(v) => onField({ level: Math.max(1, v) })} min={1} max={30} readOnly={ro('level')} data-field={df('level')} />
                     )}
                   </div>}
                 </div>
                 {isCreature && <>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Class</label><ClassSelect value={entity.class || ''} onCommit={(v) => onField({ class: v })} /></div>
-                  <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => onField({ race: v })} /></div>
+                  <div className="csheet-field grow"><label>Class</label><ClassSelect value={entity.class || ''} onCommit={(v) => onField({ class: v })} disabled={ro('class')} data-field={df('class')} /></div>
+                  <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => onField({ race: v })} disabled={ro('race')} data-field={df('race')} /></div>
                 </div>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Background</label><LiveInput value={workingEntity.background || ''} onCommit={(v) => onField({ background: v })} /></div>
-                  <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. NG" /></div>
+                  <div className="csheet-field grow"><label>Background</label><LiveInput value={workingEntity.background || ''} onCommit={(v) => onField({ background: v })} readOnly={ro('background')} data-field={df('background')} /></div>
+                  <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. NG" readOnly={ro('alignment')} data-field={df('alignment')} /></div>
                 </div>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Player</label><LiveInput value={entity.playerName || ''} onCommit={(v) => onField({ playerName: v })} /></div>
-                  <div className="csheet-field"><label>XP</label><LiveNumberInput value={workingEntity.xp || 0} onCommit={(v) => onField({ xp: Math.max(0, v) })} min={0} max={1e9} step={10} /></div>
+                  <div className="csheet-field grow"><label>Player</label><LiveInput value={entity.playerName || ''} onCommit={(v) => onField({ playerName: v })} readOnly={ro('playerName')} data-field={df('playerName')} /></div>
+                  <div className="csheet-field"><label>XP</label><LiveNumberInput value={workingEntity.xp || 0} onCommit={(v) => onField({ xp: Math.max(0, v) })} min={0} max={1e9} step={10} readOnly={ro('xp')} data-field={df('xp')} /></div>
                 </div>
                 </>}
                 {/* v26.97: a familiar's bond is shared with its player, so it
@@ -41113,9 +41139,9 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
-                  <button className="btn sm" type="button" onClick={uploadPortrait}>⇧ Portrait</button>
-                  {entity.imageUrl && <button className="btn sm ghost" type="button" onClick={() => onField({ imageUrl: '' })}>Remove</button>}
-                  <input type="color" value={entity.color} onChange={(e) => onField({ color: e.target.value })} title="Token color"
+                  <button className="btn sm" type="button" onClick={uploadPortrait} disabled={ro('imageUrl')} data-field={df('imageUrl')}>⇧ Portrait</button>
+                  {entity.imageUrl && <button className="btn sm ghost" type="button" onClick={() => onField({ imageUrl: '' })} disabled={ro('imageUrl')} data-field={df('imageUrl')}>Remove</button>}
+                  <input type="color" value={entity.color} onChange={(e) => onField({ color: e.target.value })} title="Token color" aria-label="Token colour" disabled={ro('color')} data-field={df('color')}
                     style={{ width: 44, height: 24, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
                 </div>
               </div>
@@ -41138,7 +41164,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                           onCommit={(v) => onField({ initiativeOverride: String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Math.max(mn, Math.min(mx, Math.round(Number(v)))) })} />
                       : <span className="csheet-combatval mono" title="DEX, Jack of All Trades and feats">{fmtMod(initiativeModifierOf(entity))}</span>
                   ) : (
-                    <LiveNumberInput className="mono" value={entity[f] ?? 0} onCommit={(v) => onField({ [f]: v })} min={mn} max={mx} step={st} />
+                    <LiveNumberInput className="mono" aria-label={lbl} value={entity[f] ?? 0} onCommit={(v) => onField({ [f]: v })} min={mn} max={mx} step={st} readOnly={ro(f)} data-field={df(f)} />
                   )}
                 </div>
               ))}
@@ -41150,23 +41176,23 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               <div className="csheet-combatrow">
                 <div className="csheet-combatbox">
                   <span className="csheet-combatlbl">🥾 Walk</span>
-                  <LiveNumberInput className="mono" value={walkSpeedOf(entity)} onCommit={(v) => onField({ speed: v, speeds: { ...(entity.speeds || {}), walk: v } })} min={0} max={300} step={5} />
+                  <LiveNumberInput className="mono" aria-label="Walk speed" value={walkSpeedOf(entity)} onCommit={(v) => onField({ speed: v, speeds: { ...(entity.speeds || {}), walk: v } })} min={0} max={300} step={5} readOnly={ro('speed', 'speeds')} data-field={df('speed', 'speeds')} />
                 </div>
                 <div className="csheet-combatbox">
                   <span className="csheet-combatlbl">🪽 Fly</span>
-                  <LiveNumberInput className="mono" value={entity.speeds?.fly ?? 0} onCommit={(v) => onField({ speeds: { ...(entity.speeds || {}), fly: v } })} min={0} max={300} step={5} />
+                  <LiveNumberInput className="mono" aria-label="Fly speed" value={entity.speeds?.fly ?? 0} onCommit={(v) => onField({ speeds: { ...(entity.speeds || {}), fly: v } })} min={0} max={300} step={5} readOnly={ro('speeds')} data-field={df('speeds')} />
                 </div>
                 <div className="csheet-combatbox">
                   <span className="csheet-combatlbl">🌊 Swim</span>
-                  <LiveNumberInput className="mono" value={entity.speeds?.swim ?? 0} onCommit={(v) => onField({ speeds: { ...(entity.speeds || {}), swim: v } })} min={0} max={300} step={5} />
+                  <LiveNumberInput className="mono" aria-label="Swim speed" value={entity.speeds?.swim ?? 0} onCommit={(v) => onField({ speeds: { ...(entity.speeds || {}), swim: v } })} min={0} max={300} step={5} readOnly={ro('speeds')} data-field={df('speeds')} />
                 </div>
                 <div className="csheet-combatbox">
                   <span className="csheet-combatlbl">🧗 Climb</span>
-                  <LiveNumberInput className="mono" value={entity.speeds?.climb ?? 0} onCommit={(v) => onField({ speeds: { ...(entity.speeds || {}), climb: v } })} min={0} max={300} step={5} />
+                  <LiveNumberInput className="mono" aria-label="Climb speed" value={entity.speeds?.climb ?? 0} onCommit={(v) => onField({ speeds: { ...(entity.speeds || {}), climb: v } })} min={0} max={300} step={5} readOnly={ro('speeds')} data-field={df('speeds')} />
                 </div>
                 <div className="csheet-combatbox">
                   <span className="csheet-combatlbl">🦗 Jump</span>
-                  <LiveNumberInput className="mono" value={entity.speeds?.jump ?? 0} onCommit={(v) => onField({ speeds: { ...(entity.speeds || {}), jump: v } })} min={0} max={300} step={5} />
+                  <LiveNumberInput className="mono" aria-label="Jump speed" value={entity.speeds?.jump ?? 0} onCommit={(v) => onField({ speeds: { ...(entity.speeds || {}), jump: v } })} min={0} max={300} step={5} readOnly={ro('speeds')} data-field={df('speeds')} />
                 </div>
               </div>
             </div>
@@ -41190,14 +41216,14 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                     // (CONTRACT 11ma)
                     if (delta && onSetHp) onSetHp(v);
                     else if (delta && onHpAdjust) onHpAdjust(delta, { source: 'sheet edit' });
-                  }} readOnly={!onSetHp && !onHpAdjust} min={0} max={10000} /></div>
-                  <div className="csheet-field csheet-temphp"><label>Temp HP</label><LiveNumberInput value={entity.tempHp || 0} onCommit={(v) => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onTempHp} min={0} max={10000} /><span className="csheet-temphp-hint" title="Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature.">?</span></div>
-                  <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onMaxHp} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
-                  {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder="3d8" /></div>}
+                  }} readOnly={!onSetHp && !onHpAdjust} min={0} max={10000} aria-label="Current hit points" data-op="hp" /></div>
+                  <div className="csheet-field csheet-temphp"><label>Temp HP</label><LiveNumberInput value={entity.tempHp || 0} onCommit={(v) => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onTempHp} aria-label="Temporary hit points" data-op="tempHp" min={0} max={10000} /><span className="csheet-temphp-hint" title="Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature.">?</span></div>
+                  <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
+                  {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder="3d8" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
                   {onHpAdjust && (
                     <div className="csheet-hpquick">
                       <button className="btn danger sm" onClick={() => { if (hpDelta) onHpAdjust(-Math.abs(hpDelta)); setHpDelta(0); }}>− Dmg</button>
-                      <input type="number" value={hpDelta} onChange={e => setHpDelta(Math.abs(Number(e.target.value)) || 0)} />
+                      <input type="number" aria-label="Damage or healing amount" data-op="hp" value={hpDelta} onChange={e => setHpDelta(Math.abs(Number(e.target.value)) || 0)} />
                       <button className="btn sm" onClick={() => { if (hpDelta) onHpAdjust(Math.abs(hpDelta)); setHpDelta(0); }}>+ Heal</button>
                     </div>
                   )}
@@ -41224,7 +41250,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                     else if (nextState === 'weak') lists.vulnerable.push(t);
                     onField({ resist: lists.resist.join(', '), immune: lists.immune.join(', '), vulnerable: lists.vulnerable.join(', ') });
                   };
-                  return <button key={t} type="button" className={`dmgmod-chip ${cur}`} onClick={cycle} title={`${t}: ${cur === 'weak' ? 'vulnerable' : cur}`} aria-label={`${t}: ${cur === 'weak' ? 'vulnerable' : cur}`}>{t}</button>;
+                  return <button key={t} type="button" className={`dmgmod-chip ${cur}`} onClick={cycle} disabled={ro('resist', 'immune', 'vulnerable')} data-field={df('resist', 'immune', 'vulnerable')} title={`${t}: ${cur === 'weak' ? 'vulnerable' : cur}`} aria-label={`${t}: ${cur === 'weak' ? 'vulnerable' : cur}`}>{t}</button>;
                 })}
               </div>
             </div>
@@ -41253,7 +41279,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                           )}
                         </div>
                       ) : (
-                        <LiveNumberInput className="csheet-ability-score mono" value={score} onCommit={(v) => onField({ stats: { [s]: v } })} min={1} max={30} />
+                        <LiveNumberInput className="csheet-ability-score mono" aria-label={`${s.toUpperCase()} score`} value={score} onCommit={(v) => onField({ stats: { [s]: v } })} min={1} max={30} readOnly={ro('stats')} data-field={df('stats')} />
                       )}
                     </div>
                   );
@@ -41266,7 +41292,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                       <span className="money-lbl">{lbl}</span>
                       {requestMode
                         ? <span className="money-val">{workingEntity.money?.[k] || 0}</span>
-                        : <LiveNumberInput className="money-val" value={workingEntity.money?.[k] || 0} onCommit={(v) => onField({ money: { [k]: Math.max(0, v) } })} min={0} max={999999} />}
+                        : <LiveNumberInput className="money-val" aria-label={`${lbl} coins`} value={workingEntity.money?.[k] || 0} onCommit={(v) => onField({ money: { [k]: Math.max(0, v) } })} min={0} max={999999} readOnly={ro('money')} data-field={df('money')} />}
                     </label>
                   ))}
                 </div>
@@ -41284,7 +41310,9 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             {isCreature && (
               <div className="csheet-block">
                 <label>Languages</label>
-                <LanguagePicker value={workingEntity.languages || ''} worlds={castState?.table?.worlds || null} onChange={(v) => onField({ languages: v })} />
+                <fieldset className="csheet-lock" disabled={ro('languages')} data-field={df('languages')}>
+                  <LanguagePicker value={workingEntity.languages || ''} worlds={castState?.table?.worlds || null} onChange={(v) => onField({ languages: v })} />
+                </fieldset>
               </div>
             )}
 
@@ -41292,8 +41320,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               <div className="csheet-block">
                 <label>Vision <span className="csheet-hint">- feet</span></label>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Darkvision</label><LiveNumberInput value={entity.darkvision || 0} onCommit={(v) => onField({ darkvision: v })} min={0} max={600} step={5} /></div>
-                  <div className="csheet-field grow"><label>Light Radius</label><LiveNumberInput value={entity.lightRadius || 0} onCommit={(v) => onField({ lightRadius: v })} min={0} max={600} step={5} /></div>
+                  <div className="csheet-field grow"><label>Darkvision</label><LiveNumberInput value={entity.darkvision || 0} onCommit={(v) => onField({ darkvision: v })} min={0} max={600} step={5} readOnly={ro('darkvision')} data-field={df('darkvision')} /></div>
+                  <div className="csheet-field grow"><label>Light Radius</label><LiveNumberInput value={entity.lightRadius || 0} onCommit={(v) => onField({ lightRadius: v })} min={0} max={600} step={5} readOnly={ro('lightRadius')} data-field={df('lightRadius')} /></div>
                 </div>
               </div>
             )}
@@ -41415,7 +41443,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 {[['PP', 'pp'], ['GP', 'gp'], ['EP', 'ep'], ['SP', 'sp'], ['CP', 'cp']].map(([lbl, k]) => (
                   <div key={k} className={`csheet-coin coin-${k}`}>
                     <span className="csheet-coin-lbl">{lbl}</span>
-                    <LiveNumberInput className="mono" value={money[k] || 0} onCommit={(v) => setMoney(k, v)} min={0} max={1e9} />
+                    <LiveNumberInput className="mono" aria-label={`${lbl} coins`} value={money[k] || 0} onCommit={(v) => setMoney(k, v)} min={0} max={1e9} readOnly={ro('money')} data-field={df('money')} />
                     {/* v11.5: steppers. Typing a coin count means selecting the
                         field, clearing it and committing; taking one gold off a
                         purse is a common enough move to deserve a button. */}
@@ -41431,16 +41459,20 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 ))}
               </div>
             </div>
-            <ArmorManager entity={workingEntity} canEdit={canEdit} onField={onField}
+            <div className="csheet-fieldgroup" data-field={df('armor', 'shield')}>
+            <ArmorManager entity={workingEntity} canEdit={writable('armor', 'shield')} onField={onField}
               writeVerdict={canPlayerWriteField('armor', { sheetMode, isDM: !!isDM, owns: true })} />
+            </div>
             {/* v9.97: `castState` IS the table state (it is what `prepareSpellCast`
                 is handed); the armoury reads the enabled worlds from it rather
                 than threading a new prop through every sheet call site. */}
-            <WeaponManager key={entity.id} initial={workingEntity.weapons || []} canEdit={canEdit} abilities={entity.abilities} entity={workingEntity} worlds={castState?.table?.worlds || null} onChange={(w) => onField({ weapons: w })} />
+            <WeaponManager key={entity.id} initial={workingEntity.weapons || []} canEdit={writable('weapons')} abilities={entity.abilities} entity={workingEntity} worlds={castState?.table?.worlds || null} onChange={(w) => onField({ weapons: w })} />
             {textBlock('Attacks & Weapons', 'attacks', 'Shortbow +5 to hit, 1d6+3 piercing, range 80/320\nShortsword +5, 1d6+3 slashing…')}
-            <InventoryManager entity={workingEntity} canEdit={canEdit} onField={onField} onPlace={onPlaceItem} worlds={castState?.table?.worlds || null}
+            <div className="csheet-fieldgroup" data-field={df('items')}>
+            <InventoryManager entity={workingEntity} canEdit={writable('items')} onField={onField} onPlace={onPlaceItem} worlds={castState?.table?.worlds || null}
               onHpAdjust={onHpAdjust} onToggleCondition={onToggleCondition}
               onActivateItem={onActivateItem} onAttuneItem={onAttuneItem} />
+            </div>
           </>
         )}
 
@@ -41463,12 +41495,16 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               <PlayerRollSurface state={campaignState || { entities: { [entity.id]: entity } }}
                 entityId={entity.id} isDM={!isPC} onRoll={onRoll} />
             )}
-            <AbilityScoreBlock entity={workingEntity} canEdit={canEdit} onField={onField} />
-            <ProficiencyManager entity={workingEntity} canEdit={canEdit} onField={onField}
+            <div className="csheet-fieldgroup" data-field={df('stats')}>
+              <AbilityScoreBlock entity={workingEntity} canEdit={writable('stats')} onField={onField} />
+            </div>
+            <div className="csheet-fieldgroup" data-field={df('saveProfs', 'skillProfs')}>
+            <ProficiencyManager entity={workingEntity} canEdit={writable('saveProfs', 'skillProfs')} canSetBonus={writable('proficiencyBonus')} onField={onField}
               /* v18.9: the same verdict the write path uses, so the chip's
                  disabled state and its explanation cannot drift */
               writeVerdict={canPlayerWriteField('saveProfs', {
                 sheetMode, isDM: !!isDM, owns: true })} />
+            </div>
             {textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')}
           </>
         )}
@@ -41487,11 +41523,15 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             looking for their backpack found a level-up button. */}
         {tab === 'build' && canEdit && (
           <>
-            <LevelUpPanel entity={entity} canEdit={canEdit} onField={onField} onRollLevelHp={onRollLevelHp}
+            <div className="csheet-fieldgroup" data-field={df('level')}>
+            <LevelUpPanel entity={entity} canEdit={writable('level')} onField={onField} onRollLevelHp={onRollLevelHp}
               onLevelUp={onLevelUp}
               writeVerdict={canPlayerWriteField('level', { sheetMode, isDM: !!isDM, owns: true })} />
-            <BackgroundSelector entity={entity} canEdit={canEdit} onField={onField}
+            </div>
+            <div className="csheet-fieldgroup" data-field={df('background')}>
+            <BackgroundSelector entity={entity} canEdit={writable('background')} onField={onField}
               writeVerdict={canPlayerWriteField('background', { sheetMode, isDM: !!isDM, owns: true })} />
+            </div>
           </>
         )}
 

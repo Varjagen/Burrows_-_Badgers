@@ -3,6 +3,24 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.119 - the player's sheet shows what they can change
+
+The player's sheet offered AC, Prof, the speeds, Max HP, Hit Dice, Class,
+Race and the damage-defence chips as live controls. The host refused every
+one of them and the value snapped back, explained only by a private chat
+line. Detail in CONTRACT 11nk. (Sheet redesign, step 1a.)
+
+### Fixed
+- **A control is read-only exactly when the host would refuse it.** Every
+  player control on every sheet tab asks the same gate the host uses
+  (`canPlayerWriteField`). Read-only values are dashed and dimmed, in all 12
+  themes. A change the campaign sends to the GM for approval stays editable
+  and becomes a request, as before.
+- **The GM's sheet is unchanged:** the GM writes as host and nothing there is
+  gated.
+- Labels for screen readers on the inputs touched here (AC, Prof, the five
+  speeds, hit points, coins, scores, slots).
+
 ## v26.117 - the stat block's size dropdown is usable
 
 On a monster's stat block the Size dropdown in "Size & reach" was 12px wide
