@@ -387,7 +387,7 @@ describe('A layer over the map cannot eat its input', () => {
 
   test('the nav, the scrim and the drawer are all direct children', () => {
     // `> *` only saves them if they are one level down
-    const i = SRC.indexOf('<div className="mobile-shell">');
+    const i = SRC.indexOf('<div className={`mobile-shell ');
     const block = SRC.slice(i, i + 2600);
     for (const cls of ['mobile-scrim', 'mobile-drawer', 'mobile-nav']) {
       assert.ok(block.includes(cls), `${cls} is not inside the shell`);

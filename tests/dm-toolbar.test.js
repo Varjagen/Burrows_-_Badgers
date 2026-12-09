@@ -27,7 +27,7 @@ const CSS = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 // The parse is asserted first: an empty match would make every check below
 // pass vacuously.
 const BAR = (() => {
-  const i = SRC.indexOf('<span className="mode-badge dm">');
+  const i = SRC.indexOf('<span className="mode-badge dm"');
   const j = SRC.indexOf('<div className={`main ', i);
   return SRC.slice(i, j);
 })();
@@ -272,7 +272,7 @@ describe('No escape sequence reaches the user', () => {
   });
 
   test('the connection readout separator is a real character', () => {
-    const m = BAR.match(/}}>([^<]*)\{peerCount\}/);
+    const m = BAR.match(/conn-sep">([^<]*)<\/span>\{peerCount\}/);
     assert.ok(m);
     assert.equal(/\\u/.test(m[1]), false, 'the online readout shows a literal escape');
   });
@@ -290,7 +290,7 @@ describe('No escape sequence reaches the user', () => {
 // ============================================================================
 describe('The cog and the time of day sit on the bar', () => {
   test('Settings has its own button, not only a menu entry', () => {
-    assert.match(BAR, /className="btn ghost topbar-cog"/);
+    assert.match(BAR, /className="btn ghost topbar-cog( topbar-wide-only)?"/);
     assert.match(BAR, /onClick=\{onOpenSettings\}/);
   });
 
@@ -311,7 +311,7 @@ describe('The cog and the time of day sit on the bar', () => {
 
   test('it sits beside the map name', () => {
     const map = BAR.indexOf('className="topbar-map mono"');
-    const tod = BAR.indexOf('className="topbar-tod"');
+    const tod = BAR.indexOf('className="topbar-tod');
     assert.ok(map > 0 && tod > map, 'the indicator is not next to the map');
   });
 
