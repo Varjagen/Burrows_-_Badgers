@@ -38,6 +38,31 @@ rulesets.js. 2014 tables are unchanged. Detail in CONTRACT 11nh.
   Assertions in `rulesets` and `ruleset-switch` that named the R3 pending
   list now name the R4 one; nothing else edited.
 
+## v26.114 - the phone top bar is one row; drawers open above it
+
+At 390px the GM's top bar wrapped to 112px and the player's to 239px, and
+the roster drawer opened underneath it: the Bestiary and "+ New" buttons sat
+behind the bar and a tap landed on the bar instead. The map's "The World"
+label also drew over the roster's filter chips. Detail in CONTRACT 11nf.
+
+### Fixed
+- **One row on a phone (640px and narrower).** 53px for both roles at 320
+  and 390px. Menus show their icon (each keeps its name for screen readers),
+  the role badge its glyph, the connection its dot (room and players in its
+  tooltip). The GM's clock and cog are already in the Scene and Session
+  menus. (11nf)
+- **The player's buttons fold into a More menu on a phone:** character
+  sheet, familiars, initiative, dice, Ask the GM, Request check, settings,
+  release and leave, through the same handlers. Wider screens are
+  unchanged. (11nf)
+- **An open drawer sits above the top bar and the map overlays** at every
+  phone and tablet width, so Bestiary and "+ New" take their taps and the
+  breadcrumb no longer covers the filter chips. (11nf)
+
+### Not verified
+- Real phones, Safari and Firefox. Checked in headless Chromium at 320, 390
+  and 768px as GM and player.
+
 ## v26.113 - a relay with no account: the built-in free relay
 
 v26.112 left the relay to each table, which meant a relay account; with no

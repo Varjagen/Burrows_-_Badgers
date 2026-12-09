@@ -69392,7 +69392,8 @@ function TopbarMenu({
   items = [],
   active = false,
   badge = null,
-  icon = null
+  icon = null,
+  className = ''
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
@@ -69415,7 +69416,7 @@ function TopbarMenu({
   const popRef = useRef(null);
   useViewportFit(popRef, open); // v26.93 (11mk)
   return /*#__PURE__*/React.createElement("div", {
-    className: "tools-menu-wrap topbar-menu",
+    className: `tools-menu-wrap topbar-menu ${className}`.trim(),
     ref: wrapRef,
     style: {
       position: 'relative'
@@ -69423,12 +69424,15 @@ function TopbarMenu({
   }, /*#__PURE__*/React.createElement("button", {
     className: `btn ${open || active ? 'active' : ''}`,
     title: title,
+    "aria-label": label,
     "aria-haspopup": "menu",
     "aria-expanded": open,
     onClick: () => setOpen(o => !o)
   }, icon ? /*#__PURE__*/React.createElement(Icon, {
     name: icon
-  }) : null, label, badge ? /*#__PURE__*/React.createElement("span", {
+  }) : null, /*#__PURE__*/React.createElement("span", {
+    className: "topbar-menu-label"
+  }, label), badge ? /*#__PURE__*/React.createElement("span", {
     className: "topbar-menu-badge"
   }, badge) : null), open && /*#__PURE__*/React.createElement("div", {
     className: "tools-menu-pop",
@@ -69539,8 +69543,11 @@ function ToolsMenu({
   }, /*#__PURE__*/React.createElement("button", {
     className: `btn ${open || isActive ? 'active' : ''}`,
     onClick: () => setOpen(!open),
-    title: "Tools - measure, draw, shapes, dice, sounds"
-  }, "🧰 Tools", activeLabel ? /*#__PURE__*/React.createElement("span", {
+    title: "Tools - measure, draw, shapes, dice, sounds",
+    "aria-label": `Tools${activeLabel ? `: ${activeLabel}` : ''}`
+  }, "🧰", /*#__PURE__*/React.createElement("span", {
+    className: "topbar-menu-label"
+  }, " Tools"), activeLabel ? /*#__PURE__*/React.createElement("span", {
     className: "tools-active-suffix"
   }, " ", activeLabel) : ''), open && /*#__PURE__*/React.createElement("div", {
     className: "tools-menu-pop",
@@ -75073,8 +75080,11 @@ function DMInterface({
   }, /*#__PURE__*/React.createElement("div", {
     className: "topbar"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "mode-badge dm"
-  }, "⚔ Dungeon Master"), /*#__PURE__*/React.createElement("span", {
+    className: "mode-badge dm",
+    title: "Dungeon Master"
+  }, "⚔", /*#__PURE__*/React.createElement("span", {
+    className: "mode-badge-text"
+  }, " Dungeon Master")), /*#__PURE__*/React.createElement("span", {
     className: "topbar-title"
   }, APP_NAME, " ", /*#__PURE__*/React.createElement("span", {
     className: "app-version mono",
@@ -75252,7 +75262,7 @@ function DMInterface({
     className: "topbar-map mono",
     title: "The map the players are on"
   }, activeMapName), /*#__PURE__*/React.createElement("button", {
-    className: "topbar-tod",
+    className: "topbar-tod topbar-wide-only",
     title: `Time of day: ${timeOfDayLabel(state.timeOfDay)} - open the World panel`,
     "aria-label": `Time of day: ${timeOfDayLabel(state.timeOfDay)} - open the World panel`,
     onClick: () => setShowWorld(v => !v)
@@ -75262,17 +75272,23 @@ function DMInterface({
   }), /*#__PURE__*/React.createElement("span", {
     className: "topbar-tod-label"
   }, timeOfDayName(state.timeOfDay))), roomCode && /*#__PURE__*/React.createElement("div", {
-    className: "conn-status"
+    className: "conn-status",
+    title: `Room ${roomCode}, ${peerCount} ${peerCount === 1 ? 'player' : 'players'}`
   }, /*#__PURE__*/React.createElement("div", {
     className: `conn-dot ${syncStatusClass(syncStatus)}`
   }), /*#__PURE__*/React.createElement("span", {
-    className: "mono"
+    className: "mono conn-room"
   }, roomCode), /*#__PURE__*/React.createElement("span", {
+    className: "conn-who",
     style: {
       color: 'var(--ink-dim)'
     }
-  }, "· ", peerCount, " ", peerCount === 1 ? 'player' : 'players')), /*#__PURE__*/React.createElement("button", {
-    className: "btn ghost topbar-cog",
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "conn-sep"
+  }, "· "), peerCount, /*#__PURE__*/React.createElement("span", {
+    className: "conn-word"
+  }, " ", peerCount === 1 ? 'player' : 'players'))), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost topbar-cog topbar-wide-only",
     title: "Settings",
     "aria-label": "Settings",
     onClick: onOpenSettings
@@ -80370,7 +80386,7 @@ function MobileBottomNav({
     tools: toolsNode
   }[model.activeId] || null;
   return /*#__PURE__*/React.createElement("div", {
-    className: "mobile-shell"
+    className: `mobile-shell ${model.drawerOpen ? 'drawer-open' : ''}`
   }, children ? /*#__PURE__*/React.createElement("div", {
     className: "mobile-map",
     "aria-hidden": model.drawerOpen
@@ -81741,8 +81757,11 @@ function PlayerInterface({
     }, /*#__PURE__*/React.createElement("div", {
       className: "topbar"
     }, /*#__PURE__*/React.createElement("span", {
-      className: "mode-badge player"
-    }, "⌂ Player"), /*#__PURE__*/React.createElement("span", {
+      className: "mode-badge player",
+      title: "Player"
+    }, "⌂", /*#__PURE__*/React.createElement("span", {
+      className: "mode-badge-text"
+    }, " Player")), /*#__PURE__*/React.createElement("span", {
       className: "topbar-title"
     }, APP_NAME, " ", /*#__PURE__*/React.createElement("span", {
       className: "app-version mono",
@@ -81797,8 +81816,11 @@ function PlayerInterface({
   }), /*#__PURE__*/React.createElement("div", {
     className: "topbar"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "mode-badge player"
-  }, "⌂ Player"), /*#__PURE__*/React.createElement("span", {
+    className: "mode-badge player",
+    title: "Player"
+  }, "⌂", /*#__PURE__*/React.createElement("span", {
+    className: "mode-badge-text"
+  }, " Player")), /*#__PURE__*/React.createElement("span", {
     className: "topbar-title"
   }, APP_NAME, " ", /*#__PURE__*/React.createElement("span", {
     className: "app-version mono",
@@ -81822,7 +81844,7 @@ function PlayerInterface({
   }, claimedEntity.name), /*#__PURE__*/React.createElement("span", {
     className: "mono u-note"
   }, state.obfuscateHp && claimedEntity.hpView !== 'exact' ? hpLabel(claimedEntity.hp.max > 0 ? claimedEntity.hp.current / claimedEntity.hp.max * 100 : 0).text + ' HP' : `${claimedEntity.hp.current}/${claimedEntity.hp.max} HP`), /*#__PURE__*/React.createElement("div", {
-    className: "hud-sheet-tabs",
+    className: "hud-sheet-tabs topbar-wide-only",
     title: "Open your character sheet"
   }, (claimedEntity.type === 'PC' ? [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['spells', '✦', 'Spells'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']] : [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']]).map(([key, icon, label]) => /*#__PURE__*/React.createElement("button", {
     key: key,
@@ -81836,11 +81858,11 @@ function PlayerInterface({
   }, /*#__PURE__*/React.createElement("span", {
     className: "hud-sheet-icon"
   }, icon), " ", label))), (availableFamiliars.length > 0 || (myClaim.familiars || []).length > 0) && /*#__PURE__*/React.createElement("button", {
-    className: "btn sm",
+    className: "btn sm topbar-wide-only",
     onClick: () => setShowClaim(true),
     title: "Claim or release a familiar"
   }, "✦ Familiar", (myClaim.familiars || []).length > 0 ? `s (${myClaim.familiars.length})` : ''), /*#__PURE__*/React.createElement("button", {
-    className: "btn sm ghost",
+    className: "btn sm ghost topbar-wide-only",
     onClick: unclaimPC
   }, "Release")) : myClaim.spectator ? /*#__PURE__*/React.createElement("div", {
     className: "u-row"
@@ -81856,15 +81878,68 @@ function PlayerInterface({
     onClick: () => setShowClaim(true)
   }, "⚐ Claim Character"), newCharControl), /*#__PURE__*/React.createElement("div", {
     className: "topbar-divider"
+  }), /*#__PURE__*/React.createElement(TopbarMenu, {
+    icon: "menu",
+    label: "More",
+    title: "Your sheet, initiative, dice, requests and leaving",
+    className: "topbar-phone-only",
+    items: [claimedEntity && {
+      key: 'sheet',
+      label: '◆ My character sheet',
+      onSelect: () => {
+        setSheetTab('core');
+        setShowSheet(true);
+      }
+    }, claimedEntity && (availableFamiliars.length > 0 || (myClaim.familiars || []).length > 0) && {
+      key: 'familiar',
+      label: '✦ Familiars…',
+      onSelect: () => setShowClaim(true)
+    }, {
+      key: 'init',
+      label: '⚔ Initiative',
+      active: showInit,
+      onSelect: () => setShowInit(!showInit)
+    }, {
+      key: 'dice',
+      label: '🎲 Dice',
+      active: showDice,
+      onSelect: () => setShowDice(!showDice)
+    }, claimedEntity && {
+      key: 'ask',
+      label: `\u2696 Ask the GM${myLiveRequests ? ` (${myLiveRequests})` : ''}`,
+      onSelect: () => uiDispatch({
+        type: 'UI_OPEN_MODAL',
+        id: 'request'
+      })
+    }, claimedEntity && {
+      key: 'check',
+      label: '🎲 Request check',
+      onSelect: () => setShowRequestCheck(true)
+    }, {
+      separator: true
+    }, {
+      key: 'settings',
+      label: 'Settings…',
+      icon: 'cog',
+      onSelect: onOpenSettings
+    }, claimedEntity && {
+      key: 'release',
+      label: 'Release character',
+      onSelect: unclaimPC
+    }, {
+      key: 'leave',
+      label: '⎋ Leave',
+      onSelect: onLogout
+    }]
   }), /*#__PURE__*/React.createElement("button", {
-    className: `btn ${showInit ? 'active' : ''}`,
+    className: `btn topbar-wide-only ${showInit ? 'active' : ''}`,
     onClick: () => setShowInit(!showInit)
   }, "⚔ Initiative"), /*#__PURE__*/React.createElement("button", {
-    className: `btn ${showDice ? 'active' : ''}`,
+    className: `btn topbar-wide-only ${showDice ? 'active' : ''}`,
     onClick: () => setShowDice(!showDice),
     title: "Roll d4 to d20 where the table can see"
   }, "🎲 Dice"), claimedEntity && /*#__PURE__*/React.createElement("button", {
-    className: "btn",
+    className: "btn topbar-wide-only",
     onClick: () => uiDispatch({
       type: 'UI_OPEN_MODAL',
       id: 'request'
@@ -81872,7 +81947,7 @@ function PlayerInterface({
     title: "Ask the GM for a ruling, and see your requests",
     "aria-label": `Ask the GM${ui.draftRequest ? ' (a question is drafted)' : ''}${myLiveRequests ? `, ${myLiveRequests} waiting` : ''}`
   }, `\u2696 Ask the GM${myLiveRequests ? ` (${myLiveRequests})` : ''}${ui.draftRequest ? ' \u2022' : ''}`), claimedEntity && /*#__PURE__*/React.createElement("button", {
-    className: "btn",
+    className: "btn topbar-wide-only",
     onClick: () => setShowRequestCheck(true),
     title: "Ask the GM to let you make a check"
   }, "🎲 Request check"), /*#__PURE__*/React.createElement(ToolsMenu, {
@@ -81886,17 +81961,23 @@ function PlayerInterface({
   }), /*#__PURE__*/React.createElement("div", {
     className: "topbar-spacer"
   }), /*#__PURE__*/React.createElement("div", {
-    className: "conn-status"
+    className: "conn-status",
+    title: `Room ${roomCode}, as ${playerName}`
   }, /*#__PURE__*/React.createElement("div", {
     className: `conn-dot ${syncStatusClass(syncStatus)}`
   }), /*#__PURE__*/React.createElement("span", {
-    className: "mono"
+    className: "mono conn-room"
   }, roomCode), /*#__PURE__*/React.createElement("span", {
+    className: "conn-who",
     style: {
       color: 'var(--ink-dim)'
     }
-  }, "· ", playerName)), /*#__PURE__*/React.createElement("button", {
-    className: "btn ghost",
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "conn-sep"
+  }, "· "), /*#__PURE__*/React.createElement("span", {
+    className: "conn-word"
+  }, playerName))), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost topbar-wide-only",
     title: "Settings",
     "aria-label": "Settings",
     onClick: onOpenSettings
@@ -81904,7 +81985,7 @@ function PlayerInterface({
     name: "cog",
     size: 15
   })), /*#__PURE__*/React.createElement("button", {
-    className: "btn ghost",
+    className: "btn ghost topbar-wide-only",
     onClick: onLogout
   }, "⎋ Leave")), /*#__PURE__*/React.createElement("div", {
     className: `main player-view ${pLeftCollapsed ? 'pleft-collapsed' : ''} ${pRightCollapsed ? 'pright-collapsed' : ''}`

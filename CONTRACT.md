@@ -376,6 +376,52 @@ run fails.
 
 ---
 
+## 11nf. The phone top bar is one row; drawers open above it (v26.114)
+
+**What was wrong.** At 390px the GM's top bar wrapped to three rows (112px)
+and the player's to six (239px). `.mobile-shell` is `position: fixed`, which
+makes it a stacking context, so the drawer's `z-index: 200` only ordered it
+inside the shell; the shell itself painted at level 0, under the top bar (a
+flex item, so its `z-index: 100` applies though it is static) and under the
+map's `.canvas-overlay` (`z-index: 20`, which holds the breadcrumb). The
+roster's Bestiary and "+ New" (y 55 to 82) were behind the bar and
+`elementFromPoint` returned a top-bar button; "The World" drew over the
+filter chips.
+
+**What changed.**
+- `MobileShell` adds `drawer-open` while a drawer is open, and
+  `.mobile-shell.drawer-open { z-index: 150 }` lifts the whole shell (scrim,
+  drawer, nav) over the bar and the map overlays. With no drawer open the
+  shell keeps its old order, so nothing in it can cover the bar.
+- At 640px and below (`@media (max-width: 640px)`, one of the six
+  breakpoints) `.topbar` does not wrap. Hidden there: `.topbar-menu-label`
+  (TopbarMenu and ToolsMenu wrap their label in it; both buttons carry
+  `aria-label`), `.mode-badge-text`, `.conn-room`, `.conn-word`,
+  `.conn-sep`, the dividers, the spacer and anything marked
+  `.topbar-wide-only`. Buttons there are at least 36px. `TopbarMenu` takes a
+  `className` for its wrapper.
+- GM, wide-only: the time-of-day button (World is in Scene) and the cog
+  (Settings is in Session).
+- Player, wide-only: the sheet shortcuts, Familiars, Release, Initiative,
+  Dice, Ask the GM, Request check, the cog and Leave. A phone-only
+  `TopbarMenu` labelled More (`.topbar-phone-only`) holds each of them,
+  calling the same handlers; nothing new is sent to the host.
+- `.conn-status` has a `title` with the room and the players (GM) or the
+  player's name.
+
+**Tests.** `tests/phone-topbar.test.js` (16): the bar does not wrap at 640px;
+the labels give way and every menu keeps its name; 36px targets; each folded
+player action is in More; the shell is marked while a drawer is open and its
+z-index beats the bar's and the overlays'. All 16 fail on v26.113. Four
+existing tests located the bar by the badge's or the shell's exact opening
+tag, and two matched the cog's and the clock's exact class; they now match
+the new markup.
+
+**Checked in the browser** (headless Chromium, two contexts, local PeerJS):
+at 320 and 390px the bar is 53px for GM and player; with the roster open
+Bestiary and "+ New" receive the tap. 768px still wraps to two rows (79px);
+the drawer opens above it.
+
 ## 11ne. The built-in relay: no account (v26.113)
 
 **Why.** After 11nd a table with no relay set had none, and the GM's only

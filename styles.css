@@ -817,6 +817,24 @@
   .hud-sheet-icon { color: var(--gold); font-size: var(--fs-xs); }
   .topbar-title { font-family: 'Cinzel', serif; font-size: var(--fs-base); color: var(--gold); letter-spacing: 0.1em; margin-right: 12px; }
   .topbar-spacer { flex: 1; }
+  /* v26.114: a phone gets ONE row. The 390px bar was 112px (GM) and 239px
+     (player) and wrapped over the roster's buttons. Menus show their icon,
+     the badge its glyph, the connection its dot; the player's row of buttons
+     folds into a More menu, and the GM's clock and cog are already in the
+     Scene and Session menus. (CONTRACT 11nf) */
+  .topbar .topbar-phone-only { display: none; }
+  @media (max-width: 640px) {
+    .topbar { flex-wrap: nowrap; gap: 4px; padding: 6px 8px; min-height: 48px; }
+    .topbar > * { flex-shrink: 0; }
+    .topbar .topbar-wide-only, .topbar .topbar-divider, .topbar .topbar-spacer,
+    .topbar .topbar-menu-label, .topbar .mode-badge-text,
+    .topbar .conn-room, .topbar .conn-word, .topbar .conn-sep { display: none; }
+    .topbar .topbar-phone-only { display: block; margin-left: auto; }
+    .topbar .u-row { flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+    .topbar .btn { min-height: 36px; min-width: 36px; padding: 6px 9px; justify-content: center; }
+    .topbar .mode-badge { padding: 6px 9px; }
+    .topbar .conn-status { padding: 4px 8px; gap: 4px; }
+  }
 
   /* Main layout */
   .main {
@@ -7090,6 +7108,12 @@
      the scrim, the drawer - opts back in. */
   .mobile-shell { display: block; position: fixed; inset: 0; pointer-events: none; }
   .mobile-shell > * { pointer-events: auto; }
+  /* v26.114: `position: fixed` makes the shell a stacking context, so the
+     drawer's z-index stayed inside it: the top bar (a flex item with z-index
+     100) and the map overlays (z-index 20, the breadcrumb) drew OVER an open
+     drawer and took its taps. While a drawer is open the shell itself sits
+     above them; the scrim then dims the top bar too. (CONTRACT 11nf) */
+  .mobile-shell.drawer-open { z-index: 150; }
   /* v15.8: a panel rendered inside a drawer is a section, not a float. */
   .float-panel.in-drawer {
     position: static; width: auto; max-width: none; max-height: none;

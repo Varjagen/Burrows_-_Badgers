@@ -287,11 +287,14 @@ Each has a manual path a GM can use today.
 
 ## Interface
 
-6. **The topbar wraps to several rows on a phone.** At 375px the player's
-   topbar takes about a third of the screen, and the GM's about a quarter.
-   Every control still fits on screen (no horizontal overflow in any of 144
-   views checked), but the map gets less room. A collapsed "more" menu below
-   640px is the likely fix.
+6. **The top bar still wraps between 641 and 768px.** At 640px and below it
+   is one 53px row since v26.114 (CONTRACT 11nf). On a small tablet it takes
+   two rows (79px at 768px); open drawers sit above it at every width.
+6a. **The roster calls an Object (and a Label or Neutral Beast) "NPC".**
+   `rosterTypeLabel` returns `e.role || 'NPC'` for every type it does not
+   name, so an iron chest lists as "NPC 10/10 AC 10", and a Label shows hit
+   points and AC it does not have. Found in the sheet review (v26.114); to be
+   fixed with the monster and object sheet layouts.
 7. **Spacing tokens are adopted for new rules only.** Most padding and margin
    values in `styles.css` are still literal pixels. Radii and type are fully
    converted.
