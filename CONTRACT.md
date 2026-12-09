@@ -308,6 +308,62 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nj. Inspiration and one spell slot per turn (v26.118)
+
+Ruleset PR R5. `RULESET_2024.modules.inspiration` and `.slotPerTurn` are its
+own, each checked against SRD 5.2.1 with the section named in rulesets.js;
+`pending` is now grapple, hiding and weapon mastery.
+
+**The field.** `entity.inspiration` is `true` or absent: one instance, never
+more (both SRDs). It is player-visible (a sheet value, like a condition) and
+DM-written: `DM_FIELDS` has it, so a player's sheet patch is refused. The GM
+sets it with `ENTITY_SET_INSPIRATION { id, on }` from the sheet's
+`InspirationToggle`; awarding it twice returns the same state.
+
+**2014 (`use: 'advantage'`, SRD 5.1, Character Details, "Inspiration").**
+`inspirationModifierFor(state, ctx)` makes it an opt-in roll modifier with
+the id `inspiration:<entityId>` (effect `adv`, kinds attack, save, check),
+added by `collectRollModifiers`, so every path that honours an accepted
+modifier honours it: the roll surface (offered beside Guidance; the host's
+`ROLL_MODIFIERS_SPEND` accepts the roller's own `inspiration:` id while they
+hold it), the attack (`attackPreview` and the `attack` intent take
+`useInspiration`, the flow's preview has the toggle, `acceptedModifiers`
+carries it to `prepareWeaponAttack`), and the attack card's save (the
+roller's toggle sends `inspiration: true`; `cinematicSaveResult` accepts it).
+`consumeRollModifiers` clears the flag for a spent `inspiration:` id.
+
+**2024 (`use: 'reroll'`, SRD 5.2.1, Rules Glossary, "Heroic Inspiration";
+Playing the Game, "Interactions with Rerolls").** Spent after a die is
+rolled. `rerollD20Pair(advMode, a, b, rng)` rerolls the lower of two d20s
+(with advantage the higher is kept, with disadvantage rerolling the higher
+can only lower it) or the single die. On the attack card three
+`ATTACK_FEATURES` (`spec.inspiration`): `heroicAttack` (attacker, a miss: the
+to-hit re-resolved, a natural 20 doubles the dice), `heroicSave` (target, a
+failed save: the total keeps every bonus), `heroicDamage` (attacker, a hit:
+`lowestDamageDie`). The player's own `attack_feature` message reaches them
+through `hostAttackFeatureActionFor`. On the roll surface the last roll gets
+a reroll button (`rerollRollResult`, made in the player's browser where the
+roll was; the host's `inspiration_reroll` -> `INSPIRATION_REROLL_SPEND`
+clears the flag, only at 2024 and only if held). Initiative is not offered.
+
+**One spell slot per turn (SRD 5.2.1, Spells, Casting Spells, Casting Time,
+"One Spell with a Spell Slot per Turn").** `modules.slotPerTurn`:
+`bonusActionRule` (2014 true, 2024 false) gates `bonusActionSpellRule` in
+`canCastByTime`, the cast review's bonus-action warning and the spell
+editor's hint; `oneSlotPerTurn` (2024) turns on `oneSlotPerTurnRefusal`,
+asked by `prepareSpellCast` after the slot source is known (standard and
+Pact Magic slots count; a cantrip, a ritual and a feature's use do not; the
+GM override skips it) and by `castReview` (blocking warning, or an advisory
+"This spends your one spell slot for this turn" in combat).
+`commitSpellCast` records `entity.slotSpellTurn = currentTurnKey(state)`
+for a slot spent at a 2024 table, so the limit holds on any turn, a reaction
+on another creature's turn included, and lapses when the turn moves. Out of
+combat there is no turn and no limit. 2014 records nothing new.
+
+**Tests.** `inspiration-slot-per-turn` (20). 20 mutations each fail it.
+`rulesets` and `ruleset-switch` name the new pending list and the two
+procedures that now change at the switch.
+
 ## 11nh. The 2024 core procedures (v26.116)
 
 Ruleset PR R4. Five modules of `RULESET_2024` are now its own, each checked

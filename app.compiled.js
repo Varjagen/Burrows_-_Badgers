@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.116";
+const APP_VERSION = "26.118";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -11927,6 +11927,8 @@ const DM_FIELDS = new Set([
 // beside it. `faction` and `role` were COSMETIC, so a player could rename
 // their own side. (CONTRACT 11mo)
 'faction', 'role', 'passiveHiding', 'nimbleEscape', 'rollsInitiative', 'abilities', 'sickness', 'type',
+// v26.118: the GM awards Inspiration; a player spends it through a roll (11nj)
+'inspiration',
 // v26.108: the ruleset a character is built under is the GM's (CONTRACT 11mz)
 'ruleset',
 // v26.109: the edition a homebrew stat block is written for, and the copies
@@ -13674,6 +13676,10 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
           twoHanded: intent.options?.twoHanded === true,
           thrown: intent.options?.thrown === true
         };
+        // v26.118: 2014 Inspiration, spent for advantage on this attack (11nj)
+        const insp = intent.options?.useInspiration === true ? {
+          acceptedModifiers: [inspirationModifierId(intent.actorId)]
+        } : {};
         const check = prepareWeaponAttack(state, {
           attackerId: intent.actorId,
           targetId,
@@ -13681,7 +13687,8 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
           bonusAttack,
           ...grip,
           actorPeerId: intent.userId,
-          isDM: !!ctx.isDM
+          isDM: !!ctx.isDM,
+          ...insp
         });
         if (!check.ok) {
           return {
@@ -13730,7 +13737,8 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
               bonusAttack,
               ...grip,
               actorPeerId: intent.userId,
-              isDM: !!ctx.isDM
+              isDM: !!ctx.isDM,
+              ...insp
             }
           }]
         };
@@ -18262,7 +18270,8 @@ function attackPreview(state, {
   bonusAttack = null,
   isDM = false,
   actorPeerId = null,
-  grip = null
+  grip = null,
+  useInspiration = false
 } = {}) {
   // v26.22: a bonus-action attack previews as one (11jq)
   const bonusMode = bonusAttack || (offhandIn ? 'offhand' : null);
@@ -18281,7 +18290,11 @@ function attackPreview(state, {
     ...g,
     bonusAttack: bonusMode,
     isDM,
-    actorPeerId
+    actorPeerId,
+    // v26.118: 2014 Inspiration, spent for advantage on this attack (11nj)
+    ...(useInspiration ? {
+      acceptedModifiers: [inspirationModifierId(attackerId)]
+    } : {})
   });
   if (!res.ok) return {
     ok: false,
@@ -19145,10 +19158,16 @@ function castReview(state, {
   }
   // the bonus-action rule: a leveled spell as a bonus action limits the rest of
   // your turn to a cantrip
-  if (scaled.castingTime?.type === 'bonus' && level > 0) {
+  // v26.118: the 2014 rule only; the 2024 rules have one slot per turn (11nj)
+  const slotRule = activeRules().modules.slotPerTurn;
+  if (slotRule.bonusActionRule !== false && scaled.castingTime?.type === 'bonus' && level > 0) {
     // advisory, not a refusal: it narrows the rest of the turn rather than
     // stopping this cast
     warn('bonusAction', 'A leveled spell as a bonus action limits your action to a cantrip this turn.');
+  }
+  if (slotRule.oneSlotPerTurn && level > 0 && mode !== 'ritual' && !spell.featureUse) {
+    const once = oneSlotPerTurnRefusal(state, caster, slotSourceId === 'pact' ? 'pact' : 'standard');
+    if (once) warn('slotPerTurn', once.explanation, once.reason, true);else if (combatActive(state)) warn('slotPerTurn', 'This spends your one spell slot for this turn.');
   }
   // v25.7: the CASTING TIME, asked of the shared check. This hand-rolled one
   // clause of `bonusActionSpellRule` and nothing else, so the review approved a
@@ -22418,8 +22437,44 @@ const ATTACK_FEATURES = {
     side: 'attacker',
     label: 'Repelling Blast',
     invocation: 'Repelling Blast'
+  },
+  // v26.118: Heroic Inspiration (2024 rules) rerolls a die just rolled: the
+  // attacker's to-hit d20 or a damage die, the target's save d20 (11nj)
+  heroicAttack: {
+    side: 'attacker',
+    label: 'Heroic Inspiration',
+    inspiration: true
+  },
+  heroicDamage: {
+    side: 'attacker',
+    label: 'Heroic Inspiration',
+    inspiration: true
+  },
+  heroicSave: {
+    side: 'target',
+    label: 'Heroic Inspiration',
+    inspiration: true
   }
 };
+// v26.118: the lowest damage die rolled for this attack, as an `empowerComponents`
+// pick, or null when no component has dice (11nj)
+function lowestDamageDie(components) {
+  let best = null;
+  (components || []).forEach((comp, c) => (comp?.dice || []).forEach((die, d) => {
+    const sides = Number(die?.sides) || 0;
+    if (!(sides > 0)) return;
+    const gap = sides - Number(die.result);
+    if (!best || gap > best.gap) best = {
+      c,
+      d,
+      gap
+    };
+  }));
+  return best ? {
+    c: best.c,
+    d: best.d
+  } : null;
+}
 // v26.59: which damage dice Empowered Spell rerolls: the lowest, up to the
 // Charisma modifier (minimum one), and only dice under the die's average -
 // rerolling an average or better die can only be expected to lose. Returns
@@ -22505,7 +22560,30 @@ function attackFeatureCheck(state, atk, key, {
   const attacker = state?.entities?.[atk.attackerId];
   const target = state?.entities?.[atk.targetId];
   const user = spec.side === 'attacker' ? attacker : spec.side === 'ally' ? state?.entities?.[userId] : target;
-  if (!user || !(spec.invocation ? invocationsKnownBy(user).has(spec.invocation) : spec.metamagic ? metamagicKnownBy(user).has(spec.metamagic) : spec.resource ? featureResource(user, spec.resource) : hasPaladinFeature(user, spec.feature))) return no(`no ${spec.label}`);
+  if (!user || !(spec.inspiration ? hasInspiration(user) && inspirationUse() === 'reroll' : spec.invocation ? invocationsKnownBy(user).has(spec.invocation) : spec.metamagic ? metamagicKnownBy(user).has(spec.metamagic) : spec.resource ? featureResource(user, spec.resource) : hasPaladinFeature(user, spec.feature))) return no(`no ${spec.label}`);
+  if (key === 'heroicAttack') {
+    if (atk.d20a == null) return no('only an attack roll');
+    if (atk.hit) return no('the attack already hits');
+    return {
+      ok: true
+    };
+  }
+  if (key === 'heroicSave') {
+    const sr = atk.saveResult;
+    if (!sr || sr.success) return no('only on a failed save');
+    if (sr.auto === 'fail' || sr.legendaryResistance) return no('not an automatic failure');
+    if (sr.roll == null) return no('no die to reroll');
+    return {
+      ok: true
+    };
+  }
+  if (key === 'heroicDamage') {
+    if (!atk.hit) return no('only on a hit');
+    if (!lowestDamageDie(atk.components)) return no('no damage die to reroll');
+    return {
+      ok: true
+    };
+  }
   if (key === 'indomitable') {
     const sr = atk.saveResult;
     if (!sr || sr.success) return no('only on a failed save');
@@ -22666,6 +22744,96 @@ function useAttackFeature(state, {
     chat: [...(state.chat || []), log(`${user?.name || 'They'} cannot use ${spec?.label || feature}: ${chk.reason}.`)]
   };
   let out = state;
+  // v26.118: Heroic Inspiration - spent, and the die rerolled; the new roll
+  // stands (SRD 5.2.1, Rules Glossary, "Heroic Inspiration") (11nj)
+  if (spec.inspiration) {
+    out = setInspiration(out, userId, false);
+    if (feature === 'heroicAttack') {
+      const r = rerollD20Pair(atk.advMode || 'normal', atk.d20a, atk.d20b, rng);
+      const toHit = Number(atk.toHit) || 0;
+      const eff = r.effective;
+      const hit = atk.targetAc != null ? resolveHit(eff === 20, eff === 1, eff + toHit, atk.targetAc) : atk.hit;
+      const crit = hit && eff === 20;
+      const components = crit && !atk.crit ? critComponents(atk.components) : atk.components;
+      return {
+        ...out,
+        activeAttack: {
+          ...atk,
+          d20a: r.d20a,
+          d20b: r.d20b,
+          toHitRoll: eff,
+          toHitTotal: eff + toHit,
+          hit,
+          crit: crit || !!atk.crit,
+          components,
+          heroic: {
+            from: r.from,
+            to: r.to
+          }
+        },
+        chat: [...(out.chat || []), log(`${user.name} spends Heroic Inspiration and rerolls the d20: ${r.from} becomes ${r.to}, ${eff + toHit} vs AC ${atk.targetAc ?? '?'} - ${hit ? crit ? 'a critical hit' : 'it hits' : 'it still misses'}.`)]
+      };
+    }
+    if (feature === 'heroicSave') {
+      const sr = atk.saveResult;
+      const r = rerollD20Pair(sr.advMode || 'normal', sr.d20a ?? sr.roll, sr.d20b, rng);
+      const total = (Number(sr.total) || 0) - (Number(sr.roll) || 0) + r.effective;
+      const dc = Number(sr.dc ?? atk.effect?.save?.dc) || 0;
+      return {
+        ...out,
+        activeAttack: {
+          ...atk,
+          saveResult: {
+            ...sr,
+            d20a: r.d20a,
+            d20b: r.d20b,
+            roll: r.effective,
+            total,
+            success: total >= dc,
+            heroic: {
+              from: r.from,
+              to: r.to,
+              was: sr.total
+            }
+          }
+        },
+        chat: [...(out.chat || []), log(`${user.name} spends Heroic Inspiration and rerolls the save: ${r.from} becomes ${r.to}, ${total} vs DC ${dc} - ${total >= dc ? 'it succeeds' : 'it still fails'}.`)]
+      };
+    }
+    const pick = lowestDamageDie(atk.components);
+    let ch = null;
+    const components = atk.components.map((comp, c) => {
+      if (c !== pick.c) return comp;
+      const dice = comp.dice.map((die, d) => {
+        if (d !== pick.d) return die;
+        const to = 1 + Math.floor(rng() * (Number(die.sides) || 6));
+        ch = {
+          sides: Number(die.sides),
+          from: Number(die.result),
+          to
+        };
+        return {
+          ...die,
+          result: to,
+          heroic: true
+        };
+      });
+      return {
+        ...comp,
+        dice,
+        diceSum: dice.reduce((x, die) => x + (Number(die.result) || 0), 0)
+      };
+    });
+    return {
+      ...out,
+      activeAttack: {
+        ...atk,
+        components,
+        heroicDamage: ch
+      },
+      chat: [...(out.chat || []), log(`${user.name} spends Heroic Inspiration and rerolls a d${ch.sides} of damage: ${ch.from} becomes ${ch.to}.`)]
+    };
+  }
   if (feature === 'indomitable') {
     const sr = atk.saveResult;
     const roll = 1 + Math.floor(rng() * 20);
@@ -23816,6 +23984,117 @@ function hostInspireActionFor(state, peerId, msg) {
     side
   };
 }
+// ---- v26.118: Inspiration (2014) and Heroic Inspiration (2024) (R5, CONTRACT 11nj)
+// One field, `entity.inspiration` (true or absent): you have it or you do not.
+// What spending it does is the table's ruleset (`modules.inspiration.use`):
+//   'advantage' (SRD 5.1): spent BEFORE an attack roll, saving throw or
+//     ability check, for advantage on it. It is an opt-in roll modifier,
+//     offered wherever Guidance is, so every roll path that already honours an
+//     accepted modifier honours it.
+//   'reroll' (SRD 5.2.1): spent AFTER a die is rolled, to reroll it; the new
+//     roll stands. Offered on the attack card (the to-hit d20, the target's
+//     save, a damage die) and on the roll surface's last roll.
+// The GM awards it from the sheet; a player only spends it.
+function inspirationRule() {
+  return activeRules().modules.inspiration;
+}
+function inspirationLabel() {
+  return inspirationRule().label || 'Inspiration';
+}
+function inspirationUse() {
+  return inspirationRule().use || 'advantage';
+}
+function hasInspiration(entity) {
+  return !!entity && entity.inspiration === true;
+}
+const INSPIRATION_MOD_PREFIX = 'inspiration:';
+function inspirationModifierId(entityId) {
+  return INSPIRATION_MOD_PREFIX + entityId;
+}
+function inspirationModifierOwner(id) {
+  return typeof id === 'string' && id.startsWith(INSPIRATION_MOD_PREFIX) ? id.slice(INSPIRATION_MOD_PREFIX.length) : null;
+}
+// The 2014 spend as a roll modifier, or null when it is not on offer.
+function inspirationModifierFor(state, ctx) {
+  if (!ctx || !ctx.actorId || !['attack', 'save', 'check'].includes(ctx.kind)) return null;
+  const e = state?.entities?.[ctx.actorId];
+  if (!hasInspiration(e) || inspirationUse() !== 'advantage') return null;
+  return makeRollModifier({
+    id: inspirationModifierId(e.id),
+    sourceId: e.id,
+    sourceName: inspirationLabel(),
+    targetId: e.id,
+    applies: {
+      kinds: ['attack', 'save', 'check']
+    },
+    effect: {
+      type: 'adv'
+    },
+    consume: 'once',
+    optIn: true,
+    extra: {
+      inspiration: true
+    }
+  });
+}
+// Set or clear it. Gaining it while holding it changes nothing: you never
+// have more than one (both SRDs).
+function setInspiration(state, entityId, on) {
+  const e = state?.entities?.[entityId];
+  if (!e || hasInspiration(e) === !!on) return state;
+  const next = {
+    ...e
+  };
+  if (on) next.inspiration = true;else delete next.inspiration;
+  return {
+    ...state,
+    entities: {
+      ...state.entities,
+      [entityId]: next
+    }
+  };
+}
+// 2024: reroll one d20 of a pair. The LOWER one: with advantage the higher is
+// kept anyway, and with disadvantage rerolling the higher can only make it
+// worse, so the lower is always the better choice. A single die is that die.
+function rerollD20Pair(advMode, a, b, rng = Math.random) {
+  const mode = advMode === 'adv' ? 'advantage' : advMode === 'disadv' ? 'disadvantage' : advMode;
+  const two = (mode === 'advantage' || mode === 'disadvantage') && b != null;
+  const to = 1 + Math.floor(rng() * 20);
+  const which = !two ? 'a' : Number(a) <= Number(b) ? 'a' : 'b';
+  const from = which === 'a' ? Number(a) : Number(b);
+  const na = which === 'a' ? to : Number(a);
+  const nb = two ? which === 'b' ? to : Number(b) : b == null ? null : na;
+  return {
+    d20a: na,
+    d20b: nb,
+    which,
+    from,
+    to,
+    effective: effectiveD20(two ? mode : 'normal', na, nb ?? na)
+  };
+}
+// 2024 on the roll surface: the same roll with its lower d20 rerolled. Every
+// bonus the first roll had is kept; only the die changes.
+function rerollRollResult(res, rng = Math.random) {
+  if (!res || res.nat == null) return null;
+  const a = res.d20a ?? res.nat;
+  const r = rerollD20Pair(res.advMode, a, res.d20b ?? null, rng);
+  const total = (Number(res.total) || 0) - Number(res.nat) + r.effective;
+  return {
+    ...res,
+    d20a: r.d20a,
+    d20b: r.d20b,
+    nat: r.effective,
+    total,
+    rerolled: {
+      feature: 'Heroic Inspiration',
+      from: r.from,
+      to: r.to,
+      was: res.total
+    }
+  };
+}
 // What the host does with a player's smite message: the reducer action, or
 // null when the attack is not the live one or not the sender's to smite with.
 function hostSmiteActionFor(state, peerId, msg) {
@@ -24645,7 +24924,10 @@ function modifierApplies(mod, ctx) {
 }
 // Gather every applicable modifier for a roll.
 function collectRollModifiers(state, ctx) {
-  return (state?.rollModifiers || []).filter(m => modifierApplies(m, ctx));
+  const out = (state?.rollModifiers || []).filter(m => modifierApplies(m, ctx));
+  // v26.118: 2014 Inspiration, offered like any opt-in modifier (11nj)
+  const insp = inspirationModifierFor(state, ctx);
+  return insp && modifierApplies(insp, ctx) ? [...out, insp] : out;
 }
 // v9.79: OPT-IN modifiers. Guidance is a d4 the player may add to ONE ability
 // check before the spell ends - and choosing WHEN is the whole decision. A
@@ -24759,6 +25041,11 @@ function benefitSuppressed(applied, benefit) {
 function consumeRollModifiers(state, modifierIds, opts = {}) {
   const ids = new Set(modifierIds || []);
   if (!ids.size) return state;
+  // v26.118: a spent Inspiration is the creature's own flag (11nj)
+  for (const id of ids) {
+    const who = inspirationModifierOwner(id);
+    if (who) state = setInspiration(state, who, false);
+  }
   const kept = [];
   for (const m of state.rollModifiers || []) {
     if (!ids.has(m.id)) {
@@ -32511,9 +32798,24 @@ function reducerCore(state, action) {
     // was never spent: one Guidance helped every check after it. The host
     // spends them here, only modifiers on that creature, and only check ones.
     // (CONTRACT 11jd)
+    // v26.118: the GM awards or takes Inspiration (11nj). Never more than one.
+    case 'ENTITY_SET_INSPIRATION':
+      {
+        return setInspiration(state, action.id, !!action.on);
+      }
+    // v26.118: a player rerolled their own roll with Heroic Inspiration (2024
+    // rules) in their browser, where the roll was made; the host spends it.
+    case 'INSPIRATION_REROLL_SPEND':
+      {
+        const e = state.entities?.[action.entityId];
+        if (!hasInspiration(e) || inspirationUse() !== 'reroll') return state;
+        return setInspiration(state, action.entityId, false);
+      }
     case 'ROLL_MODIFIERS_SPEND':
       {
-        const ids = (action.ids || []).filter(id => (state.rollModifiers || []).some(m => m.id === id && m.targetId === action.entityId && m.applies?.kind === 'check' && m.consume));
+        const ids = (action.ids || []).filter(id => (state.rollModifiers || []).some(m => m.id === id && m.targetId === action.entityId && m.applies?.kind === 'check' && m.consume)
+        // v26.118: the roller's own 2014 Inspiration, while they hold it (11nj)
+        || id === inspirationModifierId(action.entityId) && inspirationUse() === 'advantage' && hasInspiration(state.entities?.[action.entityId]));
         if (!ids.length) return state;
         return consumeRollModifiers(state, ids);
       }
@@ -43948,6 +44250,30 @@ function ExhaustionTrack({
     className: "exh-none"
   }, "No exhaustion."));
 }
+// v26.118: Inspiration on the sheet (11nj). The GM awards or takes it; the
+// player sees whether they hold it and where it is spent, which depends on the
+// table's rules.
+function InspirationToggle({
+  entity,
+  onChange = null
+}) {
+  const on = hasInspiration(entity);
+  const label = inspirationLabel();
+  const how = inspirationUse() === 'reroll' ? 'Spend it after a roll to reroll one die: on the attack card, or on your last roll.' : 'Spend it before an attack roll, saving throw or ability check for advantage.';
+  return /*#__PURE__*/React.createElement("div", {
+    className: "insp-toggle"
+  }, onChange ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `btn xs ${on ? 'primary' : ''}`,
+    "aria-pressed": on,
+    title: on ? `Take ${label} away` : `Award ${label}`,
+    onClick: () => onChange(!on)
+  }, on ? `\u2713 Has ${label}` : `Award ${label}`) : /*#__PURE__*/React.createElement("span", {
+    className: "mono"
+  }, on ? `\u2713 Has ${label}` : `No ${label}`), /*#__PURE__*/React.createElement("span", {
+    className: "insp-note"
+  }, on ? how : 'The GM awards it. You never hold more than one.'));
+}
 function ConditionPicker({
   active = [],
   onToggle,
@@ -52344,6 +52670,11 @@ function prepareSpellCast(state, req = {}) {
     }
   }
   step('slot', `${slotSource}@${castLevel}`);
+  // v26.118: one spell slot per turn (2024 rules) (CONTRACT 11nj)
+  if (!req.override) {
+    const once = oneSlotPerTurnRefusal(state, caster, slotSource);
+    if (once) return fail(once.reason, once.explanation);
+  }
 
   // v26.52: Twinned costs the level the spell is actually cast at
   const mmCost = metamagicCost(mmKeys, castLevel);
@@ -53003,6 +53334,11 @@ function commitSpellCast(state, plan) {
     ...caster
   };
 
+  // v26.118: the turn a spell slot was expended on (2024 rules) (11nj)
+  if (plan.spendSlot && slotSourceIsSpellSlot(plan.slotSource) && activeRules().modules.slotPerTurn.oneSlotPerTurn) {
+    const key = currentTurnKey(state);
+    if (key) ent.slotSpellTurn = key;
+  }
   // (13) spend the selected slot / resource
   if (plan.spendSlot) {
     if (plan.slotSource === 'pact') {
@@ -53809,7 +54145,7 @@ function spellCastingTimePatch(spell, type) {
 function castingTimeEditorHint(spell) {
   const type = spellCastingTime(spell).type;
   const level = Number(spell?.level) || 0;
-  if (type === 'bonus' && level > 0) {
+  if (type === 'bonus' && level > 0 && activeRules().modules.slotPerTurn.bonusActionRule !== false) {
     return 'A leveled spell cast as a bonus action limits the rest of that turn to a cantrip.';
   }
   if (type === 'reaction' && !String(spell?.reactionTrigger || '').trim()) {
@@ -53842,6 +54178,29 @@ function isActionCantrip(spell) {
 // after casting a bonus-action spell you may cast no other spell this turn
 // except a cantrip with a casting time of 1 action; and having already cast a
 // spell that is not such a cantrip, you may not then cast a bonus-action spell.
+// ---- v26.118: one spell slot per turn (2024 rules, R5, CONTRACT 11nj) ----------
+// SRD 5.2.1, Spells, "One Spell with a Spell Slot per Turn": on a turn, a
+// creature can expend only one spell slot to cast a spell. It replaces the
+// 2014 bonus-action spell rule (`modules.slotPerTurn`). "A turn" is any turn,
+// the caster's own or another's (a reaction spell), so the record is the turn
+// it happened on, as Sneak Attack's is. Out of combat there are no turns.
+function slotSpentThisTurn(state, entity) {
+  const key = currentTurnKey(state);
+  return !!key && entity?.slotSpellTurn === key;
+}
+// Does this cast expend a spell slot? Standard and Pact Magic slots do; a
+// cantrip, a ritual and a cast paid for by a feature do not.
+function slotSourceIsSpellSlot(slotSource) {
+  return slotSource === 'standard' || slotSource === 'pact';
+}
+function oneSlotPerTurnRefusal(state, caster, slotSource) {
+  if (!activeRules().modules.slotPerTurn.oneSlotPerTurn) return null;
+  if (!slotSourceIsSpellSlot(slotSource) || !slotSpentThisTurn(state, caster)) return null;
+  return {
+    reason: 'one-slot-per-turn',
+    explanation: `${caster?.name || 'This creature'} already expended a spell slot this turn, and only one spell slot can be expended on a turn. A cantrip, a ritual or a cast that uses no slot is still allowed.`
+  };
+}
 function bonusActionSpellRule(caster, spell, opts = {}) {
   // v11.2: the rule is scoped to a TURN - "you may cast no other spell THIS
   // TURN". Outside combat there is no turn, so there is no window for it to
@@ -53954,7 +54313,11 @@ function canCastByTime(caster, spell, opts = {}) {
   // spell rule and the action/bonus slots are all turn-scoped, exactly like the
   // action economy in v11.0.
   const turnScoped = opts.inCombat !== false;
-  const rule = bonusActionSpellRule(caster, spell, {
+  // v26.118: the 2014 bonus-action spell rule, where the table's rules have
+  // it; the 2024 rules have one spell slot per turn instead (11nj)
+  const rule = activeRules().modules.slotPerTurn.bonusActionRule === false ? {
+    ok: true
+  } : bonusActionSpellRule(caster, spell, {
     inCombat: opts.inCombat
   });
   if (!rule.ok) return {
@@ -65791,6 +66154,7 @@ function CharacterSheet({
   onExhaustionChange = null,
   onDeleteEntity = null,
   onDuplicateEntity = null,
+  onInspiration = null,
   onActivateItem = null,
   onAttuneItem = null,
   onLevelUp = null,
@@ -66473,7 +66837,12 @@ function CharacterSheet({
     min: 0,
     max: 600,
     step: 5
-  })))), !isLabel && /*#__PURE__*/React.createElement("div", {
+  })))), entity.type === 'PC' && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block"
+  }, /*#__PURE__*/React.createElement("label", null, inspirationLabel()), /*#__PURE__*/React.createElement(InspirationToggle, {
+    entity: entity,
+    onChange: onInspiration
+  })), !isLabel && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Conditions"), /*#__PURE__*/React.createElement(ConditionPicker, {
     entity: entity,
@@ -67450,6 +67819,11 @@ function DMSheetModal({
     onTabChange: onTabChange,
     onDeleteEntity: isNew ? null : onDeleteEntity,
     onDuplicateEntity: isNew ? null : onDuplicateEntity,
+    onInspiration: isNew ? null : on => dispatch({
+      type: 'ENTITY_SET_INSPIRATION',
+      id: entity.id,
+      on
+    }),
     castState: state,
     onCastRequest: req => prepareSpellCast(state, {
       ...req,
@@ -71904,7 +72278,9 @@ function cinematicSaveResult(state, atk, sent) {
     magical: !!atk.isSpell,
     spellName: atk.isSpell ? atk.attackName || atk.weaponName || null : undefined,
     againstId: atk.attackerId || null,
-    reason: `${String(save.ability).toUpperCase()} save`
+    reason: `${String(save.ability).toUpperCase()} save`,
+    // v26.118: 2014 Inspiration, when the roller spent it (11nj)
+    accepted: sent?.inspiration === true ? [inspirationModifierId(atk.targetId)] : []
   });
   if (r.conditionAutoFail) {
     const why = (r.conditionReasons || []).find(x => /automatic failure/.test(x)) || 'automatic failure';
@@ -72030,7 +72406,8 @@ function AttackCinematic({
   targetEvasion = false,
   smite = null,
   inspire = null,
-  attackFeatures = null
+  attackFeatures = null,
+  inspireBefore = null
 }) {
   const canRoll = canRollSave != null ? canRollSave : isDM;
   const hasToHit = atk.d20a != null;
@@ -72097,7 +72474,9 @@ function AttackCinematic({
   // situational choice here or a rule the host will apply (Magic Resistance,
   // Restrained). Asking for one die when the host then applies advantage would
   // give advantage over a single face, which is no advantage at all.
-  const twoDice = saveAdv !== 'normal' || saveRules && saveRules.advMode !== 'normal';
+  // v26.118: 2014 Inspiration, spent on this save before it is rolled (11nj)
+  const [useInsp, setUseInsp] = useState(false);
+  const twoDice = saveAdv !== 'normal' || saveRules && saveRules.advMode !== 'normal' || useInsp && !!inspireBefore;
   const [nonlethal, setNonlethal] = useState(false); // v8.53: melee "knock out" choice
   const [saveEntry, setSaveEntry] = useState(null); // physical dice: { a:'', b:'' }
   const tmr = useRef([]);
@@ -72144,6 +72523,15 @@ function AttackCinematic({
       startDamage(600);
     }
   }, [rollReady]);
+
+  // v26.118: a die rerolled after the reveal (Heroic Inspiration) shows its
+  // new face (11nj)
+  useEffect(() => {
+    if (!started.current || phase === 'intro' || phase === 'tohit') return;
+    setFaceA(d20a || 20);
+    setFaceB(d20b || 20);
+    // eslint-disable-next-line
+  }, [d20a, d20b]);
   const pi = ACIN_ORDER.indexOf(phase);
   const types = [...new Set(comps.map(c => c.type || 'Untyped'))];
   const eff = atk.effect;
@@ -72196,7 +72584,10 @@ function AttackCinematic({
       mod: r.mod,
       total: r.total,
       success: r.success,
-      audit: r.audit
+      audit: r.audit,
+      ...(useInsp && inspireBefore ? {
+        inspiration: true
+      } : {})
     });
   };
   // v25.9: a creature that fails automatically does not roll. Recording the
@@ -72244,7 +72635,10 @@ function AttackCinematic({
       mod: r.mod,
       total: r.total,
       success: r.success,
-      audit: r.audit
+      audit: r.audit,
+      ...(useInsp && inspireBefore ? {
+        inspiration: true
+      } : {})
     });
     setSaveEntry(null);
   };
@@ -72423,7 +72817,13 @@ function AttackCinematic({
     className: "acin-save-roll-who"
   }, isDM ? 'DM rolls for' : 'Roll for', " ", atk.targetName), saveRules && (saveRules.advMode !== 'normal' || saveRules.itemBonus || saveRules.auraBonus || saveRules.modifiers.length > 0) && /*#__PURE__*/React.createElement("div", {
     className: "acin-await-sub"
-  }, "Rules: ", [saveRules.advMode !== 'normal' ? `${saveRules.advMode} (${saveRules.reasons.filter(x => !/automatic failure/.test(x)).join('; ') || 'an effect'})` : null, saveRules.itemBonus ? `${saveRules.itemBonus > 0 ? '+' : ''}${saveRules.itemBonus} from items` : null, saveRules.auraBonus ? `+${saveRules.auraBonus} from ${saveRules.auraFrom}'s Aura of Protection` : null, saveRules.modifiers.length ? `${saveRules.modifiers.join(', ')} adds its die` : null].filter(Boolean).join(' · ')), /*#__PURE__*/React.createElement("div", {
+  }, "Rules: ", [saveRules.advMode !== 'normal' ? `${saveRules.advMode} (${saveRules.reasons.filter(x => !/automatic failure/.test(x)).join('; ') || 'an effect'})` : null, saveRules.itemBonus ? `${saveRules.itemBonus > 0 ? '+' : ''}${saveRules.itemBonus} from items` : null, saveRules.auraBonus ? `+${saveRules.auraBonus} from ${saveRules.auraFrom}'s Aura of Protection` : null, saveRules.modifiers.length ? `${saveRules.modifiers.join(', ')} adds its die` : null].filter(Boolean).join(' · ')), inspireBefore && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `btn xs ${useInsp ? 'primary' : ''}`,
+    "aria-pressed": useInsp,
+    title: "Spend it for advantage on this save",
+    onClick: () => setUseInsp(v => !v)
+  }, `${useInsp ? '\u2713 ' : ''}Use ${inspireBefore.label} (advantage)`), /*#__PURE__*/React.createElement("div", {
     className: "acin-save-adv"
   }, [['normal', 'Normal'], ['advantage', 'Adv'], ['disadvantage', 'Disadv']].map(([v, l]) => /*#__PURE__*/React.createElement("button", {
     key: v,
@@ -72502,7 +72902,12 @@ function AttackCinematic({
     key: o.userId,
     className: "btn",
     onClick: () => attackFeatures.onUse('warGodsBlessing', o.userId)
-  }, `${o.label}: +10, reaction`))), pi >= 2 && hasToHit && !hit && inspire?.attack && /*#__PURE__*/React.createElement("div", {
+  }, `${o.label}: +10, reaction`))), pi >= 2 && hasToHit && !hit && attackFeatures?.list?.some(o => o.key === 'heroicAttack') && /*#__PURE__*/React.createElement("div", {
+    className: "acin-smite"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => attackFeatures.onUse('heroicAttack')
+  }, 'Heroic Inspiration (reroll the d20)')), pi >= 2 && hasToHit && !hit && inspire?.attack && /*#__PURE__*/React.createElement("div", {
     className: "acin-smite"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn",
@@ -72511,11 +72916,11 @@ function AttackCinematic({
     className: "acin-smite",
     role: "group",
     "aria-label": "Features"
-  }, attackFeatures.list.filter(o => o.key !== 'warGodsBlessing' && o.key !== 'guidedStrike').map(o => /*#__PURE__*/React.createElement("button", {
+  }, attackFeatures.list.filter(o => o.key !== 'warGodsBlessing' && o.key !== 'guidedStrike' && o.key !== 'heroicAttack').map(o => /*#__PURE__*/React.createElement("button", {
     key: o.key,
     className: "btn",
     onClick: () => attackFeatures.onUse(o.key)
-  }, o.key === 'stunningStrike' ? `Stunning Strike (1 ki, DC ${o.dc})` : o.key === 'indomitable' ? 'Indomitable (reroll the save)' : o.key === 'uncannyDodge' ? 'Uncanny Dodge (reaction: halve the damage)' : o.key === 'deflectThrow' ? 'Throw it back (1 ki)' : o.key === 'empoweredSpell' ? `Empowered Spell (1 sorcery point, reroll up to ${o.count})` : o.key === 'repellingBlast' ? 'Repelling Blast (push 10 ft)' : 'Deflect Missiles (reaction)'))), atk.stunningStrike && /*#__PURE__*/React.createElement("div", {
+  }, o.key === 'stunningStrike' ? `Stunning Strike (1 ki, DC ${o.dc})` : o.key === 'indomitable' ? 'Indomitable (reroll the save)' : o.key === 'uncannyDodge' ? 'Uncanny Dodge (reaction: halve the damage)' : o.key === 'deflectThrow' ? 'Throw it back (1 ki)' : o.key === 'empoweredSpell' ? `Empowered Spell (1 sorcery point, reroll up to ${o.count})` : o.key === 'repellingBlast' ? 'Repelling Blast (push 10 ft)' : o.key === 'heroicSave' ? 'Heroic Inspiration (reroll the save)' : o.key === 'heroicDamage' ? 'Heroic Inspiration (reroll the lowest damage die)' : 'Deflect Missiles (reaction)'))), atk.stunningStrike && /*#__PURE__*/React.createElement("div", {
     className: "acin-await-sub"
   }, `Stunning Strike: CON ${atk.stunningStrike.total} vs DC ${atk.stunningStrike.dc} - ${atk.stunningStrike.pending ? 'fails; the DM is deciding on Legendary Resistance' : atk.stunningStrike.resisted ? 'resisted with Legendary Resistance' : atk.stunningStrike.applied ? 'stunned' : 'not stunned'}`), phase === 'await' && hit && smite && smite.levels.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "acin-smite",
@@ -73042,6 +73447,9 @@ function AttackCinematicLayer({
       };
     })(),
     saveRules: cinematicSaveRules(state, atk),
+    inspireBefore: inspirationUse() === 'advantage' && hasInspiration(state.entities[atk.targetId]) ? {
+      label: inspirationLabel()
+    } : null,
     autoFailSave: saveAutoFailFor(state, atk),
     targetEvasion: hasEvasion(state.entities[atk.targetId]),
     legendaryResist: (() => {
@@ -77549,10 +77957,14 @@ function PlayerRollSurface({
   entityId,
   isDM = false,
   onRoll,
+  onReroll = null,
   kinds = ROLL_KINDS,
   compact = false
 }) {
   const [visibility, setVisibility] = useState('public');
+  // v26.118: the last roll made here, for a 2024 Heroic Inspiration reroll (11nj)
+  const [last, setLast] = useState(null);
+  const canReroll = !!onReroll && !!last && last.nat != null && last.kind !== 'initiative' && !last.rerolled && inspirationUse() === 'reroll' && hasInspiration(state?.entities?.[entityId]);
   const [adv, setAdv] = useState('normal');
   const options = rollOptionsFor(state, entityId, {
     kinds
@@ -77585,11 +77997,12 @@ function PlayerRollSurface({
   }));
   const roll = o => {
     const ids = (o.offered || []).filter(m => isOn(o, m)).map(m => m.id);
-    onRoll?.(o, {
+    const res = onRoll?.(o, {
       visibility,
       advMode: allowManual && adv !== 'normal' ? adv : null,
       accepted: ids
     });
+    setLast(res && typeof res === 'object' ? res : null);
     // a spent one-shot is no longer armed anywhere
     if (ids.length) {
       setAccepted(a => {
@@ -77629,7 +78042,20 @@ function PlayerRollSurface({
   }, l))) : /*#__PURE__*/React.createElement("span", {
     className: "roll-adv-note",
     title: "Your table has advantage follow the rules"
-  }, "advantage follows the rules")), groups.map(g => {
+  }, "advantage follows the rules")), canReroll && /*#__PURE__*/React.createElement("div", {
+    className: "roll-last",
+    role: "group",
+    "aria-label": "Last roll"
+  }, /*#__PURE__*/React.createElement("span", null, `${last.label}: ${last.total} (d20 ${last.nat})`), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn xs",
+    "aria-label": `Reroll the d20 of ${last.label} with ${inspirationLabel()}`,
+    title: "Spend Heroic Inspiration: reroll the d20 and use the new roll",
+    onClick: () => {
+      const r = onReroll(last);
+      setLast(r && typeof r === 'object' ? r : null);
+    }
+  }, `Reroll with ${inspirationLabel()}`)), groups.map(g => {
     const rows = options.filter(o => o.kind === g.kind);
     if (!rows.length) return null;
     return /*#__PURE__*/React.createElement("div", {
@@ -77677,7 +78103,8 @@ function PlayerCharacterPanel({
   state,
   entityId,
   onOpenFullSheet,
-  onRoll = null
+  onRoll = null,
+  onReroll = null
 }) {
   const e = state?.entities?.[entityId];
   if (!e) return null;
@@ -77753,6 +78180,7 @@ function PlayerCharacterPanel({
     entityId: entityId,
     onRoll: onRoll,
     compact: true,
+    onReroll: onReroll,
     kinds: ['initiative', 'save', 'skill']
   }), /*#__PURE__*/React.createElement("button", {
     className: "btn sm",
@@ -78227,6 +78655,10 @@ function AttackFlow({
   }) : [];
   // the actor's authority must be threaded through, or every preview is
   // refused for ownership before it reaches the rules
+  // v26.118: 2014 Inspiration, offered before the roll (11nj)
+  const [useInsp, setUseInsp] = useState(false);
+  const inspOffered = inspirationUse() === 'advantage' && hasInspiration(state?.entities?.[attackerId]);
+  const inspOn = useInsp && inspOffered;
   const preview = weaponId && targetId ? attackPreview(state, {
     attackerId,
     targetId,
@@ -78234,7 +78666,8 @@ function AttackFlow({
     bonusAttack,
     actorPeerId: peerId,
     isDM,
-    grip: gripReq
+    grip: gripReq,
+    useInspiration: inspOn
   }) : null;
   return /*#__PURE__*/React.createElement(WorkflowFrame, {
     result: result,
@@ -78259,6 +78692,9 @@ function AttackFlow({
       } : {}),
       ...(gripReq?.thrown ? {
         thrown: true
+      } : {}),
+      ...(inspOn ? {
+        useInspiration: true
       } : {})
     }) : null,
     confirmLabel: "Attack",
@@ -78339,7 +78775,13 @@ function AttackFlow({
     className: "mono"
   }, preview.preview.attackBonus >= 0 ? '+' : '', preview.preview.attackBonus, " vs AC ", preview.preview.targetAc), /*#__PURE__*/React.createElement("dt", null, "Damage"), /*#__PURE__*/React.createElement("dd", null, preview.preview.damage, " ", preview.preview.damageType), /*#__PURE__*/React.createElement("dt", null, "Distance"), /*#__PURE__*/React.createElement("dd", {
     className: "mono"
-  }, preview.preview.distFt, " ft - ", preview.preview.band.label), /*#__PURE__*/React.createElement("dt", null, "Cover"), /*#__PURE__*/React.createElement("dd", null, preview.preview.cover.level === 'none' ? 'none' : preview.preview.cover.level), /*#__PURE__*/React.createElement("dt", null, "Roll"), /*#__PURE__*/React.createElement("dd", null, preview.preview.advMode), /*#__PURE__*/React.createElement("dt", null, "Costs"), /*#__PURE__*/React.createElement("dd", null, spec ? `${preview.preview.cost.bonusAction ? 'your bonus action' : 'the strike already paid for'}${preview.preview.cost.ki ? `, ${preview.preview.cost.ki} ki` : ''}` : `one attack${preview.preview.cost.action ? ' and your action' : ''}`, preview.preview.cost.ammunition ? `, one ${preview.preview.cost.ammunition}` : '')), stage === 'preview' && preview && !preview.ok && /*#__PURE__*/React.createElement("div", {
+  }, preview.preview.distFt, " ft - ", preview.preview.band.label), /*#__PURE__*/React.createElement("dt", null, "Cover"), /*#__PURE__*/React.createElement("dd", null, preview.preview.cover.level === 'none' ? 'none' : preview.preview.cover.level), /*#__PURE__*/React.createElement("dt", null, "Roll"), /*#__PURE__*/React.createElement("dd", null, preview.preview.advMode, inspOffered && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `btn xs ${inspOn ? 'primary' : ''}`,
+    "aria-pressed": inspOn,
+    title: "Spend it for advantage on this attack roll",
+    onClick: () => setUseInsp(v => !v)
+  }, `${inspOn ? '\u2713 ' : ''}Use ${inspirationLabel()}`)), /*#__PURE__*/React.createElement("dt", null, "Costs"), /*#__PURE__*/React.createElement("dd", null, spec ? `${preview.preview.cost.bonusAction ? 'your bonus action' : 'the strike already paid for'}${preview.preview.cost.ki ? `, ${preview.preview.cost.ki} ki` : ''}` : `one attack${preview.preview.cost.action ? ' and your action' : ''}`, preview.preview.cost.ammunition ? `, one ${preview.preview.cost.ammunition}` : '')), stage === 'preview' && preview && !preview.ok && /*#__PURE__*/React.createElement("div", {
     className: "wf-error"
   }, preview.explanation || preview.reason));
 }
@@ -81321,6 +81763,27 @@ function PlayerInterface({
     }
     return res;
   }, [state, claimedEntity, playerActionSender]);
+  // v26.118: Heroic Inspiration (2024 rules) on the roll just made: the d20 is
+  // rerolled here, where the roll was, and the host spends it (11nj)
+  const rerollPlayerRoll = useCallback(res => {
+    if (!claimedEntity || !hasInspiration(claimedEntity) || inspirationUse() !== 'reroll') return null;
+    const r = rerollRollResult(res);
+    if (!r) return null;
+    playerActionSender({
+      type: 'chat_send',
+      payload: {
+        text: `\u{1F3B2} ${r.label}: **${r.total}** - Heroic Inspiration rerolls the d20: ${r.rerolled.from} becomes ${r.rerolled.to} (was ${r.rerolled.was})`,
+        whisperToDm: r.visibility === 'dm'
+      }
+    });
+    playerActionSender({
+      type: 'inspiration_reroll',
+      payload: {
+        entityId: claimedEntity.id
+      }
+    });
+    return r;
+  }, [claimedEntity, playerActionSender]);
   const submitWorkflow = useCallback(payload => {
     if (!claimedEntity) return;
     // picking from the spell list re-routes rather than casting
@@ -83072,7 +83535,8 @@ function PlayerInterface({
       state: state,
       entityId: claimedEntity.id,
       onOpenFullSheet: () => setShowSheet(true),
-      onRoll: performPlayerRoll
+      onRoll: performPlayerRoll,
+      onReroll: rerollPlayerRoll
     }) : null,
     chatNode: /*#__PURE__*/React.createElement(PlayerChatPanel, {
       state: state,
@@ -84306,6 +84770,18 @@ function Session({
               }
             });
           }
+          pushSoon();
+          return;
+        }
+      case 'inspiration_reroll':
+        {
+          // v26.118: only for a creature this peer controls (11nj)
+          const entityId = action.payload?.entityId;
+          if (!entityId || !ownedByPeer(curr, peerId).has(entityId)) return;
+          dispatch({
+            type: 'INSPIRATION_REROLL_SPEND',
+            entityId
+          });
           pushSoon();
           return;
         }

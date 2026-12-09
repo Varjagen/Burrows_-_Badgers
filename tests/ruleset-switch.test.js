@@ -66,8 +66,9 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
   test('the 2024 ruleset names the eight procedures still on 2014', () => {
     const r = RULESETS['2024'];
     assert.equal(get('rulesetIsPartial')(r), true);
-    // v26.116 (R4) brought exhaustion, surprise and rest
-    assert.deepEqual([...r.pending], ['grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn']);
+    // v26.116 (R4) brought exhaustion, surprise and rest; v26.118 (R5)
+    // Heroic Inspiration and one spell slot per turn
+    assert.deepEqual([...r.pending], ['grapple', 'hiding', 'weaponMastery']);
     for (const k of r.pending) assert.ok(RULESETS['2014'].modules[k].summary, `${k} says what the 2014 rule is`);
   });
   test('the GM\'s Settings: both buttons work, 2024 carries a Partial badge, and the pending list shows', () => {
@@ -77,7 +78,7 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     assert.match(html, /2024 rules \(SRD 5\.2\.1\)<span class="ruleset-partial">Partial<\/span>/);
     assert.match(html, /New tables start on the 2014 rules/);
     const at24 = H.renderToString(Section, { table: { rulesVersion: 'dnd5e-2024' }, onRulesetChange: () => {}, rulesState: world('dnd5e-2024'), onRuleModuleChange: () => {} });
-    assert.match(at24, /Still on the 2014 rules: Grapple and shove, Hiding, Heroic Inspiration, Weapon mastery, One spell slot per turn\./);
+    assert.match(at24, /Still on the 2014 rules: Grapple and shove, Hiding, Weapon mastery\./);
   });
   test('a player sees the ruleset, the badge and each procedure, with no control', () => {
     const html = H.renderToString(get('RulesetSection'), { table: { rulesVersion: 'dnd5e-2024', ruleModules: { rest: '2014' } } });
@@ -120,8 +121,9 @@ describe('the switch report', () => {
   test('the procedures 2024 has brought change at the switch; a pending one changes once its module lands', () => {
     const s = migrateState(world('dnd5e-2014', { p: pc({ exhaustion: 2 }) }));
     const r = report(s, '2024');
-    // v26.116 (R4): exhaustion, surprise, rest, conditions and concentration
-    assert.deepEqual(J(r.changed.map(c => c.module)), ['exhaustion', 'surprise', 'rest', 'conditions', 'concentration']);
+    // v26.116 (R4): exhaustion, surprise, rest, conditions and concentration;
+    // v26.118 (R5): Heroic Inspiration and one spell slot per turn
+    assert.deepEqual(J(r.changed.map(c => c.module)), ['exhaustion', 'surprise', 'inspiration', 'slotPerTurn', 'rest', 'conditions', 'concentration']);
     assert.deepEqual(J(r.creatures), [{ id: 'p', name: 'Wren', level: 2,
       before: 'Disadvantage on ability checks; Speed halved', after: '-4 to D20 Tests, Speed -10 ft' }]);
     assert.ok(!r.changed.some(c => c.module === 'grapple'));
