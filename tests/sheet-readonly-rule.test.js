@@ -81,7 +81,8 @@ for (const sheetMode of ['play', 'edit']) {
     test('the Overview names the fields from the findings', () => {
       const tree = render({ isDM: false, sheetMode });
       const fields = new Set(tree.root.findAll(n => isHost(n) && n.props['data-field'], { deep: true }).flatMap(n => n.props['data-field'].split(',')));
-      for (const f of ['name', 'class', 'race', 'speeds', 'hpMax', 'hitDice', 'ac', 'proficiencyBonus', 'resist', 'darkvision', 'stats', 'money', 'languages']) {
+      // v26.122: a character's AC is a read-out, not a control (11nn)
+      for (const f of ['name', 'class', 'race', 'speeds', 'hpMax', 'hitDice', 'proficiencyBonus', 'resist', 'darkvision', 'stats', 'money', 'languages']) {
         assert.ok(fields.has(f), `no control names ${f}`);
       }
       tree.unmount();
@@ -92,7 +93,11 @@ for (const sheetMode of ['play', 'edit']) {
 describe('the findings that were refused now show read-only', () => {
   const tree = render({ isDM: false, sheetMode: 'play' });
   const byField = (f) => tree.root.findAll(n => isHost(n) && n.props['data-field'] === f, { deep: true });
-  for (const f of ['ac', 'proficiencyBonus', 'speeds', 'hpMax', 'hitDice', 'class', 'race', 'resist,immune,vulnerable']) {
+  test('ac: a read-out, never an input (v26.122, 11nn)', () => {
+    assert.equal(byField('ac').length, 0);
+    assert.equal(tree.root.findAll(n => isHost(n) && n.props['data-derived'] === 'ac', { deep: true }).length, 1);
+  });
+  for (const f of ['proficiencyBonus', 'speeds', 'hpMax', 'hitDice', 'class', 'race', 'resist,immune,vulnerable']) {
     test(f, () => {
       const nodes = byField(f);
       assert.ok(nodes.length > 0, `no ${f} control`);

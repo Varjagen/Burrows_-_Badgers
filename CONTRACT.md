@@ -308,6 +308,70 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nn. The sheet summary (v26.122)
+
+Sheet redesign step 2a (the release plan's "summary rail"; step 2b is the
+Resources tab, step 2c the rest of "one home per fact").
+
+**What was wrong.** The facts a player glances at in play sat on Overview
+among the build fields and scrolled away; another tab hid them. Current and
+temporary hit points, Damage and Heal, conditions and Inspiration had no
+fixed place. A character's Overview AC box edited `entity.ac`, which
+`resolveArmorClass` never reads for a PC (the "Explicit AC" formula applies
+to a PC only through `acOverride`), so the box disagreed with the HUD.
+
+**What changed.**
+- `SheetSummary` (beside `CharacterSheet`) renders for every entity type but
+  `Label`: portrait, name, `sheetSummaryLine` (species, class and level for a
+  character or classed NPC; size and `creatureTypeOf`; "Object" for an
+  object), AC from `resolveArmorClass`, `initiativeModifierOf`, `walkSpeedOf`
+  (an object shows AC only), hit points, conditions with exhaustion and
+  concentration (`concentrationName`), and for a PC `InspirationToggle`,
+  `passivePerceptionOf` (with its reasons as a tooltip) and `passiveCheckOf`
+  for Insight and Investigation.
+- The controls are the ones that left Overview, with the same handlers:
+  current HP through `onSetHp` or `onHpAdjust`, temporary HP through
+  `onTempHp`, Damage and Heal through `onHpAdjust`, a condition chip through
+  `onToggleCondition`, Drop concentration through `onDropConcentration`,
+  Inspiration through `onInspiration`. No new action or path. With hidden HP
+  (`obfuscateHp`) only the band shows: no numbers, inputs or Damage and Heal.
+  A read-only sheet (`readOnly`) offers no controls.
+- "+ Add" opens `ConditionPicker` (with the exhaustion track) in a panel at
+  the top of the tab body, so the summary never grows.
+- Overview no longer has current or temporary HP, Damage and Heal, the
+  Conditions block or the Inspiration block. "Hit Points" there is now "Hit
+  point maximum" with Max and Hit Dice.
+- On a PC the Overview AC box is a read-out of `resolveArmorClass(entity).ac`
+  (`data-derived="ac"`), not an input. Monsters, NPCs and objects keep the
+  input, which their AC formula reads; with no `ac` typed in it shows
+  `resolveArmorClass(entity).ac` instead of 0. A PC's AC override arrives
+  with sheet step 4.
+- Layout: `.csheet.has-summary` is a grid, 272px rail and the tab column, in
+  the fixed frame of 11nl; the rail and `.csheet-body` each scroll, so a tab
+  switch moves neither. At 900px and below the summary is a strip above the
+  tabs (passives hidden); at 640px and below a compact grid: name line, then
+  AC, Init, Speed and HP on one row, Damage and Heal, then conditions on one
+  sideways-scrolling row. `.csheet-abilities` is three columns at 640px and
+  below; `.sheet-mode-btn` is 32px on a phone or coarse pointer.
+
+**Measured** (Playwright, GM and player in two browsers, v26.122): at 1440
+the summary is 272 by 755 beside the tabs, at 768 a 726-wide strip
+(195 to 354 tall by type), at 390 155 to 231 tall with the tabs at y 206 to
+308. Neither the summary nor the window moves on any tab switch, for a
+character, a monster and an object. A player's Damage 3 with 5 temporary HP
+left 2 temporary and current unchanged, and removing Poisoned from the chip
+cleared it; the GM's sheet showed both.
+
+**Tests.** `tests/sheet-summary.test.js` (20): what the summary holds per
+type; current HP, temporary HP and the damage amount appear once, in the
+summary, on every tab; Overview has no Conditions or Inspiration block;
+Damage, Heal, chips, + Add, Drop and temporary HP call the same handlers;
+hidden HP shows only the band; a character's Overview AC equals the
+summary's and is not an input, and a monster with no AC typed in shows
+the summary's AC, not 0; the rail and strip rules. 15 of the first 18
+fail on v26.120. `dm-hp-edit` and `sheet-readonly-rule` updated for the
+move.
+
 ## 11nl. The sheet frame: one size, one row of tabs, every input named (v26.120)
 
 **What was wrong.** `.modal { max-width: 560px }` comes after

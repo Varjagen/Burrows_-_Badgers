@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.120";
+const APP_VERSION = "26.122";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -65954,6 +65954,211 @@ function normalizeSheetTab(tab, available = null) {
   // than leaving the sheet blank
   return ids[0] || 'overview';
 }
+// v26.122: the sheet's summary (CONTRACT 11nn). One place for the facts a
+// player glances at in play: who this is, AC, initiative, speed, hit points
+// with temporary hit points, damage and healing, conditions, concentration,
+// and for a character Inspiration and the three passives. A rail on the left
+// of a wide sheet, a strip above the tabs on a tablet and a phone. Every
+// control here goes through the same validated actions as before; this moves
+// them, it does not add a path.
+function sheetSummaryLine(entity) {
+  if (entity.type === 'Object') return 'Object';
+  const size = sizeCategoryOf(entity);
+  const kind = creatureTypeOf(entity) || (entity.type === 'PC' ? 'humanoid' : String(entity.type || '').toLowerCase());
+  const build = entity.type === 'PC' || entity.class ? [entity.race, entity.class, entity.level ? String(entity.level) : ''].filter(Boolean).join(' ') : '';
+  return [build, [size, kind].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+}
+function SheetSummary({
+  entity,
+  obfuscateHp = false,
+  canEdit = true,
+  hpDelta = 0,
+  setHpDelta = () => {},
+  onHpAdjust = null,
+  onSetHp = null,
+  onTempHp = null,
+  onToggleCondition = null,
+  onExhaustionChange = null,
+  onInspiration = null,
+  onDropConcentration = null,
+  campaignState = null,
+  condOpen = false,
+  onCondOpen = () => {}
+}) {
+  const isPC = entity.type === 'PC';
+  const isObject = entity.type === 'Object';
+  const maxHp = effectiveMaxHp(entity) || 0;
+  const cur = Number(entity.hp?.current) || 0;
+  const temp = Math.max(0, Number(entity.tempHp) || 0);
+  const scale = Math.max(maxHp, cur + temp, 1);
+  const pctCur = Math.max(0, Math.min(100, cur / scale * 100));
+  const pctTemp = Math.max(0, Math.min(100 - pctCur, temp / scale * 100));
+  const ac = resolveArmorClass(entity).ac || Number(entity.ac) || 10;
+  const conds = Array.isArray(entity.conditions) ? entity.conditions : [];
+  const exh = exhaustionLevelOf(entity);
+  const conc = concentrationName(entity.concentratingOn);
+  const condsEditable = canEdit && !!onToggleCondition;
+  const pp = isPC ? passivePerceptionOf(entity, {
+    state: campaignState
+  }) : null;
+  const vitals = isObject ? [['AC', String(ac), 'Armour class']] : [['AC', String(ac), 'Armour class'], ['Init', fmtMod(initiativeModifierOf(entity)), 'Initiative'], ['Speed', String(walkSpeedOf(entity)), 'Walking speed in feet']];
+  return /*#__PURE__*/React.createElement("aside", {
+    className: "csheet-summary",
+    "aria-label": "Summary"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-token"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-portrait",
+    style: {
+      background: entity.color
+    }
+  }, entity.imageUrl ? /*#__PURE__*/React.createElement("img", {
+    src: entity.imageUrl,
+    alt: "",
+    draggable: "false"
+  }) : /*#__PURE__*/React.createElement("span", null, (entity.name || '?').slice(0, 1).toUpperCase())), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-id"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-name"
+  }, entity.name || 'Unnamed'), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-sub"
+  }, sheetSummaryLine(entity)))), /*#__PURE__*/React.createElement("div", {
+    className: `csheet-sum-vitals ${isObject ? 'one' : ''}`
+  }, vitals.map(([k, v, title]) => /*#__PURE__*/React.createElement("div", {
+    key: k,
+    className: "csheet-sum-vital",
+    title: title,
+    "data-vital": k.toLowerCase()
+  }, /*#__PURE__*/React.createElement("b", {
+    className: "mono"
+  }, v), /*#__PURE__*/React.createElement("span", null, k === 'Speed' ? 'Speed ft' : k)))), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hp",
+    "data-vital": "hp"
+  }, obfuscateHp ? /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hp-band"
+  }, hpLabel(maxHp > 0 ? cur / maxHp * 100 : 0).text) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hp-top"
+  }, /*#__PURE__*/React.createElement("span", null, "Hit points"), /*#__PURE__*/React.createElement("label", {
+    className: "csheet-sum-temp",
+    title: "Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature."
+  }, /*#__PURE__*/React.createElement("span", null, "Temp"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    className: "mono",
+    value: temp,
+    min: 0,
+    max: 10000,
+    onCommit: v => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0))),
+    readOnly: !onTempHp,
+    "aria-label": "Temporary hit points",
+    "data-op": "tempHp"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hp-num"
+  }, /*#__PURE__*/React.createElement(LiveNumberInput, {
+    className: "mono",
+    value: cur,
+    min: 0,
+    max: 10000,
+    "aria-label": "Current hit points",
+    "data-op": "hp",
+    readOnly: !onSetHp && !onHpAdjust,
+    onCommit: v => {
+      // v8.79: sheet HP edits run through the HP transaction pipeline.
+      // v26.84: where the sheet can SET hit points (the GM's), it does:
+      // a difference run as damage burned temporary hit points first
+      // (CONTRACT 11ma)
+      const delta = v - cur;
+      if (delta && onSetHp) onSetHp(v);else if (delta && onHpAdjust) onHpAdjust(delta, {
+        source: 'sheet edit'
+      });
+    }
+  }), /*#__PURE__*/React.createElement("small", null, "/ ", maxHp)), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-bar",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("i", {
+    style: {
+      width: `${pctCur}%`
+    }
+  }), pctTemp > 0 && /*#__PURE__*/React.createElement("i", {
+    className: "temp",
+    style: {
+      width: `${pctTemp}%`
+    }
+  })))), !obfuscateHp && onHpAdjust && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hpquick"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn danger sm",
+    onClick: () => {
+      if (hpDelta) onHpAdjust(-Math.abs(hpDelta));
+      setHpDelta(0);
+    }
+  }, "Damage"), /*#__PURE__*/React.createElement("input", {
+    type: "number",
+    min: 0,
+    "aria-label": "Damage or healing amount",
+    "data-op": "hp",
+    value: hpDelta,
+    onChange: e => setHpDelta(Math.abs(Number(e.target.value)) || 0)
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm",
+    onClick: () => {
+      if (hpDelta) onHpAdjust(Math.abs(hpDelta));
+      setHpDelta(0);
+    }
+  }, "Heal")), !isObject && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-conds"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-cap"
+  }, "Conditions"), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-chips"
+  }, conc && /*#__PURE__*/React.createElement("span", {
+    className: "csheet-chip conc",
+    title: "Concentrating"
+  }, `◎ ${conc}`, canEdit && onDropConcentration && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "csheet-chip-x",
+    "aria-label": `Drop concentration on ${conc}`,
+    onClick: () => onDropConcentration()
+  }, '×')), exh > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "csheet-chip cond"
+  }, `Exhaustion ${exh}`), conds.map(c => condsEditable ? /*#__PURE__*/React.createElement("button", {
+    key: c,
+    type: "button",
+    className: "csheet-chip cond",
+    "aria-label": `Remove ${c}`,
+    title: `Remove ${c}`,
+    onClick: () => onToggleCondition(c)
+  }, c, " ", '×') : /*#__PURE__*/React.createElement("span", {
+    key: c,
+    className: "csheet-chip cond"
+  }, c)), (condsEditable || canEdit && onExhaustionChange) && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "csheet-chip add",
+    "aria-expanded": condOpen,
+    onClick: () => onCondOpen(!condOpen)
+  }, condOpen ? 'Done' : '+ Add'), !conc && !exh && conds.length === 0 && !(condsEditable || canEdit && onExhaustionChange) && /*#__PURE__*/React.createElement("span", {
+    className: "csheet-sum-none"
+  }, "None"))), isPC && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-more"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-insp"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-cap"
+  }, inspirationLabel()), /*#__PURE__*/React.createElement(InspirationToggle, {
+    entity: entity,
+    onChange: onInspiration
+  })), /*#__PURE__*/React.createElement("dl", {
+    className: "csheet-sum-passives"
+  }, /*#__PURE__*/React.createElement("div", {
+    title: pp.reasons?.length ? pp.reasons.join('; ') : undefined
+  }, /*#__PURE__*/React.createElement("dt", null, "Passive Perception"), /*#__PURE__*/React.createElement("dd", {
+    className: "mono"
+  }, pp.score)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Passive Insight"), /*#__PURE__*/React.createElement("dd", {
+    className: "mono"
+  }, passiveCheckOf(entity, 'Insight'))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Passive Investigation"), /*#__PURE__*/React.createElement("dd", {
+    className: "mono"
+  }, passiveCheckOf(entity, 'Investigation'))))));
+}
 // v19.8: how long a temporary effect has left. "Until removed" is the honest
 // answer for one with neither duration - the hour expiry skips it and the turn
 // ticker has nothing to count - and it is what makes the End button obviously
@@ -66258,6 +66463,8 @@ function CharacterSheet({
     onTabChange?.(id); // v9.60: a build tab puts the sheet in edit mode
   };
   const [hpDelta, setHpDelta] = useState(0);
+  // v26.122: the condition picker opens from the summary's "+ Add" (11nn)
+  const [condOpen, setCondOpen] = useState(false);
   // v7.6: when opened to a specific section from the HUD, follow the
   // requested tab (and updates to it) even if the sheet is already open.
   useEffect(() => {
@@ -66385,8 +66592,29 @@ function CharacterSheet({
   // the `!isPC` fallback above is not trusted with it
   const showGmBlock = isDM === true && canEdit;
   const tab = normalizeSheetTab(tabRaw, ALL_TABS);
+
+  // v26.122: every sheet but a map label has the summary (11nn)
+  const hasSummary = !isLabel;
   return /*#__PURE__*/React.createElement("div", {
-    className: "csheet"
+    className: `csheet ${hasSummary ? 'has-summary' : ''}`
+  }, hasSummary && /*#__PURE__*/React.createElement(SheetSummary, {
+    entity: entity,
+    obfuscateHp: obfuscateHp,
+    canEdit: canEdit && !readOnly,
+    hpDelta: hpDelta,
+    setHpDelta: setHpDelta,
+    onHpAdjust: onHpAdjust,
+    onSetHp: onSetHp,
+    onTempHp: onTempHp,
+    onToggleCondition: onToggleCondition,
+    onExhaustionChange: onExhaustionChange,
+    onInspiration: onInspiration,
+    onDropConcentration: onDropConcentration,
+    campaignState: campaignState,
+    condOpen: condOpen,
+    onCondOpen: setCondOpen
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-main"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-tabbar",
     role: "tablist",
@@ -66425,7 +66653,22 @@ function CharacterSheet({
     }
   }, l))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-body"
-  }, /*#__PURE__*/React.createElement("fieldset", {
+  }, condOpen && hasSummary && !readOnly && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block csheet-condpanel"
+  }, /*#__PURE__*/React.createElement("label", null, "Conditions ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, " - tap one to add or remove it")), /*#__PURE__*/React.createElement(ConditionPicker, {
+    entity: entity,
+    exhaustion: exhaustionLevelOf(entity),
+    onExhaustion: onExhaustionChange || null,
+    active: entity.conditions,
+    onToggle: onToggleCondition,
+    canEdit: canEdit && !!onToggleCondition
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm",
+    onClick: () => setCondOpen(false)
+  }, "Done"))), /*#__PURE__*/React.createElement("fieldset", {
     className: "csheet-lock",
     disabled: readOnly
   }, tab === 'overview' && /*#__PURE__*/React.createElement(React.Fragment, null, activeEffectRows(entity, campaignState).length > 0 && /*#__PURE__*/React.createElement("div", {
@@ -66659,7 +66902,19 @@ function CharacterSheet({
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatlbl"
-  }, lbl), f === 'initiative' ? (
+  }, lbl), f === 'ac' && isPC ?
+  /*#__PURE__*/
+  /* v26.122: a character's AC is worked out from armour,
+     Dexterity and shield (resolveArmorClass);
+     the stored ac number is not read for a PC, so a box that edited
+     it showed one AC while the summary and the HUD
+     showed another (11nn). An override comes with
+     sheet step 4. */
+  React.createElement("span", {
+    className: "csheet-combatval mono",
+    "data-derived": "ac",
+    title: `Armour Class: ${resolveArmorClass(entity).formulaLabel || 'worked out from your sheet'}`
+  }, resolveArmorClass(entity).ac) : f === 'initiative' ? (
   /* v26.91: derived from DEX and feats; only the GM may set an
      override, and blank returns to the derivation (CONTRACT 11mi) */
   viewerIsDM && canEdit ? /*#__PURE__*/React.createElement(LiveInput, {
@@ -66676,10 +66931,14 @@ function CharacterSheet({
   }) : /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatval mono",
     title: "DEX, Jack of All Trades and feats"
-  }, fmtMod(initiativeModifierOf(entity)))) : /*#__PURE__*/React.createElement(LiveNumberInput, {
+  }, fmtMod(initiativeModifierOf(entity)))) :
+  /*#__PURE__*/
+  /* v26.122: with no AC typed in, the box shows the AC the
+     rules use (the summary's), not 0 (11nn) */
+  React.createElement(LiveNumberInput, {
     className: "mono",
     "aria-label": lbl,
-    value: entity[f] ?? 0,
+    value: f === 'ac' && entity.ac == null ? resolveArmorClass(entity).ac : entity[f] ?? 0,
     onCommit: v => onField({
       [f]: v
     }),
@@ -66788,49 +67047,11 @@ function CharacterSheet({
     step: 5,
     readOnly: ro('speeds'),
     "data-field": df('speeds')
-  })))), !isLabel && /*#__PURE__*/React.createElement("div", {
+  })))), !isLabel && !obfuscateHp && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Hit Points"), obfuscateHp ? /*#__PURE__*/React.createElement("div", {
-    className: "csheet-hp-hidden"
-  }, "HP hidden by DM - ", hpLabel(entity.hp.max > 0 ? entity.hp.current / entity.hp.max * 100 : 0).text) : /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("label", null, "Hit point maximum"), /*#__PURE__*/React.createElement("div", {
     className: "csheet-hp"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "csheet-field"
-  }, /*#__PURE__*/React.createElement("label", null, "Current"), /*#__PURE__*/React.createElement(LiveNumberInput, {
-    value: entity.hp.current,
-    onCommit: v => {
-      // v8.79: sheet HP edits run through the HP transaction pipeline
-      const delta = v - (Number(entity.hp?.current) || 0);
-      // v9.59: NO generic fallback. `hp` through `field_set` is
-      // refused by the host anyway, so the old `else` branch was a
-      // control that silently did nothing.
-      // v26.84: where the sheet can SET hit points (the GM's), it
-      // does: a difference run as damage burned temporary hit
-      // points first, so typing 10 over 15 with 5 temp left 15
-      // (CONTRACT 11ma)
-      if (delta && onSetHp) onSetHp(v);else if (delta && onHpAdjust) onHpAdjust(delta, {
-        source: 'sheet edit'
-      });
-    },
-    readOnly: !onSetHp && !onHpAdjust,
-    min: 0,
-    max: 10000,
-    "aria-label": "Current hit points",
-    "data-op": "hp"
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "csheet-field csheet-temphp"
-  }, /*#__PURE__*/React.createElement("label", null, "Temp HP"), /*#__PURE__*/React.createElement(LiveNumberInput, {
-    value: entity.tempHp || 0,
-    onCommit: v => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0))),
-    readOnly: !onTempHp,
-    "aria-label": "Temporary hit points",
-    "data-op": "tempHp",
-    min: 0,
-    max: 10000
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "csheet-temphp-hint",
-    title: "Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature."
-  }, "?")), /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", null, "Max"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     value: entity.hp.max,
@@ -66854,27 +67075,7 @@ function CharacterSheet({
     "aria-label": "Hit dice",
     readOnly: ro('hitDice'),
     "data-field": df('hitDice')
-  })), onHpAdjust && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-hpquick"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn danger sm",
-    onClick: () => {
-      if (hpDelta) onHpAdjust(-Math.abs(hpDelta));
-      setHpDelta(0);
-    }
-  }, "− Dmg"), /*#__PURE__*/React.createElement("input", {
-    type: "number",
-    "aria-label": "Damage or healing amount",
-    "data-op": "hp",
-    value: hpDelta,
-    onChange: e => setHpDelta(Math.abs(Number(e.target.value)) || 0)
-  }), /*#__PURE__*/React.createElement("button", {
-    className: "btn sm",
-    onClick: () => {
-      if (hpDelta) onHpAdjust(Math.abs(hpDelta));
-      setHpDelta(0);
-    }
-  }, "+ Heal")))), isCreature && /*#__PURE__*/React.createElement(HitDiceManager, {
+  })))), isCreature && /*#__PURE__*/React.createElement(HitDiceManager, {
     entity: entity,
     canEdit: canEdit,
     onField: onField,
@@ -67048,21 +67249,7 @@ function CharacterSheet({
     "aria-label": "Light radius in feet",
     readOnly: ro('lightRadius'),
     "data-field": df('lightRadius')
-  })))), entity.type === 'PC' && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, inspirationLabel()), /*#__PURE__*/React.createElement(InspirationToggle, {
-    entity: entity,
-    onChange: onInspiration
-  })), !isLabel && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Conditions"), /*#__PURE__*/React.createElement(ConditionPicker, {
-    entity: entity,
-    exhaustion: exhaustionLevelOf(entity),
-    onExhaustion: onExhaustionChange || null,
-    active: entity.conditions,
-    onToggle: onToggleCondition,
-    canEdit: canEdit && !!onToggleCondition
-  })), showGmBlock && isCreature && /*#__PURE__*/React.createElement("div", {
+  })))), showGmBlock && isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Sickness ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -67399,7 +67586,7 @@ function CharacterSheet({
     className: "csheet-row"
   }, textBlock('Personality Traits', 'traits', 'I always have a plan for when things go wrong.'), textBlock('Ideals', 'ideals', 'Freedom. Tyrants must not be allowed to oppress…')), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
-  }, textBlock('Bonds', 'bonds', 'I would die to recover an ancient relic of my faith.'), textBlock('Flaws', 'flaws', 'I can\'t resist a pretty face - or a fat purse.')), textBlock('Backstory', 'backstory', 'Where your character comes from, who they were before the adventure…'), textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…')))));
+  }, textBlock('Bonds', 'bonds', 'I would die to recover an ancient relic of my faith.'), textBlock('Flaws', 'flaws', 'I can\'t resist a pretty face - or a fat purse.')), textBlock('Backstory', 'backstory', 'Where your character comes from, who they were before the adventure…'), textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…'))))));
 }
 function EditMySheetModal({
   state,
