@@ -69,7 +69,8 @@ describe('the tab row', () => {
     t.unmount();
   });
   test('the arrow keys, Home and End move along it', () => {
-    const t = render(PC(), true, 'overview');
+    // v26.123: Resources is a character's first tab (11no)
+    const t = render(PC(), true, 'resources');
     const list = () => t.root.find(n => n.type === 'div' && n.props.role === 'tablist');
     const selected = () => list().findAll(n => n.props.role === 'tab' && n.props['aria-selected'])[0].props['data-tab'];
     const press = (key) => H.act(() => list().props.onKeyDown({ key, preventDefault() {}, currentTarget: { querySelector: () => null } }));

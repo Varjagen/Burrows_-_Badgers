@@ -1729,6 +1729,42 @@
   @media (max-width: 640px), (pointer: coarse) {
     .csheet-modal .sheet-mode-btn { min-height: 32px; }
   }
+  /* v26.123: the Resources tab (11no). Rest across the top, limited use and
+     attacks side by side; on a phone attacks first, then limited use, then
+     rest, so the first screen shows what a turn needs. */
+  .csheet-resources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-content: start; }
+  .csheet-res-sec { border: 1px solid var(--border-soft); border-radius: var(--radius-lg); padding: var(--space-3); min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .csheet-res-rest { grid-column: 1 / -1; }
+  .csheet-res-cap { display: flex; align-items: center; gap: var(--space-2); font-family: 'Cinzel', serif; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+  .csheet-res-who { margin-left: auto; font-family: inherit; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink-dim); border: 1px dashed var(--border); border-radius: var(--radius-pill); padding: 1px var(--space-2); }
+  .csheet-res-restrow { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  .csheet-res-rest .hit-dice { margin: 0; }
+  .csheet-res-list { display: flex; flex-direction: column; }
+  .csheet-res-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 64px; gap: var(--space-2); align-items: center; min-height: 40px; border-bottom: 1px solid var(--border-soft); font-size: var(--fs-sm); color: var(--ink); }
+  .csheet-res-row:last-child { border-bottom: none; }
+  .csheet-res-src { display: block; font-size: var(--fs-xs); color: var(--ink-dim); }
+  .csheet-res-left { font-size: var(--fs-xs); color: var(--ink-dim); }
+  .csheet-pips { display: inline-flex; flex-wrap: wrap; gap: 4px; max-width: 120px; }
+  .csheet-pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); box-sizing: border-box; }
+  .csheet-pips i.on { background: var(--accent); }
+  .csheet-pipcount { font-size: var(--fs-sm); }
+  .csheet-res-attacks .csheet-attacks { margin: 0; }
+  .csheet-attacks .watk-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto auto; gap: var(--space-2); align-items: center; cursor: default; }
+  .csheet-attacks .watk-bonus { font-size: var(--fs-lg); color: var(--ink); }
+  .csheet-attacks .watk-dmg { font-size: var(--fs-sm); color: var(--ink); }
+  .csheet-attacks .watk-why { font-size: var(--fs-xs); color: var(--ink-dim); padding: 0 var(--space-2) var(--space-1); }
+  @media (max-width: 640px) {
+    .csheet-resources { grid-template-columns: minmax(0, 1fr); }
+    .csheet-res-attacks { order: 1; }
+    .csheet-res-limited { order: 2; }
+    .csheet-res-rest { order: 3; }
+    .csheet-res-restrow .btn { flex: 1 1 40%; }
+    .csheet-res-row { grid-template-columns: minmax(0, 1fr) auto 64px; }
+    .csheet-res-left { display: none; }
+    .csheet-attacks .watk-head { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+    .csheet-attacks .watk-dmg { grid-column: 1; grid-row: 2; font-size: var(--fs-xs); color: var(--ink-dim); }
+    .csheet-attacks .watk-range, .csheet-attacks .watk-more { display: none; }
+  }
   .csheet-block { display: flex; flex-direction: column; }
   .csheet-block > label, .csheet-field > label {
     font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em;

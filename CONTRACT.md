@@ -308,6 +308,81 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11no. The sheet's Resources tab (v26.123)
+
+Sheet redesign step 2b: the home for attacks, limited-use resources and
+rests decided in the layout approval (point 1a).
+
+**What changed.**
+- `CharacterSheet` gives a PC a first tab, `resources`, and opens on it when
+  no tab is asked for. `SHEET_TAB_ALIASES.combat` is `resources`;
+  `normalizeSheetTab` sends `resources` to `abilities` for a creature without
+  the tab, so the Combat button still reaches a monster's attacks.
+- `SheetResourcesTab`:
+  - **Rest.** For the GM, Short rest and Long rest call `onShortRest` and
+    `onLongRest`. `DMSheetModal` takes them from `DMInterface`'s
+    `shortRestOne` and `longRestOne` (the 24-hour check and its confirm
+    included), with `SHORT_REST` and `LONG_REST` as the fallback. For a
+    player, two buttons call `onRequestRest(kind)`, which sends the
+    `build_change` request with `field: 'rest'` that the GM's overlay already
+    turns into `SHORT_REST` or `LONG_REST`. An open one shows as waiting.
+    `HitDiceManager` moved here from a PC's Overview.
+  - **Limited use.** `sheetLimitedUseRows`: the progression's resources
+    (`resolveMulticlassProgression`), any other `featureUses` pool, and each
+    level of `spellSlotsMaxFor` with `spellSlotsUsed`. Use calls
+    `onUseFeature(id)` or `onSpendSlot(level)`, and is disabled when nothing
+    is left or the pool is not tracked yet.
+  - **Attacks.** `WeaponAttackSection` now lists `attackOptionsFor` (the
+    attack workflow's rows, `__unarmed` included). Attack calls
+    `onAttack(weapon)`. Without a handler there is no button, and a note says
+    attacks are made from the token.
+- The active-effects block (End, Escape) is on Resources for a PC and on
+  Overview for every other sheet: one block, rendered in one place.
+- `DMSheetModal` passes `onUseFeature` (`FEATURE_USE`), `onSpendSlot`
+  (`SPELL_SLOT_SPEND`), `onSpendHitDie` (`SPEND_HIT_DIE`) and
+  `onDropConcentration` (`CONCENTRATION_DROP`). Before this they were
+  missing, so those controls on the GM's sheet did nothing.
+- `EditMySheetModal`:
+  - `onSpendHitDie` sends `sides`, which the host's `player_spend_hit_die`
+    reads (it sent `die`, so `validateLiveAction` refused every spend as
+    "no dNaN Hit Dice").
+  - `onDropConcentration` sends the owner-gated `end_concentration` op
+    (`CONCENTRATION_END`). The `player_condition` toggle of "Concentrating"
+    added that condition and left `concentratingOn` set.
+  - New: `onRequestRest`.
+- `validateLiveAction('player_spend_hit_die')` reads a pool's `spent`, the
+  field `spendHitDie` and `migrateHitDice` use. It read `used`, which no pool
+  has.
+- `hitDicePlaceholder`: the Hit Dice box suggests the pools (`2d10`), not a
+  literal `3d8`.
+
+**Measured** (Playwright, GM and player in two browsers, v26.123):
+- At 390 the player's Attacks, Limited use and the rest buttons all sit
+  inside the first 844px screen.
+- The player's actions each reached the host:
+  - Use Second Wind took it from 1/1 to 0/1.
+  - Spend d10 healed 5 and left 0/1.
+  - Drop concentration cleared Bless.
+  - "Ask for a short rest" showed as waiting, and the GM's overlay showed
+    the request.
+- The GM's actions:
+  - Short rest put Second Wind back to 1/1 on both screens.
+  - The GM's Use took it to 0/1 on both screens.
+- The player's Attack on the Longsword opened the attack workflow with the
+  same rows.
+
+**Tests.**
+- `tests/sheet-resources.test.js` (21): the first tab and its fallback; the
+  attack rows equal `attackOptionsFor`; Attack, Use, Ask, Short and Long
+  rest call their handlers; empty pools are disabled; spell slot rows; hit
+  dice live only on Resources; the placeholder; the host accepts `sides`
+  and refuses an empty `spent` pool; on the GM's sheet with the real
+  reducer, Use, Spend, Short rest and Drop change the state. 18 of the 21
+  fail on v26.122.
+- Updated: `live-resources` (end_concentration), `sheet-sections` and
+  `sheet-actions-tab` (one attacks list per sheet, counted by rendering
+  every tab), `sheet-frame` and `manual-character` (the first tab).
+
 ## 11nn. The sheet summary (v26.122)
 
 Sheet redesign step 2a (the release plan's "summary rail"; step 2b is the

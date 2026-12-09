@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.122";
+const APP_VERSION = "26.123";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -7844,7 +7844,9 @@ function validateLiveAction(entity, op, payload = {}) {
       const sides = Number(payload.sides);
       const pool = (entity.hitDicePools || []).find(p => Number(p.sides) === sides);
       if (!pool) return no(`you have no d${sides} Hit Dice`);
-      if ((Number(pool.used) || 0) >= (Number(pool.max) || 0)) return no(`no d${sides} Hit Dice left`);
+      // v26.123: a pool counts `spent` (spendHitDie, migrateHitDice); this
+      // read `used`, which no pool has, so an empty pool passed here (11no)
+      if ((Number(pool.spent ?? pool.used) || 0) >= (Number(pool.max) || 0)) return no(`no d${sides} Hit Dice left`);
       return { ok: true, reason: null };
     }
     case 'player_condition': {
@@ -40893,50 +40895,164 @@ function FeatureListBlock({ entity }) {
   );
 }
 
-function WeaponAttackSection({ entity, onUse, onAttack = null }) {
+// v26.123: the attacks list on the sheet (CONTRACT 11no). The rows are the
+// attack workflow's own (`attackOptionsFor`): the bonus and damage come from
+// a real preparation, so the number shown is the number that will be rolled,
+// and the unarmed strike is listed as it is there. Attack starts the same
+// workflow; with no handler (the GM's sheet, where attacks are made from the
+// token on the map) there is no button rather than one that does nothing.
+function WeaponAttackSection({ entity, state = null, onUse = null, onAttack = null }) {
   const [openKey, setOpenKey] = useState(null);
-  const weapons = (entity?.weapons || []).filter(w => w.equipped && Array.isArray(w.attacks) && w.attacks.length);
+  let rows = [];
+  try { rows = attackOptionsFor(state || { entities: { [entity.id]: entity } }, { attackerId: entity.id }); } catch { rows = []; }
+  const weaponOf = (id) => (entity?.weapons || []).find(w => w.id === id) || null;
   return (
-    <div className="csheet-block">
-      <label>Weapon Attacks</label>
-      {weapons.length === 0 ? (
-        <div className="settings-hint">No equipped weapons. Equip one in the Gear tab and its attacks appear here.</div>
+    <div className="csheet-block csheet-attacks">
+      <label>Attacks</label>
+      {rows.length === 0 ? (
+        <div className="settings-hint">No attacks. Add a weapon on the Inventory tab.</div>
       ) : (
         <div className="watk-list">
-          {weapons.flatMap(w => (w.attacks || []).map(a => {
-            const key = `${w.id}:${a.id}`;
-            const open = openKey === key;
-            const info = [`${a.range || 0} ft`, (a.damage || []).map(formatDamageComp).join(', ') || '-',
-              (a.mode || 'toHit') === 'save' ? `${a.save?.ability || 'DEX'} save` : `+${a.toHit || 0} hit`].join(' · ');
+          {rows.map(r => {
+            const w = weaponOf(r.id);
+            const open = openKey === r.id;
+            const reach = r.rangeFt ? `${r.rangeFt.normal}/${r.rangeFt.long} ft` : `${r.reachFt || 5} ft`;
+            const bonus = r.attackBonus == null ? '' : fmtMod(r.attackBonus);
+            const dmg = r.damage ? `${r.damage} ${String(r.damageType || '').toLowerCase()}` : '';
+            const firstAttack = w && Array.isArray(w.attacks) && w.attacks[0];
             return (
-              <div key={key} className={`watk-card ${open ? 'open' : ''}`}>
-                <div className="watk-head"
-                  /* v20.3: it declared role="button" with no tabIndex and no
-                     key handler, which is worse than nothing - it announces a
-                     control that cannot be focused. */
-                  {...clickableProps(() => setOpenKey(open ? null : key))}
-                  title="Tap for details" aria-label={`${w.name} attack details`}>
+              <div key={r.id} className={`watk-card ${open ? 'open' : ''}`} data-attack={r.id}>
+                <div className="watk-head">
                   <div className="watk-title">
-                    <span className="watk-name">{w.name}{a.name && a.name !== 'Strike' ? ` · ${a.name}` : ''}</span>
-                    <span className="watk-info">{info}</span>
+                    <span className="watk-name">{r.name}</span>
+                    <span className="watk-info">{[r.kind, reach, ...(r.ammo ? [`${r.ammo.count} ${r.ammo.name}`] : [])].join(' · ')}</span>
                   </div>
-                  {/* v9.47: "Use" drew a range circle and closed the sheet, which
-                      is not attacking. ATTACK is now the primary action; the
-                      range preview keeps its own small icon beside it. */}
-                  <button className="btn sm primary watk-use"
-                    onClick={(e) => { e.stopPropagation(); onAttack?.(w, a); }}
-                    title={`Attack with ${w.name}`}>⚔ Attack</button>
-                  <button className="btn sm watk-range"
-                    onClick={(e) => { e.stopPropagation(); onUse?.(w, a); }}
-                    title={`Show ${w.name}'s reach on the map`}
-                    aria-label={`Show ${w.name}'s reach on the map`}>◎</button>
+                  <span className="watk-bonus mono" title="Attack bonus">{bonus}</span>
+                  <span className="watk-dmg">{dmg}</span>
+                  {onAttack && (
+                    <button type="button" className="btn sm primary watk-use" disabled={!r.available}
+                      title={r.available ? `Attack with ${r.name}` : r.disabledReason || ''}
+                      onClick={() => onAttack(w || { id: r.id, name: r.name }, firstAttack || null)}>⚔ Attack</button>
+                  )}
+                  {onUse && w && firstAttack && (
+                    <button type="button" className="btn sm watk-range"
+                      onClick={() => onUse(w, firstAttack)}
+                      title={`Show ${w.name}'s reach on the map`}
+                      aria-label={`Show ${w.name}'s reach on the map`}>{'◎'}</button>
+                  )}
+                  {firstAttack && (
+                    <button type="button" className="btn sm ghost watk-more" aria-expanded={open}
+                      aria-label={`${r.name} details`} onClick={() => setOpenKey(open ? null : r.id)}>{open ? '▾' : '▸'}</button>
+                  )}
                 </div>
-                {open && <div className="watk-desc">{attackDescription(w, a)}</div>}
+                {!r.available && r.disabledReason && <div className="watk-why">{r.disabledReason}</div>}
+                {open && firstAttack && <div className="watk-desc">{attackDescription(w, firstAttack)}</div>}
               </div>
             );
-          }))}
+          })}
         </div>
       )}
+      {!onAttack && <div className="csheet-hint">Attacks are made from the token on the map.</div>}
+    </div>
+  );
+}
+// v26.123: when a pool comes back, in words (CONTRACT 11no)
+function rechargeWords(recharge) {
+  return { short: 'per short rest', shortRest: 'per short rest', long: 'per long rest', longRest: 'per long rest',
+    dawn: 'at dawn', dusk: 'at dusk' }[recharge] || (recharge ? `recharge ${recharge}` : '');
+}
+// The pools a character spends during play: class and species resources from
+// the progression (as the Actions drawer reads them) and spell slots. One row
+// each with what is left, when it comes back, and Use, which is the same
+// validated transaction as everywhere else.
+function sheetLimitedUseRows(entity) {
+  const rows = [];
+  let prog = null;
+  try { prog = resolveMulticlassProgression(entity); } catch { prog = null; }
+  const seen = new Set();
+  for (const r of (prog?.resources || [])) {
+    if (!r || seen.has(r.id)) continue;
+    seen.add(r.id);
+    const tracked = featureResource(entity, r.id);
+    const max = Number(tracked?.max ?? r.max) || 0;
+    if (max <= 0) continue;
+    rows.push({ key: `f:${r.id}`, kind: 'feature', id: r.id, name: tracked?.name || r.name || r.id,
+      from: [r.class, r.from && r.from !== r.name ? r.from : null].filter(Boolean).join(' · '),
+      max, left: tracked ? featureUsesLeft(entity, r.id) : max, tracked: !!tracked, recharge: tracked?.recharge || r.recharge });
+  }
+  // a pool the character has that no progression names (homebrew, imported)
+  for (const [id, t] of Object.entries(entity?.featureUses || {})) {
+    if (seen.has(id) || !(Number(t?.max) > 0)) continue;
+    rows.push({ key: `f:${id}`, kind: 'feature', id, name: t.name || id, from: '', max: Number(t.max),
+      left: featureUsesLeft(entity, id), tracked: true, recharge: t.recharge });
+  }
+  let slots = {};
+  try { slots = spellSlotsMaxFor(entity) || {}; } catch { slots = {}; }
+  const used = entity?.spellSlotsUsed || {};
+  for (const l of Object.keys(slots).map(Number).filter(l => (slots[l] || 0) > 0).sort((a, b) => a - b)) {
+    rows.push({ key: `s:${l}`, kind: 'slot', level: l, name: `Spell slots, level ${l}`, from: '',
+      max: slots[l], left: Math.max(0, slots[l] - (Number(used[l]) || 0)), tracked: true, recharge: 'long' });
+  }
+  return rows;
+}
+function UsePips({ left, max }) {
+  if (max > 10) return <span className="csheet-pipcount mono">{left} / {max}</span>;
+  return (
+    <span className="csheet-pips" role="img" aria-label={`${left} of ${max} left`}>
+      {Array.from({ length: max }, (_, i) => <i key={i} className={i < left ? 'on' : ''} />)}
+    </span>
+  );
+}
+function SheetResourcesTab({ entity, state = null, isDM = false, canEdit = true, ownRequests = [],
+  onAttack = null, onUseWeapon = null, onUseFeature = null, onSpendSlot = null, onSpendHitDie = null, onField = null,
+  onShortRest = null, onLongRest = null, onRequestRest = null }) {
+  const rows = sheetLimitedUseRows(entity);
+  const restPending = ownRequests.find(r => r.kind === 'build_change' && r.payload?.field === 'rest'
+    && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
+  const canUse = (r) => canEdit && r.left > 0 && (r.kind === 'slot' ? !!onSpendSlot : (!!onUseFeature && r.tracked));
+  const use = (r) => (r.kind === 'slot' ? onSpendSlot?.(r.level) : onUseFeature?.(r.id));
+  return (
+    <div className="csheet-resources">
+      <section className="csheet-res-sec csheet-res-rest" aria-label="Rest">
+        <div className="csheet-res-cap">Rest <span className="csheet-res-who">{isDM ? 'You decide when' : 'The GM decides when'}</span></div>
+        <div className="csheet-res-restrow">
+          {isDM ? (<>
+            <button type="button" className="btn" disabled={!canEdit || !onShortRest} onClick={() => onShortRest?.()}>Short rest</button>
+            <button type="button" className="btn" disabled={!canEdit || !onLongRest} onClick={() => onLongRest?.()}>Long rest</button>
+          </>) : restPending ? (
+            <span className="req-pending">{`Asked for a ${restPending.payload?.value === 'short' ? 'short' : 'long'} rest; waiting for the GM`}</span>
+          ) : (<>
+            <button type="button" className="btn" disabled={!canEdit || !onRequestRest} onClick={() => onRequestRest?.('short')}>Ask for a short rest</button>
+            <button type="button" className="btn" disabled={!canEdit || !onRequestRest} onClick={() => onRequestRest?.('long')}>Ask for a long rest</button>
+          </>)}
+        </div>
+        <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />
+        <div className="csheet-hint">{isDM
+          ? 'A short rest refreshes short-rest pools; a long rest refreshes everything. Hit dice heal when spent.'
+          : 'A request goes to the GM. Spending a hit die is yours to do during a short rest.'}</div>
+      </section>
+      <section className="csheet-res-sec csheet-res-limited" aria-label="Limited use">
+        <div className="csheet-res-cap">Limited use</div>
+        {rows.length === 0 ? <div className="settings-hint">No limited-use pools.</div> : (
+          <div className="csheet-res-list">
+            {rows.map(r => (
+              <div key={r.key} className="csheet-res-row" data-resource={r.kind === 'slot' ? `slot${r.level}` : r.id}>
+                <div className="csheet-res-name">{r.name}
+                  <span className="csheet-res-src">{[r.from, rechargeWords(r.recharge)].filter(Boolean).join(' · ')}</span>
+                </div>
+                <UsePips left={r.left} max={r.max} />
+                <span className="csheet-res-left mono">{r.left}/{r.max}</span>
+                <button type="button" className="btn sm" disabled={!canUse(r)}
+                  aria-label={`Use ${r.name}`} title={r.left <= 0 ? 'None left' : !r.tracked ? 'Not tracked yet: level the character to set it up' : `Use one ${r.name}`}
+                  onClick={() => use(r)}>Use</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="csheet-res-sec csheet-res-attacks" aria-label="Attacks">
+        <WeaponAttackSection entity={entity} state={state} onUse={onUseWeapon} onAttack={onAttack} />
+      </section>
     </div>
   );
 }
@@ -40951,7 +41067,9 @@ const SHEET_TAB_ALIASES = {
   //
   // Abilities is the ROLL surface, which is what a combat tab is for, and the
   // weapon readout moves there with it (see below).
-  combat: 'abilities',
+  // v26.123: a character's attacks are on Resources; a creature without that
+  // tab still lands on Abilities (normalizeSheetTab) (11no)
+  combat: 'resources',
   gear: 'inventory',
   story: 'biography',
   // already correct
@@ -40964,6 +41082,7 @@ function normalizeSheetTab(tab, available = null) {
   if (!available) return id || 'overview';
   const ids = available.map(t => (Array.isArray(t) ? t[0] : t));
   if (ids.includes(id)) return id;
+  if (id === 'resources' && ids.includes('abilities')) return 'abilities';
   // an alias that maps to a tab this creature does not have falls back rather
   // than leaving the sheet blank
   return ids[0] || 'overview';
@@ -40975,6 +41094,12 @@ function normalizeSheetTab(tab, available = null) {
 // of a wide sheet, a strip above the tabs on a tablet and a phone. Every
 // control here goes through the same validated actions as before; this moves
 // them, it does not add a path.
+// v26.123: the Hit Dice box showed a literal "3d8" whatever the character
+// was. It now shows the character's own pools, from the class levels (11no).
+function hitDicePlaceholder(entity) {
+  const pools = (entity?.hitDicePools || []).filter(p => Number(p.max) > 0);
+  return pools.length ? pools.map(p => `${p.max}d${p.sides}`).join(' + ') : 'e.g. 3d8';
+}
 function sheetSummaryLine(entity) {
   if (entity.type === 'Object') return 'Object';
   const size = sizeCategoryOf(entity);
@@ -41271,10 +41396,13 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   onDeathSave = null, onExhaustion = null, inCombat = false, toast = null, castState = null, onCastRequest = null, onCommitCast = null, onNeedsTarget = null, onExhaustionChange = null, onDeleteEntity = null, onDuplicateEntity = null,
   onInspiration = null,
   onActivateItem = null, onAttuneItem = null, onLevelUp = null,
-  onRemoveEffect = null }) {
+  onRemoveEffect = null,
+  // v26.123: the Resources tab's rests: the GM's own, or the player's request (11no)
+  onShortRest = null, onRequestRest = null }) {
   // v9.56: a deep link or saved preference using an OLD tab id still works -
   // `?tab=gear` opens Inventory rather than a blank sheet.
-  const [tabRaw, setTabRaw] = useState(() => normalizeSheetTab(initialTab || 'overview'));
+  // v26.123: a character opens on Resources, where play happens (11no)
+  const [tabRaw, setTabRaw] = useState(() => normalizeSheetTab(initialTab || (entity?.type === 'PC' ? 'resources' : 'overview')));
   const setTab = (t) => {
     const id = normalizeSheetTab(t);
     setTabRaw(id);
@@ -41363,7 +41491,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // its three UNIQUE pieces moved rather than being deleted with it: nothing
   // here was useless, it was just in the wrong place under a confusing name.
   const TABS = isPC
-    ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'],
+    ? [['resources', '⚔ Resources'], ['overview', '◆ Overview'], ['abilities', '✧ Abilities'],
        ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'],
        ['biography', '❧ Biography'], ['build', '⚒ Edit Build']]
     : isObject
@@ -41391,6 +41519,42 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   const showGmBlock = isDM === true && canEdit;
   const tab = normalizeSheetTab(tabRaw, ALL_TABS);
 
+  // v26.123: what is affecting this creature right now, with End and Escape.
+  // A character's is on Resources, where play happens; every other sheet's is
+  // on Overview. One block, rendered in one of the two places (11no).
+  const effectsBlock = () => (
+    <>
+            {/* v19.8: temporary effects were invisible. Nothing in the app
+                listed them and nothing removed one, so a consumable with no
+                duration left a permanent modifier that neither the player nor
+                the GM could see, let alone lift. (CONTRACT 11gk) */}
+            {activeEffectRows(entity, campaignState).length > 0 && (
+              <div className="csheet-block">
+                <label>Active effects</label>
+                <div className="tfx-list">
+                  {activeEffectRows(entity, campaignState).map(r => (
+                    <div key={r.key} className="tfx-row">
+                      <span className="tfx-name">{r.name}</span>
+                      <span className="tfx-dur mono">{effectDurationLabel(r.source)}</span>
+                      {onRemoveEffect && (
+                        <button className="btn xs"
+                          title={r.verb === 'Escape'
+                            ? `Attempt a ${r.skill} check to escape ${r.name}`
+                            : `End ${r.name}`}
+                          aria-label={r.verb === 'Escape'
+                            ? `Escape ${r.name} with a ${r.skill} check`
+                            : `End ${r.name}`}
+                          onClick={() => onRemoveEffect(r.id, r.kind, r.skill, r.ids)}>
+                          {r.verb || 'End'}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+    </>
+  );
   // v26.122: every sheet but a map label has the summary (11nn)
   const hasSummary = !isLabel;
   return (
@@ -41439,38 +41603,18 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
         </div>
       )}
       <fieldset className="csheet-lock" disabled={readOnly}>
+        {/* v26.123: attacks, limited-use pools and rests (11no) */}
+        {tab === 'resources' && isPC && effectsBlock()}
+        {tab === 'resources' && isPC && (
+          <SheetResourcesTab entity={entity} state={campaignState} isDM={viewerIsDM} canEdit={canEdit && !readOnly}
+            ownRequests={ownRequests} onAttack={onAttackWeapon} onUseWeapon={onUseWeapon}
+            onUseFeature={onUseFeature} onSpendSlot={onSpendSlot} onSpendHitDie={onSpendHitDie} onField={onField}
+            onShortRest={onShortRest} onLongRest={viewerIsDM ? onLongRest : null} onRequestRest={onRequestRest} />
+        )}
         {/* ---------------- CORE ---------------- */}
         {tab === 'overview' && (
           <>
-            {/* v19.8: temporary effects were invisible. Nothing in the app
-                listed them and nothing removed one, so a consumable with no
-                duration left a permanent modifier that neither the player nor
-                the GM could see, let alone lift. (CONTRACT 11gk) */}
-            {activeEffectRows(entity, campaignState).length > 0 && (
-              <div className="csheet-block">
-                <label>Active effects</label>
-                <div className="tfx-list">
-                  {activeEffectRows(entity, campaignState).map(r => (
-                    <div key={r.key} className="tfx-row">
-                      <span className="tfx-name">{r.name}</span>
-                      <span className="tfx-dur mono">{effectDurationLabel(r.source)}</span>
-                      {onRemoveEffect && (
-                        <button className="btn xs"
-                          title={r.verb === 'Escape'
-                            ? `Attempt a ${r.skill} check to escape ${r.name}`
-                            : `End ${r.name}`}
-                          aria-label={r.verb === 'Escape'
-                            ? `Escape ${r.name} with a ${r.skill} check`
-                            : `End ${r.name}`}
-                          onClick={() => onRemoveEffect(r.id, r.kind, r.skill, r.ids)}>
-                          {r.verb || 'End'}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            {!isPC && effectsBlock()}
             {/* v26.96: the GM can always tell a character typed in from paper (11mn) */}
             {viewerIsDM && entity.handEntered && (
               <div className="csheet-hand-entered" role="note">
@@ -41614,10 +41758,11 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               <label>Hit point maximum</label>
               <div className="csheet-hp">
                 <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} aria-label="Maximum hit points" readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
-                {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder="3d8" aria-label="Hit dice" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
+                {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder={hitDicePlaceholder(workingEntity)} aria-label="Hit dice" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
               </div>
             </div>}
-            {isCreature && <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />}
+            {/* v26.123: a character spends hit dice on Resources, beside the rests (11no) */}
+            {isCreature && !isPC && <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />}
 
             {isCreature && (
             <div className="csheet-block">
@@ -41868,7 +42013,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 you ROLL things; Inventory is where you configure them. That is
                 the split spells already have, and it gives Combat a
                 destination that is actually about combat. */}
-            {!isObject && <WeaponAttackSection entity={entity} onUse={onUseWeapon} onAttack={onAttackWeapon} />}
+            {/* v26.123: a character's attacks are on Resources (11no) */}
+            {!isObject && !isPC && <WeaponAttackSection entity={entity} state={campaignState} onUse={onUseWeapon} onAttack={onAttackWeapon} />}
             {/* v9.76: roll it, do not just read it. Every modifier on this tab
                 was displayed and none of them was clickable. */}
             {onRoll && (
@@ -42169,13 +42315,20 @@ function EditMySheetModal({ state, myPeerId, claim, playerActionSender, onClose,
             // v9.59: there is no `player_drop_concentration` op. Dropping
             // concentration is a CONDITION change, which has one - rather than
             // inventing a host op the server does not implement.
+            // v26.123: `end_concentration` is the owner-gated op that ends it
+            // (CONCENTRATION_END). The old 'Concentrating' condition toggle
+            // ADDED that condition and left the spell running (11no)
             onDropConcentration={() => playerActionSender({ type: 'patch_own_entity',
-              payload: { entityId: entity.id, op: 'player_condition',
-                condition: 'Concentrating', remove: true } })}
+              payload: { entityId: entity.id, op: 'end_concentration' } })}
             onUseFeature={(featureId) => playerActionSender({ type: 'patch_own_entity',
               payload: { entityId: entity.id, op: 'player_feature_use', featureId } })}
+            // v26.123: the host reads `sides`; this sent `die`, so every
+            // spend from the sheet was refused as "no dNaN Hit Dice" (11no)
             onSpendHitDie={(die) => playerActionSender({ type: 'patch_own_entity',
-              payload: { entityId: entity.id, op: 'player_spend_hit_die', die } })}
+              payload: { entityId: entity.id, op: 'player_spend_hit_die', sides: Number(die) } })}
+            onRequestRest={(kind) => playerActionSender({ type: 'submit_request',
+              payload: { kind: 'build_change', data: { entityId: entity.id,
+                field: 'rest', value: kind === 'short' ? 'short' : 'long', reason: kind === 'short' ? 'a short rest' : 'a long rest' } } })}
             castState={state}
             onCastRequest={(req) => prepareSpellCast(state, { ...req, isDM: false, actorPeerId: myPeerId })}
             onActivateItem={(itemId) => playerActionSender?.({ type: 'patch_own_entity',
@@ -42214,7 +42367,7 @@ function newEntityDraftStep(state, draft, action) {
   return next?.entities?.[draft.id] || draft;
 }
 function DMSheetModal({ state, entityId, dispatch, onClose, onNeedsTarget = null, initialTab = null, onDeleteEntity = null, onDuplicateEntity = null, onTabChange = null, onAttuneItem = null, onLevelUp = null, onRemoveEffect = null,
-  isNew = false, onCreate = null }) {
+  isNew = false, onCreate = null, onShortRest = null, onLongRest = null }) {
   useEscClose(onClose);
   const entity = state.entities[entityId];
   if (!entity) return null;
@@ -42278,6 +42431,15 @@ function DMSheetModal({ state, entityId, dispatch, onClose, onNeedsTarget = null
             onMaxHp={(max) => dispatch({ type: 'ENTITY_HP_SET', id: entity.id, max, source: 'GM edit' })}
             onSetHp={(current) => dispatch({ type: 'ENTITY_HP_SET', id: entity.id, current, source: 'GM edit' })}
             onTempHp={(value) => dispatch({ type: 'ENTITY_TEMP_HP_SET', id: entity.id, value })}
+            /* v26.123: the GM's sheet passed none of the live-resource
+               handlers, so its Use, Spend and Drop buttons did nothing; these
+               are the reducers the player's validated ops reach (11no) */
+            onUseFeature={isNew ? null : (featureId) => dispatch({ type: 'FEATURE_USE', id: entity.id, featureId })}
+            onSpendSlot={isNew ? null : (level) => dispatch({ type: 'SPELL_SLOT_SPEND', id: entity.id, level })}
+            onSpendHitDie={isNew ? null : (sides) => dispatch({ type: 'SPEND_HIT_DIE', id: entity.id, sides: Number(sides) })}
+            onDropConcentration={isNew ? null : () => dispatch({ type: 'CONCENTRATION_DROP', casterId: entity.id })}
+            onShortRest={isNew ? null : () => (onShortRest ? onShortRest(entity.id) : dispatch({ type: 'SHORT_REST', entityIds: [entity.id], at: Date.now() }))}
+            onLongRest={isNew ? null : () => (onLongRest ? onLongRest(entity.id) : dispatch({ type: 'LONG_REST', entityIds: [entity.id], at: Date.now() }))}
             initialTab={initialTab}
             onTabChange={onTabChange}
             onDeleteEntity={isNew ? null : onDeleteEntity} onDuplicateEntity={isNew ? null : onDuplicateEntity}
@@ -48187,6 +48349,7 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
       {sheetEntityId && state.entities[sheetEntityId] && (
         <DMSheetModal state={state} entityId={sheetEntityId} dispatch={dispatch} initialTab={sheetTab}
           onDeleteEntity={deleteEntityById} onDuplicateEntity={duplicateEntityById}
+          onShortRest={shortRestOne} onLongRest={longRestOne}
           onTabChange={(t) => setLastSheetTab(t)} onClose={() => { setSheetEntityId(null); setSheetTab(null); }}
           onNeedsTarget={(sp) => { setSheetEntityId(null); setCastTargeting({ casterId: sheetEntityId, spellId: sp.id,
             targets: Math.max(1, Number(sp?.targets) || 1), hit: [], parts: [], partIdx: 0, spentSlot: false, repeat: spellAllowsRepeatTargets(sp) }); }} />
