@@ -113,14 +113,19 @@ describe('Each control uses its transaction', () => {
     assert.ok(has('player_spend_hit_die'));
   });
   test('conditions', () => {
-    assert.ok(has('player_condition'));
+    assert.ok(has('toggle_condition'));
   });
-  test('concentration is dropped as a CONDITION, not a field write', () => {
-    const i = SRC.lastIndexOf('onDropConcentration={() =>');
+  // v26.123: it was sent as a 'Concentrating' CONDITION toggle, which added
+  // that condition and left the spell running. `end_concentration` is the
+  // owner-gated op the host already had, and it runs CONCENTRATION_END (11no)
+  test('concentration is dropped with end_concentration, not a condition or a field write', () => {
+    const i = SRC.lastIndexOf('onDropConcentration={() => playerActionSender');
     assert.ok(i > 0);
     const block = SRC.slice(i, i + 300);
-    assert.match(block, /player_condition/);
+    assert.match(block, /op: 'end_concentration'/);
+    assert.equal(/player_condition|Concentrating/.test(block), false, 'still a condition toggle');
     assert.equal(/concentratingOn:/.test(block), false, 'it writes the field directly');
+    assert.match(SRC, /if \(op === 'end_concentration'\) \{\s*dispatch\(\{ type: 'CONCENTRATION_END', id: targetId \}\)/);
   });
   test('every op named by the sheet EXISTS on the host', () => {
     // v9.59: three of these were invented and the host had no handler, so the

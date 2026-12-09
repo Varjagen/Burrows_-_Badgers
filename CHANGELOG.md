@@ -3,6 +3,36 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.123 - the sheet's Resources tab
+
+Sheet redesign, step 2b. Detail in CONTRACT 11no.
+
+### Added
+- **Resources, a character's first tab.** Attacks, limited-use pools and
+  rests in one place, reachable on a phone without scrolling.
+  - **Attacks** are the attack workflow's own list, the unarmed strike
+    included, with the bonus and damage it will roll. Attack starts that
+    workflow. The GM's sheet shows the numbers and says attacks are made
+    from the token on the map.
+  - **Limited use** lists every class pool (Second Wind, Rage, Ki and the
+    rest) and each level of spell slots, with what is left, when it comes
+    back, and Use.
+  - **Rest**: the GM has Short rest and Long rest; a player has "Ask for a
+    short rest" and "Ask for a long rest", which go to the GM. Hit dice are
+    spent here.
+- A character's sheet opens on Resources. The Combat button opens it too.
+
+### Fixed
+- **A player could not spend a hit die from the sheet.** The sheet sent the
+  die size under a name the host does not read, so every spend was refused.
+  The host's empty-pool check also read the wrong counter.
+- **A player's "Drop concentration" added a Concentrating condition** and
+  left the spell running. It now ends concentration.
+- **On the GM's sheet, Use, Spend a hit die, Drop concentration and the
+  spell slots' Use did nothing.** They now act.
+- **The Hit Dice box** suggested "3d8" for everyone; it shows the
+  character's own dice.
+
 ## v26.122 - the sheet has a summary that stays put
 
 Sheet redesign, step 2a. Detail in CONTRACT 11nn.

@@ -106,8 +106,11 @@ describe('Nothing unique to it was lost', () => {
     assert.equal((SRC.match(/<StatblockEditor/g) || []).length, 1);
   });
 
-  test('as is the weapon attack section', () => {
-    assert.equal((SRC.match(/<WeaponAttackSection/g) || []).length, 1);
+  // v26.123: two sites, one per kind of sheet: Resources for a character,
+  // Abilities for any other creature (11no; sheet-sections renders it)
+  test('as is the weapon attack section, once per kind of sheet', () => {
+    assert.equal((SRC.match(/<WeaponAttackSection/g) || []).length, 2);
+    assert.match(SRC, /\{!isObject && !isPC && <WeaponAttackSection/);
   });
 });
 
@@ -190,27 +193,30 @@ describe('The Combat button reaches the weapon readout', () => {
     return html;
   };
 
+  // v26.123: a character's attacks are on Resources (11no)
   test('pressing Combat shows the weapon attacks', () => {
-    assert.match(at('combat'), /Weapon Attacks/);
+    assert.match(at('combat'), /csheet-attacks/);
+    assert.match(at('combat'), /Thorn Knife/);
   });
 
   test('and the named tab does too', () => {
-    assert.match(at('abilities'), /Weapon Attacks/);
+    assert.match(at('resources'), /csheet-attacks/);
   });
 
   test('Core does not, so the two buttons now differ', () => {
     // this is the whole bug: Combat and Core rendered the same thing
-    assert.equal(/Weapon Attacks/.test(at('core')), false);
+    assert.equal(/csheet-attacks/.test(at('core')), false);
   });
 
   test('Inventory keeps the weapon MANAGER but not the readout', () => {
     const inv = at('inventory');
-    assert.equal(/Weapon Attacks/.test(inv), false, 'the readout is in two places');
+    assert.equal(/csheet-attacks/.test(inv), false, 'the readout is in two places');
     assert.match(inv, /Thorn Knife/, 'the weapon manager lost its weapon');
   });
 
-  test('the readout is still rendered exactly once', () => {
-    assert.equal((SRC.match(/<WeaponAttackSection/g) || []).length, 1);
+  test('the readout is rendered on one tab only', () => {
+    const on = ['resources', 'overview', 'abilities', 'spells', 'inventory', 'features', 'biography'].filter(t => /csheet-attacks/.test(at(t)));
+    assert.deepEqual(on, ['resources']);
   });
 });
 
