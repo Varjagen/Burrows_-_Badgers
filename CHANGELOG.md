@@ -3,6 +3,29 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.118 - Inspiration, Heroic Inspiration and one spell slot per turn (R5)
+
+Ruleset PR R5. Inspiration had no door in either ruleset; now the GM awards
+it on the character sheet and the player spends it where the rules say. At
+a 2014 table it gives advantage on an attack roll, saving throw or ability
+check, chosen before the roll on the roll surface, the attack flow and the
+attack card's save. At a 2024 table it is Heroic Inspiration: after a roll,
+reroll the lower d20 (an attack on a miss, a failed save, the last roll on
+the roll surface) or the lowest damage die. At a 2024 table a creature can
+expend only one spell slot on a turn, any turn, in place of the 2014
+bonus-action spell rule; the cast review warns before the cast. Both are
+checked against SRD 5.2.1 with the section named in rulesets.js. 2014 tables
+are unchanged. Detail in CONTRACT 11nj.
+
+### Tests
+- `inspiration-slot-per-turn` (20 tests), each rule under both rulesets; 20
+  mutations of the new code each fail it.
+- `rulesets` and `ruleset-switch`: the pending list and the procedures that
+  change at the switch now include these two.
+
+### Not verified
+- Real phones, Safari and Firefox.
+
 ## v26.117 - the stat block's size dropdown is usable
 
 On a monster's stat block the Size dropdown in "Size & reach" was 12px wide

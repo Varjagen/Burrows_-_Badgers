@@ -338,14 +338,24 @@ var RULESET_2014 = {
     hiding: {
       summary: 'Hide is a Dexterity (Stealth) check contested by the searcher\'s Wisdom (Perception).',
     },
+    // SRD 5.1, Character Details, "Inspiration": the GM awards it; you have it
+    // or you don't; spend it on an attack roll, saving throw or ability check
+    // for advantage on that roll. (v26.118, CONTRACT 11nj)
     inspiration: {
       summary: 'Inspiration comes from the GM; spend it for advantage on one attack roll, saving throw or ability check.',
+      label: 'Inspiration',
+      // 'advantage': spent before the roll, for advantage on it
+      use: 'advantage',
     },
     weaponMastery: {
       summary: 'No weapon mastery properties.',
     },
+    // SRD 5.1, Spellcasting, "Bonus Action": after a bonus-action spell, the
+    // only other spell that turn is a cantrip with a casting time of 1 action.
     slotPerTurn: {
       summary: 'After casting a bonus-action spell, the only other spell that turn is a cantrip with a casting time of one action.',
+      bonusActionRule: true,
+      oneSlotPerTurn: false,
     },
     // Spells: a spell written for another ruleset is refused at the cast.
     content: {
@@ -382,7 +392,7 @@ var RULESET_2024 = {
   label: '2024 rules (SRD 5.2.1)',
   srd: 'SRD 5.2.1',
   selectable: true,
-  pending: ['grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn'],
+  pending: ['grapple', 'hiding', 'weaponMastery'],
   modules: Object.assign({}, RULESET_2014.modules, {
     // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
     // against the SRD 5.2.1 text; the section is named beside it.
@@ -432,6 +442,28 @@ var RULESET_2024 = {
     concentration: {
       summary: 'Damage forces a Constitution save, DC 10 or half the damage taken, whichever is higher, up to 30.',
       saveDc: function (damage) { return Math.min(30, Math.max(10, Math.floor((Number(damage) || 0) / 2))); },
+    },
+    // ---- v26.118, R5 (CONTRACT 11nj) ----
+    // SRD 5.2.1, Rules Glossary, "Heroic Inspiration", and Playing the Game,
+    // D20 Tests, "Heroic Inspiration" and "Interactions with Rerolls": expend
+    // it to reroll any die immediately after rolling it, and use the new roll;
+    // never more than one instance; with advantage or disadvantage, reroll one
+    // of the two d20s. The engine rerolls the lower d20, which is always the
+    // better choice: with advantage the higher one is kept, with disadvantage
+    // the lower one would be kept anyway.
+    inspiration: {
+      summary: 'Heroic Inspiration: after rolling any die, spend it to reroll that die and use the new roll. You never have more than one.',
+      label: 'Heroic Inspiration',
+      // 'reroll': spent after the roll, on one die
+      use: 'reroll',
+    },
+    // SRD 5.2.1, Spells, Casting Spells, Casting Time, "One Spell with a Spell
+    // Slot per Turn": on a turn, you can expend only one spell slot to cast a
+    // spell. The 2014 bonus-action spell rule is not in SRD 5.2.1.
+    slotPerTurn: {
+      summary: 'On a turn, a creature can expend only one spell slot to cast a spell. Cantrips, rituals and casts that use no slot are not limited.',
+      bonusActionRule: false,
+      oneSlotPerTurn: true,
     },
     // A spell written for 2014 is not refused at a 2024 table: the record
     // carries its own rules, and its row is flagged (design, decision 1).

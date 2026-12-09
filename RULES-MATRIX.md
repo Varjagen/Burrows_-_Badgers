@@ -28,12 +28,12 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 9. Movement | Automated | Shared |
 | 9b. Teleportation | Automated | Shared |
 | 10. Resting | Automated | Automated since v26.116: all Hit Dice back; exhaustion -1 with no food check. Interruptions are the GM's call, named in the rest prompt (no rest timer) |
-| 11. Action economy | Automated | 2014 rule until R5 and R6 (one spell slot per turn; 2024 actions) |
+| 11. Action economy | Automated | One spell slot per turn since v26.118 (`inspiration-slot-per-turn`); the 2024 actions until R6 |
 | 12. Weapons | Automated | 2014 records until R7 and R12 |
 | 13. Armour and AC | Automated | Shared |
 | 14. Spell slots | Automated | 2014 tables until R9 and R10 |
 | 15. Pact Magic | Automated | Shared until R10 |
-| 16. Spellcasting restrictions | Automated | 2014 rule until R5 (bonus-action rule becomes one slot per turn) |
+| 16. Spellcasting restrictions | Automated | Automated since v26.118: one spell slot per turn, any turn, replaces the bonus-action rule; cantrips, rituals and feature casts are not limited (`inspiration-slot-per-turn`) |
 | 16b. Spell target limits | Automated | Shared |
 | 16c. Areas of effect | Automated | Shared (emanations, rings, drifting and movable zones since v26.110; the 2014 spell records until spell coverage) |
 | 17. Spell scaling | Automated | Shared |
@@ -55,9 +55,9 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | Surprise | Automated | Automated (v26.116): disadvantage on initiative, no lost turn | Settings, Procedures |
 | Grapple and shove | Automated | 2014 rule until R6 | Settings, Procedures |
 | Hiding | Manual (GM) | 2014 rule until R6 | Settings, Procedures |
-| Heroic Inspiration | Manual (GM) | 2014 rule until R6 | Settings, Procedures |
+| Inspiration / Heroic Inspiration | Automated (v26.118): the GM awards it on the sheet; spent for advantage on an attack, save or check, offered on the roll surface, the attack flow and the attack card's save | Automated (v26.118): spent after a roll to reroll the lower d20 (attack, the target's save, the roll surface) or the lowest damage die; a Human regains it on a long rest from R8 | Settings, Procedures |
 | Weapon mastery | none in 2014 | not yet (R7) | Settings, Procedures |
-| One spell slot per turn | Automated (bonus-action rule) | 2014 rule until R5 | Settings, Procedures |
+| One spell slot per turn | Automated (bonus-action rule) | Automated (v26.118) | Settings, Procedures |
 | Long-rest recovery | Automated | Automated (v26.116) | Settings, Procedures |
 | A spell from the other edition | Refused at the cast | Flagged on its row, casts as written | n/a |
 | Pickers while partial | n/a | each kind with no 2024 built-ins lists the 2014 ones, labelled "(2014 rules)"; a player may add them | n/a |
