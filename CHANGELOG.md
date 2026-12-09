@@ -3,6 +3,34 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.122 - the sheet has a summary that stays put
+
+Sheet redesign, step 2a. Detail in CONTRACT 11nn.
+
+### Added
+- **A summary beside the tabs.** Portrait, name, species, class, level,
+  size and type; AC, initiative and speed; hit points with temporary hit
+  points and a bar; Damage and Heal; conditions and concentration; and for
+  a character Inspiration and passive Perception, Insight and
+  Investigation. A rail on the left of a wide screen, a strip above the tabs
+  on a tablet and a phone. It stays where it is when the tab changes.
+- **Conditions from the summary.** A condition is a chip; tapping it removes
+  it, and "+ Add" opens the condition picker at the top of the tab.
+
+### Changed
+- **One home each.** Current and temporary hit points, Damage and Heal,
+  conditions and Inspiration moved from Overview to the summary. Overview
+  keeps the hit point maximum and hit dice.
+
+### Fixed
+- **A character's AC said two things.** The Overview box edited a stored
+  number the rules never read for a character, so it could say 10 while the
+  HUD said 12. It now shows the AC the rules use. A monster with no AC
+  typed in showed 0 there; it shows its working AC.
+- **The player's ability scores** ran off the side of a phone in play mode;
+  they are three to a row at 640px and below.
+- **The Play and Edit Build switch** is 32px tall on a phone.
+
 ## v26.120 - the sheet is one size, its tabs one row, every input named
 
 Sheet redesign, step 1b (findings 9, 17, 18, 19 and 20 of the sheet review).

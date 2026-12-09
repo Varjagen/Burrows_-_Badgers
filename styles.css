@@ -1613,6 +1613,122 @@
     .csheet-modal .close-x { min-width: 40px; min-height: 40px; }
   }
   .csheet-body { display: flex; flex-direction: column; gap: 12px; }
+  /* v26.122: the summary (11nn). The sheet fills the window below anything
+     the player's sheet puts above it (familiar tabs, mode switch, draft bar);
+     the summary and the tab body scroll on their own, so a tab switch moves
+     neither. A rail at the left on a wide screen, a strip above the tabs at
+     900px and below. */
+  .modal.csheet-modal > .csheet-scroll { display: flex; flex-direction: column; }
+  .csheet-scroll > .csheet.has-summary { flex: 1 0 0; min-height: 420px; }
+  .csheet.has-summary {
+    display: grid; grid-template-columns: 272px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+    margin: 0 -14px -14px; gap: 0;
+  }
+  .csheet-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .csheet.has-summary .csheet-main { padding: 0 14px; overflow: hidden; }
+  .csheet.has-summary .csheet-tabbar { margin: 0 -14px 4px; flex: 0 0 auto; position: static; }
+  .csheet.has-summary .csheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 14px; }
+  .csheet-summary {
+    display: flex; flex-direction: column; gap: var(--space-3);
+    padding: var(--space-4) var(--space-3); min-height: 0; overflow-y: auto;
+    border-right: 1px solid var(--border-soft);
+    background: color-mix(in srgb, var(--bg-0) 60%, transparent);
+  }
+  .csheet-sum-token { display: flex; gap: var(--space-3); align-items: center; min-width: 0; }
+  .csheet-sum-portrait {
+    flex: 0 0 64px; width: 64px; height: 64px; border-radius: 50%; overflow: hidden;
+    display: grid; place-items: center; border: 2px solid var(--gold-dim);
+    font-family: 'Cinzel', serif; font-size: var(--fs-4xl); font-weight: 700; color: var(--on-dark);
+  }
+  .csheet-sum-portrait img { width: 100%; height: 100%; object-fit: cover; }
+  .csheet-sum-id { min-width: 0; }
+  .csheet-sum-name { font-family: 'Cinzel', serif; font-size: var(--fs-xl); color: var(--ink); line-height: 1.2; overflow-wrap: anywhere; }
+  .csheet-sum-sub { font-size: var(--fs-sm); color: var(--ink-dim); margin-top: 2px; }
+  .csheet-sum-vitals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .csheet-sum-vitals.one { grid-template-columns: minmax(0, 88px); }
+  .csheet-sum-vital {
+    border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-0);
+    padding: var(--space-1) var(--space-2); text-align: center; min-width: 0;
+  }
+  .csheet-sum-vital b { display: block; font-size: var(--fs-2xl); color: var(--ink); }
+  .csheet-sum-vital span { font-size: var(--fs-xs); color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+  .csheet-sum-hp { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-0); padding: var(--space-2); }
+  .csheet-sum-hp-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+  .csheet-sum-temp { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .csheet-sum-temp input { width: 56px; }
+  .csheet-sum-hp-num { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-1); }
+  .csheet-sum-hp-num input { width: 84px; font-size: var(--fs-2xl); }
+  .csheet-sum-hp-num small { font-size: var(--fs-lg); color: var(--ink-dim); font-family: 'JetBrains Mono', monospace; }
+  .csheet-sum-hp-band { font-size: var(--fs-lg); color: var(--ink); }
+  .csheet-sum-bar { display: flex; height: 8px; margin: var(--space-2) 0; border-radius: var(--radius-pill); background: var(--bg-2); overflow: hidden; }
+  .csheet-sum-bar i { display: block; background: var(--positive); }
+  .csheet-sum-bar i.temp { background: var(--info); }
+  .csheet-sum-hpquick { display: flex; gap: var(--space-1); }
+  .csheet-sum-hpquick input { width: 0; flex: 1 1 auto; min-width: 48px; }
+  .csheet-sum-cap { font-family: 'Cinzel', serif; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); font-weight: 700; margin-bottom: var(--space-1); }
+  .csheet-sum-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .csheet-chip {
+    display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; box-sizing: border-box;
+    padding: 2px var(--space-2); border-radius: var(--radius-pill); border: 1px solid var(--border);
+    background: var(--bg-0); color: var(--ink-dim); font-size: var(--fs-xs); font-family: inherit;
+  }
+  button.csheet-chip { cursor: pointer; }
+  .csheet-chip.cond { border-color: color-mix(in srgb, var(--warning) 60%, var(--border)); background: var(--warning-wash); color: var(--ink); }
+  .csheet-chip.conc { border-color: var(--accent); background: var(--accent-wash); color: var(--ink); }
+  .csheet-chip-x { border: none; background: transparent; color: inherit; cursor: pointer; padding: 0; min-width: 24px; min-height: 24px; font-size: var(--fs-sm); }
+  .csheet-sum-none { font-size: var(--fs-sm); color: var(--ink-dim); }
+  .csheet-sum-more { display: flex; flex-direction: column; gap: var(--space-3); }
+  .csheet-sum-passives { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+  .csheet-sum-passives div { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-sm); }
+  .csheet-sum-passives dt { color: var(--ink-dim); }
+  .csheet-sum-passives dd { margin: 0; color: var(--ink); }
+  .csheet-condpanel { padding: var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--radius-lg); gap: var(--space-2); }
+  @media (max-width: 900px) {
+    .csheet.has-summary { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .csheet-summary {
+      flex-direction: row; flex-wrap: wrap; align-items: center; overflow: visible;
+      border-right: none; border-bottom: 1px solid var(--border-soft); padding: var(--space-3);
+    }
+    .csheet-sum-token { flex: 1 1 220px; }
+    .csheet-sum-portrait { flex-basis: 48px; width: 48px; height: 48px; font-size: var(--fs-2xl); }
+    .csheet-sum-vitals { flex: 0 0 auto; grid-template-columns: repeat(3, 72px); }
+    .csheet-sum-vitals.one { grid-template-columns: 72px; }
+    .csheet-sum-hp { flex: 1 1 240px; }
+    .csheet-sum-conds { flex: 1 1 100%; }
+    .csheet-sum-more { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; align-items: center; }
+    .csheet-sum-passives { display: none; }
+    .insp-note { display: none; }
+  }
+  @media (max-width: 640px) {
+    .csheet-summary {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 1.6fr; gap: 6px;
+      padding: var(--space-2) var(--space-3);
+    }
+    .csheet-sum-token { grid-column: 1 / -1; gap: var(--space-2); }
+    .csheet-sum-portrait { flex-basis: 40px; width: 40px; height: 40px; font-size: var(--fs-xl); }
+    .csheet-sum-name { font-size: var(--fs-lg); }
+    .csheet-sum-vitals { display: contents; }
+    .csheet-sum-vital { padding: 2px var(--space-1); }
+    .csheet-sum-vital b { font-size: var(--fs-lg); }
+    .csheet-sum-hp { grid-column: 4; grid-row: 2; padding: 2px 6px; }
+    .csheet-sum-vitals.one ~ .csheet-sum-hp { grid-column: 2 / -1; }
+    .csheet-sum-hp-top { display: none; }
+    .csheet-sum-hp-num { margin-top: 0; }
+    .csheet-sum-hp-num input { width: 56px; font-size: var(--fs-lg); }
+    .csheet-sum-hp-num small { font-size: var(--fs-sm); }
+    .csheet-sum-bar { margin: 2px 0; height: 6px; }
+    .csheet-sum-hpquick { grid-column: 1 / -1; }
+    .csheet-sum-conds { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+    .csheet-sum-conds .csheet-sum-cap { display: none; }
+    .csheet-sum-chips { flex-wrap: nowrap; overflow-x: auto; }
+    .csheet-sum-chips > * { flex: 0 0 auto; }
+    .csheet-sum-more { grid-column: 1 / -1; }
+    .csheet-sum-insp { display: flex; align-items: center; gap: var(--space-2); }
+    .csheet-sum-insp .csheet-sum-cap { margin: 0; }
+  }
+  @media (max-width: 640px), (pointer: coarse) {
+    .csheet-modal .sheet-mode-btn { min-height: 32px; }
+  }
   .csheet-block { display: flex; flex-direction: column; }
   .csheet-block > label, .csheet-field > label {
     font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em;
@@ -1854,6 +1970,10 @@
   .csheet-hp-hidden { padding: 8px 10px; background: var(--bg-0); border-radius: var(--radius-md); font-style: italic; color: var(--ink-dim); font-size: var(--fs-xs); }
 
   .csheet-abilities { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  /* v26.122: six score boxes with their request buttons do not fit 362px; three a row (11nn) */
+  @media (max-width: 640px) {
+    .csheet-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   .csheet-ability {
     display: flex; flex-direction: column; align-items: center; gap: 2px;
     background: linear-gradient(180deg, var(--bg-2), var(--bg-0));

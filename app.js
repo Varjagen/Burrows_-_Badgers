@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.120";
+const APP_VERSION = "26.122";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -40968,6 +40968,143 @@ function normalizeSheetTab(tab, available = null) {
   // than leaving the sheet blank
   return ids[0] || 'overview';
 }
+// v26.122: the sheet's summary (CONTRACT 11nn). One place for the facts a
+// player glances at in play: who this is, AC, initiative, speed, hit points
+// with temporary hit points, damage and healing, conditions, concentration,
+// and for a character Inspiration and the three passives. A rail on the left
+// of a wide sheet, a strip above the tabs on a tablet and a phone. Every
+// control here goes through the same validated actions as before; this moves
+// them, it does not add a path.
+function sheetSummaryLine(entity) {
+  if (entity.type === 'Object') return 'Object';
+  const size = sizeCategoryOf(entity);
+  const kind = creatureTypeOf(entity) || (entity.type === 'PC' ? 'humanoid' : String(entity.type || '').toLowerCase());
+  const build = entity.type === 'PC' || entity.class
+    ? [entity.race, entity.class, entity.level ? String(entity.level) : ''].filter(Boolean).join(' ')
+    : '';
+  return [build, [size, kind].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+}
+function SheetSummary({ entity, obfuscateHp = false, canEdit = true, hpDelta = 0, setHpDelta = () => {},
+  onHpAdjust = null, onSetHp = null, onTempHp = null, onToggleCondition = null, onExhaustionChange = null,
+  onInspiration = null, onDropConcentration = null, campaignState = null, condOpen = false, onCondOpen = () => {} }) {
+  const isPC = entity.type === 'PC';
+  const isObject = entity.type === 'Object';
+  const maxHp = effectiveMaxHp(entity) || 0;
+  const cur = Number(entity.hp?.current) || 0;
+  const temp = Math.max(0, Number(entity.tempHp) || 0);
+  const scale = Math.max(maxHp, cur + temp, 1);
+  const pctCur = Math.max(0, Math.min(100, (cur / scale) * 100));
+  const pctTemp = Math.max(0, Math.min(100 - pctCur, (temp / scale) * 100));
+  const ac = resolveArmorClass(entity).ac || Number(entity.ac) || 10;
+  const conds = Array.isArray(entity.conditions) ? entity.conditions : [];
+  const exh = exhaustionLevelOf(entity);
+  const conc = concentrationName(entity.concentratingOn);
+  const condsEditable = canEdit && !!onToggleCondition;
+  const pp = isPC ? passivePerceptionOf(entity, { state: campaignState }) : null;
+  const vitals = isObject
+    ? [['AC', String(ac), 'Armour class']]
+    : [['AC', String(ac), 'Armour class'], ['Init', fmtMod(initiativeModifierOf(entity)), 'Initiative'],
+       ['Speed', String(walkSpeedOf(entity)), 'Walking speed in feet']];
+  return (
+    <aside className="csheet-summary" aria-label="Summary">
+      <div className="csheet-sum-token">
+        <div className="csheet-sum-portrait" style={{ background: entity.color }}>
+          {entity.imageUrl ? <img src={entity.imageUrl} alt="" draggable="false" /> : <span>{(entity.name || '?').slice(0, 1).toUpperCase()}</span>}
+        </div>
+        <div className="csheet-sum-id">
+          <div className="csheet-sum-name">{entity.name || 'Unnamed'}</div>
+          <div className="csheet-sum-sub">{sheetSummaryLine(entity)}</div>
+        </div>
+      </div>
+      <div className={`csheet-sum-vitals ${isObject ? 'one' : ''}`}>
+        {vitals.map(([k, v, title]) => (
+          <div key={k} className="csheet-sum-vital" title={title} data-vital={k.toLowerCase()}>
+            <b className="mono">{v}</b><span>{k === 'Speed' ? 'Speed ft' : k}</span>
+          </div>
+        ))}
+      </div>
+      <div className="csheet-sum-hp" data-vital="hp">
+        {obfuscateHp ? (
+          <div className="csheet-sum-hp-band">{hpLabel(maxHp > 0 ? cur / maxHp * 100 : 0).text}</div>
+        ) : (<>
+          <div className="csheet-sum-hp-top">
+            <span>Hit points</span>
+            <label className="csheet-sum-temp" title="Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature.">
+              <span>Temp</span>
+              <LiveNumberInput className="mono" value={temp} min={0} max={10000}
+                onCommit={(v) => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0)))}
+                readOnly={!onTempHp} aria-label="Temporary hit points" data-op="tempHp" />
+            </label>
+          </div>
+          <div className="csheet-sum-hp-num">
+            <LiveNumberInput className="mono" value={cur} min={0} max={10000} aria-label="Current hit points" data-op="hp"
+              readOnly={!onSetHp && !onHpAdjust}
+              onCommit={(v) => {
+                // v8.79: sheet HP edits run through the HP transaction pipeline.
+                // v26.84: where the sheet can SET hit points (the GM's), it does:
+                // a difference run as damage burned temporary hit points first
+                // (CONTRACT 11ma)
+                const delta = v - cur;
+                if (delta && onSetHp) onSetHp(v);
+                else if (delta && onHpAdjust) onHpAdjust(delta, { source: 'sheet edit' });
+              }} />
+            <small>/ {maxHp}</small>
+          </div>
+          <div className="csheet-sum-bar" aria-hidden="true">
+            <i style={{ width: `${pctCur}%` }} />
+            {pctTemp > 0 && <i className="temp" style={{ width: `${pctTemp}%` }} />}
+          </div>
+        </>)}
+      </div>
+      {!obfuscateHp && onHpAdjust && (
+        <div className="csheet-sum-hpquick">
+          <button type="button" className="btn danger sm" onClick={() => { if (hpDelta) onHpAdjust(-Math.abs(hpDelta)); setHpDelta(0); }}>Damage</button>
+          <input type="number" min={0} aria-label="Damage or healing amount" data-op="hp" value={hpDelta}
+            onChange={e => setHpDelta(Math.abs(Number(e.target.value)) || 0)} />
+          <button type="button" className="btn sm" onClick={() => { if (hpDelta) onHpAdjust(Math.abs(hpDelta)); setHpDelta(0); }}>Heal</button>
+        </div>
+      )}
+      {!isObject && (
+        <div className="csheet-sum-conds">
+          <div className="csheet-sum-cap">Conditions</div>
+          <div className="csheet-sum-chips">
+            {conc && (
+              <span className="csheet-chip conc" title="Concentrating">
+                {`◎ ${conc}`}
+                {canEdit && onDropConcentration && (
+                  <button type="button" className="csheet-chip-x" aria-label={`Drop concentration on ${conc}`} onClick={() => onDropConcentration()}>{'×'}</button>
+                )}
+              </span>
+            )}
+            {exh > 0 && <span className="csheet-chip cond">{`Exhaustion ${exh}`}</span>}
+            {conds.map(c => condsEditable
+              ? <button key={c} type="button" className="csheet-chip cond" aria-label={`Remove ${c}`} title={`Remove ${c}`} onClick={() => onToggleCondition(c)}>{c} {'×'}</button>
+              : <span key={c} className="csheet-chip cond">{c}</span>)}
+            {(condsEditable || (canEdit && onExhaustionChange)) && (
+              <button type="button" className="csheet-chip add" aria-expanded={condOpen} onClick={() => onCondOpen(!condOpen)}>
+                {condOpen ? 'Done' : '+ Add'}
+              </button>
+            )}
+            {!conc && !exh && conds.length === 0 && !(condsEditable || (canEdit && onExhaustionChange)) && <span className="csheet-sum-none">None</span>}
+          </div>
+        </div>
+      )}
+      {isPC && (
+        <div className="csheet-sum-more">
+          <div className="csheet-sum-insp">
+            <div className="csheet-sum-cap">{inspirationLabel()}</div>
+            <InspirationToggle entity={entity} onChange={onInspiration} />
+          </div>
+          <dl className="csheet-sum-passives">
+            <div title={pp.reasons?.length ? pp.reasons.join('; ') : undefined}><dt>Passive Perception</dt><dd className="mono">{pp.score}</dd></div>
+            <div><dt>Passive Insight</dt><dd className="mono">{passiveCheckOf(entity, 'Insight')}</dd></div>
+            <div><dt>Passive Investigation</dt><dd className="mono">{passiveCheckOf(entity, 'Investigation')}</dd></div>
+          </dl>
+        </div>
+      )}
+    </aside>
+  );
+}
 // v19.8: how long a temporary effect has left. "Until removed" is the honest
 // answer for one with neither duration - the hour expiry skips it and the turn
 // ticker has nothing to count - and it is what makes the End button obviously
@@ -41144,6 +41281,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
     onTabChange?.(id);   // v9.60: a build tab puts the sheet in edit mode
   };
   const [hpDelta, setHpDelta] = useState(0);
+  // v26.122: the condition picker opens from the summary's "+ Add" (11nn)
+  const [condOpen, setCondOpen] = useState(false);
   // v7.6: when opened to a specific section from the HUD, follow the
   // requested tab (and updates to it) even if the sheet is already open.
   useEffect(() => { if (initialTab) setTab(initialTab); }, [initialTab]);
@@ -41252,8 +41391,16 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   const showGmBlock = isDM === true && canEdit;
   const tab = normalizeSheetTab(tabRaw, ALL_TABS);
 
+  // v26.122: every sheet but a map label has the summary (11nn)
+  const hasSummary = !isLabel;
   return (
-    <div className="csheet">
+    <div className={`csheet ${hasSummary ? 'has-summary' : ''}`}>
+      {hasSummary && <SheetSummary entity={entity} obfuscateHp={obfuscateHp} canEdit={canEdit && !readOnly}
+        hpDelta={hpDelta} setHpDelta={setHpDelta} onHpAdjust={onHpAdjust} onSetHp={onSetHp} onTempHp={onTempHp}
+        onToggleCondition={onToggleCondition} onExhaustionChange={onExhaustionChange} onInspiration={onInspiration}
+        onDropConcentration={onDropConcentration} campaignState={campaignState}
+        condOpen={condOpen} onCondOpen={setCondOpen} />}
+      <div className="csheet-main">
       {/* v26.120: one row of tabs that scrolls sideways; the arrow keys,
           Home and End move along it, and the chosen tab is kept in view (11nl) */}
       <div className="csheet-tabbar" role="tablist" aria-label="Sheet sections" onKeyDown={(e) => {
@@ -41278,6 +41425,19 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
       {/* v26.96: a sheet only to read, such as a hand-entered character in
           the GM's review: the tabs still switch, nothing in the body edits */}
       <div className="csheet-body">
+      {/* v26.122: the summary's "+ Add" opens the picker here, at the top of
+          whatever tab is showing, so it never scrolls the summary (11nn) */}
+      {condOpen && hasSummary && !readOnly && (
+        <div className="csheet-block csheet-condpanel">
+          <label>Conditions <span className="csheet-hint"> - tap one to add or remove it</span></label>
+          <ConditionPicker
+            entity={entity}
+            exhaustion={exhaustionLevelOf(entity)}
+            onExhaustion={onExhaustionChange || null}
+            active={entity.conditions} onToggle={onToggleCondition} canEdit={canEdit && !!onToggleCondition} />
+          <div><button type="button" className="btn sm" onClick={() => setCondOpen(false)}>Done</button></div>
+        </div>
+      )}
       <fieldset className="csheet-lock" disabled={readOnly}>
         {/* ---------------- CORE ---------------- */}
         {tab === 'overview' && (
@@ -41394,7 +41554,15 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                    ['Passive', 'passivePerception', 0, 40, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => (
                 <div key={f} className="csheet-combatbox">
                   <span className="csheet-combatlbl">{lbl}</span>
-                  {f === 'initiative' ? (
+                  {f === 'ac' && isPC ? (
+                    /* v26.122: a character's AC is worked out from armour,
+                       Dexterity and shield (resolveArmorClass);
+                       the stored ac number is not read for a PC, so a box that edited
+                       it showed one AC while the summary and the HUD
+                       showed another (11nn). An override comes with
+                       sheet step 4. */
+                    <span className="csheet-combatval mono" data-derived="ac" title={`Armour Class: ${resolveArmorClass(entity).formulaLabel || 'worked out from your sheet'}`}>{resolveArmorClass(entity).ac}</span>
+                  ) : f === 'initiative' ? (
                     /* v26.91: derived from DEX and feats; only the GM may set an
                        override, and blank returns to the derivation (CONTRACT 11mi) */
                     (viewerIsDM && canEdit)
@@ -41404,7 +41572,9 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                           onCommit={(v) => onField({ initiativeOverride: String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Math.max(mn, Math.min(mx, Math.round(Number(v)))) })} />
                       : <span className="csheet-combatval mono" title="DEX, Jack of All Trades and feats">{fmtMod(initiativeModifierOf(entity))}</span>
                   ) : (
-                    <LiveNumberInput className="mono" aria-label={lbl} value={entity[f] ?? 0} onCommit={(v) => onField({ [f]: v })} min={mn} max={mx} step={st} readOnly={ro(f)} data-field={df(f)} />
+                    /* v26.122: with no AC typed in, the box shows the AC the
+                       rules use (the summary's), not 0 (11nn) */
+                    <LiveNumberInput className="mono" aria-label={lbl} value={f === 'ac' && entity.ac == null ? resolveArmorClass(entity).ac : (entity[f] ?? 0)} onCommit={(v) => onField({ [f]: v })} min={mn} max={mx} step={st} readOnly={ro(f)} data-field={df(f)} />
                   )}
                 </div>
               ))}
@@ -41438,37 +41608,14 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             </div>
             )}
 
-            {!isLabel && <div className="csheet-block">
-              <label>Hit Points</label>
-              {obfuscateHp ? (
-                <div className="csheet-hp-hidden">HP hidden by DM - {hpLabel(entity.hp.max > 0 ? entity.hp.current / entity.hp.max * 100 : 0).text}</div>
-              ) : (
-                <div className="csheet-hp">
-                  <div className="csheet-field"><label>Current</label><LiveNumberInput value={entity.hp.current} onCommit={(v) => {
-                    // v8.79: sheet HP edits run through the HP transaction pipeline
-                    const delta = v - (Number(entity.hp?.current) || 0);
-                    // v9.59: NO generic fallback. `hp` through `field_set` is
-                    // refused by the host anyway, so the old `else` branch was a
-                    // control that silently did nothing.
-                    // v26.84: where the sheet can SET hit points (the GM's), it
-                    // does: a difference run as damage burned temporary hit
-                    // points first, so typing 10 over 15 with 5 temp left 15
-                    // (CONTRACT 11ma)
-                    if (delta && onSetHp) onSetHp(v);
-                    else if (delta && onHpAdjust) onHpAdjust(delta, { source: 'sheet edit' });
-                  }} readOnly={!onSetHp && !onHpAdjust} min={0} max={10000} aria-label="Current hit points" data-op="hp" /></div>
-                  <div className="csheet-field csheet-temphp"><label>Temp HP</label><LiveNumberInput value={entity.tempHp || 0} onCommit={(v) => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onTempHp} aria-label="Temporary hit points" data-op="tempHp" min={0} max={10000} /><span className="csheet-temphp-hint" title="Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature.">?</span></div>
-                  <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} aria-label="Maximum hit points" readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
-                  {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder="3d8" aria-label="Hit dice" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
-                  {onHpAdjust && (
-                    <div className="csheet-hpquick">
-                      <button className="btn danger sm" onClick={() => { if (hpDelta) onHpAdjust(-Math.abs(hpDelta)); setHpDelta(0); }}>− Dmg</button>
-                      <input type="number" aria-label="Damage or healing amount" data-op="hp" value={hpDelta} onChange={e => setHpDelta(Math.abs(Number(e.target.value)) || 0)} />
-                      <button className="btn sm" onClick={() => { if (hpDelta) onHpAdjust(Math.abs(hpDelta)); setHpDelta(0); }}>+ Heal</button>
-                    </div>
-                  )}
-                </div>
-              )}
+            {/* v26.122: current and temporary hit points, damage and healing
+                live in the summary; the maximum and the hit dice stay here (11nn) */}
+            {!isLabel && !obfuscateHp && <div className="csheet-block">
+              <label>Hit point maximum</label>
+              <div className="csheet-hp">
+                <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} aria-label="Maximum hit points" readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
+                {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder="3d8" aria-label="Hit dice" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
+              </div>
             </div>}
             {isCreature && <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />}
 
@@ -41566,21 +41713,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               </div>
             )}
 
-            {entity.type === 'PC' && (
-              <div className="csheet-block">
-                <label>{inspirationLabel()}</label>
-                <InspirationToggle entity={entity} onChange={onInspiration} />
-              </div>
-            )}
-
-            {!isLabel && <div className="csheet-block">
-              <label>Conditions</label>
-              <ConditionPicker
-                entity={entity}
-                exhaustion={exhaustionLevelOf(entity)}
-                onExhaustion={onExhaustionChange || null}
-                active={entity.conditions} onToggle={onToggleCondition} canEdit={canEdit && !!onToggleCondition} />
-            </div>}
+            {/* v26.122: Inspiration and conditions are in the summary (11nn) */}
             {/* v26.97: sickness is the GM's to set; players see its descriptor
                 on the token, so it is not in the GM-only block (11mo) */}
             {showGmBlock && isCreature && (
@@ -41799,6 +41932,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
           </>
         )}
       </fieldset>
+      </div>
       </div>
     </div>
   );
