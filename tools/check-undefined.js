@@ -46,6 +46,8 @@ const KNOWN_GLOBALS = new Set([
   'rulesetIsPartial', 'RULE_MODULE_OVERRIDES', 'RULE_MODULE_LABELS', 'normalizeRuleModules', 'ruleModulesOfState', 'tableWithRuleModule',
   'ruleModulesKey', 'composeRuleset', 'procedureEditions', 'currentRuleModules', 'spellEditionFlag', 'BUILTIN_SOURCES', 'noteBuiltinSource', 'builtinsHaveEdition',
   'contentFallbackEdition', 'contentFallbackKinds', 'COMPOSED_RULESETS',
+  // v26.116: R4
+  'RULE_MODULE_REPORTED',
   // globals declared by spell-schema.js (loaded before game-data.js, v26.107)
   'SPELL_SCHEMA_VERSION', 'SPELL_V3_BLOCK_KEYS', 'SPELL_META_KEYS', 'SPELL_EFFECT_KINDS', 'SPELL_TEXT_FIELDS',
   'spellV3FromV2', 'compileSpellV3', 'spellRecordFromV3', 'spellRecordFromV2', 'spellRecordConsistent', 'spellIsV3',

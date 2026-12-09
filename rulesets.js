@@ -293,12 +293,29 @@ var RULESET_2014 = {
       effects: function (level) { return exhaustionEffects2014(level); },
       description: function (level) { return exhaustionDescription2014(level); },
       maxLevel: function () { return EXHAUSTION_MAX; },
+      // v26.116: what one level means, for the track's pips (11nh)
+      levelLabel: function (level) { return EXHAUSTION_LEVELS[level] ? EXHAUSTION_LEVELS[level].label : ''; },
+      // a long rest removes a level only if the creature ate and drank
+      longRestNeedsFood: true,
+    },
+    // v26.116: the condition table (CONDITION_RULES) (11nh)
+    conditions: {
+      summary: 'The SRD 5.1 conditions.',
+      rule: function (name) { return CONDITION_RULES[name]; },
+    },
+    // v26.116: the Constitution save to keep concentrating after damage (11nh)
+    concentration: {
+      summary: 'Damage forces a Constitution save, DC 10 or half the damage taken, whichever is higher.',
+      saveDc: function (damage) { return Math.max(10, Math.floor((Number(damage) || 0) / 2)); },
     },
     // A surprised creature takes no action, bonus action, reaction or move on
     // its first turn.
     surprise: {
       summary: 'A surprised creature cannot move or take an action on its first turn, nor a reaction until that turn ends.',
       blocksTurn: function (entity) { return !!(entity && entity.surprised); },
+      // no effect on the initiative roll itself
+      initiative: function () { return null; },
+      badge: 'Surprised: no actions, movement, or reactions until this turn ends',
     },
     // Long rest: half the total Hit Dice back (minimum 1); one long rest in 24
     // hours unless the GM turns the limit off.
@@ -306,6 +323,11 @@ var RULESET_2014 = {
       summary: 'A long rest restores half your total Hit Dice (minimum 1); one long rest in 24 hours.',
       longRestHitDice: function (total) { return Math.max(1, Math.floor(total / 2)); },
       longRestLimitDefault: true,
+      // what breaks a rest in progress; the GM judges it (no rest timer)
+      interruptedBy: 'At least 1 hour of walking, fighting, casting spells or similar adventuring activity.',
+      hitDicePhrase: 'recovers Hit Dice (up to half, min 1)',
+      // a line the GM's rest prompt adds (none: the 2014 prompt is unchanged)
+      confirmNote: '',
     },
     // v26.111: the procedures the 2024 rules change that no engine code reads
     // through a module yet. Each is the 2014 rule, described; the release
@@ -360,8 +382,57 @@ var RULESET_2024 = {
   label: '2024 rules (SRD 5.2.1)',
   srd: 'SRD 5.2.1',
   selectable: true,
-  pending: ['exhaustion', 'surprise', 'grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn', 'rest'],
+  pending: ['grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn'],
   modules: Object.assign({}, RULESET_2014.modules, {
+    // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
+    // against the SRD 5.2.1 text; the section is named beside it.
+    // SRD 5.2.1, Rules Glossary, "Exhaustion [Condition]": levels are
+    // cumulative; a D20 Test's roll is reduced by 2 times the level; Speed is
+    // reduced by 5 times the level in feet; level 6 is death; finishing a Long
+    // Rest removes 1 level.
+    exhaustion: {
+      summary: 'Each level: -2 to every D20 Test and -5 ft Speed, cumulative; level 6 is death; a long rest removes one level.',
+      effects: function (level) { return exhaustionEffects2024(level); },
+      description: function (level) { return exhaustionDescription2024(level); },
+      maxLevel: function () { return EXHAUSTION_MAX; },
+      levelLabel: function (level) { return exhaustionLevelLabel2024(level); },
+      longRestNeedsFood: false,
+    },
+    // SRD 5.2.1, Rules Glossary, "Surprise", and Playing the Game, Combat,
+    // "Initiative": a surprised combatant has Disadvantage on its Initiative
+    // roll. It loses no turn.
+    surprise: {
+      summary: 'A surprised creature has disadvantage on its initiative roll; it loses no turn.',
+      blocksTurn: function () { return false; },
+      initiative: function (entity) { return entity && entity.surprised ? 'disadvantage' : null; },
+      badge: 'Surprised: disadvantage on the initiative roll (2024 rules); no lost turn',
+    },
+    // SRD 5.2.1, Rules Glossary, "Long Rest": regain all lost Hit Points and
+    // all spent Hit Point Dice; Exhaustion is reduced by 1; at least 16 hours
+    // between the end of one and the start of the next; interrupted by rolling
+    // Initiative, casting a spell other than a cantrip, taking any damage, or
+    // 1 hour of walking or other physical exertion.
+    rest: {
+      summary: 'A long rest restores all Hit Dice; it is interrupted by rolling initiative, casting a spell other than a cantrip, taking damage, or an hour of exertion.',
+      longRestHitDice: function (total) { return Math.max(0, Math.floor(Number(total) || 0)); },
+      longRestLimitDefault: true,
+      interruptedBy: 'Rolling initiative, casting a spell other than a cantrip, taking any damage, or 1 hour of walking or other physical exertion. With 1 hour rested before it, the rest counts as a short rest.',
+      hitDicePhrase: 'recovers all spent Hit Dice',
+      // there is no rest timer: the GM judges an interruption, so the prompt says what counts
+      confirmNote: 'Under the 2024 rules a long rest is interrupted by rolling initiative, casting a spell other than a cantrip, taking any damage, or 1 hour of exertion; if that happened, cancel and use a short rest instead.',
+    },
+    // SRD 5.2.1, Rules Glossary, "Grappled", "Incapacitated" and "Invisible"
+    // [Condition]. The other conditions read as in SRD 5.1.
+    conditions: {
+      summary: 'The SRD 5.2.1 conditions: Grappled gives disadvantage on attacks against anyone but the grappler; Incapacitated also stops speech, ends concentration and gives disadvantage on initiative; Invisible gives advantage on initiative.',
+      rule: function (name) { return CONDITION_RULES_2024[name]; },
+    },
+    // SRD 5.2.1, Rules Glossary, "Concentration": the DC equals 10 or half the
+    // damage taken (round down), whichever is higher, up to a maximum DC of 30.
+    concentration: {
+      summary: 'Damage forces a Constitution save, DC 10 or half the damage taken, whichever is higher, up to 30.',
+      saveDc: function (damage) { return Math.min(30, Math.max(10, Math.floor((Number(damage) || 0) / 2))); },
+    },
     // A spell written for 2014 is not refused at a 2024 table: the record
     // carries its own rules, and its row is flagged (design, decision 1).
     content: {
@@ -396,6 +467,11 @@ var RULE_MODULE_LABELS = {
   exhaustion: 'Exhaustion', surprise: 'Surprise', grapple: 'Grapple and shove', hiding: 'Hiding',
   inspiration: 'Heroic Inspiration', weaponMastery: 'Weapon mastery', slotPerTurn: 'One spell slot per turn', rest: 'Long-rest recovery',
 };
+// v26.116: procedures a switch can change that the GM cannot override: the
+// switch report lists them beside the eight (11nh)
+var RULE_MODULE_REPORTED = RULE_MODULE_OVERRIDES.concat(['conditions', 'concentration']);
+RULE_MODULE_LABELS.conditions = 'Conditions';
+RULE_MODULE_LABELS.concentration = 'Concentration';
 function normalizeRuleModules(m) {
   var out = {};
   if (!m || typeof m !== 'object') return out;

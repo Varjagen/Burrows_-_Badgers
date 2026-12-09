@@ -3,6 +3,41 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.116 - the 2024 core procedures (R4)
+
+Ruleset PR R4. At a 2024 table, exhaustion, surprise, long-rest recovery,
+the conditions and the concentration save follow SRD 5.2.1. Each rule was
+checked against the SRD 5.2.1 text; the section is named beside it in
+rulesets.js. 2014 tables are unchanged. Detail in CONTRACT 11nh.
+
+### Changed (2024 tables only)
+- **Exhaustion** (Rules Glossary, "Exhaustion [Condition]"): each level takes
+  2 from every D20 Test and 5 ft from Speed; level 6 is death; no hit point
+  halving; a long rest removes a level with no food check. Checks, saves and
+  initiative show it in their number; attack rolls and death saves take it in
+  the roll, named in the breakdown. Passive scores are not rolls and keep
+  their value. (11nh)
+- **Surprise** ("Surprise"; Playing the Game, "Initiative"): disadvantage on
+  the initiative roll, and no lost turn. (11nh)
+- **Conditions** ("Grappled", "Incapacitated", "Invisible"): a grappled
+  creature has disadvantage on attacks against anyone but its grappler; an
+  incapacitated one cannot speak and has disadvantage on initiative;
+  an invisible one has advantage on initiative. (11nh)
+- **Concentration** ("Concentration"): the save DC is capped at 30. (11nh)
+- **Long rest** ("Long Rest"): every spent Hit Die comes back. The GM's rest
+  prompt says what interrupts a 2024 rest. (11nh)
+
+### Added
+- Initiative rolls with advantage or disadvantage, from conditions and
+  surprise; the roll list shows it. Under 2014 nothing gives either, and one
+  d20 is rolled as before. (11nh)
+- The switch report lists the conditions and concentration changes too. (11nh)
+
+### Tests
+- New `core-procedures-2024` (23 tests, each rule under both rulesets).
+  Assertions in `rulesets` and `ruleset-switch` that named the R3 pending
+  list now name the R4 one; nothing else edited.
+
 ## v26.114 - the phone top bar is one row; drawers open above it
 
 At 390px the GM's top bar wrapped to 112px and the player's to 239px, and

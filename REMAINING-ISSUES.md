@@ -1,16 +1,27 @@
-# Remaining issues (v26.114)
+# Remaining issues (v26.116)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
 
 ## Rulesets (v26.108)
 
-- **2024 is partial.** A GM can choose it since v26.111 (CONTRACT 11nc), but
-  all eight procedures (exhaustion, surprise, grapple, hiding, inspiration,
-  weapon mastery, one slot per turn, long-rest recovery) still follow 2014,
-  and no 2024 class, species, background, feat, spell, item or monster is
-  built in yet, so every picker lists the 2014 records, labelled. R4 onwards
-  bring each one. New tables stay on 2014 until R13.
+- **2024 is partial.** A GM can choose it since v26.111 (CONTRACT 11nc).
+  Since v26.116 exhaustion, surprise, long-rest recovery, the conditions and
+  the concentration DC follow SRD 5.2.1 (11nh); grapple, hiding, inspiration,
+  weapon mastery and one slot per turn still follow 2014, and no 2024 class,
+  species, background, feat, spell, item or monster is built in yet, so
+  every picker lists the 2014 records, labelled. R5 onwards bring each one.
+  New tables stay on 2014 until R13.
+- **A 2024 long rest is not interrupted automatically.** The engine has no
+  rest in progress: a long rest is one action. The GM's party-rest prompt
+  says what interrupts a 2024 rest (initiative, a spell other than a cantrip,
+  damage, an hour of exertion), and the GM cancels and short-rests instead.
+- **2024 exhaustion on attack bonuses shown on the sheet.** Checks, saves and
+  initiative show the penalty in their number; an attack roll takes it in the
+  roll (the breakdown names it), but the to-hit printed on a weapon row does
+  not include it.
+- **2014 Incapacitated already ends concentration** through the v8.54 rule,
+  not through the table; the 2024 table states it as a clause. Same result.
 - **The switch report finds procedure-dependent features by keyword.** A
   feature whose text mentions exhaustion, grappling, hiding and so on is
   listed for the GM to adjudicate; a feature that depends on a procedure
