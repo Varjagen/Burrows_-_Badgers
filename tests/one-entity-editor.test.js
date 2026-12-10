@@ -244,7 +244,8 @@ describe('Shared fields moved into the sheet\'s own sections', () => {
   test('darkvision and light are edited in exactly one place, for every type', () => {
     // the old form was a second home for both; the sheet's Vision block (PCs,
     // familiars) and the stat block's Senses (everything else) are the one home
-    const count = (entity, label) => { const m = sheet({ entity }); const n = m.labels().filter(l => l === label).length
+    // v26.125: a character's Vision block is on its Combat tab (11nq)
+    const count = (entity, label) => { const m = sheet({ entity, tab: entity.type === 'PC' ? 'combat' : 'overview' }); const n = m.labels().filter(l => l === label).length
       + m.all(n => n.type === 'span' && textOf(n).trim() === label).length; m.done(); return n; };
     for (const type of ['PC', 'Familiar', 'Monster', 'NPC', 'Neutral Beast']) {
       assert.equal(count({ ...orc, type }, 'Darkvision'), 1, `${type}: darkvision`);

@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.124";
+const APP_VERSION = "26.125";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -41125,10 +41125,16 @@ const SHEET_TAB_ALIASES = {
   entity: 'overview',
 };
 function normalizeSheetTab(tab, available = null) {
+  // v26.125: a tab this sheet really has wins over an old alias, so a
+  // character's Combat tab opens itself (11nq)
+  if (available && tab && available.some(t => (Array.isArray(t) ? t[0] : t) === tab)) return tab;
   const id = SHEET_TAB_ALIASES[tab] || tab;
   if (!available) return id || 'overview';
   const ids = available.map(t => (Array.isArray(t) ? t[0] : t));
   if (ids.includes(id)) return id;
+  // v26.125: Level & background, and the old Overview's who-is-this half,
+  // are a character's Identity (11nq)
+  if ((id === 'build' || id === 'overview') && ids.includes('identity')) return 'identity';
   if (id === 'resources' && ids.includes('abilities')) return 'abilities';
   // an alias that maps to a tab this creature does not have falls back rather
   // than leaving the sheet blank
@@ -41449,9 +41455,12 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // v9.56: a deep link or saved preference using an OLD tab id still works -
   // `?tab=gear` opens Inventory rather than a blank sheet.
   // v26.123: a character opens on Resources, where play happens (11no)
-  const [tabRaw, setTabRaw] = useState(() => normalizeSheetTab(initialTab || (entity?.type === 'PC' ? 'resources' : 'overview')));
+  // v26.125: the id is kept as asked and resolved against this sheet's own
+  // tabs when it renders, so a real tab (a character's Combat) wins over an
+  // old alias of the same name (11nq)
+  const [tabRaw, setTabRaw] = useState(() => initialTab || (entity?.type === 'PC' ? 'resources' : 'overview'));
   const setTab = (t) => {
-    const id = normalizeSheetTab(t);
+    const id = t || null;
     setTabRaw(id);
     onTabChange?.(id);   // v9.60: a build tab puts the sheet in edit mode
   };
@@ -41537,10 +41546,19 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // Two names for two different things is the § 11cs fault. The tab is gone and
   // its three UNIQUE pieces moved rather than being deleted with it: nothing
   // here was useless, it was just in the wrong place under a confusing name.
+  // the GM-only block renders only when the mount SAYS the viewer is the GM;
+  // the `!isPC` fallback above is not trusted with it
+  const showGmBlock = isDM === true && canEdit;
+  // v26.125: a character's Overview is split by what each part is for:
+  // Combat (AC, speeds, hit point maximum, defences, senses), Identity (who
+  // they are, and levelling, which was the Level & background tab) and, for
+  // the GM only, a GM tab. A monster, object or label keeps Overview until
+  // its own layout (sheet step 3). (CONTRACT 11nq)
   const TABS = isPC
-    ? [['resources', '⚔ Resources'], ['overview', '◆ Overview'], ['abilities', '✧ Abilities'],
+    ? [['resources', '⚔ Resources'], ['abilities', '✧ Abilities'], ['combat', '🛡 Combat'],
        ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'],
-       ['biography', '❧ Biography'], ['build', '⬆ Level & background']]
+       ['identity', '◆ Identity'], ['biography', '❧ Biography'],
+       ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
     : isObject
       ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']]
       : isLabel
@@ -41561,10 +41579,11 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // the sheet's own sections, the GM's own in the GM-only block on Overview.
   // One editor, one door (the 📜 button). (CONTRACT 11mo)
   const ALL_TABS = TABS;
-  // the GM-only block renders only when the mount SAYS the viewer is the GM;
-  // the `!isPC` fallback above is not trusted with it
-  const showGmBlock = isDM === true && canEdit;
   const tab = normalizeSheetTab(tabRaw, ALL_TABS);
+  // which parts of the old Overview this tab shows (v26.125, 11nq)
+  const secIdentity = isPC ? tab === 'identity' : tab === 'overview';
+  const secCombat = isPC ? tab === 'combat' : tab === 'overview';
+  const secGm = isPC ? tab === 'gm' : tab === 'overview';
 
   // v26.123: what is affecting this creature right now, with End and Escape.
   // A character's is on Resources, where play happens; every other sheet's is
@@ -41659,17 +41678,17 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             onShortRest={onShortRest} onLongRest={viewerIsDM ? onLongRest : null} onRequestRest={onRequestRest} />
         )}
         {/* ---------------- CORE ---------------- */}
-        {tab === 'overview' && (
+        {(secIdentity || secCombat || secGm) && (
           <>
             {!isPC && effectsBlock()}
             {/* v26.96: the GM can always tell a character typed in from paper (11mn) */}
-            {viewerIsDM && entity.handEntered && (
+            {secGm && viewerIsDM && entity.handEntered && (
               <div className="csheet-hand-entered" role="note">
                 <span className="csheet-hand-entered-tag">✎ Hand-entered</span>
                 <span>The player typed in these ability scores and hit points; they were not rolled here.</span>
               </div>
             )}
-            <div className="csheet-identity">
+            {secIdentity && <div className="csheet-identity">
               <div className="csheet-portrait" style={{ background: entity.color }}>
                 {entity.imageUrl ? <img src={entity.imageUrl} alt="" draggable="false" /> : <span>{(entity.name || '?').slice(0, 1).toUpperCase()}</span>}
               </div>
@@ -41677,7 +41696,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 <div className="csheet-row">
                   <div className="csheet-field grow"><label>Name</label><LiveInput value={entity.name} onCommit={(v) => onField({ name: v })} aria-label="Name" readOnly={ro('name')} data-field={df('name')} /></div>
                   {/* v26.97: what kind of entity this is; the GM's to change (11mo) */}
-                  {showGmBlock && (
+                  {showGmBlock && !isPC && (
                     <div className="csheet-field"><label htmlFor={`csheet-type-${entity.id}`}>Type</label>
                       <select id={`csheet-type-${entity.id}`} className="class-select" value={entity.type}
                         onChange={(e) => onField({ type: e.target.value })}>
@@ -41710,7 +41729,10 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                   <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => onField({ race: v })} aria-label="Race or kin" disabled={ro('race')} data-field={df('race')} /></div>
                 </div>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Background</label><LiveInput value={workingEntity.background || ''} onCommit={(v) => onField({ background: v })} aria-label="Background" readOnly={ro('background')} data-field={df('background')} /></div>
+                  {/* v26.125: a character who can edit picks the background
+                      below, in the background picker; a second box here wrote
+                      the same field (11nq) */}
+                  {!(isPC && canEdit) && <div className="csheet-field grow"><label>Background</label><LiveInput value={workingEntity.background || ''} onCommit={(v) => onField({ background: v })} aria-label="Background" readOnly={ro('background')} data-field={df('background')} /></div>}
                   <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. NG" aria-label="Alignment" readOnly={ro('alignment')} data-field={df('alignment')} /></div>
                 </div>
                 <div className="csheet-row">
@@ -41736,9 +41758,43 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                     style={{ width: 44, height: 24, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
                 </div>
               </div>
-            </div>
+            </div>}
 
-            {!isLabel && <div className="csheet-combatrow">
+            {/* v26.125: levelling starts on Identity; this was the Level &
+                background tab (11nq) */}
+            {isPC && secIdentity && requestMode && entity.awaitingHpRoll && (
+              <div className="levelup-hp">
+                <label>⬆ Level {entity.awaitingHpRoll.level} - roll your new Hit Points</label>
+                <LevelUpHpRoller die={entity.awaitingHpRoll.die} conMod={modFor(workingEntity.stats.con ?? 10)}
+                  onResult={(roll) => onRollLevelHp?.(roll)} />
+              </div>
+            )}
+            {isPC && secIdentity && canEdit && (
+              <>
+                <div className="csheet-fieldgroup" data-field={df('level')}>
+                <LevelUpPanel entity={entity} canEdit={writable('level')} onField={onField} onRollLevelHp={onRollLevelHp}
+                  onLevelUp={onLevelUp}
+                  writeVerdict={canPlayerWriteField('level', { sheetMode, isDM: !!isDM, owns: true })} />
+                </div>
+                <div className="csheet-fieldgroup" data-field={df('background')}>
+                <BackgroundSelector entity={entity} canEdit={writable('background')} onField={onField}
+                  writeVerdict={canPlayerWriteField('background', { sheetMode, isDM: !!isDM, owns: true })} />
+                </div>
+              </>
+            )}
+            {/* v26.125: a character's type is the GM's, on the GM tab (11nq) */}
+            {isPC && secGm && (
+              <div className="csheet-block">
+                <div className="csheet-field"><label htmlFor={`csheet-type-${entity.id}`}>Type</label>
+                  <select id={`csheet-type-${entity.id}`} className="class-select" value={entity.type}
+                    onChange={(e) => onField({ type: e.target.value })}>
+                    {ENTITY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {secCombat && !isLabel && <div className="csheet-combatrow">
               {(isObject
                 ? [['AC', 'ac', 0, 40, 1]]
                 : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1],
@@ -41771,7 +41827,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               ))}
             </div>}
 
-            {isCreature && (
+            {secCombat && isCreature && (
             <div className="csheet-block">
               <label>Movement speeds (ft)</label>
               <div className="csheet-combatrow">
@@ -41801,7 +41857,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
 
             {/* v26.122: current and temporary hit points, damage and healing
                 live in the summary; the maximum and the hit dice stay here (11nn) */}
-            {!isLabel && !obfuscateHp && <div className="csheet-block">
+            {secCombat && !isLabel && !obfuscateHp && <div className="csheet-block">
               <label>Hit point maximum</label>
               <div className="csheet-hp">
                 <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} aria-label="Maximum hit points" readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
@@ -41811,7 +41867,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             {/* v26.123: a character spends hit dice on Resources, beside the rests (11no) */}
             {isCreature && !isPC && <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />}
 
-            {isCreature && (
+            {secCombat && isCreature && (
             <div className="csheet-block">
               <label>Damage Defenses <span className="csheet-hint"> - tap a type: none → resist → immune → weak</span></label>
               <div className="csheet-dmgmods">
@@ -41835,7 +41891,9 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             </div>
             )}
 
-            {isCreature && (
+            {/* v26.125: a character's scores are on Abilities only; a
+                player's requests to change them go there too (11nq) */}
+            {isCreature && !isPC && (
             <div className="csheet-block">
               <label>Ability Scores{requestMode ? <span className="csheet-hint"> - modifiers shown large; ± asks the DM</span> : ''}</label>
               <div className="csheet-abilities">
@@ -41875,7 +41933,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             </div>
             )}
 
-            {isCreature && (
+            {/* v26.125: a character's languages are on Features (11nq) */}
+            {isCreature && !isPC && (
               <div className="csheet-block">
                 <label>Languages</label>
                 <fieldset className="csheet-lock" disabled={ro('languages')} data-field={df('languages')}>
@@ -41884,7 +41943,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               </div>
             )}
 
-            {['PC', 'Familiar'].includes(entity.type) && (
+            {secCombat && ['PC', 'Familiar'].includes(entity.type) && (
               <div className="csheet-block">
                 <label>Vision <span className="csheet-hint">- feet</span></label>
                 <div className="csheet-row">
@@ -41897,7 +41956,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             {/* v26.122: Inspiration and conditions are in the summary (11nn) */}
             {/* v26.97: sickness is the GM's to set; players see its descriptor
                 on the token, so it is not in the GM-only block (11mo) */}
-            {showGmBlock && isCreature && (
+            {secGm && showGmBlock && isCreature && (
               <div className="csheet-block">
                 <label>Sickness <span className="csheet-hint">- players see the descriptor on the token</span></label>
                 <div className="sickness-picker">
@@ -41924,7 +41983,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                  returns the reason that actually applies. */
               writeVerdict={canPlayerWriteField('size', { sheetMode, isDM: !!isDM, owns: true })} />}
             {/* v26.97: the GM's own fields, never sent to a player (11mo) */}
-            {showGmBlock && <SheetGmOnlyBlock entity={entity} onField={onField}
+            {secGm && showGmBlock && <SheetGmOnlyBlock entity={entity} onField={onField}
               onDelete={onDeleteEntity} onDuplicate={onDuplicateEntity} />}
           </>
         )}
@@ -42057,6 +42116,33 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               <PlayerRollSurface state={campaignState || { entities: { [entity.id]: entity } }}
                 entityId={entity.id} isDM={!isPC} onRoll={onRoll} />
             )}
+            {/* v26.125: a player asks the GM to change a score here; it was on
+                Overview, beside a second copy of the scores (11nq) */}
+            {isPC && requestMode && (
+              <div className="csheet-block">
+                <label>Ask to change a score <span className="csheet-hint">- ± asks the GM</span></label>
+                <div className="csheet-abilities">
+                  {['str', 'dex', 'con', 'int', 'wis', 'cha'].map(s => {
+                    const score = workingEntity.stats[s] ?? 10;
+                    const pend = ownRequests.find(r => r.kind === 'stat_change' && r.payload?.stat === s && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
+                    return (
+                      <div key={s} className="csheet-ability req">
+                        <span className="csheet-ability-k">{s.toUpperCase()}</span>
+                        <div className="req-stat">
+                          <span className="req-stat-score mono">{score}</span>
+                          {pend ? <span className="req-pending">⏳→{pend.payload.to}</span> : (
+                            <span className="req-btns">
+                              <button className="btn xs" type="button" disabled={score <= 1} aria-label={`Ask to lower ${s.toUpperCase()} to ${score - 1}`} onClick={() => onRequest({ kind: 'stat_change', data: { stat: s, to: score - 1 } })}>−</button>
+                              <button className="btn xs" type="button" disabled={score >= 30} aria-label={`Ask to raise ${s.toUpperCase()} to ${score + 1}`} onClick={() => onRequest({ kind: 'stat_change', data: { stat: s, to: score + 1 } })}>+</button>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="csheet-fieldgroup" data-field={df('stats')}>
               <AbilityScoreBlock entity={workingEntity} canEdit={writable('stats')} onField={onField} />
             </div>
@@ -42075,27 +42161,20 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
         {tab === 'features' && (
           <>
             <FeatureListBlock entity={entity} />
+            {/* v26.125: a character's languages, moved from Overview (11nq) */}
+            {isPC && (
+              <div className="csheet-block">
+                <label>Languages</label>
+                <fieldset className="csheet-lock" disabled={ro('languages')} data-field={df('languages')}>
+                  <LanguagePicker value={workingEntity.languages || ''} worlds={castState?.table?.worlds || null} onChange={(v) => onField({ languages: v })} />
+                </fieldset>
+              </div>
+            )}
             {textBlock('Features & Traits', 'features', 'Class features, racial traits, feats, resistances…')}
           </>
         )}
 
-        {/* ---------------- EDIT BUILD ---------------- */}
-        {/* v9.56: everything that CHANGES the character, gathered. Level
-            progression and background lived under Gear, which is where a player
-            looking for their backpack found a level-up button. */}
-        {tab === 'build' && canEdit && (
-          <>
-            <div className="csheet-fieldgroup" data-field={df('level')}>
-            <LevelUpPanel entity={entity} canEdit={writable('level')} onField={onField} onRollLevelHp={onRollLevelHp}
-              onLevelUp={onLevelUp}
-              writeVerdict={canPlayerWriteField('level', { sheetMode, isDM: !!isDM, owns: true })} />
-            </div>
-            <div className="csheet-fieldgroup" data-field={df('background')}>
-            <BackgroundSelector entity={entity} canEdit={writable('background')} onField={onField}
-              writeVerdict={canPlayerWriteField('background', { sheetMode, isDM: !!isDM, owns: true })} />
-            </div>
-          </>
-        )}
+        {/* v26.125: the Level & background tab is part of Identity (11nq) */}
 
         {/* ---------------- STORY ---------------- */}
         {tab === 'biography' && !isCreature && textBlock('Description', 'playerDescription', 'What players see when this is revealed or hovered…')}
@@ -52761,7 +52840,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
               {/* v26.124: the sheet's own tab ids and names; "Core", "Combat",
                   "Gear" and "Story" named tabs the sheet calls something else (11np) */}
               {(claimedEntity.type === 'PC'
-                ? [['resources', '⚔', 'Resources'], ['overview', '◆', 'Overview'], ['spells', '✦', 'Spells'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]
+                ? [['resources', '⚔', 'Resources'], ['combat', '🛡', 'Combat'], ['spells', '✦', 'Spells'], ['inventory', '🜚', 'Inventory'], ['identity', '◆', 'Identity']]
                 : [['overview', '◆', 'Overview'], ['abilities', '✧', 'Abilities'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]
               ).map(([key, icon, label]) => (
                 <button key={key} className="btn sm hud-sheet-tab"
@@ -52804,7 +52883,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
         <TopbarMenu icon="menu" label="More" title="Your sheet, initiative, dice, requests and leaving"
           className="topbar-phone-only"
           items={[
-            claimedEntity && { key: 'sheet', label: '◆ My character sheet', onSelect: () => { setSheetTab('core'); setShowSheet(true); } },
+            claimedEntity && { key: 'sheet', label: '◆ My character sheet', onSelect: () => { setSheetTab(claimedEntity.type === 'PC' ? 'resources' : 'core'); setShowSheet(true); } },
             claimedEntity && (availableFamiliars.length > 0 || (myClaim.familiars || []).length > 0)
               && { key: 'familiar', label: '✦ Familiars…', onSelect: () => setShowClaim(true) },
             { key: 'init', label: '⚔ Initiative', active: showInit, onSelect: () => setShowInit(!showInit) },

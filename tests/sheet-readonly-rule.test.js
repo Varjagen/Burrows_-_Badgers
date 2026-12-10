@@ -50,7 +50,15 @@ const gateSays = (fields, ctx) => fields.every(f => {
   return v.ok || v.action === 'submit_request';
 });
 
-const TABS = ['overview', 'abilities', 'spells', 'inventory', 'features', 'biography', 'build'];
+// v26.125: a character's Overview is Combat and Identity; Level & background
+// is part of Identity; the GM tab is the GM's only (11nq)
+const TABS = ['resources', 'abilities', 'combat', 'spells', 'inventory', 'features', 'identity', 'biography'];
+// the named controls across every tab, as one list
+function acrossTabs(opts, pick) {
+  const out = [];
+  for (const tab of TABS) { const tree = render({ ...opts, tab }); out.push(...pick(tree)); tree.unmount(); }
+  return out;
+}
 const nearestNamed = (n) => { for (let p = n; p; p = p.parent) if (typeof p.type === 'string' && (p.props['data-field'] || p.props['data-op'])) return p; return null; };
 const FORM = (n) => isHost(n) && ['input', 'select', 'textarea'].includes(n.type);
 
@@ -78,35 +86,33 @@ for (const sheetMode of ['play', 'edit']) {
         assert.deepEqual(wrong, []);
       });
     }
-    test('the Overview names the fields from the findings', () => {
-      const tree = render({ isDM: false, sheetMode });
-      const fields = new Set(tree.root.findAll(n => isHost(n) && n.props['data-field'], { deep: true }).flatMap(n => n.props['data-field'].split(',')));
+    test('the sheet names the fields from the findings', () => {
+      const fields = new Set(acrossTabs({ isDM: false, sheetMode }, (tree) => tree.root.findAll(n => isHost(n) && n.props['data-field'], { deep: true }).flatMap(n => n.props['data-field'].split(','))));
       // v26.122: a character's AC is a read-out, not a control (11nn)
       // v26.124: money is on Inventory only (11np)
       for (const f of ['name', 'class', 'race', 'speeds', 'hpMax', 'hitDice', 'proficiencyBonus', 'resist', 'darkvision', 'stats', 'languages']) {
         assert.ok(fields.has(f), `no control names ${f}`);
       }
-      tree.unmount();
     });
   });
 }
 
 describe('the findings that were refused now show read-only', () => {
-  const tree = render({ isDM: false, sheetMode: 'play' });
-  const byField = (f) => tree.root.findAll(n => isHost(n) && n.props['data-field'] === f, { deep: true });
+  const byField = (f) => acrossTabs({ isDM: false, sheetMode: 'play' }, (tree) => tree.root.findAll(n => isHost(n) && n.props['data-field'] === f, { deep: true }).map(n => ({ props: n.props, parent: n.parent, type: n.type, editable: editable(n) })));
+  const derivedAc = () => acrossTabs({ isDM: false, sheetMode: 'play' }, (tree) => tree.root.findAll(n => isHost(n) && n.props['data-derived'] === 'ac', { deep: true }));
   test('ac: a read-out, never an input (v26.122, 11nn)', () => {
     assert.equal(byField('ac').length, 0);
-    assert.equal(tree.root.findAll(n => isHost(n) && n.props['data-derived'] === 'ac', { deep: true }).length, 1);
+    assert.equal(derivedAc().length, 1);
   });
   for (const f of ['proficiencyBonus', 'speeds', 'hpMax', 'hitDice', 'class', 'race', 'resist,immune,vulnerable']) {
     test(f, () => {
       const nodes = byField(f);
       assert.ok(nodes.length > 0, `no ${f} control`);
-      for (const n of nodes) assert.equal(editable(n), false, `${f} still offered`);
+      for (const n of nodes) assert.equal(n.editable, false, `${f} still offered`);
     });
   }
   test('what the player may write stays editable: name and token colour', () => {
-    for (const f of ['name', 'color']) for (const n of byField(f)) assert.equal(editable(n), true, f);
+    for (const f of ['name', 'color']) for (const n of byField(f)) assert.equal(n.editable, true, f);
   });
 });
 

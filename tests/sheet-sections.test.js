@@ -84,10 +84,11 @@ describe('The eight sections exist', () => {
     // doing a different job, and its unique contents moved to Overview and
     // Inventory rather than being deleted with it.
     const m = sheet();
-    // v26.124: "Edit Build" was the mode switch's name too; the tab is
-    // "Level & background" (11np). v26.123 added Resources (11no).
-    for (const label of ['Resources', 'Overview', 'Abilities', 'Spells',
-      'Inventory', 'Features', 'Biography', 'Level & background']) {
+    // v26.124: "Edit Build" was the mode switch's name too (11np). v26.123
+    // added Resources (11no). v26.125: Overview is Combat and Identity, and
+    // Level & background is part of Identity (11nq).
+    for (const label of ['Resources', 'Abilities', 'Combat', 'Spells',
+      'Inventory', 'Features', 'Identity', 'Biography']) {
       assert.ok(m.buttons().some(b => textOf(b).includes(label)), `no ${label} tab`);
     }
     m.done();
@@ -152,7 +153,7 @@ describe('No section appears twice', () => {
   // creature's is on Abilities, the roll surface.
   const tabsWithAttacks = (entity) => {
     const out = [];
-    for (const tab of ['resources', 'overview', 'abilities', 'spells', 'inventory', 'features', 'biography', 'build']) {
+    for (const tab of ['resources', 'overview', 'abilities', 'combat', 'spells', 'inventory', 'features', 'identity', 'biography', 'gm']) {
       const t = H.renderTree(get('CharacterSheet'), { entity, canEdit: true, isDM: true, onField: () => {}, sheetMode: 'edit', initialTab: tab });
       const shown = t.root.findAll(n => typeof n.type === 'string' && String(n.props?.className || '').split(' ').includes('csheet-attacks'), { deep: true }).length;
       // the tab actually showing: an id this creature lacks falls back
@@ -206,11 +207,12 @@ describe('Build items moved out of Inventory', () => {
   test('nor the proficiency manager', () => {
     assert.equal(countOf('ProficiencyManager', { initialTab: 'inventory' }), 0);
   });
-  test('Edit Build has the level-up panel', () => {
-    assert.equal(countOf('LevelUpPanel', { initialTab: 'build' }), 1);
+  // v26.125: Level & background is part of Identity (11nq)
+  test('Identity has the level-up panel', () => {
+    assert.equal(countOf('LevelUpPanel', { initialTab: 'identity' }), 1);
   });
   test('and the background selector', () => {
-    assert.equal(countOf('BackgroundSelector', { initialTab: 'build' }), 1);
+    assert.equal(countOf('BackgroundSelector', { initialTab: 'identity' }), 1);
   });
   test('Abilities has the proficiency manager', () => {
     assert.equal(countOf('ProficiencyManager', { initialTab: 'abilities' }), 1);
@@ -219,8 +221,8 @@ describe('Build items moved out of Inventory', () => {
     assert.equal(countOf('InventoryManager', { initialTab: 'inventory' }), 1);
     assert.equal(countOf('ArmorManager', { initialTab: 'inventory' }), 1);
   });
-  test('Edit Build is hidden when you cannot edit', () => {
-    const m = sheet({ canEdit: false, initialTab: 'build' });
+  test('levelling is hidden when you cannot edit', () => {
+    const m = sheet({ canEdit: false, initialTab: 'identity' });
     assert.equal(m.typesIn().filter(x => x === 'LevelUpPanel').length, 0,
       'a read-only viewer was offered a level-up');
     m.done();

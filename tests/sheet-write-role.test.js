@@ -173,7 +173,8 @@ describe('The sheet shows what you have staged', () => {
   });
 
   test('a staged ABILITY SCORE shows immediately', () => {
-    const h = render(draftOf({ stats: { str: 18, dex: 14, con: 12, int: 10, wis: 10, cha: 10 } }));
+    // v26.125: a character's scores are on Abilities (11nq)
+    const h = render(draftOf({ stats: { str: 18, dex: 14, con: 12, int: 10, wis: 10, cha: 10 } }), 'abilities');
     assert.ok(h.includes('18'));
   });
 
