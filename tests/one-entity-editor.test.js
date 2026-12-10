@@ -316,7 +316,8 @@ describe('+ New opens the same sheet on a draft', () => {
   });
   test('a new Object shows only what applies to an object', () => {
     const m = sheet({ entity: A.makeEntity({ type: 'Object', name: 'Chest' }) });
-    assert.deepEqual(m.tabs().map(t => t.replace(/^\S+\s/, '')), ['Overview', 'Interact', 'Biography']);
+    // v26.126: an object's tabs are named for it, and the GM's fields are on GM (11nr)
+    assert.deepEqual(m.tabs().map(t => t.replace(/^\S+\s/, '')), ['Object', 'Interact', 'Description', 'GM']);
     const labels = m.labels();
     for (const gone of ['Level', 'Class', 'Race / Kin', 'Background', 'XP', 'Movement speeds (ft)', 'Languages', 'Vision']) {
       assert.equal(labels.some(l => l.startsWith(gone)), false, `an object has ${gone}`);
@@ -329,23 +330,28 @@ describe('+ New opens the same sheet on a draft', () => {
     assert.ok(caps.some(c => c.startsWith('Damage')) && caps.some(c => c.startsWith('Senses')), caps.join('|'));
     const t2 = m.text();
     assert.doesNotMatch(t2, /Rolls death saves|Magic Resistance|Hit Dice/);
-    assert.match(textOf(m.gm()), /Kind/);
-    assert.match(textOf(m.gm()), /initiative/);
-    assert.doesNotMatch(textOf(m.gm()), /Passive hiding|Nimble Escape|Challenge rating/);
+    assert.equal(m.gm(), null, 'the GM block is on the Object tab');
     m.done();
+    const g = sheet({ entity: A.makeEntity({ type: 'Object', name: 'Chest' }), tab: 'gm' });
+    assert.match(textOf(g.gm()), /Kind/);
+    assert.match(textOf(g.gm()), /initiative/);
+    assert.doesNotMatch(textOf(g.gm()), /Passive hiding|Nimble Escape|Challenge rating/);
+    g.done();
   });
   test('a new Label shows only a name, its colour, the GM block and a description', () => {
     const lab = A.makeEntity({ type: 'Label', name: 'Ruined gate' });
     const m = sheet({ entity: lab });
-    assert.deepEqual(m.tabs().map(t => t.replace(/^\S+\s/, '')), ['Overview', 'Biography']);
+    assert.deepEqual(m.tabs().map(t => t.replace(/^\S+\s/, '')), ['Label', 'Description', 'GM']);
     const labels = m.labels();
     for (const gone of ['Level', 'Class', 'Hit Points', 'Conditions', 'Ability Scores', 'Vision', 'Sickness']) {
       assert.equal(labels.some(l => l.startsWith(gone)), false, `a label has ${gone}`);
     }
     assert.equal(m.all(n => n.props?.className === 'csheet-combatrow').length, 0, 'a label has AC');
     assert.equal(m.all(n => n.props?.className === 'sb-cap').length, 0, 'a label has a stat block');
-    assert.ok(m.gm());
     m.done();
+    const g = sheet({ entity: lab, tab: 'gm' });
+    assert.ok(g.gm());
+    g.done();
     const b = sheet({ entity: lab, tab: 'biography' });
     assert.deepEqual(b.labels().filter(l => !/GM/.test(l)), ['Description']);
     b.done();

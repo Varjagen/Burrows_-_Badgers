@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.125";
+const APP_VERSION = "26.126";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -27367,6 +27367,11 @@ function rosterTypeLabel(state, e) {
   if (!e) return '';
   if (e.type === 'PC') return `L${e.level} ${e.class || ''}`;
   if (e.type === 'Monster') return e.cr != null && e.cr !== '' ? `CR ${e.cr}` : 'Monster';
+  // v26.126: an iron chest is an Object, not an NPC; a label is a label; a
+  // neutral beast is a beast (REMAINING-ISSUES 6a, CONTRACT 11nr)
+  if (e.type === 'Object') return 'Object';
+  if (e.type === 'Label') return 'Label';
+  if (e.type === 'Neutral Beast') return e.cr != null && e.cr !== '' ? `Beast, CR ${e.cr}` : 'Beast';
   if (e.type === 'Familiar') {
     const owner = state?.entities?.[familiarOwnerPcId(state, e.id)];
     return owner ? `Familiar of ${owner.name}` : 'Familiar, unclaimed';
@@ -44663,17 +44668,18 @@ function EntitySidebar({
       className: "entity-meta"
     }, /*#__PURE__*/React.createElement("span", {
       className: "mono"
-    }, rosterTypeLabel(state, e)), /*#__PURE__*/React.createElement("span", {
+    }, rosterTypeLabel(state, e)), e.type !== 'Label' && /*#__PURE__*/React.createElement("span", {
       className: `entity-hp ${hpClass} mono`
     }, e.hp.current, "/", e.hp.max, e.tempHp > 0 && /*#__PURE__*/React.createElement("span", {
       className: "temp-hp-badge",
       title: "Temporary HP"
-    }, "+", e.tempHp)), /*#__PURE__*/React.createElement("span", {
+    }, "+", e.tempHp)), e.type !== 'Label' && /*#__PURE__*/React.createElement("span", {
       className: "mono",
       style: {
         color: 'var(--ink-mute)'
-      }
-    }, "AC ", e.ac))), onMap && /*#__PURE__*/React.createElement("button", {
+      },
+      "data-roster-ac": true
+    }, "AC ", sheetAcOf(e)))), onMap && /*#__PURE__*/React.createElement("button", {
       className: `eye-btn ${onMap.visible ? 'on' : 'off'}`,
       onClick: ev => {
         ev.stopPropagation();
@@ -66265,6 +66271,13 @@ function sheetSummaryLine(entity) {
   const build = entity.type === 'PC' || entity.class ? [entity.race, entity.class, entity.level ? String(entity.level) : ''].filter(Boolean).join(' ') : '';
   return [build, [size, kind].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 }
+// v26.126: the AC a sheet, the summary and the roster all show: the rules'
+// AC (armour, Dexterity, shield, or a stat block's), else the typed number.
+// The roster read the stored `ac`, so a character in chain mail listed as
+// AC 10 while the sheet said 16 (11nr)
+function sheetAcOf(entity) {
+  return resolveArmorClass(entity).ac || Number(entity?.ac) || 10;
+}
 function SheetSummary({
   entity,
   obfuscateHp = false,
@@ -66290,7 +66303,7 @@ function SheetSummary({
   const scale = Math.max(maxHp, cur + temp, 1);
   const pctCur = Math.max(0, Math.min(100, cur / scale * 100));
   const pctTemp = Math.max(0, Math.min(100 - pctCur, temp / scale * 100));
-  const ac = resolveArmorClass(entity).ac || Number(entity.ac) || 10;
+  const ac = sheetAcOf(entity);
   const conds = Array.isArray(entity.conditions) ? entity.conditions : [];
   const exh = exhaustionLevelOf(entity);
   const conc = concentrationName(entity.concentratingOn);
@@ -66888,7 +66901,11 @@ function CharacterSheet({
   // they are, and levelling, which was the Level & background tab) and, for
   // the GM only, a GM tab. A monster, object or label keeps Overview until
   // its own layout (sheet step 3). (CONTRACT 11nq)
-  const TABS = isPC ? [['resources', '⚔ Resources'], ['abilities', '✧ Abilities'], ['combat', '🛡 Combat'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['identity', '◆ Identity'], ['biography', '❧ Biography'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : isObject ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']] : isLabel ? [['overview', '◆ Overview'], ['biography', '❧ Biography']] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
+  const TABS = isPC ? [['resources', '⚔ Resources'], ['abilities', '✧ Abilities'], ['combat', '🛡 Combat'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['identity', '◆ Identity'], ['biography', '❧ Biography'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
+  // v26.126: an object's sheet is about the object, a label's about the
+  // label; the GM's own fields are on a GM tab, as a character's are. The
+  // ids stay, so a saved tab still opens (11nr)
+  : isObject ? [['overview', '◆ Object'], ['interact', '🔑 Interact'], ['biography', '❧ Description'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : isLabel ? [['overview', '◆ Label'], ['biography', '❧ Description'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
   // resolved against what this creature actually HAS: an alias pointing at a
   // tab a monster does not have falls back rather than blanking the sheet
   // v14.5: the DM's entity fields are a SECTION of the sheet, not a second
@@ -66904,7 +66921,8 @@ function CharacterSheet({
   // which parts of the old Overview this tab shows (v26.125, 11nq)
   const secIdentity = isPC ? tab === 'identity' : tab === 'overview';
   const secCombat = isPC ? tab === 'combat' : tab === 'overview';
-  const secGm = isPC ? tab === 'gm' : tab === 'overview';
+  const hasGmTab = isPC || isObject || isLabel;
+  const secGm = hasGmTab ? tab === 'gm' : tab === 'overview';
 
   // v26.123: what is affecting this creature right now, with End and Escape.
   // A character's is on Resources, where play happens; every other sheet's is
@@ -67019,7 +67037,7 @@ function CharacterSheet({
     onShortRest: onShortRest,
     onLongRest: viewerIsDM ? onLongRest : null,
     onRequestRest: onRequestRest
-  }), (secIdentity || secCombat || secGm) && /*#__PURE__*/React.createElement(React.Fragment, null, !isPC && effectsBlock(), secGm && viewerIsDM && entity.handEntered && /*#__PURE__*/React.createElement("div", {
+  }), (secIdentity || secCombat || secGm) && /*#__PURE__*/React.createElement(React.Fragment, null, !isPC && secCombat && effectsBlock(), secGm && viewerIsDM && entity.handEntered && /*#__PURE__*/React.createElement("div", {
     className: "csheet-hand-entered",
     role: "note"
   }, /*#__PURE__*/React.createElement("span", {
@@ -67049,7 +67067,7 @@ function CharacterSheet({
     "aria-label": "Name",
     readOnly: ro('name'),
     "data-field": df('name')
-  })), showGmBlock && !isPC && /*#__PURE__*/React.createElement("div", {
+  })), showGmBlock && !hasGmTab && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", {
     htmlFor: `csheet-type-${entity.id}`
@@ -67259,7 +67277,7 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
-  }))), isPC && secGm && /*#__PURE__*/React.createElement("div", {
+  }))), hasGmTab && secGm && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
@@ -67624,7 +67642,7 @@ function CharacterSheet({
     className: "sickness-num"
   }, lvl), /*#__PURE__*/React.createElement("span", {
     className: "sickness-label"
-  }, lvl === 0 ? 'Healthy' : SICKNESS_DESCRIPTORS[lvl]))))), !isPC && !isLabel && /*#__PURE__*/React.createElement(StatblockEditor, {
+  }, lvl === 0 ? 'Healthy' : SICKNESS_DESCRIPTORS[lvl]))))), secCombat && !isPC && !isLabel && /*#__PURE__*/React.createElement(StatblockEditor, {
     entity: entity,
     canEdit: canEdit,
     onField: onField

@@ -308,6 +308,37 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nr. Objects and labels by their own names (v26.126)
+
+Sheet redesign step 3a; closes REMAINING-ISSUES 6a.
+
+**What changed.**
+- `rosterTypeLabel`: `Object` returns "Object", `Label` "Label",
+  `Neutral Beast` "Beast" or "Beast, CR x". An NPC is still its `role` or
+  "NPC".
+- `sheetAcOf(entity)`: `resolveArmorClass(entity).ac`, else the stored
+  `ac`, else 10. `SheetSummary` and the GM's roster both use it; the roster
+  read `e.ac`, which a character's sheet never reads.
+- The roster card shows no hit points or AC for a Label.
+- `CharacterSheet`: an Object's tabs are `overview` (labelled Object),
+  `interact`, `biography` (labelled Description) and `gm` for the GM; a
+  Label's are `overview` (Label), `biography` (Description) and `gm`. The
+  ids are unchanged, so a saved tab still opens. `hasGmTab` (PC, Object,
+  Label) moves the type select, the hand-entered note, sickness and
+  `SheetGmOnlyBlock` to the GM tab; a monster, NPC, familiar or neutral
+  beast keeps them on Overview until step 3b. `StatblockEditor` and the
+  effects block render on `secCombat` (an object's first tab), so the GM tab
+  does not repeat them.
+
+**Visibility.** No field changed category; the GM tab renders only for the
+GM.
+
+**Tests.** `tests/sheet-object-label.test.js` (14); 11 fail on v26.125.
+`one-entity-editor` and `sheet-sections` updated for the new tab names and
+the stat block's gate.
+
+---
+
 ## 11nq. A character's Combat, Identity and GM tabs (v26.125)
 
 Sheet redesign step 2d: the tabs of the approved layout for a character.
