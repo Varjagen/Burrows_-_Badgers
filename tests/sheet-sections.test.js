@@ -84,8 +84,10 @@ describe('The eight sections exist', () => {
     // doing a different job, and its unique contents moved to Overview and
     // Inventory rather than being deleted with it.
     const m = sheet();
-    for (const label of ['Overview', 'Abilities', 'Spells',
-      'Inventory', 'Features', 'Biography', 'Edit Build']) {
+    // v26.124: "Edit Build" was the mode switch's name too; the tab is
+    // "Level & background" (11np). v26.123 added Resources (11no).
+    for (const label of ['Resources', 'Overview', 'Abilities', 'Spells',
+      'Inventory', 'Features', 'Biography', 'Level & background']) {
       assert.ok(m.buttons().some(b => textOf(b).includes(label)), `no ${label} tab`);
     }
     m.done();

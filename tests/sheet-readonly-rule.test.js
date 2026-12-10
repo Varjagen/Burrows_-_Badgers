@@ -82,7 +82,8 @@ for (const sheetMode of ['play', 'edit']) {
       const tree = render({ isDM: false, sheetMode });
       const fields = new Set(tree.root.findAll(n => isHost(n) && n.props['data-field'], { deep: true }).flatMap(n => n.props['data-field'].split(',')));
       // v26.122: a character's AC is a read-out, not a control (11nn)
-      for (const f of ['name', 'class', 'race', 'speeds', 'hpMax', 'hitDice', 'proficiencyBonus', 'resist', 'darkvision', 'stats', 'money', 'languages']) {
+      // v26.124: money is on Inventory only (11np)
+      for (const f of ['name', 'class', 'race', 'speeds', 'hpMax', 'hitDice', 'proficiencyBonus', 'resist', 'darkvision', 'stats', 'languages']) {
         assert.ok(fields.has(f), `no control names ${f}`);
       }
       tree.unmount();

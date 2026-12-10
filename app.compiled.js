@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.123";
+const APP_VERSION = "26.124";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -55995,7 +55995,42 @@ const CLASS_INFO = {
 // and reusable calculators. Monsters can carry flat save/skill bonuses that
 // override the calculated values (their stat block is authoritative).
 // ============================================================================
-const SKILL_NAMES = CHECK_SKILLS.filter(([k]) => !/^[A-Z]{3}$/.test(k)).map(([k]) => k);
+// v26.124: Thieves' Tools is a TOOL. It stays in CHECK_SKILLS, the checks a
+// lock or the GM can ask for, but it is not a skill: it was listed (and
+// trainable) in every skills list, monsters' included (11np). Its check is
+// `toolCheckMod`, which counts tool proficiency.
+const TOOL_CHECK_NAMES = new Set(["Thieves' Tools"]);
+const SKILL_NAMES = CHECK_SKILLS.filter(([k]) => !/^[A-Z]{3}$/.test(k) && !TOOL_CHECK_NAMES.has(k)).map(([k]) => k);
+// The proficiency resolver names tools as written in the books ("Thieves’
+// tools"); a check names them as CHECK_SKILLS does. Compare without case or
+// apostrophe style.
+const toolKey = n => String(n || '').toLowerCase().replace(/[‘’`]/g, "'").trim();
+function toolProficiencyOf(entity, tool) {
+  const want = toolKey(tool);
+  let tools = {};
+  try {
+    tools = resolveProficiencies(entity).tools || {};
+  } catch {
+    tools = {};
+  }
+  for (const [name, rec] of Object.entries(tools)) {
+    if (toolKey(name) === want) return rec?.expertise ? 'expertise' : 'proficient';
+  }
+  return 'none';
+}
+// A tool check: the ability, the proficiency bonus when proficient with the
+// tool (twice with expertise), an item's bonus, and a printed total if the
+// stat block has one.
+function toolCheckMod(entity, tool) {
+  const ability = CHECK_ABILITY_OF[tool] || 'dex';
+  const item = itemSkillBonus(entity, tool);
+  const exh = d20TestPenalty(entity);
+  const override = entity?.skillBonuses;
+  if (override && tool in override && Number.isFinite(Number(override[tool]))) return Number(override[tool]) + item - exh;
+  const lvl = toolProficiencyOf(entity, tool);
+  const prof = proficiencyBonusOf(entity);
+  return abilityMod(effectiveStat(entity, ability)) + (lvl === 'expertise' ? prof * 2 : lvl === 'proficient' ? prof : 0) + item - exh;
+}
 const WEAPON_CATEGORIES = ['simple', 'martial'];
 const ARMOR_CATEGORIES = ['light', 'medium', 'heavy'];
 const STANDARD_TOOLS = ["Thieves' Tools", "Herbalism Kit", "Disguise Kit", "Poisoner's Kit", "Navigator's Tools", "Cartographer's Tools", "Smith's Tools", "Alchemist's Supplies", "Musical Instrument", "Gaming Set"];
@@ -56064,7 +56099,8 @@ function rollBreakdownFor(entity, kind, key) {
   });
   const prof = proficiencyBonusOf(entity);
   if (kind === 'skill') {
-    const level = skillProfLevel(entity, key);
+    // v26.124: a tool's proficiency comes from the tool list (11np)
+    const level = TOOL_CHECK_NAMES.has(key) ? toolProficiencyOf(entity, key) : skillProfLevel(entity, key);
     if (level === 'expertise') parts.push({
       source: 'expertise',
       label: 'Expertise',
@@ -56201,6 +56237,16 @@ function rollOptionsFor(state, entityId, {
   if (kinds.includes('skill')) {
     for (const sk of SKILL_NAMES || []) add('skill', sk, sk, skillCheckMod(e, sk));
   }
+  // v26.124: a tool check, offered to whoever is proficient with the tool.
+  // It rolls as the 'skill' it always was (the host's path is unchanged) and
+  // is listed under its own heading (11np).
+  if (kinds.includes('skill')) {
+    for (const t of TOOL_CHECK_NAMES) {
+      if (toolProficiencyOf(e, t) === 'none') continue;
+      add('skill', t, t, toolCheckMod(e, t));
+      out[out.length - 1].group = 'tool';
+    }
+  }
   if (kinds.includes('initiative')) {
     add('initiative', 'initiative', 'Initiative', initiativeModifierOf(e));
   }
@@ -56288,6 +56334,7 @@ function abilityCheckMod(entity, ability) {
 // ability+training calculation (its stat block is authoritative); item bonuses
 // still stack on top.
 function skillCheckMod(entity, skill) {
+  if (TOOL_CHECK_NAMES.has(skill)) return toolCheckMod(entity, skill); // v26.124 (11np)
   const ability = CHECK_ABILITY_OF[skill] || 'dex';
   const item = itemSkillBonus(entity, skill);
   const override = entity?.skillBonuses;
@@ -62350,8 +62397,12 @@ function ProficiencyManager({
     disabled: !canEdit,
     className: `prof-chip ${entity.saveProfs?.[ab] ? 'on' : ''} ${entity.saveBonuses && ab in entity.saveBonuses ? 'override' : ''}`,
     onClick: () => toggleSave(ab),
-    title: entity.saveBonuses && ab in entity.saveBonuses ? 'stat-block override' : '',
-    "aria-label": entity.saveBonuses && ab in entity.saveBonuses ? 'stat-block override' : ''
+    title: entity.saveBonuses && ab in entity.saveBonuses ? 'stat-block override' : ''
+    // v26.124: an empty aria-label hid the chip's own text from a
+    // screen reader; it now says what the chip is (11np)
+    ,
+    "aria-pressed": !!entity.saveProfs?.[ab],
+    "aria-label": `${ab.toUpperCase()} saving throw ${fmt(savingThrowMod(entity, ab))}${entity.saveBonuses && ab in entity.saveBonuses ? ', stat-block override' : ''}`
   }, ab.toUpperCase(), " ", /*#__PURE__*/React.createElement("b", null, fmt(savingThrowMod(entity, ab)))))), /*#__PURE__*/React.createElement("div", {
     className: "prof-cap"
   }, "Skills ", /*#__PURE__*/React.createElement("span", {
@@ -66820,7 +66871,7 @@ function CharacterSheet({
   // Two names for two different things is the § 11cs fault. The tab is gone and
   // its three UNIQUE pieces moved rather than being deleted with it: nothing
   // here was useless, it was just in the wrong place under a confusing name.
-  const TABS = isPC ? [['resources', '⚔ Resources'], ['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography'], ['build', '⚒ Edit Build']] : isObject ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']] : isLabel ? [['overview', '◆ Overview'], ['biography', '❧ Biography']] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
+  const TABS = isPC ? [['resources', '⚔ Resources'], ['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography'], ['build', '⬆ Level & background']] : isObject ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']] : isLabel ? [['overview', '◆ Overview'], ['biography', '❧ Biography']] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
   // resolved against what this creature actually HAS: an alias pointing at a
   // tab a monster does not have falls back rather than blanking the sheet
   // v14.5: the DM's entity fields are a SECTION of the sheet, not a second
@@ -67439,30 +67490,7 @@ function CharacterSheet({
       readOnly: ro('stats'),
       "data-field": df('stats')
     }));
-  })), ['PC', 'Familiar', 'NPC'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-money"
-  }, [['pp', 'PP'], ['gp', 'GP'], ['ep', 'EP'], ['sp', 'SP'], ['cp', 'CP']].map(([k, lbl]) => /*#__PURE__*/React.createElement("label", {
-    key: k,
-    className: "money-cell",
-    title: lbl
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "money-lbl"
-  }, lbl), requestMode ? /*#__PURE__*/React.createElement("span", {
-    className: "money-val"
-  }, workingEntity.money?.[k] || 0) : /*#__PURE__*/React.createElement(LiveNumberInput, {
-    className: "money-val",
-    "aria-label": `${lbl} coins`,
-    value: workingEntity.money?.[k] || 0,
-    onCommit: v => onField({
-      money: {
-        [k]: Math.max(0, v)
-      }
-    }),
-    min: 0,
-    max: 999999,
-    readOnly: ro('money'),
-    "data-field": df('money')
-  })))), requestMode && entity.awaitingHpRoll && /*#__PURE__*/React.createElement("div", {
+  })), requestMode && entity.awaitingHpRoll && /*#__PURE__*/React.createElement("div", {
     className: "levelup-hp"
   }, /*#__PURE__*/React.createElement("label", null, "⬆ Level ", entity.awaitingHpRoll.level, " - roll your new Hit Points"), /*#__PURE__*/React.createElement(LevelUpHpRoller, {
     die: entity.awaitingHpRoll.die,
@@ -67890,10 +67918,10 @@ function EditMySheetModal({
   // delivered to CHAT - which they never saw, because they were on the Spells
   // tab. Nothing told them a mode existed, let alone that they were in the
   // wrong one.
-  const BUILD_TABS = ['spells', 'inventory', 'abilities', 'build'];
-  const onTabChange = t => {
-    if (BUILD_TABS.includes(t)) setSheetMode('edit');
-  };
+  // v26.124: the mode no longer flips when a tab opens (11np). Since v26.119
+  // a control the host would refuse in Play renders read-only, so the refusal
+  // v9.60 worked around cannot happen; the switch above is the one way in.
+  const onTabChange = null;
   const ctx = {
     isDM: false,
     owns: true,
@@ -78726,7 +78754,10 @@ function PlayerRollSurface({
   }, {
     kind: 'skill',
     label: 'Skills'
-  }].filter(g => kinds.includes(g.kind));
+  }, {
+    kind: 'tool',
+    label: 'Tool checks'
+  }].filter(g => kinds.includes(g.kind === 'tool' ? 'skill' : g.kind));
 
   // v9.79: which optional bonuses the player has armed. Held per ROLL KIND, so
   // arming Guidance for a check does not silently spend it on a save.
@@ -78797,7 +78828,7 @@ function PlayerRollSurface({
       setLast(r && typeof r === 'object' ? r : null);
     }
   }, `Reroll with ${inspirationLabel()}`)), groups.map(g => {
-    const rows = options.filter(o => o.kind === g.kind);
+    const rows = options.filter(o => (o.group || o.kind) === g.kind);
     if (!rows.length) return null;
     return /*#__PURE__*/React.createElement("div", {
       key: g.kind,
@@ -78835,7 +78866,7 @@ function PlayerRollSurface({
     }, o.advMode === 'advantage' ? '\u25b2' : '\u25bc'), (g.kind === 'skill' || g.kind === 'check') && /*#__PURE__*/React.createElement("span", {
       className: "roll-row-passive mono",
       title: "Passive score"
-    }, o.passive), /*#__PURE__*/React.createElement(RollBreakdown, {
+    }, o.passive), rollExtraParts(o).length > 0 && /*#__PURE__*/React.createElement(RollBreakdown, {
       parts: o.breakdown
     }))))));
   }));
@@ -83050,7 +83081,7 @@ function PlayerInterface({
   }, state.obfuscateHp && claimedEntity.hpView !== 'exact' ? hpLabel(claimedEntity.hp.max > 0 ? claimedEntity.hp.current / claimedEntity.hp.max * 100 : 0).text + ' HP' : `${claimedEntity.hp.current}/${claimedEntity.hp.max} HP`), /*#__PURE__*/React.createElement("div", {
     className: "hud-sheet-tabs topbar-wide-only",
     title: "Open your character sheet"
-  }, (claimedEntity.type === 'PC' ? [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['spells', '✦', 'Spells'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']] : [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']]).map(([key, icon, label]) => /*#__PURE__*/React.createElement("button", {
+  }, (claimedEntity.type === 'PC' ? [['resources', '⚔', 'Resources'], ['overview', '◆', 'Overview'], ['spells', '✦', 'Spells'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']] : [['overview', '◆', 'Overview'], ['abilities', '✧', 'Abilities'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]).map(([key, icon, label]) => /*#__PURE__*/React.createElement("button", {
     key: key,
     className: "btn sm hud-sheet-tab",
     onClick: () => {

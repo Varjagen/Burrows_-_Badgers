@@ -308,6 +308,43 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11np. One home for each thing on the sheet (v26.124)
+
+Sheet redesign step 2c: each field has one place, and each place one name.
+
+**What changed.**
+- `ProficiencyManager`'s save chips carry `aria-pressed` and an
+  `aria-label` of the form "STR saving throw +2"; `aria-pressed` says whether
+  it is proficient. The empty
+  label had hidden the chip's text, and the visible text repeated.
+- `TOOL_CHECK_NAMES` (`Thieves' Tools`) leaves `SKILL_NAMES`.
+  `toolProficiencyOf(entity, tool)` reads `resolveProficiencies().tools`
+  (`none`, `proficient`, `expertise`); `toolCheckMod` is ability, plus
+  proficiency (doubled with expertise), plus item bonuses, less exhaustion,
+  and `skillBonuses` still overrides. `skillCheckMod` and `rollBreakdownFor`
+  delegate for a tool. `rollOptionsFor` adds a proficient tool as kind
+  `skill` with `group: 'tool'`, and `PlayerRollSurface` shows it under
+  Tool checks. Saved `skillProfs['Thieves' Tools']` values are left in
+  place and no longer read.
+- `EditMySheetModal` no longer sets the mode from the tab: `onTabChange` is
+  null. The PC tab `build` is labelled "Level & background"; the mode
+  button keeps "Edit Build".
+- Overview's money block (`.csheet-money`) is removed; Inventory's purse is
+  the one place money is shown and edited.
+- The HUD's sheet buttons are generated from the same ids and labels as the
+  sheet's tabs.
+- `PlayerRollSurface` shows `RollBreakdown` only when `rollExtraParts`
+  returns something.
+
+**Tests.** `tests/sheet-one-home.test.js` (14); 10 fail on v26.123.
+`send-failures`, `sheet-sections` and `sheet-readonly-rule` updated for the
+mode and tab changes.
+
+**Not changed.** Lock checks still roll DEX plus a tool bonus from items,
+without tool proficiency (REMAINING-ISSUES 6d).
+
+---
+
 ## 11no. The sheet's Resources tab (v26.123)
 
 Sheet redesign step 2b: the home for attacks, limited-use resources and
