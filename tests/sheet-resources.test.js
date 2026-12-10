@@ -150,16 +150,17 @@ describe('rests and hit dice', () => {
     assert.deepEqual(calls, ['short', 'long']);
     m.done();
   });
-  test('hit dice are spent on Resources and are not also on Overview', () => {
+  // v26.125: a character's Overview is now Combat and Identity (11nq)
+  test('hit dice are spent on Resources and are not also on Combat', () => {
     const r = sheet(FIGHTER());
     assert.equal(r.all(n => r.cls(n, 'hit-dice')).length, 1);
     r.done();
-    const o = sheet(FIGHTER(), { initialTab: 'overview' });
+    const o = sheet(FIGHTER(), { initialTab: 'combat' });
     assert.equal(o.all(n => o.cls(n, 'hit-dice')).length, 0);
     o.done();
   });
   test('the Hit Dice box suggests the character\'s own dice, not a literal 3d8', () => {
-    const o = sheet(FIGHTER(), { initialTab: 'overview', isDM: true });
+    const o = sheet(FIGHTER(), { initialTab: 'combat', isDM: true });
     assert.equal(o.all(n => n.props?.['aria-label'] === 'Hit dice')[0].props.placeholder, '2d10');
     o.done();
   });

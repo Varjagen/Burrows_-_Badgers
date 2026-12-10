@@ -103,7 +103,7 @@ describe('one home: each of these is in the summary and nowhere else', () => {
     });
   }
   test('Overview no longer has its own Conditions or Inspiration block', () => {
-    const m = render(PC({ inspiration: true }), { initialTab: 'overview' });
+    const m = render(PC({ inspiration: true }), { initialTab: 'combat' });
     const body = m.all(n => m.cls(n, 'csheet-body'))[0];
     const labels = body.findAll(n => n.type === 'label', { deep: true }).map(l => m.text(l));
     assert.equal(labels.some(l => /^Conditions/.test(l)), false, labels.join('|'));
@@ -117,7 +117,7 @@ describe('one number for one fact', () => {
   test('a character\'s AC on Overview is the AC the summary shows, not the stored number', () => {
     // the stored \`ac\` is not read for a PC: armour, Dexterity and shield are
     const e = PC({ ac: 3 });
-    const m = render(e, { initialTab: 'overview' });
+    const m = render(e, { initialTab: 'combat' });
     const want = String(A.resolveArmorClass(e).ac);
     assert.notEqual(want, '3');
     const rail = m.summary().findAll(n => n.props?.['data-vital'] === 'ac')[0];

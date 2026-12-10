@@ -308,6 +308,49 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nq. A character's Combat, Identity and GM tabs (v26.125)
+
+Sheet redesign step 2d: the tabs of the approved layout for a character.
+
+**What changed.**
+- `CharacterSheet`'s PC tabs are `resources`, `abilities`, `combat`,
+  `spells`, `inventory`, `features`, `identity`, `biography`, and `gm` when
+  `showGmBlock` (the mount says the viewer is the GM and may edit). The
+  `overview` and `build` tabs are gone for a PC.
+- The old Overview block renders on `secIdentity`, `secCombat` and `secGm`.
+  For a PC each is one tab; for every other type all three are `overview`,
+  so a monster, object or label renders as before.
+  - Identity: the identity block, the level-up hit point roller, and (when
+    `canEdit`) `LevelUpPanel` and `BackgroundSelector`.
+  - Combat: the AC, initiative, passive and proficiency row, speeds, the
+    hit point maximum and hit dice, damage defences, Vision.
+  - GM: the hand-entered note, the type select (a PC's, moved from beside
+    the name), sickness, `SheetGmOnlyBlock`.
+- A PC's Overview ability scores (a second copy of Abilities') and
+  languages (a second home beside Features) are not rendered. The player's
+  `stat_change` request buttons render on Abilities in `requestMode`, with
+  aria-labels such as "Ask to raise STR to 17".
+- The identity block's Background box renders only when not
+  `isPC && canEdit`; then `BackgroundSelector`, on the same tab, is the one
+  control for `background`.
+- `normalizeSheetTab`: an id the sheet really has wins over an alias, so
+  `combat` opens a PC's Combat tab and still reaches a monster's attacks on
+  Abilities; `build`, `overview` and `core` open a PC's Identity. The sheet
+  keeps the asked id in state and resolves it against its own tabs when it
+  renders, so the alias is never applied before the tabs are known.
+- The HUD's PC sheet buttons: Resources, Combat, Spells, Inventory,
+  Identity. "My character sheet" opens a PC on Resources.
+
+**Visibility.** No field changed category. The GM tab renders only for the
+GM; a player who asks for `gm` gets a tab they have, and nothing on it was
+ever in the player's payload that was not before.
+
+**Tests.** `tests/sheet-tab-split.test.js` (29); 24 fail on v26.124. Tests
+that rendered a PC's `overview` or `build` now render the tab that holds
+the part they check.
+
+---
+
 ## 11np. One home for each thing on the sheet (v26.124)
 
 Sheet redesign step 2c: each field has one place, and each place one name.

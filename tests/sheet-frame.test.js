@@ -26,7 +26,8 @@ const PC = () => A.applyLevelUp({ id: 'pc', name: 'Wren', type: 'PC', conditions
   money: { gp: 10 } }, { level: 3 });
 const MONSTER = () => ({ ...PC(), id: 'gob', type: 'Monster', name: 'Goblin', classes: [], class: null });
 const OBJECT = () => ({ id: 'chest', type: 'Object', name: 'Chest', conditions: [], hp: { current: 5, max: 5 }, items: [] });
-const TABS = ['overview', 'abilities', 'spells', 'inventory', 'features', 'biography', 'build', 'interact'];
+// v26.125: a character's Combat, Identity and GM tabs too (11nq)
+const TABS = ['overview', 'resources', 'abilities', 'combat', 'spells', 'inventory', 'features', 'identity', 'biography', 'gm', 'interact'];
 
 function render(entity, isDM, tab) {
   const noop = () => {};

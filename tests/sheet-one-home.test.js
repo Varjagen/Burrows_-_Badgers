@@ -107,7 +107,7 @@ describe('money is on Inventory only', () => {
     t.unmount();
     return n;
   };
-  test('Overview has no coins', () => assert.equal(coinInputs('overview'), 0));
+  test('Combat and Identity have no coins', () => { assert.equal(coinInputs('combat'), 0); assert.equal(coinInputs('identity'), 0); });
   test('Inventory has the five', () => assert.equal(coinInputs('inventory'), 5));
 });
 
@@ -115,18 +115,20 @@ describe('one name for each tab', () => {
   test('the HUD opens the sheet\'s own tabs, by the sheet\'s own names', () => {
     const i = SRC.indexOf('<div className="hud-sheet-tabs');
     const block = SRC.slice(i, i + 900);
-    for (const gone of ["'Core'", "'Combat'", "'Gear'", "'Story'"]) assert.equal(block.includes(gone), false, gone);
+    // v26.125: Combat is a real tab again, a character's (11nq)
+    for (const gone of ["'Core'", "'Gear'", "'Story'"]) assert.equal(block.includes(gone), false, gone);
     const t = H.renderTree(get('CharacterSheet'), { entity: ROGUE(), canEdit: true, isDM: true, onField: () => {} });
     const tabs = t.root.findAll(n => n.props?.role === 'tab', { deep: true }).map(n => [n.props['data-tab'], textOf(n).replace(/^\S+\s/, '').trim()]);
     t.unmount();
-    for (const [id, label] of [['resources', 'Resources'], ['overview', 'Overview'], ['spells', 'Spells'], ['inventory', 'Inventory'], ['biography', 'Biography']]) {
+    for (const [id, label] of [['resources', 'Resources'], ['combat', 'Combat'], ['spells', 'Spells'], ['inventory', 'Inventory'], ['identity', 'Identity']]) {
       assert.match(block, new RegExp(`\\['${id}', '[^']+', '${label}'\\]`), `HUD lacks ${label}`);
       assert.ok(tabs.some(([k, l]) => k === id && l === label), `the sheet has no ${label} tab`);
     }
   });
-  test('"Edit Build" names the mode switch only; the tab is "Level & background"', () => {
+  // v26.125: Level & background is part of Identity (11nq)
+  test('"Edit Build" names the mode switch only; no tab is called that', () => {
     assert.equal((SRC.match(/Edit Build'\]/g) || []).length, 0);
-    assert.match(SRC, /\['build', '⬆ Level & background'\]/);
+    assert.equal(/\['build', '/.test(SRC), false);
     assert.match(SRC, /'\\u2692 Edit Build'/);
   });
 });

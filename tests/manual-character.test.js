@@ -263,8 +263,9 @@ describe('Who sees what', () => {
     const after = run(st, A.characterReviewApproveActions(st, req.id));
     const pc = Object.values(after.entities).find(e => e.type === 'PC');
     const textOf = (n) => (n == null ? '' : typeof n !== 'object' ? String(n) : (n.children || []).map(textOf).join(' '));
-    // v26.123: a character opens on Resources; the mark is on Overview (11no)
-    const gm = H.renderTree(get('CharacterSheet'), { entity: pc, canEdit: true, isDM: true, onField: () => {}, campaignState: after, initialTab: 'overview' });
+    // v26.123: a character opens on Resources (11no). v26.125: the mark is
+    // the GM's, on the GM tab (11nq)
+    const gm = H.renderTree(get('CharacterSheet'), { entity: pc, canEdit: true, isDM: true, onField: () => {}, campaignState: after, initialTab: 'gm' });
     assert.match(textOf(gm.toJSON ? { children: [gm.toJSON()].flat() } : gm), /Hand-entered/);
     gm.unmount();
     const pl = H.renderTree(get('CharacterSheet'), { entity: pc, canEdit: true, isDM: false, onField: () => {}, campaignState: after, initialTab: 'overview' });

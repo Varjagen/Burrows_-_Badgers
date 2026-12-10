@@ -3,6 +3,29 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.125 - a character's Combat, Identity and GM tabs
+
+Sheet redesign, step 2d. Detail in CONTRACT 11nq.
+
+### Changed
+- **A character's Overview is split by what each part is for.**
+  - **Combat**: AC, initiative, proficiency bonus, speeds, the hit point
+    maximum and hit dice, damage defences, darkvision and light.
+  - **Identity**: name, class and level, species, background, alignment,
+    player, XP, portrait and token colour, and levelling: the Level &
+    background tab is part of Identity now.
+  - **GM**, for the GM only: the character's type, sickness, the
+    hand-entered mark and the GM-only notes.
+- **Background is chosen once.** A character who can edit picks it in the
+  background picker on Identity; the plain Background box that wrote the
+  same field is shown only to a viewer who cannot edit.
+- **Ability scores are on Abilities only**, and languages on Features. A
+  player's ± buttons that ask the GM to change a score moved to Abilities.
+- The bottom bar's sheet buttons are Resources, Combat, Spells, Inventory
+  and Identity.
+- A monster, object or label keeps Overview; its own layout is the next
+  step.
+
 ## v26.124 - one home for each thing on the sheet
 
 Sheet redesign, step 2c. Detail in CONTRACT 11np.
