@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.126";
+const APP_VERSION = "26.127";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -41134,6 +41134,9 @@ function normalizeSheetTab(tab, available = null) {
   // v26.125: a tab this sheet really has wins over an old alias, so a
   // character's Combat tab opens itself (11nq)
   if (available && tab && available.some(t => (Array.isArray(t) ? t[0] : t) === tab)) return tab;
+  // v26.127: the old Entity tab held the GM's own fields, which are on the
+  // GM tab where a sheet has one (11ns)
+  if (tab === 'entity' && available && available.some(t => (Array.isArray(t) ? t[0] : t) === 'gm')) return 'gm';
   const id = SHEET_TAB_ALIASES[tab] || tab;
   if (!available) return id || 'overview';
   const ids = available.map(t => (Array.isArray(t) ? t[0] : t));
@@ -41167,6 +41170,21 @@ function sheetSummaryLine(entity) {
     ? [entity.race, entity.class, entity.level ? String(entity.level) : ''].filter(Boolean).join(' ')
     : '';
   return [build, [size, kind].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+}
+// v26.127: which creatures get the stat block layout: a monster, a
+// familiar, a neutral beast, and an NPC with no class. An NPC with a class
+// keeps the character-style tabs. (CONTRACT 11ns)
+function usesStatblockLayout(entity) {
+  const t = entity?.type;
+  if (t === 'Monster' || t === 'Familiar' || t === 'Neutral Beast') return true;
+  if (t === 'NPC') return !entity.class && !(Array.isArray(entity.classes) && entity.classes.length);
+  return false;
+}
+// a stat-block creature casts when its stat block says so or it has spells
+function statblockCasts(entity) {
+  const inn = entity?.innateSpellcasting || {};
+  return (Array.isArray(entity?.spellbook) && entity.spellbook.length > 0) || !!entity?.spellcasting
+    || (Array.isArray(inn.atWill) && inn.atWill.length > 0) || Object.keys(inn.perDay || {}).length > 0;
 }
 // v26.126: the AC a sheet, the summary and the roster all show: the rules'
 // AC (armour, Dexterity, shield, or a stat block's), else the typed number.
@@ -41512,6 +41530,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // a name, a colour, the GM's block and a description, nothing else. (11mo)
   const isLabel = entity.type === 'Label';
   const isCreature = !isObject && !isLabel;
+  const isStatblock = usesStatblockLayout(entity);
   // v9.56: eight sections with one subject each. The old five mixed them -
   // proficiencies and level progression lived under Gear, weapons appeared in
   // both Combat and Spells, and Core held both derived values and the build.
@@ -41581,6 +41600,12 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
       : isLabel
         ? [['overview', '◆ Label'], ['biography', '❧ Description'],
            ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
+      // v26.127: a monster's sheet is its stat block; its loot and notes,
+      // its spells when it casts, and the GM's own fields (11ns)
+      : isStatblock
+        ? [['overview', '📜 Stat block'], ...(statblockCasts(entity) ? [['spells', '✦ Spells']] : []),
+           ['inventory', '🜚 Loot'], ['biography', '❧ Notes'],
+           ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
       : canCast
         ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'],
            ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']]
@@ -41601,7 +41626,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // which parts of the old Overview this tab shows (v26.125, 11nq)
   const secIdentity = isPC ? tab === 'identity' : tab === 'overview';
   const secCombat = isPC ? tab === 'combat' : tab === 'overview';
-  const hasGmTab = isPC || isObject || isLabel;
+  const hasGmTab = isPC || isObject || isLabel || isStatblock;
   const secGm = hasGmTab ? tab === 'gm' : tab === 'overview';
 
   // v26.123: what is affecting this creature right now, with End and Escape.
@@ -41724,7 +41749,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                       </select>
                     </div>
                   )}
-                  {isCreature && <div className="csheet-field"><label>Level</label>
+                  {isCreature && !isStatblock && <div className="csheet-field"><label>Level</label>
                     {requestMode ? (() => {
                       const pend = ownRequests.find(r => r.kind === 'level_change' && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
                       return (
@@ -41743,7 +41768,14 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                     )}
                   </div>}
                 </div>
-                {isCreature && <>
+                {/* v26.127: a stat block has no class, species, background,
+                    player or XP; its alignment is in the row below (11ns) */}
+                {isCreature && isStatblock && (
+                  <div className="csheet-row">
+                    <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. chaotic evil" aria-label="Alignment" readOnly={ro('alignment')} data-field={df('alignment')} /></div>
+                  </div>
+                )}
+                {isCreature && !isStatblock && <>
                 <div className="csheet-row">
                   <div className="csheet-field grow"><label>Class</label><ClassSelect value={entity.class || ''} onCommit={(v) => onField({ class: v })} aria-label="Class" disabled={ro('class')} data-field={df('class')} /></div>
                   <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => onField({ race: v })} aria-label="Race or kin" disabled={ro('race')} data-field={df('race')} /></div>
@@ -41886,9 +41918,12 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               </div>
             </div>}
             {/* v26.123: a character spends hit dice on Resources, beside the rests (11no) */}
-            {isCreature && !isPC && <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />}
+            {secCombat && isCreature && !isPC && <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />}
 
-            {secCombat && isCreature && (
+            {/* v26.127: a stat block's damage defences are its own fields,
+                which take qualifiers ("from nonmagical attacks"); the chips
+                were a second control for them (11ns) */}
+            {secCombat && isCreature && !isStatblock && (
             <div className="csheet-block">
               <label>Damage Defenses <span className="csheet-hint"> - tap a type: none → resist → immune → weak</span></label>
               <div className="csheet-dmgmods">
@@ -41914,7 +41949,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
 
             {/* v26.125: a character's scores are on Abilities only; a
                 player's requests to change them go there too (11nq) */}
-            {isCreature && !isPC && (
+            {secCombat && isCreature && !isPC && (
             <div className="csheet-block">
               <label>Ability Scores{requestMode ? <span className="csheet-hint"> - modifiers shown large; ± asks the DM</span> : ''}</label>
               <div className="csheet-abilities">
@@ -41955,7 +41990,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             )}
 
             {/* v26.125: a character's languages are on Features (11nq) */}
-            {isCreature && !isPC && (
+            {secCombat && isCreature && !isPC && (
               <div className="csheet-block">
                 <label>Languages</label>
                 <fieldset className="csheet-lock" disabled={ro('languages')} data-field={df('languages')}>
@@ -41997,6 +42032,13 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 Inventory tab to receive it, and deleting the tab without
                 rehoming this would have taken challenge rating, legendary
                 actions and damage immunities with it. */}
+            {/* v26.127: a stat block's actions and rolls, from the Abilities
+                tab it no longer has (11ns) */}
+            {secCombat && isStatblock && <WeaponAttackSection entity={entity} state={campaignState} onUse={onUseWeapon} onAttack={onAttackWeapon} />}
+            {secCombat && isStatblock && onRoll && (
+              <PlayerRollSurface state={campaignState || { entities: { [entity.id]: entity } }}
+                entityId={entity.id} isDM={!isPC} onRoll={onRoll} />
+            )}
             {secCombat && !isPC && !isLabel && <StatblockEditor entity={entity} canEdit={canEdit} onField={onField}
               /* v19.0: `size`, not `ac`. `ac` answers "calculated from your sheet
                  and cannot be set directly", which is true of AC and not of
@@ -42179,9 +42221,11 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
         )}
 
         {/* ---------------- FEATURES ---------------- */}
-        {tab === 'features' && (
+        {(tab === 'features' || (isStatblock && tab === 'biography')) && (
           <>
-            <FeatureListBlock entity={entity} />
+            {/* v26.127: a stat block's traits are in the stat block; text
+                typed here before stays, on Notes (11ns) */}
+            {!isStatblock && <FeatureListBlock entity={entity} />}
             {/* v26.125: a character's languages, moved from Overview (11nq) */}
             {isPC && (
               <div className="csheet-block">
@@ -42211,6 +42255,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             </div>
             {textBlock('Backstory', 'backstory', 'Where your character comes from, who they were before the adventure…')}
             {textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…')}
+            {/* v26.127: kept for a stat block, whose Abilities tab is gone (11ns) */}
+            {isStatblock && textBlock('Proficiency notes', 'proficiencies', 'Training the stat block does not show…')}
           </>
         )}
       </fieldset>
@@ -52862,7 +52908,10 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
                   "Gear" and "Story" named tabs the sheet calls something else (11np) */}
               {(claimedEntity.type === 'PC'
                 ? [['resources', '⚔', 'Resources'], ['combat', '🛡', 'Combat'], ['spells', '✦', 'Spells'], ['inventory', '🜚', 'Inventory'], ['identity', '◆', 'Identity']]
-                : [['overview', '◆', 'Overview'], ['abilities', '✧', 'Abilities'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]
+                // v26.127: a familiar's sheet is a stat block (11ns)
+                : usesStatblockLayout(claimedEntity)
+                  ? [['overview', '📜', 'Stat block'], ['inventory', '🜚', 'Loot'], ['biography', '❧', 'Notes']]
+                  : [['overview', '◆', 'Overview'], ['abilities', '✧', 'Abilities'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]
               ).map(([key, icon, label]) => (
                 <button key={key} className="btn sm hud-sheet-tab"
                   onClick={() => { setSheetTab(key); setShowSheet(true); }}

@@ -112,10 +112,10 @@ describe('an object\'s and a label\'s sheet', () => {
     assert.match(sheet(CHEST()).text, /Hit point maximum/);
     assert.match(sheet(CHEST()).text, /Stat block/);
   });
-  test('a monster is unchanged: its GM fields are on Overview (step 3b)', () => {
+  // v26.127: and a monster's are on its GM tab too (11ns)
+  test('a monster\'s GM fields are on its GM tab', () => {
     const orc = A.makeEntity({ id: 'orc', name: 'Orc', type: 'Monster' });
-    const m = sheet(orc);
-    assert.equal(m.tabs.some(t => t[0] === 'gm'), false);
-    assert.equal(m.gmBlock, 1);
+    assert.equal(sheet(orc).gmBlock, 0);
+    assert.equal(sheet(orc, { tab: 'gm' }).gmBlock, 1);
   });
 });

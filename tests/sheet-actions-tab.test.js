@@ -109,9 +109,11 @@ describe('Nothing unique to it was lost', () => {
 
   // v26.123: two sites, one per kind of sheet: Resources for a character,
   // Abilities for any other creature (11no; sheet-sections renders it)
+  // v26.127: and the stat block for a monster (11ns)
   test('as is the weapon attack section, once per kind of sheet', () => {
-    assert.equal((SRC.match(/<WeaponAttackSection/g) || []).length, 2);
+    assert.equal((SRC.match(/<WeaponAttackSection/g) || []).length, 3);
     assert.match(SRC, /\{!isObject && !isPC && <WeaponAttackSection/);
+    assert.match(SRC, /\{secCombat && isStatblock && <WeaponAttackSection/);
   });
 });
 

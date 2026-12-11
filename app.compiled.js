@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.126";
+const APP_VERSION = "26.127";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -66239,6 +66239,9 @@ function normalizeSheetTab(tab, available = null) {
   // v26.125: a tab this sheet really has wins over an old alias, so a
   // character's Combat tab opens itself (11nq)
   if (available && tab && available.some(t => (Array.isArray(t) ? t[0] : t) === tab)) return tab;
+  // v26.127: the old Entity tab held the GM's own fields, which are on the
+  // GM tab where a sheet has one (11ns)
+  if (tab === 'entity' && available && available.some(t => (Array.isArray(t) ? t[0] : t) === 'gm')) return 'gm';
   const id = SHEET_TAB_ALIASES[tab] || tab;
   if (!available) return id || 'overview';
   const ids = available.map(t => Array.isArray(t) ? t[0] : t);
@@ -66270,6 +66273,20 @@ function sheetSummaryLine(entity) {
   const kind = creatureTypeOf(entity) || (entity.type === 'PC' ? 'humanoid' : String(entity.type || '').toLowerCase());
   const build = entity.type === 'PC' || entity.class ? [entity.race, entity.class, entity.level ? String(entity.level) : ''].filter(Boolean).join(' ') : '';
   return [build, [size, kind].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+}
+// v26.127: which creatures get the stat block layout: a monster, a
+// familiar, a neutral beast, and an NPC with no class. An NPC with a class
+// keeps the character-style tabs. (CONTRACT 11ns)
+function usesStatblockLayout(entity) {
+  const t = entity?.type;
+  if (t === 'Monster' || t === 'Familiar' || t === 'Neutral Beast') return true;
+  if (t === 'NPC') return !entity.class && !(Array.isArray(entity.classes) && entity.classes.length);
+  return false;
+}
+// a stat-block creature casts when its stat block says so or it has spells
+function statblockCasts(entity) {
+  const inn = entity?.innateSpellcasting || {};
+  return Array.isArray(entity?.spellbook) && entity.spellbook.length > 0 || !!entity?.spellcasting || Array.isArray(inn.atWill) && inn.atWill.length > 0 || Object.keys(inn.perDay || {}).length > 0;
 }
 // v26.126: the AC a sheet, the summary and the roster all show: the rules'
 // AC (armour, Dexterity, shield, or a stat block's), else the typed number.
@@ -66835,6 +66852,7 @@ function CharacterSheet({
   // a name, a colour, the GM's block and a description, nothing else. (11mo)
   const isLabel = entity.type === 'Label';
   const isCreature = !isObject && !isLabel;
+  const isStatblock = usesStatblockLayout(entity);
   // v9.56: eight sections with one subject each. The old five mixed them -
   // proficiencies and level progression lived under Gear, weapons appeared in
   // both Combat and Spells, and Core held both derived values and the build.
@@ -66905,7 +66923,10 @@ function CharacterSheet({
   // v26.126: an object's sheet is about the object, a label's about the
   // label; the GM's own fields are on a GM tab, as a character's are. The
   // ids stay, so a saved tab still opens (11nr)
-  : isObject ? [['overview', '◆ Object'], ['interact', '🔑 Interact'], ['biography', '❧ Description'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : isLabel ? [['overview', '◆ Label'], ['biography', '❧ Description'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
+  : isObject ? [['overview', '◆ Object'], ['interact', '🔑 Interact'], ['biography', '❧ Description'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : isLabel ? [['overview', '◆ Label'], ['biography', '❧ Description'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
+  // v26.127: a monster's sheet is its stat block; its loot and notes,
+  // its spells when it casts, and the GM's own fields (11ns)
+  : isStatblock ? [['overview', '📜 Stat block'], ...(statblockCasts(entity) ? [['spells', '✦ Spells']] : []), ['inventory', '🜚 Loot'], ['biography', '❧ Notes'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
   // resolved against what this creature actually HAS: an alias pointing at a
   // tab a monster does not have falls back rather than blanking the sheet
   // v14.5: the DM's entity fields are a SECTION of the sheet, not a second
@@ -66921,7 +66942,7 @@ function CharacterSheet({
   // which parts of the old Overview this tab shows (v26.125, 11nq)
   const secIdentity = isPC ? tab === 'identity' : tab === 'overview';
   const secCombat = isPC ? tab === 'combat' : tab === 'overview';
-  const hasGmTab = isPC || isObject || isLabel;
+  const hasGmTab = isPC || isObject || isLabel || isStatblock;
   const secGm = hasGmTab ? tab === 'gm' : tab === 'overview';
 
   // v26.123: what is affecting this creature right now, with End and Escape.
@@ -67081,7 +67102,7 @@ function CharacterSheet({
   }, ENTITY_TYPES.map(t => /*#__PURE__*/React.createElement("option", {
     key: t,
     value: t
-  }, t)))), isCreature && /*#__PURE__*/React.createElement("div", {
+  }, t)))), isCreature && !isStatblock && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", null, "Level"), requestMode ? (() => {
     const pend = ownRequests.find(r => r.kind === 'level_change' && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
@@ -67124,7 +67145,20 @@ function CharacterSheet({
     "aria-label": "Level",
     readOnly: ro('level'),
     "data-field": df('level')
-  }))), isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }))), isCreature && isStatblock && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-row"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field grow"
+  }, /*#__PURE__*/React.createElement("label", null, "Alignment"), /*#__PURE__*/React.createElement(LiveInput, {
+    value: workingEntity.alignment || '',
+    onCommit: v => onField({
+      alignment: v
+    }),
+    placeholder: "e.g. chaotic evil",
+    "aria-label": "Alignment",
+    readOnly: ro('alignment'),
+    "data-field": df('alignment')
+  }))), isCreature && !isStatblock && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-field grow"
@@ -67473,12 +67507,12 @@ function CharacterSheet({
     "aria-label": "Hit dice",
     readOnly: ro('hitDice'),
     "data-field": df('hitDice')
-  })))), isCreature && !isPC && /*#__PURE__*/React.createElement(HitDiceManager, {
+  })))), secCombat && isCreature && !isPC && /*#__PURE__*/React.createElement(HitDiceManager, {
     entity: entity,
     canEdit: canEdit,
     onField: onField,
     onSpendHitDie: onSpendHitDie
-  }), secCombat && isCreature && /*#__PURE__*/React.createElement("div", {
+  }), secCombat && isCreature && !isStatblock && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Damage Defenses ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -67513,7 +67547,7 @@ function CharacterSheet({
       title: `${t}: ${cur === 'weak' ? 'vulnerable' : cur}`,
       "aria-label": `${t}: ${cur === 'weak' ? 'vulnerable' : cur}`
     }, t);
-  }))), isCreature && !isPC && /*#__PURE__*/React.createElement("div", {
+  }))), secCombat && isCreature && !isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Ability Scores", requestMode ? /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -67580,7 +67614,7 @@ function CharacterSheet({
     die: entity.awaitingHpRoll.die,
     conMod: modFor(workingEntity.stats.con ?? 10),
     onResult: roll => onRollLevelHp?.(roll)
-  }))), isCreature && !isPC && /*#__PURE__*/React.createElement("div", {
+  }))), secCombat && isCreature && !isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Languages"), /*#__PURE__*/React.createElement("fieldset", {
     className: "csheet-lock",
@@ -67642,7 +67676,21 @@ function CharacterSheet({
     className: "sickness-num"
   }, lvl), /*#__PURE__*/React.createElement("span", {
     className: "sickness-label"
-  }, lvl === 0 ? 'Healthy' : SICKNESS_DESCRIPTORS[lvl]))))), secCombat && !isPC && !isLabel && /*#__PURE__*/React.createElement(StatblockEditor, {
+  }, lvl === 0 ? 'Healthy' : SICKNESS_DESCRIPTORS[lvl]))))), secCombat && isStatblock && /*#__PURE__*/React.createElement(WeaponAttackSection, {
+    entity: entity,
+    state: campaignState,
+    onUse: onUseWeapon,
+    onAttack: onAttackWeapon
+  }), secCombat && isStatblock && onRoll && /*#__PURE__*/React.createElement(PlayerRollSurface, {
+    state: campaignState || {
+      entities: {
+        [entity.id]: entity
+      }
+    },
+    entityId: entity.id,
+    isDM: !isPC,
+    onRoll: onRoll
+  }), secCombat && !isPC && !isLabel && /*#__PURE__*/React.createElement(StatblockEditor, {
     entity: entity,
     canEdit: canEdit,
     onField: onField
@@ -67977,7 +68025,7 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
-  })), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), tab === 'features' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(FeatureListBlock, {
+  })), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), (tab === 'features' || isStatblock && tab === 'biography') && /*#__PURE__*/React.createElement(React.Fragment, null, !isStatblock && /*#__PURE__*/React.createElement(FeatureListBlock, {
     entity: entity
   }), isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
@@ -67995,7 +68043,7 @@ function CharacterSheet({
     className: "csheet-row"
   }, textBlock('Personality Traits', 'traits', 'I always have a plan for when things go wrong.'), textBlock('Ideals', 'ideals', 'Freedom. Tyrants must not be allowed to oppress…')), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
-  }, textBlock('Bonds', 'bonds', 'I would die to recover an ancient relic of my faith.'), textBlock('Flaws', 'flaws', 'I can\'t resist a pretty face - or a fat purse.')), textBlock('Backstory', 'backstory', 'Where your character comes from, who they were before the adventure…'), textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…'))))));
+  }, textBlock('Bonds', 'bonds', 'I would die to recover an ancient relic of my faith.'), textBlock('Flaws', 'flaws', 'I can\'t resist a pretty face - or a fat purse.')), textBlock('Backstory', 'backstory', 'Where your character comes from, who they were before the adventure…'), textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…'), isStatblock && textBlock('Proficiency notes', 'proficiencies', 'Training the stat block does not show…'))))));
 }
 function EditMySheetModal({
   state,
@@ -83198,7 +83246,9 @@ function PlayerInterface({
   }, state.obfuscateHp && claimedEntity.hpView !== 'exact' ? hpLabel(claimedEntity.hp.max > 0 ? claimedEntity.hp.current / claimedEntity.hp.max * 100 : 0).text + ' HP' : `${claimedEntity.hp.current}/${claimedEntity.hp.max} HP`), /*#__PURE__*/React.createElement("div", {
     className: "hud-sheet-tabs topbar-wide-only",
     title: "Open your character sheet"
-  }, (claimedEntity.type === 'PC' ? [['resources', '⚔', 'Resources'], ['combat', '🛡', 'Combat'], ['spells', '✦', 'Spells'], ['inventory', '🜚', 'Inventory'], ['identity', '◆', 'Identity']] : [['overview', '◆', 'Overview'], ['abilities', '✧', 'Abilities'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]).map(([key, icon, label]) => /*#__PURE__*/React.createElement("button", {
+  }, (claimedEntity.type === 'PC' ? [['resources', '⚔', 'Resources'], ['combat', '🛡', 'Combat'], ['spells', '✦', 'Spells'], ['inventory', '🜚', 'Inventory'], ['identity', '◆', 'Identity']]
+  // v26.127: a familiar's sheet is a stat block (11ns)
+  : usesStatblockLayout(claimedEntity) ? [['overview', '📜', 'Stat block'], ['inventory', '🜚', 'Loot'], ['biography', '❧', 'Notes']] : [['overview', '◆', 'Overview'], ['abilities', '✧', 'Abilities'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]).map(([key, icon, label]) => /*#__PURE__*/React.createElement("button", {
     key: key,
     className: "btn sm hud-sheet-tab",
     onClick: () => {

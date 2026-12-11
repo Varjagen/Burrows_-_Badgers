@@ -73,7 +73,8 @@ describe('Exactly one door into the editor', () => {
     assert.deepEqual(m.tabs().filter(t => /Entity/.test(t)), []);
     m.done();
   });
-  test('an old saved "entity" tab lands on Overview, where its fields are now', () => {
+  // v26.127: a monster's GM fields are on its GM tab, and the old tab opens it (11ns)
+  test('an old saved "entity" tab lands where its fields are now', () => {
     assert.equal(A.normalizeSheetTab('entity'), 'overview');
     const m = sheet({ tab: 'entity' });
     assert.ok(m.gm(), 'opening on the old tab did not reach the GM fields');
@@ -117,8 +118,8 @@ describe('The GM-only block', () => {
     assert.match(m.text(), /Rolls death saves/);
     m.done();
   });
-  test('the GM sees it on Overview with the fields only the GM edits', () => {
-    const m = sheet();
+  test('the GM sees it on the GM tab with the fields only the GM edits', () => {
+    const m = sheet({ tab: 'gm' });
     const gm = m.gm();
     assert.ok(gm, 'no GM-only block');
     const labels = gm.findAll(n => n.type === 'label', { deep: true }).map(l => textOf(l).trim());
@@ -137,7 +138,7 @@ describe('The GM-only block', () => {
     }
   });
   test('an edit there writes that one field and nothing else', () => {
-    const m = sheet();
+    const m = sheet({ tab: 'gm' });
     const cr = m.gm().findAll(n => n.type === 'input' && n.props['aria-label'] === 'Challenge rating', { deep: true })[0];
     H.act(() => cr.props.onChange({ target: { value: '2' } }));
     H.act(() => cr.props.onBlur({ target: { value: '2' } }));
@@ -145,14 +146,14 @@ describe('The GM-only block', () => {
     m.done();
   });
   test('Duplicate and Delete are there, for THIS entity', () => {
-    const m = sheet();
+    const m = sheet({ tab: 'gm' });
     H.act(() => m.button('Duplicate').props.onClick());
     H.act(() => m.button('Delete entity').props.onClick());
     assert.deepEqual(plain(m.calls), [['duplicate', 'o'], ['delete', 'o']]);
     m.done();
   });
   test('without handlers (a draft), there is no Delete to press', () => {
-    const m = sheet({ onDeleteEntity: null, onDuplicateEntity: null });
+    const m = sheet({ onDeleteEntity: null, onDuplicateEntity: null, tab: 'gm' });
     assert.ok(m.gm());
     assert.equal(m.button('Delete entity'), undefined);
     m.done();
@@ -230,14 +231,14 @@ describe('No GM-only field reaches a player\'s payload', () => {
 });
 
 describe('Shared fields moved into the sheet\'s own sections', () => {
-  test('the GM can change the type, beside the name', () => {
-    const m = sheet();
+  test('the GM can change the type, on the GM tab', () => {
+    const m = sheet({ tab: 'gm' });
     const sel = m.all(n => n.type === 'select' && n.props.id === 'csheet-type-o')[0];
     assert.ok(sel);
     H.act(() => sel.props.onChange({ target: { value: 'NPC' } }));
     assert.deepEqual(plain(m.calls.at(-1)), ['field', { type: 'NPC' }]);
     m.done();
-    const p = sheet({ isDM: false });
+    const p = sheet({ isDM: false, tab: 'gm' });
     assert.equal(p.all(n => n.type === 'select' && n.props.id === 'csheet-type-o').length, 0, 'a player can change the type');
     p.done();
   });
@@ -253,7 +254,7 @@ describe('Shared fields moved into the sheet\'s own sections', () => {
     assert.equal(count(A.makeEntity({ type: 'Object' }), 'Light radius'), 1, 'object: light');
   });
   test('sickness is set by the GM on the sheet', () => {
-    const m = sheet();
+    const m = sheet({ tab: 'gm' });
     assert.ok(m.labels().some(l => l.startsWith('Sickness')));
     m.done();
     const p = sheet({ isDM: false });
@@ -448,7 +449,7 @@ describe('The sheet remembers the tab you were on', () => {
     };
     const inventory = tree.root.findAll(n => n.type === 'button'
       && String(n.props?.className || '').includes('csheet-tab'), { deep: true })
-      .find(b => text(b).includes('Inventory'));
+      .find(b => text(b).includes('Loot'));   // v26.127: a monster's Inventory is Loot (11ns)
     H.act(() => { inventory.props.onClick(); });
     assert.equal(seen, 'inventory');
     tree.unmount();
