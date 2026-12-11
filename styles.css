@@ -1999,6 +1999,16 @@
   }
   .csheet-combatlbl { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-mute); }
   .csheet-combatbox input { text-align: center; font-weight: 700; font-size: var(--fs-lg); padding: 2px; }
+  /* v26.128: a worked-out value, its sources, and a marked GM override (11nt) */
+  .derived-box .derived-src { font-size: var(--fs-xs); color: var(--ink-mute); text-align: center; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .derived-box.is-override { border-color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
+  .derived-box.is-override .derived-src { color: var(--warning); font-weight: 700; }
+  .derived-box .derived-clear { margin-top: var(--space-1); }
+  .csheet-combatrow[data-derived-row] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .derived-box { min-width: 0; }
+  @media (max-width: 480px) {
+    .csheet-combatrow[data-derived-row] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 
   .csheet-hp { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; align-items: end; }
   .csheet-hpquick { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }

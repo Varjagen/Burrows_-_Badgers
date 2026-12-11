@@ -114,17 +114,20 @@ describe('one home: each of these is in the summary and nowhere else', () => {
 });
 
 describe('one number for one fact', () => {
-  test('a character\'s AC on Overview is the AC the summary shows, not the stored number', () => {
+  // v26.128: the box is a worked-out value with a GM override (11nt); the
+  // player's view shows the number
+  test('a character\'s AC on Combat is the AC the summary shows, not the stored number', () => {
     // the stored \`ac\` is not read for a PC: armour, Dexterity and shield are
     const e = PC({ ac: 3 });
-    const m = render(e, { initialTab: 'combat' });
+    const m = render(e, { initialTab: 'combat', isDM: false, sheetMode: 'play' });
     const want = String(A.resolveArmorClass(e).ac);
     assert.notEqual(want, '3');
     const rail = m.summary().findAll(n => n.props?.['data-vital'] === 'ac')[0];
     assert.match(m.text(rail), new RegExp(`^${want} `));
     const box = m.all(n => n.props?.['data-derived'] === 'ac')[0];
     assert.ok(box, 'Overview still edits the stored ac');
-    assert.equal(m.text(box), want);
+    const val = box.findAll(n => n.props?.className === 'csheet-combatval mono', { deep: true })[0];
+    assert.equal(m.text(val), want);
     m.done();
   });
 });
