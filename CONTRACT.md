@@ -308,6 +308,47 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nv. Species data and one defaults helper (v26.130)
+
+Sheet redesign step 5a; finding 8 of the sheet review.
+
+- **Records.** Each `DND_RACES` record gains `creatureType`, `darkvision`,
+  `languages` (array), `languageChoices`, `skills`, `skillChoices` (Half-Elf),
+  `resist`, `asi` (listed, never applied to a sheet) and `traits: [{ id,
+  name, desc }]`. Ids are stable kebab-case; an engine keys on them (R8:
+  the 2024 Human's Resourceful). SRD 5.1 has one subrace each (hill dwarf,
+  high elf, rock gnome, lightfoot halfling); their traits are on the
+  record. `stampBuiltinContent('species', DND_RACES)` still stamps edition
+  2014 and source srd-5.1 as hidden fields.
+- **Lookup.** `speciesNamed(name, tableId)` uses `pickByEdition` over
+  records of that name (case-insensitive): the table's edition, then
+  shared, then the other. A homebrew name returns null.
+- **One helper.** `characterDefaultsFor(entity, { race, cls }, tableId)`
+  returns rows `{ id, label, from, to, patch, typed }`. Species rows: size
+  (writes `size` and `sizeCategory`), speed (`speed` and `speeds.walk`),
+  darkvision, creatureType, languages (merged into the string, only adds),
+  raceSkills (`raceProfs.skills`, which `resolveProficiencies` reads with
+  the species as source), resist (merged, only adds). Each species patch
+  records `speciesEdition`. Class rows: hitDice (single class only),
+  hpMax (level 1 only: die + CON), saveProfs. A row that changes nothing
+  is left out. `typed` is true when the current value is neither blank
+  (or the `makeEntity` default) nor what the entity's current species or
+  class gives. `patchFromDefaultRows(rows, keep)` merges the kept rows.
+- **Builder.** `newCharacterEntityFrom` (rolled and hand-entered) applies
+  every row except hpMax and hitDice, which stay the builder's, and except
+  speed for a homebrew species. It takes `tableId`; the host passes
+  `rulesetIdOfState`. Before, it copied the species' sentence into
+  `features` and nothing else.
+- **Not offered.** Weapon and armour training: `CLASS_INFO` is 2024 prose
+  (REMAINING-ISSUES 6e). Background grants are read live from
+  `BACKGROUND_DEFS` and need no copy.
+- **Visibility.** `creatureType`, `resist`, `raceProfs`, `speciesEdition`
+  are sheet fields a player sees, like `race`.
+- **Next (5b).** The sheet's class and species selects offer these rows as
+  a ticked list before applying them.
+- **Tests.** `species-defaults` (15; 13 fail on v26.129, the two that pass
+  guard the stamping and the builder's hit points).
+
 ## 11nu. Stat block totals and reach: worked out and marked (v26.129)
 
 Sheet redesign step 4b, continuing 11nt for a monster's stat block.

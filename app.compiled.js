@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.129";
+const APP_VERSION = "26.130";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -10912,7 +10912,8 @@ function manualCharacterProblems(p) {
 // for both, so the two cannot drift. Pure; the caller dispatches.
 function newCharacterEntityFrom(p = {}, grant = {}, {
   manual = false,
-  playerName = ''
+  playerName = '',
+  tableId = null
 } = {}) {
   const ABIL = ABILITY_KEYS;
   const name = String(p.name || '').trim().slice(0, 60) || 'New Hero';
@@ -10968,7 +10969,7 @@ function newCharacterEntityFrom(p = {}, grant = {}, {
     hpMax = Math.min(Math.max(hpMax, Math.max(1, hpFloor)), Math.max(hpCeil, die + conMod));
     hpMax = Math.max(1, hpMax);
   }
-  const raceData = DND_RACES.find(r => r.name === race);
+  const raceData = speciesNamed(race, tableId); // v26.130 (11nv)
   // v7.8: accept a custom speed from the builder (homebrew races); clamp
   // to a sane band, else fall back to the known race's speed or 30.
   const reqSpeed = Math.round(Number(p.speed));
@@ -10992,7 +10993,7 @@ function newCharacterEntityFrom(p = {}, grant = {}, {
   if (meta.length) raceLines.push(meta.join(' · '));
   if (desc.traits) raceLines.push(String(desc.traits).trim());
   const clip = (v, n) => String(v || '').slice(0, n);
-  return makeEntity({
+  const built = makeEntity({
     type: 'PC',
     name,
     class: cls,
@@ -11020,6 +11021,24 @@ function newCharacterEntityFrom(p = {}, grant = {}, {
       handEntered: true
     } : {})
   });
+  // v26.130: the species' size, senses, languages, skills, resistances and
+  // type, and the class's saves and weapon and armour training, from the one
+  // helper the sheet also uses. Hit points and hit dice stay the builder's
+  // (rolled or typed above). A homebrew speed the player typed is kept.
+  // Before this an Elf arrived with darkvision 0 and no languages, and a
+  // Druid with no saving throws. (CONTRACT 11nv)
+  const rows = characterDefaultsFor({
+    ...built,
+    race: '',
+    class: ''
+  }, {
+    race,
+    cls
+  }, tableId).filter(r => r.id !== 'hpMax' && r.id !== 'hitDice' && !(r.id === 'speed' && !raceData));
+  return {
+    ...built,
+    ...patchFromDefaultRows(rows)
+  };
 }
 // The live review this player has waiting, if any.
 function liveCharacterReview(state, peerId) {
@@ -11054,7 +11073,8 @@ function manualCharacterSubmission(state, peerId, payload = {}, {
   };
   const draft = newCharacterEntityFrom(payload, grant, {
     manual: true,
-    playerName: playerName || grant.playerName || ''
+    playerName: playerName || grant.playerName || '',
+    tableId: rulesetIdOfState(state)
   });
   return {
     request: {
@@ -55943,62 +55963,499 @@ function migrateHitDice(entity) {
 }
 // v7.8: standard 5e races. speed (ft), size, a suggested height, and a short
 // note of the race's signature bonuses (informational on the sheet).
+// v26.130: each record also carries the facts the rules read, as data: the
+// creature type, darkvision, languages (and how many more to choose), skill
+// and damage-resistance grants, and its traits as `{ id, name, desc }` with
+// a stable id an engine can key on. SRD 5.1 gives one subrace each (hill
+// dwarf, high elf, rock gnome, lightfoot halfling); their traits are here.
+// Ability score increases are listed for the builder and never applied to a
+// sheet. Read through `speciesNamed`, so a 2024 record of the same name sits
+// beside these and a table reads its own edition. (CONTRACT 11nv)
 const DND_RACES = [{
   name: 'Dragonborn',
   speed: 30,
   size: 'Medium',
   height: "5'10\"-6'8\"",
-  bonus: 'Breath weapon, damage resistance by ancestry'
+  bonus: 'Breath weapon, damage resistance by ancestry',
+  creatureType: 'humanoid',
+  darkvision: 0,
+  languages: ['Common', 'Draconic'],
+  languageChoices: 0,
+  skills: [],
+  resist: [],
+  asi: {
+    str: 2,
+    cha: 1
+  },
+  traits: [{
+    id: 'draconic-ancestry',
+    name: 'Draconic Ancestry',
+    desc: 'Choose a type of dragon; it sets your breath weapon’s damage type and shape and your damage resistance.'
+  }, {
+    id: 'breath-weapon',
+    name: 'Breath Weapon',
+    desc: 'An action: 2d6 damage of your ancestry’s type, DC 8 + CON modifier + proficiency bonus, half on a success. Once per short or long rest. 3d6 at 6th level, 4d6 at 11th, 5d6 at 16th.'
+  }, {
+    id: 'damage-resistance-ancestry',
+    name: 'Damage Resistance',
+    desc: 'Resistance to the damage type of your draconic ancestry.'
+  }]
 }, {
   name: 'Dwarf',
   speed: 25,
   size: 'Medium',
   height: "4'0\"-5'0\"",
-  bonus: 'Darkvision, poison resilience, stonecunning'
+  bonus: 'Darkvision, poison resilience, stonecunning',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Dwarvish'],
+  languageChoices: 0,
+  skills: [],
+  resist: ['poison'],
+  asi: {
+    con: 2,
+    wis: 1
+  },
+  traits: [{
+    id: 'heavy-armor-speed',
+    name: 'Speed',
+    desc: 'Your speed is not reduced by wearing heavy armour.'
+  }, {
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'dwarven-resilience',
+    name: 'Dwarven Resilience',
+    desc: 'Advantage on saving throws against poison, and resistance to poison damage.'
+  }, {
+    id: 'dwarven-combat-training',
+    name: 'Dwarven Combat Training',
+    desc: 'Proficiency with the battleaxe, handaxe, light hammer and warhammer.'
+  }, {
+    id: 'tool-proficiency',
+    name: 'Tool Proficiency',
+    desc: 'Proficiency with smith’s tools, brewer’s supplies or mason’s tools, your choice.'
+  }, {
+    id: 'stonecunning',
+    name: 'Stonecunning',
+    desc: 'On a History check about the origin of stonework, you count as proficient and add double your proficiency bonus.'
+  }, {
+    id: 'dwarven-toughness',
+    name: 'Dwarven Toughness',
+    desc: 'Hill dwarf: your hit point maximum increases by 1, and by 1 again each time you gain a level.'
+  }]
 }, {
   name: 'Elf',
   speed: 30,
   size: 'Medium',
   height: "5'0\"-6'6\"",
-  bonus: 'Darkvision, Fey Ancestry, Trance, keen senses'
+  bonus: 'Darkvision, Fey Ancestry, Trance, keen senses',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Elvish'],
+  languageChoices: 1,
+  skills: ['Perception'],
+  resist: [],
+  asi: {
+    dex: 2,
+    int: 1
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'keen-senses',
+    name: 'Keen Senses',
+    desc: 'Proficiency in the Perception skill.'
+  }, {
+    id: 'fey-ancestry',
+    name: 'Fey Ancestry',
+    desc: 'Advantage on saving throws against being charmed, and magic can’t put you to sleep.'
+  }, {
+    id: 'trance',
+    name: 'Trance',
+    desc: 'You meditate for 4 hours instead of sleeping 8.'
+  }, {
+    id: 'elf-weapon-training',
+    name: 'Elf Weapon Training',
+    desc: 'High elf: proficiency with the longsword, shortsword, shortbow and longbow.'
+  }, {
+    id: 'cantrip',
+    name: 'Cantrip',
+    desc: 'High elf: one wizard cantrip of your choice; Intelligence is your spellcasting ability for it.'
+  }, {
+    id: 'extra-language',
+    name: 'Extra Language',
+    desc: 'High elf: one extra language of your choice.'
+  }]
 }, {
   name: 'Gnome',
   speed: 25,
   size: 'Small',
   height: "3'0\"-4'0\"",
-  bonus: 'Darkvision, Gnome Cunning (INT/WIS/CHA saves vs magic)'
+  bonus: 'Darkvision, Gnome Cunning (INT/WIS/CHA saves vs magic)',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Gnomish'],
+  languageChoices: 0,
+  skills: [],
+  resist: [],
+  asi: {
+    int: 2,
+    con: 1
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'gnome-cunning',
+    name: 'Gnome Cunning',
+    desc: 'Advantage on Intelligence, Wisdom and Charisma saving throws against magic.'
+  }, {
+    id: 'artificers-lore',
+    name: 'Artificer’s Lore',
+    desc: 'Rock gnome: on a History check about magic items, alchemical objects or technological devices, add twice your proficiency bonus.'
+  }, {
+    id: 'tinker',
+    name: 'Tinker',
+    desc: 'Rock gnome: proficiency with tinker’s tools, and you can build tiny clockwork devices.'
+  }]
 }, {
   name: 'Half-Elf',
   speed: 30,
   size: 'Medium',
   height: "5'0\"-6'2\"",
-  bonus: 'Darkvision, Fey Ancestry, two extra skills'
+  bonus: 'Darkvision, Fey Ancestry, two extra skills',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Elvish'],
+  languageChoices: 1,
+  skills: [],
+  skillChoices: 2,
+  resist: [],
+  asi: {
+    cha: 2,
+    choose: 2
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'fey-ancestry',
+    name: 'Fey Ancestry',
+    desc: 'Advantage on saving throws against being charmed, and magic can’t put you to sleep.'
+  }, {
+    id: 'skill-versatility',
+    name: 'Skill Versatility',
+    desc: 'Proficiency in two skills of your choice.'
+  }]
 }, {
   name: 'Half-Orc',
   speed: 30,
   size: 'Medium',
   height: "5'4\"-6'10\"",
-  bonus: 'Darkvision, Relentless Endurance, Savage Attacks'
+  bonus: 'Darkvision, Relentless Endurance, Savage Attacks',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Orc'],
+  languageChoices: 0,
+  skills: ['Intimidation'],
+  resist: [],
+  asi: {
+    str: 2,
+    con: 1
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'menacing',
+    name: 'Menacing',
+    desc: 'Proficiency in the Intimidation skill.'
+  }, {
+    id: 'relentless-endurance',
+    name: 'Relentless Endurance',
+    desc: 'When you drop to 0 hit points but are not killed outright, you drop to 1 instead. Once per long rest.'
+  }, {
+    id: 'savage-attacks',
+    name: 'Savage Attacks',
+    desc: 'On a melee weapon critical hit, roll one of the weapon’s damage dice once more and add it.'
+  }]
 }, {
   name: 'Halfling',
   speed: 25,
   size: 'Small',
   height: "2'7\"-3'5\"",
-  bonus: 'Lucky, Brave, Halfling Nimbleness'
+  bonus: 'Lucky, Brave, Halfling Nimbleness',
+  creatureType: 'humanoid',
+  darkvision: 0,
+  languages: ['Common', 'Halfling'],
+  languageChoices: 0,
+  skills: [],
+  resist: [],
+  asi: {
+    dex: 2,
+    cha: 1
+  },
+  traits: [{
+    id: 'lucky',
+    name: 'Lucky',
+    desc: 'When you roll a 1 on the d20 for an attack roll, ability check or saving throw, you can reroll it and must use the new roll.'
+  }, {
+    id: 'brave',
+    name: 'Brave',
+    desc: 'Advantage on saving throws against being frightened.'
+  }, {
+    id: 'halfling-nimbleness',
+    name: 'Halfling Nimbleness',
+    desc: 'You can move through the space of any creature larger than you.'
+  }, {
+    id: 'naturally-stealthy',
+    name: 'Naturally Stealthy',
+    desc: 'Lightfoot: you can try to hide when obscured only by a creature at least one size larger than you.'
+  }]
 }, {
   name: 'Human',
   speed: 30,
   size: 'Medium',
   height: "4'8\"-6'2\"",
-  bonus: 'Versatile - +1 to all scores (or a feat, variant)'
+  bonus: 'Versatile - +1 to all scores (or a feat, variant)',
+  creatureType: 'humanoid',
+  darkvision: 0,
+  languages: ['Common'],
+  languageChoices: 1,
+  skills: [],
+  resist: [],
+  asi: {
+    str: 1,
+    dex: 1,
+    con: 1,
+    int: 1,
+    wis: 1,
+    cha: 1
+  },
+  traits: [{
+    id: 'ability-score-increase',
+    name: 'Ability Score Increase',
+    desc: 'Each of your ability scores increases by 1.'
+  }, {
+    id: 'extra-language',
+    name: 'Languages',
+    desc: 'Common and one extra language of your choice.'
+  }]
 }, {
   name: 'Tiefling',
   speed: 30,
   size: 'Medium',
   height: "5'0\"-6'2\"",
-  bonus: 'Darkvision, Hellish Resistance (fire), innate magic'
+  bonus: 'Darkvision, Hellish Resistance (fire), innate magic',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Infernal'],
+  languageChoices: 0,
+  skills: [],
+  resist: ['fire'],
+  asi: {
+    cha: 2,
+    int: 1
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'hellish-resistance',
+    name: 'Hellish Resistance',
+    desc: 'Resistance to fire damage.'
+  }, {
+    id: 'infernal-legacy',
+    name: 'Infernal Legacy',
+    desc: 'You know thaumaturgy; at 3rd level hellish rebuke once per long rest (as a 2nd-level spell), at 5th darkness once per long rest. Charisma is your spellcasting ability for them.'
+  }]
 }];
 stampBuiltinContent('species', DND_RACES); // v26.109: edition and source (11na)
+// v26.130: the species record a table reads for `name`: its own edition,
+// then one for both, then the other (R8 adds the 2024 records beside these).
+// Homebrew species are not in this list and return null. (CONTRACT 11nv)
+function speciesNamed(name, tableId) {
+  const key = String(name || '').trim().toLowerCase();
+  if (!key) return null;
+  return pickByEdition(DND_RACES.filter(r => String(r.name).toLowerCase() === key), tableId);
+}
+// ---- Defaults from a species or a class (v26.130, CONTRACT 11nv) ------------
+// One helper for every route that picks a species or a class: the player's
+// builder applies every row; the sheet lists them and lets the GM untick
+// any. A row is { id, label, from, to, patch, typed }. `typed` means the
+// current value was set by hand (it is neither blank nor what the old
+// species or class gave), so the sheet leaves it unticked and says so.
+// Rows that would change nothing are left out. Merged lists (languages,
+// resistances) only ever add.
+const DEFAULT_ROW_LABEL = {
+  size: 'Size',
+  speed: 'Walking speed',
+  darkvision: 'Darkvision',
+  creatureType: 'Creature type',
+  languages: 'Languages',
+  raceSkills: 'Species skills',
+  resist: 'Damage resistances',
+  hitDice: 'Hit dice',
+  hpMax: 'Hit point maximum',
+  saveProfs: 'Saving throws'
+};
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const splitList = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
+function speciesDefaultValues(rec) {
+  if (!rec) return null;
+  return {
+    size: rec.size || 'Medium',
+    speed: Number(rec.speed) || 30,
+    darkvision: Number(rec.darkvision) || 0,
+    creatureType: rec.creatureType || '',
+    languages: [...(rec.languages || [])],
+    raceSkills: [...(rec.skills || [])],
+    resist: [...(rec.resist || [])]
+  };
+}
+function classDefaultValues(cls, entity) {
+  if (!cls || !CLASS_INFO[cls]) return null;
+  const level = Math.max(1, Number(entity?.level) || 1);
+  const die = hitDieForClass(cls);
+  return {
+    hitDice: [{
+      sides: die,
+      max: level,
+      spent: 0
+    }],
+    hpMax: level === 1 ? Math.max(1, die + abilityMod(Number(entity?.stats?.con) || 10)) : null,
+    saveProfs: inferSaveProfsFromClass(cls)
+  };
+}
+function characterDefaultsFor(entity, {
+  race,
+  cls
+} = {}, tableId) {
+  const e = entity || {};
+  const rows = [];
+  const push = (id, from, to, patch, typed) => {
+    if (sameValue(from, to)) return;
+    rows.push({
+      id,
+      label: DEFAULT_ROW_LABEL[id] || id,
+      from,
+      to,
+      patch,
+      typed: !!typed
+    });
+  };
+  if (race !== undefined) {
+    const rec = speciesNamed(race, tableId);
+    const next = speciesDefaultValues(rec);
+    const prev = speciesDefaultValues(speciesNamed(e.race, tableId));
+    if (next) {
+      const fromRec = {
+        speciesEdition: contentEditionOf(rec)
+      };
+      const size = sizeCategoryOf(e);
+      push('size', size, next.size, {
+        size: next.size,
+        sizeCategory: next.size,
+        ...fromRec
+      }, size !== 'Medium' && size !== prev?.size);
+      const walk = walkSpeedOf(e);
+      push('speed', walk, next.speed, {
+        speed: next.speed,
+        speeds: {
+          ...(e.speeds || {}),
+          walk: next.speed
+        },
+        ...fromRec
+      }, walk !== 30 && walk !== prev?.speed);
+      const dv = Math.max(0, Number(e.darkvision) || 0);
+      push('darkvision', dv, next.darkvision, {
+        darkvision: next.darkvision,
+        ...fromRec
+      }, dv !== 0 && dv !== prev?.darkvision);
+      const ct = String(e.creatureType || '').trim();
+      if (next.creatureType) push('creatureType', ct, next.creatureType, {
+        creatureType: next.creatureType,
+        ...fromRec
+      }, ct !== '' && ct !== prev?.creatureType);
+      const have = splitList(e.languages);
+      const addLang = next.languages.filter(l => !have.some(h => h.toLowerCase() === l.toLowerCase()));
+      if (addLang.length) push('languages', have.join(', '), [...have, ...addLang].join(', '), {
+        languages: [...have, ...addLang].join(', '),
+        ...fromRec
+      }, false);
+      const rp = e.raceProfs || {};
+      const skillsNow = [...(rp.skills || [])];
+      push('raceSkills', skillsNow, next.raceSkills, {
+        raceProfs: {
+          ...rp,
+          skills: next.raceSkills
+        },
+        ...fromRec
+      }, skillsNow.length > 0 && !sameValue(skillsNow, prev?.raceSkills || []));
+      const res = normalizeTypeList(e.resist);
+      const addRes = next.resist.filter(t => !res.includes(t));
+      if (addRes.length) push('resist', res, [...res, ...addRes], {
+        resist: [...res, ...addRes],
+        ...fromRec
+      }, false);
+    }
+  }
+  if (cls !== undefined) {
+    const next = classDefaultValues(cls, e);
+    const prev = classDefaultValues(e.class, e);
+    if (next) {
+      const multi = classEntriesOf(e).length > 1;
+      const pools = Array.isArray(e.hitDicePools) ? e.hitDicePools.map(p => ({
+        sides: p.sides,
+        max: p.max,
+        spent: p.spent || 0
+      })) : [];
+      if (!multi) push('hitDice', pools, next.hitDice, {
+        hitDicePools: next.hitDice,
+        hitDice: `${next.hitDice[0].max}d${next.hitDice[0].sides}`
+      }, pools.length > 0 && !sameValue(pools, prev?.hitDice));
+      const hpMax = Number(e.hp?.max) || 0;
+      if (next.hpMax != null) push('hpMax', hpMax, next.hpMax, {
+        hp: {
+          ...(e.hp || {}),
+          max: next.hpMax,
+          current: Math.min(Number(e.hp?.current ?? next.hpMax), next.hpMax) || next.hpMax
+        }
+      }, hpMax !== 10 && hpMax > 0 && hpMax !== prev?.hpMax);
+      const sp = e.saveProfs || {};
+      push('saveProfs', sp, next.saveProfs, {
+        saveProfs: next.saveProfs
+      }, Object.keys(sp).length > 0 && !sameValue(sp, prev?.saveProfs));
+      // Weapon and armour training are not offered: CLASS_INFO describes the
+      // 2024 classes in prose (a Rogue's "Martial weapons with Finesse or
+      // Light", a Druid without medium armour), and reading it would grant a
+      // 2014 character the wrong training. REMAINING-ISSUES 6e.
+    }
+  }
+  return rows;
+}
+// One patch from the rows the user kept (all of them by default).
+function patchFromDefaultRows(rows, keep = null) {
+  const out = {};
+  for (const r of rows || []) {
+    if (keep && !keep.has(r.id)) continue;
+    for (const [k, v] of Object.entries(r.patch || {})) {
+      out[k] = v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]) ? {
+        ...out[k],
+        ...v
+      } : v;
+    }
+  }
+  return out;
+}
 // v7.8: per-class level-1 info, transcribed for the class-selection phase.
 const CLASS_INFO = {
   Barbarian: {
@@ -86465,7 +86922,8 @@ function Session({
           // v26.96: built by `newCharacterEntityFrom`, the one builder the
           // hand-entered path shares (CONTRACT 11mn)
           const ent = newCharacterEntityFrom(action.payload || {}, grant, {
-            playerName: existing0?.playerName || grant.playerName || ''
+            playerName: existing0?.playerName || grant.playerName || '',
+            tableId: rulesetIdOfState(stateRef.current)
           });
           dispatch({
             type: 'ENTITY_UPSERT',
