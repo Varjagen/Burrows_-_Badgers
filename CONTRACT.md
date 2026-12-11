@@ -308,6 +308,43 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nu. Stat block totals and reach: worked out and marked (v26.129)
+
+Sheet redesign step 4b, continuing 11nt for a monster's stat block.
+
+- **Saves and skills.** `printedSaveOf(entity, ab)` and
+  `printedSkillOf(entity, skill)` return `{ printed, now, workedOut,
+  marked }`. `now` is the total the rules roll; `workedOut` is the same
+  call with `saveBonuses` / `skillBonuses` emptied, so both carry the same
+  temporary penalties (exhaustion) and item bonuses. `marked` is true only
+  when a printed value exists and changes the total. `StatblockEditor`
+  shows `workedOut` as each box's placeholder and in its name ("DEX saving
+  throw total, worked out +2"), frames a marked box (`.derived-cell
+  .is-override`, `data-derived="save-dex"` / `"skill-Stealth"`,
+  `data-overridden`) and offers "Use N", which deletes that one key. The
+  stored shape is unchanged: a printed total is still the override field,
+  never the worked-out value.
+- **Reach.** `creatureReachFt` is the one rule: a positive `reach` wins,
+  otherwise 10 ft for Huge and bigger and 5 ft below. It used Large and
+  up, while `grappleReachFt` (grapple, shove, escape, the map's reach ring)
+  used Huge and up, so the sheet showed a Large creature reaching 10 ft
+  that the rules held to 5. `grappleReachFt` is now `max(5,
+  creatureReachFt)`. `derivedReachFt` is the size's reach. The stat block's
+  reach box shows `creatureReachFt`, marks a `reach` that differs from the
+  size's (`data-derived="reach"`), and "Use N" writes `reach: null`.
+  Typing the size's own reach stores `null`, not a copy.
+- **Visibility.** No new field. `saveBonuses`, `skillBonuses` and `reach`
+  keep their existing player-visible status.
+- **Not here.** Speeds, senses and carry capacity get the same control
+  when the sheet shows them (steps 6 and 7); a character's reach arrives
+  with size in step 6.
+- **Tests.** `sheet-printed-totals` (11 tests; 10 fail on v26.128, the
+  Huge default already held). `statblock-size-row` and
+  `sheet-statblock-layout` match the new names by prefix.
+  `weapon-effects` expected a drained target at `10 - dealt` hit points,
+  which a critical hit over 10 broke about one run in seven; hit points
+  stop at 0, so it expects `max(0, 10 - dealt)`.
+
 ## 11nt. Worked-out values with a marked GM override (v26.128)
 
 Sheet redesign step 4a; closes REMAINING-ISSUES 6c.

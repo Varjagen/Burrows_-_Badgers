@@ -3,6 +3,27 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.129 - stat block totals and reach: worked out and marked
+
+Sheet redesign, step 4b. Detail in CONTRACT 11nu.
+
+### Changed
+- **A stat block's saving throw and skill boxes** show the total the sheet
+  works out when nothing is printed, instead of a blank "-". A printed
+  total that differs from it gets an amber frame and a "Use N" button that
+  clears it back to the worked-out N. A printed total equal to the
+  worked-out one is not marked.
+- **Reach** in the stat block shows the reach the rules use, marks a
+  printed reach that differs from the size's, and offers "Use N" to go
+  back to the size's.
+
+### Fixed
+- **The sheet and grapple disagreed about reach.** The sheet gave every
+  Large creature without a printed reach 10 ft; grapple, shove and the
+  reach ring on the map used 5. Both read one rule now: 10 ft for Huge and
+  bigger, 5 ft otherwise, unless a reach is printed. Most SRD Large
+  creatures print 5 ft.
+
 ## v26.128 - worked-out values with a marked GM override
 
 Sheet redesign, step 4a. Detail in CONTRACT 11nt.
