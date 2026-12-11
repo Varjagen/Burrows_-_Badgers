@@ -2004,6 +2004,13 @@
   .derived-box.is-override { border-color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
   .derived-box.is-override .derived-src { color: var(--warning); font-weight: 700; }
   .derived-box .derived-clear { margin-top: var(--space-1); }
+  /* v26.129: stat block totals and reach, marked when printed (11nu) */
+  .sb-cell.derived-cell { flex-wrap: wrap; min-width: 0; border: 1px solid transparent; border-radius: var(--radius-sm); }
+  .derived-cell.is-override { border-color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
+  .derived-cell .derived-clear { flex: 0 0 auto; }
+  .sb-reach { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); min-width: 0; border: 1px solid transparent; border-radius: var(--radius-sm); }
+  .sb-reach .derived-src { font-size: var(--fs-xs); color: var(--ink-mute); }
+  .sb-reach.is-override .derived-src { color: var(--warning); font-weight: 700; }
   .csheet-combatrow[data-derived-row] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .derived-box { min-width: 0; }
   @media (max-width: 480px) {

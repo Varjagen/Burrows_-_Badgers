@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.128";
+const APP_VERSION = "26.129";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -2138,8 +2138,11 @@ function canGrappleSize(attacker, target) {
 // Full eligibility for initiating a grapple: a free hand, size, and reach (5 ft
 // by default, more for larger creatures). Returns { ok, reason }.
 // v9.01: the generic reach service; grapple reach follows it.
+// v26.129: the sheet showed a Large creature's reach as 10 ft while this
+// used 5, so the number on the sheet was not the one grapple and shove used.
+// Both read creatureReachFt now. (CONTRACT 11nu)
 function grappleReachFt(entity) {
-  return Math.max(5, Number(entity?.reach) || (sizeRank(entity) >= 4 ? 10 : 5));
+  return Math.max(5, creatureReachFt(entity));
 }
 function canInitiateGrapple(attacker, target, distFt = 5) {
   if (isIncapacitated(attacker)) return {
@@ -8671,8 +8674,48 @@ function creatureSpaceFt(entity) {
 function creatureReachFt(entity) {
   const explicit = Number(entity?.reach);
   if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  // Large and bigger reach further by default
-  return sizeRank(entity) >= SIZE_INFO.Large.rank ? 10 : 5;
+  // v26.129: Huge and bigger reach further by default; most SRD Large
+  // creatures print 5 ft. This was Large and up, and grapple used Huge and
+  // up, so the sheet and the rules disagreed. (CONTRACT 11nu)
+  return sizeRank(entity) >= SIZE_INFO.Huge.rank ? 10 : 5;
+}
+// v26.129: the reach the size gives, ignoring a typed or printed reach
+function derivedReachFt(entity) {
+  return creatureReachFt({
+    ...(entity || {}),
+    reach: null
+  });
+}
+// v26.129: a printed (or GM-typed) total marks itself only when it differs
+// from what the sheet works out. `now` and `workedOut` carry the same
+// temporary penalties, so only the printed number itself can differ.
+function printedSaveOf(entity, ab) {
+  const printed = monsterSaveBonus(entity, ab);
+  const now = savingThrowMod(entity, ab);
+  const workedOut = savingThrowMod({
+    ...(entity || {}),
+    saveBonuses: {}
+  }, ab);
+  return {
+    printed,
+    now,
+    workedOut,
+    marked: printed != null && now !== workedOut
+  };
+}
+function printedSkillOf(entity, skill) {
+  const printed = monsterSkillBonus(entity, skill);
+  const now = skillCheckMod(entity, skill);
+  const workedOut = skillCheckMod({
+    ...(entity || {}),
+    skillBonuses: {}
+  }, skill);
+  return {
+    printed,
+    now,
+    workedOut,
+    marked: printed != null && now !== workedOut
+  };
 }
 // --- Death saves ------------------------------------------------------------------
 // PCs and named NPCs roll them; ordinary monsters die at 0. `usesDeathSaves`
@@ -45525,57 +45568,100 @@ function StatblockEditor({
   }, Object.keys(SIZE_INFO).map(s => /*#__PURE__*/React.createElement("option", {
     key: s,
     value: s
-  }, s))), /*#__PURE__*/React.createElement("span", {
-    className: "sb-lbl"
-  }, "Reach"), /*#__PURE__*/React.createElement(LiveNumberInput, {
-    className: "sb-input tiny",
-    "aria-label": "Reach in feet",
-    value: entity.reach ?? p.reachFt,
-    onCommit: v => set({
-      reach: v
-    }),
-    min: 0,
-    max: 60,
-    step: 5
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "sb-lbl"
-  }, "ft"))), !thing && /*#__PURE__*/React.createElement("div", {
+  }, s))), (() => {
+    const base = derivedReachFt(entity);
+    const marked = Number(entity.reach) > 0 && Number(entity.reach) !== base;
+    return /*#__PURE__*/React.createElement("span", {
+      className: `sb-reach derived-cell ${marked ? 'is-override' : ''}`,
+      "data-derived": "reach",
+      "data-overridden": marked ? 'true' : 'false'
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "sb-lbl"
+    }, "Reach"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+      className: "sb-input tiny",
+      "aria-label": `Reach in feet, ${base} ft from size`,
+      "data-field": "reach",
+      value: creatureReachFt(entity),
+      readOnly: !canEdit,
+      onCommit: v => set({
+        reach: Number(v) > 0 && Number(v) !== base ? Number(v) : null
+      }),
+      min: 0,
+      max: 60,
+      step: 5
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "sb-lbl"
+    }, "ft"), /*#__PURE__*/React.createElement("span", {
+      className: "derived-src"
+    }, marked ? `printed (size gives ${base})` : 'from size'), marked && canEdit && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn xs derived-clear",
+      onClick: () => set({
+        reach: null
+      }),
+      "aria-label": `Clear the printed reach and use ${base} ft from size`
+    }, "Use ", base));
+  })())), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
-  }, "Saving throws ", /*#__PURE__*/React.createElement("i", null, "a printed total replaces the derived one")), /*#__PURE__*/React.createElement("div", {
+  }, "Saving throws ", /*#__PURE__*/React.createElement("i", null, "blank uses the worked-out total; a printed total replaces it")), /*#__PURE__*/React.createElement("div", {
     className: "sb-grid"
-  }, ABILITIES.map(ab => /*#__PURE__*/React.createElement("div", {
-    key: ab,
-    className: "sb-cell"
-  }, /*#__PURE__*/React.createElement("span", null, ab.toUpperCase()), /*#__PURE__*/React.createElement("input", {
-    className: "sb-input tiny",
-    type: "number",
-    "aria-label": `${ab.toUpperCase()} saving throw total`,
-    disabled: !canEdit,
-    value: entity.saveBonuses?.[ab] ?? '',
-    placeholder: "-",
-    onChange: e => setSave(ab, e.target.value)
-  }))))), !thing && /*#__PURE__*/React.createElement("div", {
+  }, ABILITIES.map(ab => {
+    const t = printedSaveOf(entity, ab);
+    return /*#__PURE__*/React.createElement("div", {
+      key: ab,
+      className: `sb-cell derived-cell ${t.marked ? 'is-override' : ''}`,
+      "data-derived": `save-${ab}`,
+      "data-overridden": t.marked ? 'true' : 'false'
+    }, /*#__PURE__*/React.createElement("span", null, ab.toUpperCase()), /*#__PURE__*/React.createElement("input", {
+      className: "sb-input tiny",
+      type: "number",
+      "aria-label": `${ab.toUpperCase()} saving throw total, worked out ${fmtMod(t.workedOut)}`,
+      disabled: !canEdit,
+      "data-field": "saveBonuses",
+      value: entity.saveBonuses?.[ab] ?? '',
+      placeholder: fmtMod(t.workedOut),
+      title: t.marked ? `Printed ${fmtMod(t.printed)}, worked out ${fmtMod(t.workedOut)}` : undefined,
+      onChange: e => setSave(ab, e.target.value)
+    }), t.marked && canEdit && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn xs derived-clear",
+      onClick: () => setSave(ab, ''),
+      "aria-label": `Clear the printed ${ab.toUpperCase()} saving throw and use the worked-out ${fmtMod(t.workedOut)}`
+    }, "Use ", fmtMod(t.workedOut)));
+  }))), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
   }, "Skills"), /*#__PURE__*/React.createElement("div", {
     className: "sb-grid wide"
-  }, SKILL_NAMES.map(s => /*#__PURE__*/React.createElement("div", {
-    key: s,
-    className: "sb-cell"
-  }, /*#__PURE__*/React.createElement("span", {
-    title: s
-  }, s), /*#__PURE__*/React.createElement("input", {
-    className: "sb-input tiny",
-    type: "number",
-    "aria-label": `${s} total`,
-    disabled: !canEdit,
-    value: entity.skillBonuses?.[s] ?? '',
-    placeholder: "-",
-    onChange: e => setSkill(s, e.target.value)
-  }))))), /*#__PURE__*/React.createElement("div", {
+  }, SKILL_NAMES.map(s => {
+    const t = printedSkillOf(entity, s);
+    return /*#__PURE__*/React.createElement("div", {
+      key: s,
+      className: `sb-cell derived-cell ${t.marked ? 'is-override' : ''}`,
+      "data-derived": `skill-${s}`,
+      "data-overridden": t.marked ? 'true' : 'false'
+    }, /*#__PURE__*/React.createElement("span", {
+      title: s
+    }, s), /*#__PURE__*/React.createElement("input", {
+      className: "sb-input tiny",
+      type: "number",
+      "aria-label": `${s} total, worked out ${fmtMod(t.workedOut)}`,
+      disabled: !canEdit,
+      "data-field": "skillBonuses",
+      value: entity.skillBonuses?.[s] ?? '',
+      placeholder: fmtMod(t.workedOut),
+      title: t.marked ? `Printed ${fmtMod(t.printed)}, worked out ${fmtMod(t.workedOut)}` : undefined,
+      onChange: e => setSkill(s, e.target.value)
+    }), t.marked && canEdit && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn xs derived-clear",
+      onClick: () => setSkill(s, ''),
+      "aria-label": `Clear the printed ${s} total and use the worked-out ${fmtMod(t.workedOut)}`
+    }, "Use ", fmtMod(t.workedOut)));
+  }))), /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"

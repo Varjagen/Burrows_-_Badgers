@@ -110,7 +110,7 @@ describe('each fact once', () => {
     assert.deepEqual(across(g, (m) => m.labels().filter(l => l === 'Languages').length), ['overview']);
   });
   test('saving throws once: the stat block\'s totals, no second set of chips', () => {
-    assert.deepEqual(across(g, (m) => m.all(n => n.type === 'input' && n.props['aria-label'] === 'STR saving throw total').length), ['overview']);
+    assert.deepEqual(across(g, (m) => m.all(n => n.type === 'input' && (n.props['aria-label'] || '').startsWith('STR saving throw total')).length), ['overview']);
     assert.deepEqual(across(g, (m) => m.all(n => n.type === 'button' && /saving throw/.test(String(n.props['aria-label'] || ''))).length), []);
   });
   test('the attacks and the rolls are in the stat block', () => {

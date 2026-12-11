@@ -33,7 +33,7 @@ describe('Size and reach in the stat block', () => {
   });
   test('the reach box is named and is a fixed narrow box, not a full-width input', () => {
     const t = render();
-    const reach = t.root.find(n => n.type === 'input' && n.props['aria-label'] === 'Reach in feet');
+    const reach = t.root.find(n => n.type === 'input' && (n.props['aria-label'] || '').startsWith('Reach in feet'));
     assert.match(reach.props.className || '', /\bsb-input\b/);
     assert.match(reach.props.className || '', /\btiny\b/);
     assert.match(rule('.sb-input.tiny') || '', /flex: 0 0 52px/);
