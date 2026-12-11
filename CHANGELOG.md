@@ -3,6 +3,33 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.127 - a monster's sheet is its stat block
+
+Sheet redesign, step 3b. Detail in CONTRACT 11ns.
+
+### Changed
+- **A monster, familiar, neutral beast or NPC without a class** gets a
+  stat block sheet. The tabs are:
+  - **Stat block**: name, alignment and portrait; AC, initiative and
+    speeds; hit points; scores; the stat block itself (size, saves, skills,
+    damage and conditions, special rules, spellcasting, senses, traits);
+    languages; attacks and rolls.
+  - **Spells**, only when it casts. Filling in the stat block's
+    spellcasting, or adding a spell, makes the tab appear.
+  - **Loot**: what it carries.
+  - **Notes**: description, personality and any feature text typed before.
+  - **GM**, for the GM: type, sickness, challenge rating, faction and the
+    GM's notes.
+- It no longer asks for a monster's Class, Race, Background, Player, XP
+  or Level. An NPC with a class keeps the character-style sheet.
+- Each fact is shown once:
+  - **Damage defences** are the stat block's own fields, which accept
+    "from nonmagical attacks". The second set of chips is gone.
+  - **Saves and skills** are the stat block's totals. The proficiency
+    chips no longer repeat them.
+  - **Ability scores** appear once.
+- A familiar's bottom-bar buttons are Stat block, Loot and Notes.
+
 ## v26.126 - objects and labels, by their own names
 
 Sheet redesign, step 3a. Detail in CONTRACT 11nr.

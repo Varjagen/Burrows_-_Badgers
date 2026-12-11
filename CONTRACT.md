@@ -308,6 +308,49 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ns. A monster's sheet is its stat block (v26.127)
+
+Sheet redesign step 3b: the stat block layout of the approved design
+(findings 12 and 13).
+
+**What changed.**
+- `usesStatblockLayout(entity)`: Monster, Familiar, Neutral Beast, and an
+  NPC with no `class` and no `classes`. `statblockCasts(entity)`: a
+  non-empty `spellbook`, a `spellcasting` object, or innate spells.
+- `CharacterSheet` tabs for those: `overview` (labelled Stat block),
+  `spells` when `statblockCasts`, `inventory` (Loot), `biography` (Notes),
+  `gm` for the GM. `hasGmTab` includes them, so the type select, sickness,
+  the hand-entered note and `SheetGmOnlyBlock` are on GM.
+- The identity block shows Name, Alignment, portrait and colour; no Level,
+  Class, Race, Background, Player or XP.
+- The damage-defence chips are not rendered for a stat block;
+  `StatblockEditor`'s Vulnerabilities, Resistances and Immunities are the
+  one control for `vulnerable`, `resist` and `immune`.
+- Abilities is not a stat block tab. Its attacks (`WeaponAttackSection`)
+  and roll surface render on the stat block after the scores.
+  `AbilityScoreBlock` and `ProficiencyManager` are not rendered for a stat
+  block: the scores are on the stat block once, and its printed save and
+  skill totals (`saveBonuses`, `skillBonuses`) are the saves and skills.
+  Stored `saveProfs` and `skillProfs` are kept and still count when no
+  printed total is set; the GM sets a total to change one.
+- Features is not a stat block tab: `FeatureListBlock` (class features)
+  does not apply. The Features & Traits text and the proficiency notes
+  render on Notes, so nothing typed before is lost.
+- The Overview's ability scores, languages and `HitDiceManager` render on
+  `secCombat` only; they had no tab gate and showed again on GM.
+- `normalizeSheetTab`: `entity` opens `gm` where the sheet has one.
+  `abilities`, `combat` and `features` open a stat block's first tab.
+- The HUD's sheet buttons for a claimed familiar: Stat block, Loot, Notes.
+
+**Not changed.** The stat block's internal order is as before; book order
+inside it comes with the derived values step.
+
+**Tests.** `tests/sheet-statblock-layout.test.js` (17); 15 fail on v26.126.
+`one-entity-editor`, `sheet-sections`, `sheet-actions-tab` and
+`sheet-object-label` updated for the GM tab and the attacks' new home.
+
+---
+
 ## 11nr. Objects and labels by their own names (v26.126)
 
 Sheet redesign step 3a; closes REMAINING-ISSUES 6a.

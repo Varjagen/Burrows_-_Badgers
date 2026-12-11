@@ -166,8 +166,9 @@ describe('No section appears twice', () => {
   test('the attacks list appears ONCE across the whole sheet, on Resources for a character', () => {
     assert.deepEqual(tabsWithAttacks(PC()), ['resources:1']);
   });
-  test('and on Abilities for a monster', () => {
-    assert.deepEqual(tabsWithAttacks(MONSTER()), ['abilities:1']);
+  // v26.127: a monster's are in its stat block (11ns)
+  test('and in the stat block for a monster', () => {
+    assert.deepEqual(tabsWithAttacks(MONSTER()), ['overview:1']);
   });
   test('the Spells section renders no weapon list', () => {
     const i = SRC.indexOf("tab === 'spells' && canCast");
