@@ -1,4 +1,4 @@
-# Remaining issues (v26.127)
+# Remaining issues (v26.128)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -317,13 +317,6 @@ Each has a manual path a GM can use today.
    stat block's traits. *To fix:* move the text to its own field through
    `migrateState` (a string in `traits` moves across). Found in v26.119
    (CONTRACT 11nk).
-6c. **Overview's Passive and Prof boxes edit stored numbers.** The
-   summary shows passive Perception as the rules work it out (with
-   advantage or disadvantage from conditions); Overview's Passive box edits
-   the printed `passivePerception`, which wins over the computed base when
-   set, so the two can differ (10 and 5 for a Poisoned character). *To
-   fix:* sheet step 4, derived values with marked GM overrides. Found in
-   v26.122 (CONTRACT 11nn).
 6d. **Picking a lock ignores tool proficiency.** The lock check adds DEX
    and the item bonus from thieves' tools, but not proficiency with them;
    the roll list's Tool checks row does count it. *To fix:* have the lock

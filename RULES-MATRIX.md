@@ -256,7 +256,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Tests** | `armor` (67 tests), `magic-items`, `progression`, `cross-system` |
 | **Manual** | None. |
 | **Limitation** | None known for the registry. Draconic Resilience is 13 + DEX with no armour (a shield adds) and +1 hit point maximum per sorcerer level since v26.73 (CONTRACT 11lp); before it the formula had no entry and fell through to unarmoured. |
-| **GM override** | `acOverride` wins outright; `acFormula` forces a specific eligible formula. |
+| **GM override** | `acOverride` replaces the base formula (a shield and magic items still add); `acFormula` forces a specific eligible formula. Since v26.128 the GM sets it on a character's Combat tab, where it is marked and "Use N" clears it; a cleared (`null`) override is no override (CONTRACT 11nt). |
 
 ## 14. Spell slots
 

@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.127";
+const APP_VERSION = "26.128";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -3933,6 +3933,12 @@ function isWearingArmor(entity) {
 function isWieldingShield(entity) {
   return !!entity?.shield;
 }
+
+// v26.128: is a GM AC override set? `null` and '' mean cleared (11nt)
+function hasAcOverride(e) {
+  const v = e?.acOverride;
+  return v != null && v !== '' && Number.isFinite(Number(v));
+}
 const AC_FORMULAS = [{
   id: 'explicit',
   label: 'Explicit AC',
@@ -3945,9 +3951,11 @@ const AC_FORMULAS = [{
   // character - the AC printed on its stat block. A monster's printed AC is
   // authoritative and must never be second-guessed by a derived formula;
   // configuring actual armour or a shield on the creature opts back out.
-  appliesTo: e => Number.isFinite(Number(e?.acOverride)) || e?.type && e.type !== 'PC' && !e?.armor && !e?.shield && Number.isFinite(Number(e?.ac)),
+  // v26.128: a cleared override is `null`, which `Number()` reads as 0;
+  // only a real number counts (11nt)
+  appliesTo: e => hasAcOverride(e) || e?.type && e.type !== 'PC' && !e?.armor && !e?.shield && Number.isFinite(Number(e?.ac)),
   compute: e => {
-    const v = Number.isFinite(Number(e?.acOverride)) ? Number(e.acOverride) : Number(e.ac);
+    const v = hasAcOverride(e) ? Number(e.acOverride) : Number(e.ac);
     return {
       value: v,
       parts: [{
@@ -7731,6 +7739,20 @@ function initiativeModifierOf(entity) {
 // stat block value that differs from its DEX was set on purpose (by the GM or
 // the book), so it becomes the explicit override; 0 is makeEntity's old default
 // and is dropped rather than pinning the creature to +0. (CONTRACT 11mi)
+// v26.128: makeEntity gave every creature `passivePerception: 10`. On a
+// stat block that is the printed value; on a character it was never chosen,
+// yet it won over the worked-out score, so a character's passive Perception
+// stayed 10 whatever their Wisdom and training. A character's 10 is dropped,
+// and the score is worked out; any other number is the GM's override and
+// stays. (CONTRACT 11nt)
+function migrateDefaultPassive(e) {
+  if (!e || e.type !== 'PC' || Number(e.passivePerception) !== 10) return e;
+  const {
+    passivePerception,
+    ...rest
+  } = e;
+  return rest;
+}
 function migrateInitiativeBonus(e) {
   if (!e || typeof e !== 'object' || !('initBonus' in e)) return e;
   const {
@@ -29061,7 +29083,7 @@ const makeDefaultState = () => {
     activeAttack: null
   };
 };
-const makeEntity = (overrides = {}) => ({
+const makeEntityRecord = (overrides = {}) => ({
   id: uid('ent_'),
   name: 'Unnamed',
   type: 'PC',
@@ -29207,6 +29229,13 @@ const makeEntity = (overrides = {}) => ({
   backstory: '',
   ...overrides
 });
+// v26.128: a character's passive Perception is worked out, so a new one has
+// no printed value (11nt)
+const makeEntity = (overrides = {}) => {
+  const e = makeEntityRecord(overrides);
+  if (e.type === 'PC' && !('passivePerception' in overrides)) delete e.passivePerception;
+  return e;
+};
 
 // v7.6: standard token images. Drop files in assets/tokens/ named after a
 // preset (e.g. goblin.png) and they become that preset's default token
@@ -29451,6 +29480,7 @@ function migrateStateCore(raw) {
     entities[id] = migrateArmouryWeapons(entities[id]);
     entities[id] = markLiveArmouryAttacks(entities[id]); // v26.48 (11kq)
     entities[id] = migrateInitiativeBonus(entities[id]); // v26.91 (11mi)
+    entities[id] = migrateDefaultPassive(entities[id]); // v26.128 (11nt)
     entities[id] = migrateSpellZones(entities[id]); // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]); // v26.95 (11mm)
     entities[id] = migrateSpellAreaOptions(entities[id]); // v26.110 (11nb)
@@ -65796,6 +65826,61 @@ function attackDescription(w, a) {
 // `LiveNumberInput` for saves and skills - editable number fields for figures
 // the rules compute - so a player could type a save bonus that the next
 // recalculation would silently overwrite.
+// v26.128: a value the rules work out, with where it comes from and, for the
+// GM, an override that is visibly marked and can be cleared. The override is
+// its own field (`acOverride`, `initiativeOverride`, `proficiencyBonus`,
+// `passivePerception`); the worked-out value is never written. A player sees
+// the value, its sources and the mark, and cannot change it. (CONTRACT 11nt)
+function DerivedOverride({
+  label,
+  name = label,
+  field,
+  writes,
+  value,
+  derived,
+  overridden,
+  sources = '',
+  canOverride = false,
+  onSet = null,
+  onClear = null,
+  fmt = v => String(v),
+  min = -99,
+  max = 99
+}) {
+  const shown = fmt(value);
+  const why = overridden ? `GM override (worked out ${fmt(derived)})` : sources || 'worked out from the sheet';
+  return /*#__PURE__*/React.createElement("div", {
+    className: `csheet-combatbox derived-box ${overridden ? 'is-override' : ''}`,
+    "data-derived": field,
+    "data-overridden": overridden ? 'true' : 'false'
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "csheet-combatlbl"
+  }, label), canOverride ? /*#__PURE__*/React.createElement(LiveInput, {
+    className: "mono",
+    "aria-label": `${name} override, worked out ${fmt(derived)}`,
+    "data-field": writes,
+    value: overridden ? String(value) : '',
+    placeholder: fmt(derived),
+    onCommit: v => {
+      const t = String(v).trim();
+      if (t === '' || !Number.isFinite(Number(t))) onClear?.();else onSet?.(Math.max(min, Math.min(max, Math.round(Number(t)))));
+    }
+  }) : /*#__PURE__*/React.createElement("span", {
+    className: "csheet-combatval mono",
+    title: why,
+    "data-field": writes,
+    readOnly: true,
+    "aria-label": `${name} ${shown}${overridden ? ', GM override' : ''}`
+  }, shown), /*#__PURE__*/React.createElement("span", {
+    className: "derived-src",
+    title: why
+  }, overridden ? 'GM override' : sources || 'worked out'), overridden && canOverride && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn xs derived-clear",
+    onClick: () => onClear?.(),
+    "aria-label": `Clear the ${name} override and use the worked-out ${fmt(derived)}`
+  }, "Use ", fmt(derived)));
+}
 function DerivedValue({
   label,
   value,
@@ -67327,26 +67412,123 @@ function CharacterSheet({
   }, ENTITY_TYPES.map(t => /*#__PURE__*/React.createElement("option", {
     key: t,
     value: t
-  }, t))))), secCombat && !isLabel && /*#__PURE__*/React.createElement("div", {
+  }, t))))), secCombat && isPC && (() => {
+    const acNow = resolveArmorClass(entity);
+    const acBase = resolveArmorClass({
+      ...entity,
+      acOverride: null
+    });
+    const acOver = hasAcOverride(entity);
+    const initOver = initiativeOverrideOf(entity);
+    const initBase = initiativeModifierOf({
+      ...entity,
+      initiativeOverride: null
+    });
+    const ppNow = passivePerceptionOf(entity, {
+      state: campaignState
+    });
+    const ppBase = passivePerceptionOf(entity, {
+      state: campaignState,
+      ignorePrinted: true
+    });
+    // the stored bonus is also a cache the level-up path writes and
+    // spell DCs read, so it is an override only when it differs
+    // from the level's, and clearing writes the level's (11nt)
+    const pbExplicit = Number(entity.proficiencyBonus);
+    const pbBase = proficiencyBonusOf({
+      ...entity,
+      proficiencyBonus: null
+    });
+    const pbOver = Number.isFinite(pbExplicit) && pbExplicit > 0 && pbExplicit !== pbBase;
+    const gm = viewerIsDM && canEdit;
+    const partsText = parts => (parts || []).map(p => `${p.label} ${p.value >= 0 ? '+' : ''}${p.value}`).join(', ');
+    const swingText = ppNow.swing ? `, ${ppNow.swing > 0 ? 'advantage +5' : 'disadvantage -5'}` : '';
+    return /*#__PURE__*/React.createElement("div", {
+      className: "csheet-combatrow",
+      "data-derived-row": "true"
+    }, /*#__PURE__*/React.createElement(DerivedOverride, {
+      label: "AC",
+      name: "Armour class",
+      field: "ac",
+      writes: "acOverride",
+      value: acNow.ac,
+      derived: acBase.ac,
+      overridden: acOver,
+      sources: partsText(acBase.parts) || acBase.formulaLabel,
+      canOverride: gm,
+      min: 0,
+      max: 40,
+      onSet: v => onField({
+        acOverride: v
+      }),
+      onClear: () => onField({
+        acOverride: null
+      })
+    }), /*#__PURE__*/React.createElement(DerivedOverride, {
+      label: "Init",
+      name: "Initiative",
+      field: "initiative",
+      writes: "initiativeOverride",
+      value: initiativeModifierOf(entity),
+      derived: initBase,
+      overridden: initOver != null,
+      sources: "DEX and feats",
+      canOverride: gm,
+      fmt: fmtMod,
+      min: -10,
+      max: 20,
+      onSet: v => onField({
+        initiativeOverride: v
+      }),
+      onClear: () => onField({
+        initiativeOverride: null
+      })
+    }), /*#__PURE__*/React.createElement(DerivedOverride, {
+      label: "Passive",
+      name: "Passive Perception",
+      field: "passivePerception",
+      writes: "passivePerception",
+      value: ppNow.score,
+      derived: ppBase.base + ppNow.swing,
+      overridden: ppNow.printed != null,
+      sources: `10 + Perception ${fmtMod(ppBase.base - 10)}${swingText}`,
+      canOverride: gm,
+      min: 0,
+      max: 40,
+      onSet: v => onField({
+        passivePerception: v - ppNow.swing
+      }),
+      onClear: () => onField({
+        passivePerception: null
+      })
+    }), /*#__PURE__*/React.createElement(DerivedOverride, {
+      label: "Prof",
+      name: "Proficiency bonus",
+      field: "proficiencyBonus",
+      writes: "proficiencyBonus",
+      value: proficiencyBonusOf(entity),
+      derived: pbBase,
+      overridden: pbOver,
+      sources: `level ${totalCharacterLevel(entity)}`,
+      canOverride: gm,
+      fmt: fmtMod,
+      min: 1,
+      max: 12,
+      onSet: v => onField({
+        proficiencyBonus: v
+      }),
+      onClear: () => onField({
+        proficiencyBonus: pbBase
+      })
+    }));
+  })(), secCombat && !isLabel && !isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
   }, (isObject ? [['AC', 'ac', 0, 40, 1]] : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1], ['Passive', 'passivePerception', 0, 40, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => /*#__PURE__*/React.createElement("div", {
     key: f,
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatlbl"
-  }, lbl), f === 'ac' && isPC ?
-  /*#__PURE__*/
-  /* v26.122: a character's AC is worked out from armour,
-     Dexterity and shield (resolveArmorClass);
-     the stored ac number is not read for a PC, so a box that edited
-     it showed one AC while the summary and the HUD
-     showed another (11nn). An override comes with
-     sheet step 4. */
-  React.createElement("span", {
-    className: "csheet-combatval mono",
-    "data-derived": "ac",
-    title: `Armour Class: ${resolveArmorClass(entity).formulaLabel || 'worked out from your sheet'}`
-  }, resolveArmorClass(entity).ac) : f === 'initiative' ? (
+  }, lbl), f === 'initiative' ? (
   /* v26.91: derived from DEX and feats; only the GM may set an
      override, and blank returns to the derivation (CONTRACT 11mi) */
   viewerIsDM && canEdit ? /*#__PURE__*/React.createElement(LiveInput, {
@@ -68016,7 +68198,7 @@ function CharacterSheet({
   }, /*#__PURE__*/React.createElement(ProficiencyManager, {
     entity: workingEntity,
     canEdit: writable('saveProfs', 'skillProfs'),
-    canSetBonus: writable('proficiencyBonus'),
+    canSetBonus: !isPC && writable('proficiencyBonus'),
     onField: onField
     /* v18.9: the same verdict the write path uses, so the chip's
        disabled state and its explanation cannot drift */,

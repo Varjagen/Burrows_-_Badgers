@@ -3,6 +3,35 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.128 - worked-out values with a marked GM override
+
+Sheet redesign, step 4a. Detail in CONTRACT 11nt.
+
+### Changed
+- **AC, initiative, passive Perception and proficiency bonus** on a
+  character's Combat tab show the value the rules work out and where it
+  comes from, for example "base 10, DEX +2" or "10 + Perception +3,
+  disadvantage -5".
+  - **The GM** gets a box for each. An empty box uses the worked-out value;
+    a typed number overrides it. An override gets an amber frame, reads
+    "GM override", and has a "Use N" button that returns to the worked-out
+    N.
+  - **A player** sees the value, its sources and the mark, and cannot
+    change them.
+- The proficiency bonus has one control, on Combat; Abilities shows it.
+
+### Fixed
+- **Clearing a character's AC override set their AC to 0.**
+- **A character's passive Perception was stuck at 10.** Every character was
+  created with a stored 10, which beat the worked-out score, so Wisdom and
+  training made no difference. A character's stored 10 is dropped when a
+  save loads, and new characters have none; any other number a GM typed
+  stays, as an override. Monsters keep their printed value.
+- **The Passive box disagreed with the summary.** It edited a stored
+  number, so a Poisoned character's box said 10 while the summary said 5.
+  Both now show the same number, and a GM override typed while a condition
+  applies is the number shown.
+
 ## v26.127 - a monster's sheet is its stat block
 
 Sheet redesign, step 3b. Detail in CONTRACT 11ns.

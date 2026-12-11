@@ -76,7 +76,7 @@ describe('each part of the old Overview has one tab', () => {
     ['levelling', (m) => m.all(n => n.type === 'div' && n.props['data-field'] === 'level' && cls(n, 'csheet-fieldgroup')).length, 'identity'],
     ['the background box', (m) => m.all(n => n.type === 'input' && n.props['aria-label'] === 'Background').length + m.all(n => n.type === 'div' && n.props['data-field'] === 'background' && cls(n, 'csheet-fieldgroup')).length, 'identity'],
     ['the background picker', (m) => m.all(n => n.type === 'div' && n.props['data-field'] === 'background' && cls(n, 'csheet-fieldgroup')).length, 'identity'],
-    ['the AC read-out', (m) => m.all(n => n.props?.['data-derived'] === 'ac' && cls(n, 'csheet-combatval')).length, 'combat'],
+    ['the AC read-out', (m) => m.all(n => n.props?.['data-derived'] === 'ac' && cls(n, 'derived-box')).length, 'combat'],
     ['the walk speed', (m) => m.all(n => n.type === 'input' && n.props['aria-label'] === 'Walk speed').length, 'combat'],
     ['the hit point maximum', (m) => m.all(n => n.type === 'input' && n.props['aria-label'] === 'Maximum hit points').length, 'combat'],
     ['the damage defences', (m) => m.all(n => n.type === 'button' && cls(n, 'dmgmod-chip') && n.props['aria-label'].startsWith('Fire')).length, 'combat'],

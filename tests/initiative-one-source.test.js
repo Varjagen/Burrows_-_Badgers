@@ -110,7 +110,8 @@ describe('every surface reads it', () => {
     const sheet = (isDM) => {
       const tree = H.renderTree(get('CharacterSheet'), { entity: PC({ initBonus: 0 }), canEdit: true, isDM,
         onField: () => {}, sheetMode: 'edit', initialTab: 'combat' });   // v26.125 (11nq)
-      const found = tree.root.findAll(n => n.props && n.props['aria-label'] === 'Initiative override');
+      // v26.128: "Initiative override, worked out +3" (11nt)
+      const found = tree.root.findAll(n => n.props && typeof n.props['aria-label'] === 'string' && n.props['aria-label'].startsWith('Initiative override'));
       const html = textOf(tree);
       tree.unmount();
       return { found: found.length, html };

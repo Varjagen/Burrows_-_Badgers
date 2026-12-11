@@ -1,6 +1,6 @@
 {
   "name": "burrows-and-badgers-vtt",
-  "version": "26.127.0",
+  "version": "26.128.0",
   "private": true,
   "description": "Burrows & Badgers - a single-page peer-to-peer D&D 5e virtual tabletop. app.js (JSX) compiles to app.compiled.js, which is what the browser and GitHub Pages serve. Storage keys keep the internal plagues-call.* prefix so saved sessions survive.",
   "scripts": {

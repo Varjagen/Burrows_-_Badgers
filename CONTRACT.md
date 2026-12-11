@@ -308,6 +308,50 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nt. Worked-out values with a marked GM override (v26.128)
+
+Sheet redesign step 4a; closes REMAINING-ISSUES 6c.
+
+**What changed.**
+- `DerivedOverride({ label, name, field, writes, value, derived,
+  overridden, sources, canOverride, onSet, onClear, fmt, min, max })`: a
+  combat box that shows `value` and its `sources`, or "GM override" when
+  `overridden`, with `data-derived={field}` and `data-overridden`. For the
+  GM (`canOverride`) the value is a box whose placeholder is `derived`; an
+  empty commit calls `onClear`, a number `onSet`. "Use N" clears. For a
+  player it is a read-only span with an aria-label that names the value and
+  the mark.
+- A character's Combat row uses it for:
+  - AC: `acOverride`; derived is `resolveArmorClass` without it. The
+    override replaces the base formula; a shield and magic items still add,
+    as before.
+  - Initiative: `initiativeOverride` (unchanged field).
+  - Passive Perception: the printed `passivePerception`. The box shows
+    `passivePerceptionOf(...).score`, the summary's number; a GM override
+    is stored less the current advantage swing, so the typed number is the
+    one shown.
+  - Proficiency bonus: `proficiencyBonus`. The stored number is also a
+    cache that the level-change path writes and `spellSaveDcOf` reads, so
+    it counts as an override only when it differs from the level's, and
+    "Use N" writes the level's value rather than `null`.
+    `ProficiencyManager` no longer offers a second box for a character
+    (`canSetBonus` is false for a PC).
+- `migrateDefaultPassive`: a PC's stored `passivePerception` of 10 (the
+  old `makeEntity` default, which beat the worked-out score) is dropped;
+  any other value stays. `makeEntity` no longer stores one on a PC unless
+  asked. A monster's printed 10 is untouched.
+- `hasAcOverride(e)`: `null` and `''` are not an override. The explicit AC
+  formula read `Number(null)` as 0, so a cleared override gave AC 0.
+- Other creatures keep their printed values in the row until 4b.
+
+**Visibility.** No field changed category: the four are the GM's (DM or
+DERIVED); a player sees the values, as before.
+
+**Tests.** `tests/sheet-derived-override.test.js` (20); 18 fail on v26.127.
+`initiative-one-source` and `sheet-summary` updated for the new box.
+
+---
+
 ## 11ns. A monster's sheet is its stat block (v26.127)
 
 Sheet redesign step 3b: the stat block layout of the approved design
