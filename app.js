@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.125";
+const APP_VERSION = "26.126";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -16429,6 +16429,11 @@ function rosterTypeLabel(state, e) {
   if (!e) return '';
   if (e.type === 'PC') return `L${e.level} ${e.class || ''}`;
   if (e.type === 'Monster') return (e.cr != null && e.cr !== '') ? `CR ${e.cr}` : 'Monster';
+  // v26.126: an iron chest is an Object, not an NPC; a label is a label; a
+  // neutral beast is a beast (REMAINING-ISSUES 6a, CONTRACT 11nr)
+  if (e.type === 'Object') return 'Object';
+  if (e.type === 'Label') return 'Label';
+  if (e.type === 'Neutral Beast') return (e.cr != null && e.cr !== '') ? `Beast, CR ${e.cr}` : 'Beast';
   if (e.type === 'Familiar') {
     const owner = state?.entities?.[familiarOwnerPcId(state, e.id)];
     return owner ? `Familiar of ${owner.name}` : 'Familiar, unclaimed';
@@ -27438,8 +27443,9 @@ function EntitySidebar({ state, dispatch, onNewEntity, onSelectEntity, selectedE
                     <div className="entity-name">{e.name}</div>
                     <div className="entity-meta">
                       <span className="mono">{rosterTypeLabel(state, e)}</span>
-                      <span className={`entity-hp ${hpClass} mono`}>{e.hp.current}/{e.hp.max}{e.tempHp > 0 && <span className="temp-hp-badge" title="Temporary HP">+{e.tempHp}</span>}</span>
-                      <span className="mono" style={{ color: 'var(--ink-mute)' }}>AC {e.ac}</span>
+                      {/* v26.126: a label has no hit points or AC to list (11nr) */}
+                      {e.type !== 'Label' && <span className={`entity-hp ${hpClass} mono`}>{e.hp.current}/{e.hp.max}{e.tempHp > 0 && <span className="temp-hp-badge" title="Temporary HP">+{e.tempHp}</span>}</span>}
+                      {e.type !== 'Label' && <span className="mono" style={{ color: 'var(--ink-mute)' }} data-roster-ac>AC {sheetAcOf(e)}</span>}
                     </div>
                   </div>
                   {/* Eye toggle - only shown when entity has a token on current map */}
@@ -41162,6 +41168,13 @@ function sheetSummaryLine(entity) {
     : '';
   return [build, [size, kind].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 }
+// v26.126: the AC a sheet, the summary and the roster all show: the rules'
+// AC (armour, Dexterity, shield, or a stat block's), else the typed number.
+// The roster read the stored `ac`, so a character in chain mail listed as
+// AC 10 while the sheet said 16 (11nr)
+function sheetAcOf(entity) {
+  return resolveArmorClass(entity).ac || Number(entity?.ac) || 10;
+}
 function SheetSummary({ entity, obfuscateHp = false, canEdit = true, hpDelta = 0, setHpDelta = () => {},
   onHpAdjust = null, onSetHp = null, onTempHp = null, onToggleCondition = null, onExhaustionChange = null,
   onInspiration = null, onDropConcentration = null, campaignState = null, condOpen = false, onCondOpen = () => {} }) {
@@ -41173,7 +41186,7 @@ function SheetSummary({ entity, obfuscateHp = false, canEdit = true, hpDelta = 0
   const scale = Math.max(maxHp, cur + temp, 1);
   const pctCur = Math.max(0, Math.min(100, (cur / scale) * 100));
   const pctTemp = Math.max(0, Math.min(100 - pctCur, (temp / scale) * 100));
-  const ac = resolveArmorClass(entity).ac || Number(entity.ac) || 10;
+  const ac = sheetAcOf(entity);
   const conds = Array.isArray(entity.conditions) ? entity.conditions : [];
   const exh = exhaustionLevelOf(entity);
   const conc = concentrationName(entity.concentratingOn);
@@ -41559,10 +41572,15 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
        ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'],
        ['identity', '◆ Identity'], ['biography', '❧ Biography'],
        ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
+    // v26.126: an object's sheet is about the object, a label's about the
+    // label; the GM's own fields are on a GM tab, as a character's are. The
+    // ids stay, so a saved tab still opens (11nr)
     : isObject
-      ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']]
+      ? [['overview', '◆ Object'], ['interact', '🔑 Interact'], ['biography', '❧ Description'],
+         ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
       : isLabel
-        ? [['overview', '◆ Overview'], ['biography', '❧ Biography']]
+        ? [['overview', '◆ Label'], ['biography', '❧ Description'],
+           ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
       : canCast
         ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'],
            ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']]
@@ -41583,7 +41601,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // which parts of the old Overview this tab shows (v26.125, 11nq)
   const secIdentity = isPC ? tab === 'identity' : tab === 'overview';
   const secCombat = isPC ? tab === 'combat' : tab === 'overview';
-  const secGm = isPC ? tab === 'gm' : tab === 'overview';
+  const hasGmTab = isPC || isObject || isLabel;
+  const secGm = hasGmTab ? tab === 'gm' : tab === 'overview';
 
   // v26.123: what is affecting this creature right now, with End and Escape.
   // A character's is on Resources, where play happens; every other sheet's is
@@ -41680,7 +41699,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
         {/* ---------------- CORE ---------------- */}
         {(secIdentity || secCombat || secGm) && (
           <>
-            {!isPC && effectsBlock()}
+            {/* v26.126: on the first tab only, not again on an object's GM tab (11nr) */}
+            {!isPC && secCombat && effectsBlock()}
             {/* v26.96: the GM can always tell a character typed in from paper (11mn) */}
             {secGm && viewerIsDM && entity.handEntered && (
               <div className="csheet-hand-entered" role="note">
@@ -41696,7 +41716,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 <div className="csheet-row">
                   <div className="csheet-field grow"><label>Name</label><LiveInput value={entity.name} onCommit={(v) => onField({ name: v })} aria-label="Name" readOnly={ro('name')} data-field={df('name')} /></div>
                   {/* v26.97: what kind of entity this is; the GM's to change (11mo) */}
-                  {showGmBlock && !isPC && (
+                  {showGmBlock && !hasGmTab && (
                     <div className="csheet-field"><label htmlFor={`csheet-type-${entity.id}`}>Type</label>
                       <select id={`csheet-type-${entity.id}`} className="class-select" value={entity.type}
                         onChange={(e) => onField({ type: e.target.value })}>
@@ -41782,8 +41802,9 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 </div>
               </>
             )}
-            {/* v26.125: a character's type is the GM's, on the GM tab (11nq) */}
-            {isPC && secGm && (
+            {/* v26.125: a character's type is the GM's, on the GM tab (11nq);
+                v26.126: an object's and a label's too (11nr) */}
+            {hasGmTab && secGm && (
               <div className="csheet-block">
                 <div className="csheet-field"><label htmlFor={`csheet-type-${entity.id}`}>Type</label>
                   <select id={`csheet-type-${entity.id}`} className="class-select" value={entity.type}
@@ -41976,7 +41997,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 Inventory tab to receive it, and deleting the tab without
                 rehoming this would have taken challenge rating, legendary
                 actions and damage immunities with it. */}
-            {!isPC && !isLabel && <StatblockEditor entity={entity} canEdit={canEdit} onField={onField}
+            {secCombat && !isPC && !isLabel && <StatblockEditor entity={entity} canEdit={canEdit} onField={onField}
               /* v19.0: `size`, not `ac`. `ac` answers "calculated from your sheet
                  and cannot be set directly", which is true of AC and not of
                  this panel. The statblock fields are GM-owned, and `size`

@@ -3,6 +3,23 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.126 - objects and labels, by their own names
+
+Sheet redesign, step 3a. Detail in CONTRACT 11nr.
+
+### Fixed
+- **The roster called an iron chest "NPC".** An object now lists as
+  Object, a label as Label (with no hit points or AC, which it does not
+  have), and a neutral beast as Beast, with its challenge when it has one.
+- **The roster's AC was the stored number**, so a character could list as
+  AC 10, or with no AC at all, while their sheet worked out 13. The roster
+  shows the same AC as the sheet's summary.
+
+### Changed
+- **An object's sheet** has the tabs Object, Interact, Description and,
+  for the GM, GM. **A label's** has Label, Description and GM. The type
+  and the GM-only fields moved to the GM tab, as on a character's sheet.
+
 ## v26.125 - a character's Combat, Identity and GM tabs
 
 Sheet redesign, step 2d. Detail in CONTRACT 11nq.

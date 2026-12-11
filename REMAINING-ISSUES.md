@@ -1,4 +1,4 @@
-# Remaining issues (v26.125)
+# Remaining issues (v26.126)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -309,11 +309,6 @@ Each has a manual path a GM can use today.
 6. **The top bar still wraps between 641 and 768px.** At 640px and below it
    is one 53px row since v26.114 (CONTRACT 11nf). On a small tablet it takes
    two rows (79px at 768px); open drawers sit above it at every width.
-6a. **The roster calls an Object (and a Label or Neutral Beast) "NPC".**
-   `rosterTypeLabel` returns `e.role || 'NPC'` for every type it does not
-   name, so an iron chest lists as "NPC 10/10 AC 10", and a Label shows hit
-   points and AC it does not have. Found in the sheet review (v26.114); to be
-   fixed with the monster and object sheet layouts.
 6b. **Personality Traits writes the stat block's `traits` field.** The
    sheet's Personality Traits box writes `traits`, a DM field that holds a
    stat block's trait list; `COSMETIC_FIELDS` names `traits_text`, which
