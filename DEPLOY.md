@@ -62,7 +62,7 @@ seconds, and the GM sees "... tried to join, but no link could form". Two
 browsers on one Windows PC can also fail this way when Windows Firewall blocks
 mDNS; a player on another device still gets in. The README section "Players
 cannot join: the relay (TURN) server" covers both, with a free relay account
-and a self-hosted option. No relay is built in (v26.121). Relay details stay in the browser that enters them and are never part
+and a self-hosted option. No relay is built in (v26.131). Relay details stay in the browser that enters them and are never part
 of the deploy.
 
 To check the relay path before a session, run the two-browser relay check

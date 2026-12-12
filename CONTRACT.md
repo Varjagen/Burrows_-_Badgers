@@ -308,7 +308,7 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
-## 11nm. The dead built-in relay is removed; one-PC joins explained (v26.121)
+## 11nw. The dead built-in relay is removed; one-PC joins explained (v26.131)
 
 **Evidence.** Varge's `chrome://webrtc-internals` dump (Chrome 158, Windows,
 2026-12-09), GM and player on one laptop: each side gathered a host candidate
@@ -333,6 +333,465 @@ Firewall's "mDNS-In" rule for Chrome or Edge may be blocked (README).
 `'public'`, no dead host in the code, own relay unchanged) and the mDNS line
 in the diagnosis; 4 fail on v26.119. `tools/e2e-relay.js` back to its
 v26.112 scenarios (GM own relay, both relayed, bad credential), all PASS.
+
+## 11nv. Species data and one defaults helper (v26.130)
+
+Sheet redesign step 5a; finding 8 of the sheet review.
+
+- **Records.** Each `DND_RACES` record gains `creatureType`, `darkvision`,
+  `languages` (array), `languageChoices`, `skills`, `skillChoices` (Half-Elf),
+  `resist`, `asi` (listed, never applied to a sheet) and `traits: [{ id,
+  name, desc }]`. Ids are stable kebab-case; an engine keys on them (R8:
+  the 2024 Human's Resourceful). SRD 5.1 has one subrace each (hill dwarf,
+  high elf, rock gnome, lightfoot halfling); their traits are on the
+  record. `stampBuiltinContent('species', DND_RACES)` still stamps edition
+  2014 and source srd-5.1 as hidden fields.
+- **Lookup.** `speciesNamed(name, tableId)` uses `pickByEdition` over
+  records of that name (case-insensitive): the table's edition, then
+  shared, then the other. A homebrew name returns null.
+- **One helper.** `characterDefaultsFor(entity, { race, cls }, tableId)`
+  returns rows `{ id, label, from, to, patch, typed }`. Species rows: size
+  (writes `size` and `sizeCategory`), speed (`speed` and `speeds.walk`),
+  darkvision, creatureType, languages (merged into the string, only adds),
+  raceSkills (`raceProfs.skills`, which `resolveProficiencies` reads with
+  the species as source), resist (merged, only adds). Each species patch
+  records `speciesEdition`. Class rows: hitDice (single class only),
+  hpMax (level 1 only: die + CON), saveProfs. A row that changes nothing
+  is left out. `typed` is true when the current value is neither blank
+  (or the `makeEntity` default) nor what the entity's current species or
+  class gives. `patchFromDefaultRows(rows, keep)` merges the kept rows.
+- **Builder.** `newCharacterEntityFrom` (rolled and hand-entered) applies
+  every row except hpMax and hitDice, which stay the builder's, and except
+  speed for a homebrew species. It takes `tableId`; the host passes
+  `rulesetIdOfState`. Before, it copied the species' sentence into
+  `features` and nothing else.
+- **Not offered.** Weapon and armour training: `CLASS_INFO` is 2024 prose
+  (REMAINING-ISSUES 6e). Background grants are read live from
+  `BACKGROUND_DEFS` and need no copy.
+- **Visibility.** `creatureType`, `resist`, `raceProfs`, `speciesEdition`
+  are sheet fields a player sees, like `race`.
+- **Next (5b).** The sheet's class and species selects offer these rows as
+  a ticked list before applying them.
+- **Tests.** `species-defaults` (15; 13 fail on v26.129, the two that pass
+  guard the stamping and the builder's hit points).
+
+## 11nu. Stat block totals and reach: worked out and marked (v26.129)
+
+Sheet redesign step 4b, continuing 11nt for a monster's stat block.
+
+- **Saves and skills.** `printedSaveOf(entity, ab)` and
+  `printedSkillOf(entity, skill)` return `{ printed, now, workedOut,
+  marked }`. `now` is the total the rules roll; `workedOut` is the same
+  call with `saveBonuses` / `skillBonuses` emptied, so both carry the same
+  temporary penalties (exhaustion) and item bonuses. `marked` is true only
+  when a printed value exists and changes the total. `StatblockEditor`
+  shows `workedOut` as each box's placeholder and in its name ("DEX saving
+  throw total, worked out +2"), frames a marked box (`.derived-cell
+  .is-override`, `data-derived="save-dex"` / `"skill-Stealth"`,
+  `data-overridden`) and offers "Use N", which deletes that one key. The
+  stored shape is unchanged: a printed total is still the override field,
+  never the worked-out value.
+- **Reach.** `creatureReachFt` is the one rule: a positive `reach` wins,
+  otherwise 10 ft for Huge and bigger and 5 ft below. It used Large and
+  up, while `grappleReachFt` (grapple, shove, escape, the map's reach ring)
+  used Huge and up, so the sheet showed a Large creature reaching 10 ft
+  that the rules held to 5. `grappleReachFt` is now `max(5,
+  creatureReachFt)`. `derivedReachFt` is the size's reach. The stat block's
+  reach box shows `creatureReachFt`, marks a `reach` that differs from the
+  size's (`data-derived="reach"`), and "Use N" writes `reach: null`.
+  Typing the size's own reach stores `null`, not a copy.
+- **Visibility.** No new field. `saveBonuses`, `skillBonuses` and `reach`
+  keep their existing player-visible status.
+- **Not here.** Speeds, senses and carry capacity get the same control
+  when the sheet shows them (steps 6 and 7); a character's reach arrives
+  with size in step 6.
+- **Tests.** `sheet-printed-totals` (11 tests; 10 fail on v26.128, the
+  Huge default already held). `statblock-size-row` and
+  `sheet-statblock-layout` match the new names by prefix.
+  `weapon-effects` expected a drained target at `10 - dealt` hit points,
+  which a critical hit over 10 broke about one run in seven; hit points
+  stop at 0, so it expects `max(0, 10 - dealt)`.
+
+## 11nt. Worked-out values with a marked GM override (v26.128)
+
+Sheet redesign step 4a; closes REMAINING-ISSUES 6c.
+
+**What changed.**
+- `DerivedOverride({ label, name, field, writes, value, derived,
+  overridden, sources, canOverride, onSet, onClear, fmt, min, max })`: a
+  combat box that shows `value` and its `sources`, or "GM override" when
+  `overridden`, with `data-derived={field}` and `data-overridden`. For the
+  GM (`canOverride`) the value is a box whose placeholder is `derived`; an
+  empty commit calls `onClear`, a number `onSet`. "Use N" clears. For a
+  player it is a read-only span with an aria-label that names the value and
+  the mark.
+- A character's Combat row uses it for:
+  - AC: `acOverride`; derived is `resolveArmorClass` without it. The
+    override replaces the base formula; a shield and magic items still add,
+    as before.
+  - Initiative: `initiativeOverride` (unchanged field).
+  - Passive Perception: the printed `passivePerception`. The box shows
+    `passivePerceptionOf(...).score`, the summary's number; a GM override
+    is stored less the current advantage swing, so the typed number is the
+    one shown.
+  - Proficiency bonus: `proficiencyBonus`. The stored number is also a
+    cache that the level-change path writes and `spellSaveDcOf` reads, so
+    it counts as an override only when it differs from the level's, and
+    "Use N" writes the level's value rather than `null`.
+    `ProficiencyManager` no longer offers a second box for a character
+    (`canSetBonus` is false for a PC).
+- `migrateDefaultPassive`: a PC's stored `passivePerception` of 10 (the
+  old `makeEntity` default, which beat the worked-out score) is dropped;
+  any other value stays. `makeEntity` no longer stores one on a PC unless
+  asked. A monster's printed 10 is untouched.
+- `hasAcOverride(e)`: `null` and `''` are not an override. The explicit AC
+  formula read `Number(null)` as 0, so a cleared override gave AC 0.
+- Other creatures keep their printed values in the row until 4b.
+
+**Visibility.** No field changed category: the four are the GM's (DM or
+DERIVED); a player sees the values, as before.
+
+**Tests.** `tests/sheet-derived-override.test.js` (20); 18 fail on v26.127.
+`initiative-one-source` and `sheet-summary` updated for the new box.
+
+---
+
+## 11ns. A monster's sheet is its stat block (v26.127)
+
+Sheet redesign step 3b: the stat block layout of the approved design
+(findings 12 and 13).
+
+**What changed.**
+- `usesStatblockLayout(entity)`: Monster, Familiar, Neutral Beast, and an
+  NPC with no `class` and no `classes`. `statblockCasts(entity)`: a
+  non-empty `spellbook`, a `spellcasting` object, or innate spells.
+- `CharacterSheet` tabs for those: `overview` (labelled Stat block),
+  `spells` when `statblockCasts`, `inventory` (Loot), `biography` (Notes),
+  `gm` for the GM. `hasGmTab` includes them, so the type select, sickness,
+  the hand-entered note and `SheetGmOnlyBlock` are on GM.
+- The identity block shows Name, Alignment, portrait and colour; no Level,
+  Class, Race, Background, Player or XP.
+- The damage-defence chips are not rendered for a stat block;
+  `StatblockEditor`'s Vulnerabilities, Resistances and Immunities are the
+  one control for `vulnerable`, `resist` and `immune`.
+- Abilities is not a stat block tab. Its attacks (`WeaponAttackSection`)
+  and roll surface render on the stat block after the scores.
+  `AbilityScoreBlock` and `ProficiencyManager` are not rendered for a stat
+  block: the scores are on the stat block once, and its printed save and
+  skill totals (`saveBonuses`, `skillBonuses`) are the saves and skills.
+  Stored `saveProfs` and `skillProfs` are kept and still count when no
+  printed total is set; the GM sets a total to change one.
+- Features is not a stat block tab: `FeatureListBlock` (class features)
+  does not apply. The Features & Traits text and the proficiency notes
+  render on Notes, so nothing typed before is lost.
+- The Overview's ability scores, languages and `HitDiceManager` render on
+  `secCombat` only; they had no tab gate and showed again on GM.
+- `normalizeSheetTab`: `entity` opens `gm` where the sheet has one.
+  `abilities`, `combat` and `features` open a stat block's first tab.
+- The HUD's sheet buttons for a claimed familiar: Stat block, Loot, Notes.
+
+**Not changed.** The stat block's internal order is as before; book order
+inside it comes with the derived values step.
+
+**Tests.** `tests/sheet-statblock-layout.test.js` (17); 15 fail on v26.126.
+`one-entity-editor`, `sheet-sections`, `sheet-actions-tab` and
+`sheet-object-label` updated for the GM tab and the attacks' new home.
+
+---
+
+## 11nr. Objects and labels by their own names (v26.126)
+
+Sheet redesign step 3a; closes REMAINING-ISSUES 6a.
+
+**What changed.**
+- `rosterTypeLabel`: `Object` returns "Object", `Label` "Label",
+  `Neutral Beast` "Beast" or "Beast, CR x". An NPC is still its `role` or
+  "NPC".
+- `sheetAcOf(entity)`: `resolveArmorClass(entity).ac`, else the stored
+  `ac`, else 10. `SheetSummary` and the GM's roster both use it; the roster
+  read `e.ac`, which a character's sheet never reads.
+- The roster card shows no hit points or AC for a Label.
+- `CharacterSheet`: an Object's tabs are `overview` (labelled Object),
+  `interact`, `biography` (labelled Description) and `gm` for the GM; a
+  Label's are `overview` (Label), `biography` (Description) and `gm`. The
+  ids are unchanged, so a saved tab still opens. `hasGmTab` (PC, Object,
+  Label) moves the type select, the hand-entered note, sickness and
+  `SheetGmOnlyBlock` to the GM tab; a monster, NPC, familiar or neutral
+  beast keeps them on Overview until step 3b. `StatblockEditor` and the
+  effects block render on `secCombat` (an object's first tab), so the GM tab
+  does not repeat them.
+
+**Visibility.** No field changed category; the GM tab renders only for the
+GM.
+
+**Tests.** `tests/sheet-object-label.test.js` (14); 11 fail on v26.125.
+`one-entity-editor` and `sheet-sections` updated for the new tab names and
+the stat block's gate.
+
+---
+
+## 11nq. A character's Combat, Identity and GM tabs (v26.125)
+
+Sheet redesign step 2d: the tabs of the approved layout for a character.
+
+**What changed.**
+- `CharacterSheet`'s PC tabs are `resources`, `abilities`, `combat`,
+  `spells`, `inventory`, `features`, `identity`, `biography`, and `gm` when
+  `showGmBlock` (the mount says the viewer is the GM and may edit). The
+  `overview` and `build` tabs are gone for a PC.
+- The old Overview block renders on `secIdentity`, `secCombat` and `secGm`.
+  For a PC each is one tab; for every other type all three are `overview`,
+  so a monster, object or label renders as before.
+  - Identity: the identity block, the level-up hit point roller, and (when
+    `canEdit`) `LevelUpPanel` and `BackgroundSelector`.
+  - Combat: the AC, initiative, passive and proficiency row, speeds, the
+    hit point maximum and hit dice, damage defences, Vision.
+  - GM: the hand-entered note, the type select (a PC's, moved from beside
+    the name), sickness, `SheetGmOnlyBlock`.
+- A PC's Overview ability scores (a second copy of Abilities') and
+  languages (a second home beside Features) are not rendered. The player's
+  `stat_change` request buttons render on Abilities in `requestMode`, with
+  aria-labels such as "Ask to raise STR to 17".
+- The identity block's Background box renders only when not
+  `isPC && canEdit`; then `BackgroundSelector`, on the same tab, is the one
+  control for `background`.
+- `normalizeSheetTab`: an id the sheet really has wins over an alias, so
+  `combat` opens a PC's Combat tab and still reaches a monster's attacks on
+  Abilities; `build`, `overview` and `core` open a PC's Identity. The sheet
+  keeps the asked id in state and resolves it against its own tabs when it
+  renders, so the alias is never applied before the tabs are known.
+- The HUD's PC sheet buttons: Resources, Combat, Spells, Inventory,
+  Identity. "My character sheet" opens a PC on Resources.
+
+**Visibility.** No field changed category. The GM tab renders only for the
+GM; a player who asks for `gm` gets a tab they have, and nothing on it was
+ever in the player's payload that was not before.
+
+**Tests.** `tests/sheet-tab-split.test.js` (29); 24 fail on v26.124. Tests
+that rendered a PC's `overview` or `build` now render the tab that holds
+the part they check.
+
+---
+
+## 11np. One home for each thing on the sheet (v26.124)
+
+Sheet redesign step 2c: each field has one place, and each place one name.
+
+**What changed.**
+- `ProficiencyManager`'s save chips carry `aria-pressed` and an
+  `aria-label` of the form "STR saving throw +2"; `aria-pressed` says whether
+  it is proficient. The empty
+  label had hidden the chip's text, and the visible text repeated.
+- `TOOL_CHECK_NAMES` (`Thieves' Tools`) leaves `SKILL_NAMES`.
+  `toolProficiencyOf(entity, tool)` reads `resolveProficiencies().tools`
+  (`none`, `proficient`, `expertise`); `toolCheckMod` is ability, plus
+  proficiency (doubled with expertise), plus item bonuses, less exhaustion,
+  and `skillBonuses` still overrides. `skillCheckMod` and `rollBreakdownFor`
+  delegate for a tool. `rollOptionsFor` adds a proficient tool as kind
+  `skill` with `group: 'tool'`, and `PlayerRollSurface` shows it under
+  Tool checks. Saved `skillProfs['Thieves' Tools']` values are left in
+  place and no longer read.
+- `EditMySheetModal` no longer sets the mode from the tab: `onTabChange` is
+  null. The PC tab `build` is labelled "Level & background"; the mode
+  button keeps "Edit Build".
+- Overview's money block (`.csheet-money`) is removed; Inventory's purse is
+  the one place money is shown and edited.
+- The HUD's sheet buttons are generated from the same ids and labels as the
+  sheet's tabs.
+- `PlayerRollSurface` shows `RollBreakdown` only when `rollExtraParts`
+  returns something.
+
+**Tests.** `tests/sheet-one-home.test.js` (14); 10 fail on v26.123.
+`send-failures`, `sheet-sections` and `sheet-readonly-rule` updated for the
+mode and tab changes.
+
+**Not changed.** Lock checks still roll DEX plus a tool bonus from items,
+without tool proficiency (REMAINING-ISSUES 6d).
+
+---
+
+## 11no. The sheet's Resources tab (v26.123)
+
+Sheet redesign step 2b: the home for attacks, limited-use resources and
+rests decided in the layout approval (point 1a).
+
+**What changed.**
+- `CharacterSheet` gives a PC a first tab, `resources`, and opens on it when
+  no tab is asked for. `SHEET_TAB_ALIASES.combat` is `resources`;
+  `normalizeSheetTab` sends `resources` to `abilities` for a creature without
+  the tab, so the Combat button still reaches a monster's attacks.
+- `SheetResourcesTab`:
+  - **Rest.** For the GM, Short rest and Long rest call `onShortRest` and
+    `onLongRest`. `DMSheetModal` takes them from `DMInterface`'s
+    `shortRestOne` and `longRestOne` (the 24-hour check and its confirm
+    included), with `SHORT_REST` and `LONG_REST` as the fallback. For a
+    player, two buttons call `onRequestRest(kind)`, which sends the
+    `build_change` request with `field: 'rest'` that the GM's overlay already
+    turns into `SHORT_REST` or `LONG_REST`. An open one shows as waiting.
+    `HitDiceManager` moved here from a PC's Overview.
+  - **Limited use.** `sheetLimitedUseRows`: the progression's resources
+    (`resolveMulticlassProgression`), any other `featureUses` pool, and each
+    level of `spellSlotsMaxFor` with `spellSlotsUsed`. Use calls
+    `onUseFeature(id)` or `onSpendSlot(level)`, and is disabled when nothing
+    is left or the pool is not tracked yet.
+  - **Attacks.** `WeaponAttackSection` now lists `attackOptionsFor` (the
+    attack workflow's rows, `__unarmed` included). Attack calls
+    `onAttack(weapon)`. Without a handler there is no button, and a note says
+    attacks are made from the token.
+- The active-effects block (End, Escape) is on Resources for a PC and on
+  Overview for every other sheet: one block, rendered in one place.
+- `DMSheetModal` passes `onUseFeature` (`FEATURE_USE`), `onSpendSlot`
+  (`SPELL_SLOT_SPEND`), `onSpendHitDie` (`SPEND_HIT_DIE`) and
+  `onDropConcentration` (`CONCENTRATION_DROP`). Before this they were
+  missing, so those controls on the GM's sheet did nothing.
+- `EditMySheetModal`:
+  - `onSpendHitDie` sends `sides`, which the host's `player_spend_hit_die`
+    reads (it sent `die`, so `validateLiveAction` refused every spend as
+    "no dNaN Hit Dice").
+  - `onDropConcentration` sends the owner-gated `end_concentration` op
+    (`CONCENTRATION_END`). The `player_condition` toggle of "Concentrating"
+    added that condition and left `concentratingOn` set.
+  - New: `onRequestRest`.
+- `validateLiveAction('player_spend_hit_die')` reads a pool's `spent`, the
+  field `spendHitDie` and `migrateHitDice` use. It read `used`, which no pool
+  has.
+- `hitDicePlaceholder`: the Hit Dice box suggests the pools (`2d10`), not a
+  literal `3d8`.
+
+**Measured** (Playwright, GM and player in two browsers, v26.123):
+- At 390 the player's Attacks, Limited use and the rest buttons all sit
+  inside the first 844px screen.
+- The player's actions each reached the host:
+  - Use Second Wind took it from 1/1 to 0/1.
+  - Spend d10 healed 5 and left 0/1.
+  - Drop concentration cleared Bless.
+  - "Ask for a short rest" showed as waiting, and the GM's overlay showed
+    the request.
+- The GM's actions:
+  - Short rest put Second Wind back to 1/1 on both screens.
+  - The GM's Use took it to 0/1 on both screens.
+- The player's Attack on the Longsword opened the attack workflow with the
+  same rows.
+
+**Tests.**
+- `tests/sheet-resources.test.js` (21): the first tab and its fallback; the
+  attack rows equal `attackOptionsFor`; Attack, Use, Ask, Short and Long
+  rest call their handlers; empty pools are disabled; spell slot rows; hit
+  dice live only on Resources; the placeholder; the host accepts `sides`
+  and refuses an empty `spent` pool; on the GM's sheet with the real
+  reducer, Use, Spend, Short rest and Drop change the state. 18 of the 21
+  fail on v26.122.
+- Updated: `live-resources` (end_concentration), `sheet-sections` and
+  `sheet-actions-tab` (one attacks list per sheet, counted by rendering
+  every tab), `sheet-frame` and `manual-character` (the first tab).
+
+## 11nn. The sheet summary (v26.122)
+
+Sheet redesign step 2a (the release plan's "summary rail"; step 2b is the
+Resources tab, step 2c the rest of "one home per fact").
+
+**What was wrong.** The facts a player glances at in play sat on Overview
+among the build fields and scrolled away; another tab hid them. Current and
+temporary hit points, Damage and Heal, conditions and Inspiration had no
+fixed place. A character's Overview AC box edited `entity.ac`, which
+`resolveArmorClass` never reads for a PC (the "Explicit AC" formula applies
+to a PC only through `acOverride`), so the box disagreed with the HUD.
+
+**What changed.**
+- `SheetSummary` (beside `CharacterSheet`) renders for every entity type but
+  `Label`: portrait, name, `sheetSummaryLine` (species, class and level for a
+  character or classed NPC; size and `creatureTypeOf`; "Object" for an
+  object), AC from `resolveArmorClass`, `initiativeModifierOf`, `walkSpeedOf`
+  (an object shows AC only), hit points, conditions with exhaustion and
+  concentration (`concentrationName`), and for a PC `InspirationToggle`,
+  `passivePerceptionOf` (with its reasons as a tooltip) and `passiveCheckOf`
+  for Insight and Investigation.
+- The controls are the ones that left Overview, with the same handlers:
+  current HP through `onSetHp` or `onHpAdjust`, temporary HP through
+  `onTempHp`, Damage and Heal through `onHpAdjust`, a condition chip through
+  `onToggleCondition`, Drop concentration through `onDropConcentration`,
+  Inspiration through `onInspiration`. No new action or path. With hidden HP
+  (`obfuscateHp`) only the band shows: no numbers, inputs or Damage and Heal.
+  A read-only sheet (`readOnly`) offers no controls.
+- "+ Add" opens `ConditionPicker` (with the exhaustion track) in a panel at
+  the top of the tab body, so the summary never grows.
+- Overview no longer has current or temporary HP, Damage and Heal, the
+  Conditions block or the Inspiration block. "Hit Points" there is now "Hit
+  point maximum" with Max and Hit Dice.
+- On a PC the Overview AC box is a read-out of `resolveArmorClass(entity).ac`
+  (`data-derived="ac"`), not an input. Monsters, NPCs and objects keep the
+  input, which their AC formula reads; with no `ac` typed in it shows
+  `resolveArmorClass(entity).ac` instead of 0. A PC's AC override arrives
+  with sheet step 4.
+- Layout: `.csheet.has-summary` is a grid, 272px rail and the tab column, in
+  the fixed frame of 11nl; the rail and `.csheet-body` each scroll, so a tab
+  switch moves neither. At 900px and below the summary is a strip above the
+  tabs (passives hidden); at 640px and below a compact grid: name line, then
+  AC, Init, Speed and HP on one row, Damage and Heal, then conditions on one
+  sideways-scrolling row. `.csheet-abilities` is three columns at 640px and
+  below; `.sheet-mode-btn` is 32px on a phone or coarse pointer.
+
+**Measured** (Playwright, GM and player in two browsers, v26.122): at 1440
+the summary is 272 by 755 beside the tabs, at 768 a 726-wide strip
+(195 to 354 tall by type), at 390 155 to 231 tall with the tabs at y 206 to
+308. Neither the summary nor the window moves on any tab switch, for a
+character, a monster and an object. A player's Damage 3 with 5 temporary HP
+left 2 temporary and current unchanged, and removing Poisoned from the chip
+cleared it; the GM's sheet showed both.
+
+**Tests.** `tests/sheet-summary.test.js` (20): what the summary holds per
+type; current HP, temporary HP and the damage amount appear once, in the
+summary, on every tab; Overview has no Conditions or Inspiration block;
+Damage, Heal, chips, + Add, Drop and temporary HP call the same handlers;
+hidden HP shows only the band; a character's Overview AC equals the
+summary's and is not an input, and a monster with no AC typed in shows
+the summary's AC, not 0; the rail and strip rules. 15 of the first 18
+fail on v26.120. `dm-hp-edit` and `sheet-readonly-rule` updated for the
+move.
+
+## 11nl. The sheet frame: one size, one row of tabs, every input named (v26.120)
+
+**What was wrong.** `.modal { max-width: 560px }` comes after
+`.csheet-modal` at the same specificity, so the sheet was 560px wide at
+1440. The window sized itself to its content, so each tab moved it (heights
+789, 638, 330, 531, 526px at 1440; top from 56 to 295). `.csheet-tabbar`
+wrapped (two rows, three at 390). Inputs sat beside a `<label>` with no
+`htmlFor`; the stat block's had none. Sheet buttons were `btn xs` (21px).
+Toasts are top-anchored and landed on the phone sheet's tab row.
+
+**What changed.**
+- `.modal.csheet-modal` (two classes, so it outranks `.modal`): width
+  `min(1120px, 94vw)`, height `min(820px, 88vh)`; at 900px and below 96vw by
+  92vh; at 640px and below the full screen (`100vw` by `100dvh`, no border
+  or radius, the overlay's padding removed). `.csheet-scroll` inside it
+  takes the rest and scrolls.
+- `.csheet-tabbar` does not wrap and scrolls sideways; `.csheet-tab` does
+  not shrink. The tab bar is `role="tablist"` with `role="tab"`,
+  `aria-selected` and a roving `tabIndex`; ArrowLeft and ArrowRight (both
+  wrap), Home and End move the selection and focus, and the chosen tab is
+  scrolled into view.
+- `aria-label` on every input, select and textarea the sheet renders
+  (CharacterSheet, StatblockEditor, ProficiencyManager's bonus, the
+  background, level-up, armour, language and book editors, ClassSelect and
+  RaceSelect, which now take an `aria-label`).
+- `@media (max-width: 640px), (pointer: coarse)`: sheet buttons, selects and
+  inputs at least 32px, checkboxes 24px, the close button 40px. `.csheet
+  .btn.xs` at least 24px everywhere.
+- At 640px and below, `body:has(.csheet-modal) .toast-container` sits at the
+  bottom.
+
+**Tests.** `tests/sheet-frame.test.js` (12): 0 unnamed inputs on every tab
+for a character, a monster and an object, GM and player; the tab row is a
+tablist whose keys move the selection; the size, one-row, 32px and toast
+rules are in the stylesheet. All 12 fail on v26.119.
+
+**Also fixed.** `tests/vocabulary.test.js` proved its gate fails by writing a
+drifted label over the real `app.js` and restoring it; `node --test` runs
+files in parallel, so a file reading `app.js` at that moment saw a partial
+copy (it failed CI on this release's first push, and was a REMAINING-ISSUES
+entry). The drifted copy is now checked in a temporary folder.
+
+---
 
 ## 11nk. A player's control is read-only exactly when the host would refuse it (v26.119)
 

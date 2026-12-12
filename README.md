@@ -150,7 +150,7 @@ retired; v26.112 left the relay to each table, which needed an account.
 
 v26.113 built in a second shared relay that needed no account
 (`staticauth.openrelay.metered.ca`); its host name stopped resolving, and
-v26.121 removed it. No relay is built in now. Players on their own devices
+v26.131 removed it. No relay is built in now. Players on their own devices
 and ordinary home networks link to the GM directly and need none.
 
 A join that fails says why, and below that what the player's browser found

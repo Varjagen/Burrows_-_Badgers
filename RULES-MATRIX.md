@@ -1,6 +1,6 @@
 # D&D 5e Rules Traceability Matrix (2014 and 2024)
 
-**Audit date:** v26.103 (ruleset columns: v26.108, content editions: v26.109, area options: v26.110; v26.112, v26.113 and v26.121 change no rule, only how players connect) · **Suite:** 281 test files, 7793 tests, 0 failures ·
+**Audit date:** v26.103 (ruleset columns: v26.108, content editions: v26.109, area options: v26.110; v26.112, v26.113 and v26.131 change no rule, only how players connect) · **Suite:** 281 test files, 7793 tests, 0 failures ·
 **Gates:** all 14 pretest checks pass, including build freshness, undefined identifiers, spell schema and 17/17 integration.
 
 Every row records: what is **implemented**, the **source module** (function or
@@ -70,7 +70,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | --- | --- | --- |
 | Classes | 12, SRD 5.1 | none yet (R9, R10) |
 | Subclasses | 12 SRD 5.1; 12 not in either SRD, copied into each character that uses one | none yet (R11) |
-| Species | 9, SRD 5.1 | none yet (R8) |
+| Species | 9, SRD 5.1, with type, senses, languages, skills, resistances and traits as data (v26.130) | none yet (R8) |
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | none yet (R8) |
 | Feats | 5, none in SRD 5.1, copied | none yet (R8) |
 | Spells | 52, SRD 5.1 | none yet (spell coverage); the 2014 ones list, labelled, and cast as written |
@@ -84,9 +84,9 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 
 | | |
 | --- | --- |
-| **Implemented** | `d20 + ability modifier + proficiency / expertise / half proficiency + item bonus`. Advantage and disadvantage combine and cancel. Sight- and hearing-dependent checks auto-fail for Blinded / Deafened. Reliable Talent floors the die at 10 for proficient checks. **Initiative** is a DEX check: d20 + `initiativeModifierOf` (DEX + Jack of All Trades + feats such as Alert), the one number the tracker, the HUD, the sheet and the statblock all read since v26.91 (CONTRACT 11mi). A player's own initiative roll is a request: the host keeps the d20 and adds its own modifier. |
-| **Source** | `resolveCheckWithConditions` (L1868), `skillCheckMod`, `abilityCheckMod`, `resolveD20` (L19238), `initiativeModifierOf`, `adjudicateInitiativeRoll`, `sortInitiativeEntries` |
-| **Tests** | `d20-service`, `proficiencies`, `backgrounds`, `levelup` (Reliable Talent), `conditions-matrix` (auto-fail), `initiative-one-source` |
+| **Implemented** | `d20 + ability modifier + proficiency / expertise / half proficiency + item bonus`. Advantage and disadvantage combine and cancel. Sight- and hearing-dependent checks auto-fail for Blinded / Deafened. Reliable Talent floors the die at 10 for proficient checks. **Initiative** is a DEX check: d20 + `initiativeModifierOf` (DEX + Jack of All Trades + feats such as Alert), the one number the tracker, the HUD, the sheet and the statblock all read since v26.91 (CONTRACT 11mi). A player's own initiative roll is a request: the host keeps the d20 and adds its own modifier. **Tool checks** (Thieves' Tools) count tool proficiency and expertise, not a skill proficiency (v26.124, CONTRACT 11np). |
+| **Source** | `resolveCheckWithConditions` (L1868), `skillCheckMod`, `toolCheckMod`, `abilityCheckMod`, `resolveD20` (L19238), `initiativeModifierOf`, `adjudicateInitiativeRoll`, `sortInitiativeEntries` |
+| **Tests** | `d20-service`, `proficiencies`, `backgrounds`, `levelup` (Reliable Talent), `conditions-matrix` (auto-fail), `initiative-one-source`, `sheet-one-home` (tool checks) |
 | **Manual** | Whether a given check *requires* sight or hearing - the caller passes `requiresSight` / `requiresHearing`. There is no per-skill sense table. Anything the rules do not decide, a player asks for with **Ask the GM** (top bar; on a phone, the top bar's More menu since v26.114) since v26.61: the GM answers Yes or No on the request card and the answer is posted to the chat (CONTRACT 11ld). A player asks to make a check with **Request check** in the top bar, which had no reachable button before v26.61. |
 | **Limitation** | Group checks and passive-vs-active contests are supported, but "working together" (help granting advantage) is a generic modifier, not a modelled action. |
 | **GM override** | `entity.skillProfs[skill]` sets any level directly; `skillBonuses[skill]` on a stat block replaces the whole computation. `initiativeOverride` replaces the derived initiative modifier (blank returns to it); a roll the GM types in the tracker is never replaced by a player's. |
@@ -256,7 +256,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Tests** | `armor` (67 tests), `magic-items`, `progression`, `cross-system` |
 | **Manual** | None. |
 | **Limitation** | None known for the registry. Draconic Resilience is 13 + DEX with no armour (a shield adds) and +1 hit point maximum per sorcerer level since v26.73 (CONTRACT 11lp); before it the formula had no entry and fell through to unarmoured. |
-| **GM override** | `acOverride` wins outright; `acFormula` forces a specific eligible formula. |
+| **GM override** | `acOverride` replaces the base formula (a shield and magic items still add); `acFormula` forces a specific eligible formula. Since v26.128 the GM sets it on a character's Combat tab, where it is marked and "Use N" clears it; a cleared (`null`) override is no override (CONTRACT 11nt). |
 
 ## 14. Spell slots
 
@@ -371,7 +371,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 
 | | |
 | --- | --- |
-| **Implemented** | A new character can be rolled (the host's 4d6 pool, background boost, hit-die HP band) or entered by hand. By hand, the player types the final scores, HP, level, class, race and the rest; only ranges are checked (scores 1 to 30, level 1 to 20, HP 1 to 999). The GM approves a new character first, then reviews the whole hand-entered sheet before it is created; the character is marked hand-entered (CONTRACT 11mn). |
+| **Implemented** | A new character can be rolled (the host's 4d6 pool, background boost, hit-die HP band) or entered by hand. By hand, the player types the final scores, HP, level, class, race and the rest; only ranges are checked (scores 1 to 30, level 1 to 20, HP 1 to 999). The GM approves a new character first, then reviews the whole hand-entered sheet before it is created; the character is marked hand-entered (CONTRACT 11mn). Since v26.130 both routes apply the species' size, darkvision, type, languages, skills and resistances and the class's saving throws (CONTRACT 11nv). |
 | **Source** | `manualCharacterProblems`, `newCharacterEntityFrom`, `manualCharacterSubmission`, `characterReviewApproveActions`, `NewCharacterBuilder` |
 | **Tests** | `manual-character` (40), `character-creation` |
 | **Manual** | Whether the typed numbers are fair is the GM's call in the review. |
@@ -393,7 +393,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 
 | | |
 | --- | --- |
-| **Implemented** | Printed saving-throw and skill totals replacing derived ones; damage vulnerabilities, resistances, immunities; condition immunities; Magic Resistance; recharge abilities **rolled at the start of the turn with the roll reported in full**; Multiattack; legendary actions with per-option costs; legendary resistances; lair actions on an initiative count; regional effects; reactions; death-save eligibility; size, space and reach; innate and standard spellcasting; trait-carried modifiers. Fully editable in `StatblockEditor`. |
+| **Implemented** | Printed saving-throw and skill totals replacing derived ones (since v26.129 the stat block shows the worked-out total in each box and marks a printed one that differs, with "Use N" to clear it; CONTRACT 11nu); damage vulnerabilities, resistances, immunities; condition immunities; Magic Resistance; recharge abilities **rolled at the start of the turn with the roll reported in full**; Multiattack; legendary actions with per-option costs; legendary resistances; lair actions on an initiative count; regional effects; reactions; death-save eligibility; size, space and reach (one reach rule for the sheet and grapple since v26.129: a printed reach, else 10 ft for Huge and bigger, 5 ft below); innate and standard spellcasting; trait-carried modifiers. Fully editable in `StatblockEditor`. |
 | **Source** | `monsterProfile`, `rollRechargeAbilities`, `spendLegendaryAction`, `useLegendaryResistance`, `restoreDailyMonsterUses`, `lairActionsDue`, `MONSTER_ABILITY` (dispatched from the token context menu, and for Legendary Resistance from the attack cinematic), `LEGENDARY_RESISTANCE_DECIDE` and `HAZARD_EVENT_LEGENDARY` for every other save |
 | **Tests** | `monsters`, `legendary-resistance` |
 | **Manual** | Legendary actions, recharge abilities and innate spells are *offered*, not auto-taken: right-click the monster. Lair actions fire on their initiative count. **Legendary Resistance is offered on any failed save, to the GM only** - on the attack cinematic, on the hazard screen, and for every other save in a prompt that holds the failure until the GM rules (`LegendaryResistancePrompt`). Whether to spend it is the GM's choice for the monster, so it is never spent automatically. |

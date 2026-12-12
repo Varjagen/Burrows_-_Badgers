@@ -525,7 +525,10 @@ describe('Drain reaches the cinematic, where the damage is known', () => {
     // the attacker starts at 10/20, so there is room for the heal to show
     assert.equal(latest.entities.v.hp.current, 10 + expected,
       `dealt ${dealt}, so the attacker should sit at ${10 + expected}`);
-    assert.equal(latest.entities.h.hp.current, 10 - dealt, 'the target took the damage');
+    // v26.129: hit points stop at 0, so a critical hit that dealt more than
+    // the target's 10 left it at 0, not below; this failed about one run in
+    // seven on the dice, not on the code.
+    assert.equal(latest.entities.h.hp.current, Math.max(0, 10 - dealt), 'the target took the damage');
   });
 
   test('a full-share drain heals the whole amount', () => {

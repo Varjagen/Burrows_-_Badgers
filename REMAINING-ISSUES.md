@@ -1,4 +1,4 @@
-# Remaining issues (v26.119)
+# Remaining issues (v26.130)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -66,10 +66,10 @@ Each has a manual path a GM can use today.
 - **Homebrew creature presets name no edition until edited.** They list at
   every table (homebrew always does); the stat block editor sets one.
 
-## Connection (v26.121)
+## Connection (v26.131)
 
 - **No relay is built in.** The shared-secret relay of v26.113 stopped
-  resolving and was removed in v26.121 (CONTRACT 11nm). A player whose
+  resolving and was removed in v26.131 (CONTRACT 11nw). A player whose
   network blocks a direct link needs the table's own relay (11nd), which
   needs a free account or a self-hosted server. No free, no-account relay
   meant for apps is known.
@@ -307,24 +307,12 @@ Each has a manual path a GM can use today.
   apostrophe in a `//` comment inside a multi-line call can shift its string
   tracking and report a call far away. v26.90 avoided it by rewording; the
   checker itself is unchanged.
-- **`tests/vocabulary.test.js` rewrites the real `app.js` while other test
-  files run.** Its "FAILS when a label drifts back" case writes a changed copy
-  in place and restores it, and `node --test` runs files in parallel, so a
-  file that reads `app.js` at that moment can see a half-written file. It
-  happened once in three full runs during v26.90 (`weapon-armoury.test.js`
-  could not find `WEAPON_PRESETS`). *To fix:* run the gate against a copy in
-  a temporary folder, as `no-dashes.test.js` does.
 
 ## Interface
 
 6. **The top bar still wraps between 641 and 768px.** At 640px and below it
    is one 53px row since v26.114 (CONTRACT 11nf). On a small tablet it takes
    two rows (79px at 768px); open drawers sit above it at every width.
-6a. **The roster calls an Object (and a Label or Neutral Beast) "NPC".**
-   `rosterTypeLabel` returns `e.role || 'NPC'` for every type it does not
-   name, so an iron chest lists as "NPC 10/10 AC 10", and a Label shows hit
-   points and AC it does not have. Found in the sheet review (v26.114); to be
-   fixed with the monster and object sheet layouts.
 6b. **Personality Traits writes the stat block's `traits` field.** The
    sheet's Personality Traits box writes `traits`, a DM field that holds a
    stat block's trait list; `COSMETIC_FIELDS` names `traits_text`, which
@@ -333,6 +321,19 @@ Each has a manual path a GM can use today.
    stat block's traits. *To fix:* move the text to its own field through
    `migrateState` (a string in `traits` moves across). Found in v26.119
    (CONTRACT 11nk).
+6d. **Picking a lock ignores tool proficiency.** The lock check adds DEX
+   and the item bonus from thieves' tools, but not proficiency with them;
+   the roll list's Tool checks row does count it. *To fix:* have the lock
+   check call `toolCheckMod`. Found in v26.124 (CONTRACT 11np).
+6e. **Class weapon and armour training are read from 2024 prose.**
+   `CLASS_INFO` describes the classes as the 2024 rules do (a Rogue's
+   "Martial weapons with Finesse or Light", a Druid with light armour and
+   shields only), and `inferWeaponProfsFromClass` /
+   `inferArmorProfsFromClass` read that prose when an old save has no
+   training. A 2014 Rogue gets martial weapons; a 2014 Druid loses medium
+   armour. The class defaults (CONTRACT 11nv) do not offer training for
+   this reason. *To fix:* give each class record structured training for
+   its edition, as the species records now have. Found in v26.130.
 7. **Spacing tokens are adopted for new rules only.** Most padding and margin
    values in `styles.css` are still literal pixels. Radii and type are fully
    converted.

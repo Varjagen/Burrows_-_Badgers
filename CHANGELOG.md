@@ -3,24 +3,267 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
-## v26.121 - the dead built-in relay is removed; one-PC joins explained
+## v26.131 - the dead built-in relay is removed; one-PC joins explained
 
 A Chrome WebRTC dump from the GM's laptop (2026-12-09) showed why two
 browsers on one PC could not link: neither could resolve the other's local
 mDNS name, the only other route (out through the router to its own public
 address) got no answer, and the built-in relay's host name no longer
-resolves. A phone on the same Wi-Fi joined fine. Detail in CONTRACT 11nm.
+resolves. A phone on the same Wi-Fi joined fine. Detail in CONTRACT 11nw.
 
 ### Removed
 - **The built-in shared-secret relay** (v26.113). Its host is gone; it only
   added errors and a misleading "even through your relay". A table saved on
-  it reads as "No relay". A table's own relay is unchanged. (11nm)
+  it reads as "No relay". A table's own relay is unchanged. (11nw)
 
 ### Changed
 - **A failed link names the one-computer cause:** when the player's browser
   offered a local address, the message adds that on one computer or Wi-Fi,
   Windows Firewall's "mDNS-In" rule for Chrome or Edge may be blocked, and
-  the README says how to turn it on. (11nm)
+  the README says how to turn it on. (11nw)
+
+## v26.130 - species data, and the builder applies it
+
+Sheet redesign, step 5a. Detail in CONTRACT 11nv.
+
+### Fixed
+- **A new character got nothing from their species or class.** A level 1
+  Elf Druid from the builder had darkvision 0, no languages and no saving
+  throws, and a Halfling was Medium. The builder now sets the species'
+  size, darkvision, creature type, languages (added to any the player
+  picked), skill training (an Elf's Perception, a Half-Orc's
+  Intimidation) and damage resistance (a Dwarf's poison, a Tiefling's
+  fire), and the class's saving throws. Hit points and hit dice are still
+  the rolled or typed ones. A homebrew species keeps the speed the player
+  typed.
+
+### Changed
+- **Species records hold their rules as data**: creature type, darkvision,
+  languages, skills, resistances, and each trait with a stable id, for
+  the nine SRD 5.1 species. They keep their edition and source, and are
+  read by the table's edition, so the 2024 species can sit beside them.
+
+## v26.129 - stat block totals and reach: worked out and marked
+
+Sheet redesign, step 4b. Detail in CONTRACT 11nu.
+
+### Changed
+- **A stat block's saving throw and skill boxes** show the total the sheet
+  works out when nothing is printed, instead of a blank "-". A printed
+  total that differs from it gets an amber frame and a "Use N" button that
+  clears it back to the worked-out N. A printed total equal to the
+  worked-out one is not marked.
+- **Reach** in the stat block shows the reach the rules use, marks a
+  printed reach that differs from the size's, and offers "Use N" to go
+  back to the size's.
+
+### Fixed
+- **The sheet and grapple disagreed about reach.** The sheet gave every
+  Large creature without a printed reach 10 ft; grapple, shove and the
+  reach ring on the map used 5. Both read one rule now: 10 ft for Huge and
+  bigger, 5 ft otherwise, unless a reach is printed. Most SRD Large
+  creatures print 5 ft.
+
+## v26.128 - worked-out values with a marked GM override
+
+Sheet redesign, step 4a. Detail in CONTRACT 11nt.
+
+### Changed
+- **AC, initiative, passive Perception and proficiency bonus** on a
+  character's Combat tab show the value the rules work out and where it
+  comes from, for example "base 10, DEX +2" or "10 + Perception +3,
+  disadvantage -5".
+  - **The GM** gets a box for each. An empty box uses the worked-out value;
+    a typed number overrides it. An override gets an amber frame, reads
+    "GM override", and has a "Use N" button that returns to the worked-out
+    N.
+  - **A player** sees the value, its sources and the mark, and cannot
+    change them.
+- The proficiency bonus has one control, on Combat; Abilities shows it.
+
+### Fixed
+- **Clearing a character's AC override set their AC to 0.**
+- **A character's passive Perception was stuck at 10.** Every character was
+  created with a stored 10, which beat the worked-out score, so Wisdom and
+  training made no difference. A character's stored 10 is dropped when a
+  save loads, and new characters have none; any other number a GM typed
+  stays, as an override. Monsters keep their printed value.
+- **The Passive box disagreed with the summary.** It edited a stored
+  number, so a Poisoned character's box said 10 while the summary said 5.
+  Both now show the same number, and a GM override typed while a condition
+  applies is the number shown.
+
+## v26.127 - a monster's sheet is its stat block
+
+Sheet redesign, step 3b. Detail in CONTRACT 11ns.
+
+### Changed
+- **A monster, familiar, neutral beast or NPC without a class** gets a
+  stat block sheet. The tabs are:
+  - **Stat block**: name, alignment and portrait; AC, initiative and
+    speeds; hit points; scores; the stat block itself (size, saves, skills,
+    damage and conditions, special rules, spellcasting, senses, traits);
+    languages; attacks and rolls.
+  - **Spells**, only when it casts. Filling in the stat block's
+    spellcasting, or adding a spell, makes the tab appear.
+  - **Loot**: what it carries.
+  - **Notes**: description, personality and any feature text typed before.
+  - **GM**, for the GM: type, sickness, challenge rating, faction and the
+    GM's notes.
+- It no longer asks for a monster's Class, Race, Background, Player, XP
+  or Level. An NPC with a class keeps the character-style sheet.
+- Each fact is shown once:
+  - **Damage defences** are the stat block's own fields, which accept
+    "from nonmagical attacks". The second set of chips is gone.
+  - **Saves and skills** are the stat block's totals. The proficiency
+    chips no longer repeat them.
+  - **Ability scores** appear once.
+- A familiar's bottom-bar buttons are Stat block, Loot and Notes.
+
+## v26.126 - objects and labels, by their own names
+
+Sheet redesign, step 3a. Detail in CONTRACT 11nr.
+
+### Fixed
+- **The roster called an iron chest "NPC".** An object now lists as
+  Object, a label as Label (with no hit points or AC, which it does not
+  have), and a neutral beast as Beast, with its challenge when it has one.
+- **The roster's AC was the stored number**, so a character could list as
+  AC 10, or with no AC at all, while their sheet worked out 13. The roster
+  shows the same AC as the sheet's summary.
+
+### Changed
+- **An object's sheet** has the tabs Object, Interact, Description and,
+  for the GM, GM. **A label's** has Label, Description and GM. The type
+  and the GM-only fields moved to the GM tab, as on a character's sheet.
+
+## v26.125 - a character's Combat, Identity and GM tabs
+
+Sheet redesign, step 2d. Detail in CONTRACT 11nq.
+
+### Changed
+- **A character's Overview is split by what each part is for.**
+  - **Combat**: AC, initiative, proficiency bonus, speeds, the hit point
+    maximum and hit dice, damage defences, darkvision and light.
+  - **Identity**: name, class and level, species, background, alignment,
+    player, XP, portrait and token colour, and levelling: the Level &
+    background tab is part of Identity now.
+  - **GM**, for the GM only: the character's type, sickness, the
+    hand-entered mark and the GM-only notes.
+- **Background is chosen once.** A character who can edit picks it in the
+  background picker on Identity; the plain Background box that wrote the
+  same field is shown only to a viewer who cannot edit.
+- **Ability scores are on Abilities only**, and languages on Features. A
+  player's ± buttons that ask the GM to change a score moved to Abilities.
+- The bottom bar's sheet buttons are Resources, Combat, Spells, Inventory
+  and Identity.
+- A monster, object or label keeps Overview; its own layout is the next
+  step.
+
+## v26.124 - one home for each thing on the sheet
+
+Sheet redesign, step 2c. Detail in CONTRACT 11np.
+
+### Fixed
+- **Saving throw chips read "STR +0 STR +0" to a screen reader.** Each chip
+  now says which save it is and its bonus, and reports whether it is
+  proficient as pressed or not pressed.
+- **Thieves' Tools was listed as a skill.** It is a tool check: it leaves the
+  skills list and counts tool proficiency (and expertise) instead of a skill
+  proficiency the character cannot have. The roll list shows it under Tool
+  checks, only for a character proficient with the tools.
+- **The Play / Edit switch flipped on its own** when a player opened the
+  Level & background tab. Opening a tab no longer changes the mode.
+- **The roll list showed an empty breakdown** for a plain roll with nothing
+  to add.
+
+### Changed
+- **Money lives on Inventory only.** Overview no longer repeats it.
+- **The bottom bar's sheet buttons use the tab names**: Resources, Overview,
+  Spells, Inventory and Biography for a character.
+- The Build tab is called **Level & background**.
+
+## v26.123 - the sheet's Resources tab
+
+Sheet redesign, step 2b. Detail in CONTRACT 11no.
+
+### Added
+- **Resources, a character's first tab.** Attacks, limited-use pools and
+  rests in one place, reachable on a phone without scrolling.
+  - **Attacks** are the attack workflow's own list, the unarmed strike
+    included, with the bonus and damage it will roll. Attack starts that
+    workflow. The GM's sheet shows the numbers and says attacks are made
+    from the token on the map.
+  - **Limited use** lists every class pool (Second Wind, Rage, Ki and the
+    rest) and each level of spell slots, with what is left, when it comes
+    back, and Use.
+  - **Rest**: the GM has Short rest and Long rest; a player has "Ask for a
+    short rest" and "Ask for a long rest", which go to the GM. Hit dice are
+    spent here.
+- A character's sheet opens on Resources. The Combat button opens it too.
+
+### Fixed
+- **A player could not spend a hit die from the sheet.** The sheet sent the
+  die size under a name the host does not read, so every spend was refused.
+  The host's empty-pool check also read the wrong counter.
+- **A player's "Drop concentration" added a Concentrating condition** and
+  left the spell running. It now ends concentration.
+- **On the GM's sheet, Use, Spend a hit die, Drop concentration and the
+  spell slots' Use did nothing.** They now act.
+- **The Hit Dice box** suggested "3d8" for everyone; it shows the
+  character's own dice.
+
+## v26.122 - the sheet has a summary that stays put
+
+Sheet redesign, step 2a. Detail in CONTRACT 11nn.
+
+### Added
+- **A summary beside the tabs.** Portrait, name, species, class, level,
+  size and type; AC, initiative and speed; hit points with temporary hit
+  points and a bar; Damage and Heal; conditions and concentration; and for
+  a character Inspiration and passive Perception, Insight and
+  Investigation. A rail on the left of a wide screen, a strip above the tabs
+  on a tablet and a phone. It stays where it is when the tab changes.
+- **Conditions from the summary.** A condition is a chip; tapping it removes
+  it, and "+ Add" opens the condition picker at the top of the tab.
+
+### Changed
+- **One home each.** Current and temporary hit points, Damage and Heal,
+  conditions and Inspiration moved from Overview to the summary. Overview
+  keeps the hit point maximum and hit dice.
+
+### Fixed
+- **A character's AC said two things.** The Overview box edited a stored
+  number the rules never read for a character, so it could say 10 while the
+  HUD said 12. It now shows the AC the rules use. A monster with no AC
+  typed in showed 0 there; it shows its working AC.
+- **The player's ability scores** ran off the side of a phone in play mode;
+  they are three to a row at 640px and below.
+- **The Play and Edit Build switch** is 32px tall on a phone.
+
+## v26.120 - the sheet is one size, its tabs one row, every input named
+
+Sheet redesign, step 1b (findings 9, 17, 18, 19 and 20 of the sheet review).
+Detail in CONTRACT 11nl.
+
+### Fixed
+- **One size per screen.** The sheet was 560px wide at 1440 and grew or
+  shrank with each tab, moving the window. It is now 1120 by 792 at 1440,
+  96% of the screen on a tablet and the whole screen on a phone, and the
+  body scrolls inside.
+- **One row of tabs.** Two rows at 1440, three on a phone; now one row that
+  scrolls sideways, with the chosen tab kept in view. The tab row is a
+  tablist: arrow keys, Home and End move along it.
+- **Every input has a name a screen reader can say.** Was 12 of 24 unnamed
+  on the player's Overview and 42 on a monster's stat block; now 0 on every
+  tab for a character, a monster and an object, GM and player.
+- **Touch targets** are at least 32px on a phone or a touch screen; the
+  sheet's small buttons are at least 24px on a desktop.
+- **Toasts** go to the bottom of a phone screen while the sheet is open,
+  instead of covering its tabs.
+- **Test suite:** the vocabulary gate's self-test no longer rewrites the
+  real `app.js` while other tests read it, which made full runs fail at
+  random.
 
 ## v26.119 - the player's sheet shows what they can change
 

@@ -116,7 +116,9 @@ describe('The GM\'s sheet', () => {
       H.act(() => input.props.onChange({ target: { value } }));
       H.act(() => input.props.onBlur?.());
     };
-    return { L, tree, field, type };
+    // v26.122: current and temporary hit points are in the summary (11nn)
+    const named = (aria) => tree.root.findAll(n => n.type === 'input' && n.props['aria-label'] === aria, { deep: true })[0];
+    return { L, tree, field, named, type };
   };
   test('Max changes the maximum (it was read-only for the GM: nothing saved it)', () => {
     const m = sheet(world(), 'overview');
@@ -129,13 +131,13 @@ describe('The GM\'s sheet', () => {
   });
   test('Temp HP sets temporary hit points', () => {
     const m = sheet(world(), 'overview');
-    m.type(m.field('Temp HP'), '6');
+    m.type(m.named('Temporary hit points'), '6');
     m.tree.unmount();
     assert.equal(m.L.get().entities.orc.tempHp, 6);
   });
   test('Current sets the number typed, even with temporary hit points', () => {
     const m = sheet(world({ tempHp: 5 }), 'overview');
-    m.type(m.field('Current'), '10');
+    m.type(m.named('Current hit points'), '10');
     m.tree.unmount();
     assert.equal(m.L.get().entities.orc.hp.current, 10);
     assert.equal(m.L.get().entities.orc.tempHp, 5);

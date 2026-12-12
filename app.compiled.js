@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.121";
+const APP_VERSION = "26.131";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -2138,8 +2138,11 @@ function canGrappleSize(attacker, target) {
 // Full eligibility for initiating a grapple: a free hand, size, and reach (5 ft
 // by default, more for larger creatures). Returns { ok, reason }.
 // v9.01: the generic reach service; grapple reach follows it.
+// v26.129: the sheet showed a Large creature's reach as 10 ft while this
+// used 5, so the number on the sheet was not the one grapple and shove used.
+// Both read creatureReachFt now. (CONTRACT 11nu)
 function grappleReachFt(entity) {
-  return Math.max(5, Number(entity?.reach) || (sizeRank(entity) >= 4 ? 10 : 5));
+  return Math.max(5, creatureReachFt(entity));
 }
 function canInitiateGrapple(attacker, target, distFt = 5) {
   if (isIncapacitated(attacker)) return {
@@ -3933,6 +3936,12 @@ function isWearingArmor(entity) {
 function isWieldingShield(entity) {
   return !!entity?.shield;
 }
+
+// v26.128: is a GM AC override set? `null` and '' mean cleared (11nt)
+function hasAcOverride(e) {
+  const v = e?.acOverride;
+  return v != null && v !== '' && Number.isFinite(Number(v));
+}
 const AC_FORMULAS = [{
   id: 'explicit',
   label: 'Explicit AC',
@@ -3945,9 +3954,11 @@ const AC_FORMULAS = [{
   // character - the AC printed on its stat block. A monster's printed AC is
   // authoritative and must never be second-guessed by a derived formula;
   // configuring actual armour or a shield on the creature opts back out.
-  appliesTo: e => Number.isFinite(Number(e?.acOverride)) || e?.type && e.type !== 'PC' && !e?.armor && !e?.shield && Number.isFinite(Number(e?.ac)),
+  // v26.128: a cleared override is `null`, which `Number()` reads as 0;
+  // only a real number counts (11nt)
+  appliesTo: e => hasAcOverride(e) || e?.type && e.type !== 'PC' && !e?.armor && !e?.shield && Number.isFinite(Number(e?.ac)),
   compute: e => {
-    const v = Number.isFinite(Number(e?.acOverride)) ? Number(e.acOverride) : Number(e.ac);
+    const v = hasAcOverride(e) ? Number(e.acOverride) : Number(e.ac);
     return {
       value: v,
       parts: [{
@@ -7731,6 +7742,20 @@ function initiativeModifierOf(entity) {
 // stat block value that differs from its DEX was set on purpose (by the GM or
 // the book), so it becomes the explicit override; 0 is makeEntity's old default
 // and is dropped rather than pinning the creature to +0. (CONTRACT 11mi)
+// v26.128: makeEntity gave every creature `passivePerception: 10`. On a
+// stat block that is the printed value; on a character it was never chosen,
+// yet it won over the worked-out score, so a character's passive Perception
+// stayed 10 whatever their Wisdom and training. A character's 10 is dropped,
+// and the score is worked out; any other number is the GM's override and
+// stays. (CONTRACT 11nt)
+function migrateDefaultPassive(e) {
+  if (!e || e.type !== 'PC' || Number(e.passivePerception) !== 10) return e;
+  const {
+    passivePerception,
+    ...rest
+  } = e;
+  return rest;
+}
 function migrateInitiativeBonus(e) {
   if (!e || typeof e !== 'object' || !('initBonus' in e)) return e;
   const {
@@ -8649,8 +8674,48 @@ function creatureSpaceFt(entity) {
 function creatureReachFt(entity) {
   const explicit = Number(entity?.reach);
   if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  // Large and bigger reach further by default
-  return sizeRank(entity) >= SIZE_INFO.Large.rank ? 10 : 5;
+  // v26.129: Huge and bigger reach further by default; most SRD Large
+  // creatures print 5 ft. This was Large and up, and grapple used Huge and
+  // up, so the sheet and the rules disagreed. (CONTRACT 11nu)
+  return sizeRank(entity) >= SIZE_INFO.Huge.rank ? 10 : 5;
+}
+// v26.129: the reach the size gives, ignoring a typed or printed reach
+function derivedReachFt(entity) {
+  return creatureReachFt({
+    ...(entity || {}),
+    reach: null
+  });
+}
+// v26.129: a printed (or GM-typed) total marks itself only when it differs
+// from what the sheet works out. `now` and `workedOut` carry the same
+// temporary penalties, so only the printed number itself can differ.
+function printedSaveOf(entity, ab) {
+  const printed = monsterSaveBonus(entity, ab);
+  const now = savingThrowMod(entity, ab);
+  const workedOut = savingThrowMod({
+    ...(entity || {}),
+    saveBonuses: {}
+  }, ab);
+  return {
+    printed,
+    now,
+    workedOut,
+    marked: printed != null && now !== workedOut
+  };
+}
+function printedSkillOf(entity, skill) {
+  const printed = monsterSkillBonus(entity, skill);
+  const now = skillCheckMod(entity, skill);
+  const workedOut = skillCheckMod({
+    ...(entity || {}),
+    skillBonuses: {}
+  }, skill);
+  return {
+    printed,
+    now,
+    workedOut,
+    marked: printed != null && now !== workedOut
+  };
 }
 // --- Death saves ------------------------------------------------------------------
 // PCs and named NPCs roll them; ordinary monsters die at 0. `usesDeathSaves`
@@ -10847,7 +10912,8 @@ function manualCharacterProblems(p) {
 // for both, so the two cannot drift. Pure; the caller dispatches.
 function newCharacterEntityFrom(p = {}, grant = {}, {
   manual = false,
-  playerName = ''
+  playerName = '',
+  tableId = null
 } = {}) {
   const ABIL = ABILITY_KEYS;
   const name = String(p.name || '').trim().slice(0, 60) || 'New Hero';
@@ -10903,7 +10969,7 @@ function newCharacterEntityFrom(p = {}, grant = {}, {
     hpMax = Math.min(Math.max(hpMax, Math.max(1, hpFloor)), Math.max(hpCeil, die + conMod));
     hpMax = Math.max(1, hpMax);
   }
-  const raceData = DND_RACES.find(r => r.name === race);
+  const raceData = speciesNamed(race, tableId); // v26.130 (11nv)
   // v7.8: accept a custom speed from the builder (homebrew races); clamp
   // to a sane band, else fall back to the known race's speed or 30.
   const reqSpeed = Math.round(Number(p.speed));
@@ -10927,7 +10993,7 @@ function newCharacterEntityFrom(p = {}, grant = {}, {
   if (meta.length) raceLines.push(meta.join(' · '));
   if (desc.traits) raceLines.push(String(desc.traits).trim());
   const clip = (v, n) => String(v || '').slice(0, n);
-  return makeEntity({
+  const built = makeEntity({
     type: 'PC',
     name,
     class: cls,
@@ -10955,6 +11021,24 @@ function newCharacterEntityFrom(p = {}, grant = {}, {
       handEntered: true
     } : {})
   });
+  // v26.130: the species' size, senses, languages, skills, resistances and
+  // type, and the class's saves and weapon and armour training, from the one
+  // helper the sheet also uses. Hit points and hit dice stay the builder's
+  // (rolled or typed above). A homebrew speed the player typed is kept.
+  // Before this an Elf arrived with darkvision 0 and no languages, and a
+  // Druid with no saving throws. (CONTRACT 11nv)
+  const rows = characterDefaultsFor({
+    ...built,
+    race: '',
+    class: ''
+  }, {
+    race,
+    cls
+  }, tableId).filter(r => r.id !== 'hpMax' && r.id !== 'hitDice' && !(r.id === 'speed' && !raceData));
+  return {
+    ...built,
+    ...patchFromDefaultRows(rows)
+  };
 }
 // The live review this player has waiting, if any.
 function liveCharacterReview(state, peerId) {
@@ -10989,7 +11073,8 @@ function manualCharacterSubmission(state, peerId, payload = {}, {
   };
   const draft = newCharacterEntityFrom(payload, grant, {
     manual: true,
-    playerName: playerName || grant.playerName || ''
+    playerName: playerName || grant.playerName || '',
+    tableId: rulesetIdOfState(state)
   });
   return {
     request: {
@@ -12461,7 +12546,9 @@ function validateLiveAction(entity, op, payload = {}) {
         const sides = Number(payload.sides);
         const pool = (entity.hitDicePools || []).find(p => Number(p.sides) === sides);
         if (!pool) return no(`you have no d${sides} Hit Dice`);
-        if ((Number(pool.used) || 0) >= (Number(pool.max) || 0)) return no(`no d${sides} Hit Dice left`);
+        // v26.123: a pool counts `spent` (spendHitDie, migrateHitDice); this
+        // read `used`, which no pool has, so an empty pool passed here (11no)
+        if ((Number(pool.spent ?? pool.used) || 0) >= (Number(pool.max) || 0)) return no(`no d${sides} Hit Dice left`);
         return {
           ok: true,
           reason: null
@@ -27365,6 +27452,11 @@ function rosterTypeLabel(state, e) {
   if (!e) return '';
   if (e.type === 'PC') return `L${e.level} ${e.class || ''}`;
   if (e.type === 'Monster') return e.cr != null && e.cr !== '' ? `CR ${e.cr}` : 'Monster';
+  // v26.126: an iron chest is an Object, not an NPC; a label is a label; a
+  // neutral beast is a beast (REMAINING-ISSUES 6a, CONTRACT 11nr)
+  if (e.type === 'Object') return 'Object';
+  if (e.type === 'Label') return 'Label';
+  if (e.type === 'Neutral Beast') return e.cr != null && e.cr !== '' ? `Beast, CR ${e.cr}` : 'Beast';
   if (e.type === 'Familiar') {
     const owner = state?.entities?.[familiarOwnerPcId(state, e.id)];
     return owner ? `Familiar of ${owner.name}` : 'Familiar, unclaimed';
@@ -29054,7 +29146,7 @@ const makeDefaultState = () => {
     activeAttack: null
   };
 };
-const makeEntity = (overrides = {}) => ({
+const makeEntityRecord = (overrides = {}) => ({
   id: uid('ent_'),
   name: 'Unnamed',
   type: 'PC',
@@ -29200,6 +29292,13 @@ const makeEntity = (overrides = {}) => ({
   backstory: '',
   ...overrides
 });
+// v26.128: a character's passive Perception is worked out, so a new one has
+// no printed value (11nt)
+const makeEntity = (overrides = {}) => {
+  const e = makeEntityRecord(overrides);
+  if (e.type === 'PC' && !('passivePerception' in overrides)) delete e.passivePerception;
+  return e;
+};
 
 // v7.6: standard token images. Drop files in assets/tokens/ named after a
 // preset (e.g. goblin.png) and they become that preset's default token
@@ -29444,6 +29543,7 @@ function migrateStateCore(raw) {
     entities[id] = migrateArmouryWeapons(entities[id]);
     entities[id] = markLiveArmouryAttacks(entities[id]); // v26.48 (11kq)
     entities[id] = migrateInitiativeBonus(entities[id]); // v26.91 (11mi)
+    entities[id] = migrateDefaultPassive(entities[id]); // v26.128 (11nt)
     entities[id] = migrateSpellZones(entities[id]); // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]); // v26.95 (11mm)
     entities[id] = migrateSpellAreaOptions(entities[id]); // v26.110 (11nb)
@@ -38248,7 +38348,7 @@ const ICE_SERVERS = {
 };
 const RELAY_KEY = 'plagues-call.relay.v1';
 const RELAY_MODES = ['none', 'server', 'provider'];
-// v26.121: the default is no relay; the built-in public one is gone (11nm)
+// v26.131: the default is no relay; the built-in public one is gone (11nw)
 // (CONTRACT 11ne)
 const RELAY_DEFAULTS = {
   mode: 'none',
@@ -38266,7 +38366,7 @@ function normalizeRelaySettings(raw) {
   const str = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
   return {
     mode: RELAY_MODES.includes(r.mode) ? r.mode : 'none',
-    // v26.121: 'public' is gone (11nm)
+    // v26.131: 'public' is gone (11nw)
     urls: str(r.urls, 2000),
     username: str(r.username, 500),
     credential: str(r.credential, 500),
@@ -38335,11 +38435,11 @@ function iceServersFromProvider(json) {
 function hasRelayServer(iceServers) {
   return (iceServers || []).some(s => [].concat(s.urls || []).some(u => /^turns?:/i.test(u)));
 }
-// v26.121: the built-in public relay of v26.113 (Metered's shared-secret
+// v26.131: the built-in public relay of v26.113 (Metered's shared-secret
 // staticauth.openrelay.metered.ca) is gone: its host name no longer resolves
 // (Chrome: "TURN host lookup received error", 701), so it only added errors
 // and a misleading "even through your relay". A table on 'public' reads as
-// 'none'; a table's own relay is unchanged. (CONTRACT 11nm)
+// 'none'; a table's own relay is unchanged. (CONTRACT 11nw)
 // The RTCConfiguration for a set of servers. "Always use the relay" applies
 // only when there is a relay to use; with none it would block every link.
 function iceConfigFrom(extra, forceRelay) {
@@ -38528,8 +38628,8 @@ function linkDiagnosis({
   if (!t.has('srflx')) parts.push('It could not learn its public address (STUN), so a firewall may be blocking it.');
   if (relaySet && !t.has('relay')) parts.push(`The relay gave no address: ${relayFailureDetail(errors)}`);
   if (!relaySet) parts.push('No relay is set (Settings, Connection).');
-  // v26.121: on one computer or one Wi-Fi the direct route needs the other
-  // browser's local name (mDNS); Windows Firewall can block it (11nm)
+  // v26.131: on one computer or one Wi-Fi the direct route needs the other
+  // browser's local name (mDNS); Windows Firewall can block it (11nw)
   if (t.has('host')) parts.push('If you and the GM are on the same computer or Wi-Fi, Windows Firewall may be blocking Chrome\'s or Edge\'s "mDNS-In" rule; see the README.');
   return parts.join(' ');
 }
@@ -44572,17 +44672,18 @@ function EntitySidebar({
       className: "entity-meta"
     }, /*#__PURE__*/React.createElement("span", {
       className: "mono"
-    }, rosterTypeLabel(state, e)), /*#__PURE__*/React.createElement("span", {
+    }, rosterTypeLabel(state, e)), e.type !== 'Label' && /*#__PURE__*/React.createElement("span", {
       className: `entity-hp ${hpClass} mono`
     }, e.hp.current, "/", e.hp.max, e.tempHp > 0 && /*#__PURE__*/React.createElement("span", {
       className: "temp-hp-badge",
       title: "Temporary HP"
-    }, "+", e.tempHp)), /*#__PURE__*/React.createElement("span", {
+    }, "+", e.tempHp)), e.type !== 'Label' && /*#__PURE__*/React.createElement("span", {
       className: "mono",
       style: {
         color: 'var(--ink-mute)'
-      }
-    }, "AC ", e.ac))), onMap && /*#__PURE__*/React.createElement("button", {
+      },
+      "data-roster-ac": true
+    }, "AC ", sheetAcOf(e)))), onMap && /*#__PURE__*/React.createElement("button", {
       className: `eye-btn ${onMap.visible ? 'on' : 'off'}`,
       onClick: ev => {
         ev.stopPropagation();
@@ -45312,6 +45413,7 @@ function StatblockEditor({
     className: "sb-field"
   }, /*#__PURE__*/React.createElement("label", null, label), /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": label,
     placeholder: placeholder,
     disabled: !canEdit,
     value: typeof entity[key] === 'string' ? entity[key] : (entity[key] || []).join(', '),
@@ -45335,6 +45437,7 @@ function StatblockEditor({
     }, cols.map(([f, ph, w]) => /*#__PURE__*/React.createElement("input", {
       key: f,
       className: "sb-input",
+      "aria-label": `${key} ${i + 1}: ${f}`,
       style: {
         flex: w || 1
       },
@@ -45396,55 +45499,100 @@ function StatblockEditor({
   }, Object.keys(SIZE_INFO).map(s => /*#__PURE__*/React.createElement("option", {
     key: s,
     value: s
-  }, s))), /*#__PURE__*/React.createElement("span", {
-    className: "sb-lbl"
-  }, "Reach"), /*#__PURE__*/React.createElement(LiveNumberInput, {
-    className: "sb-input tiny",
-    "aria-label": "Reach in feet",
-    value: entity.reach ?? p.reachFt,
-    onCommit: v => set({
-      reach: v
-    }),
-    min: 0,
-    max: 60,
-    step: 5
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "sb-lbl"
-  }, "ft"))), !thing && /*#__PURE__*/React.createElement("div", {
+  }, s))), (() => {
+    const base = derivedReachFt(entity);
+    const marked = Number(entity.reach) > 0 && Number(entity.reach) !== base;
+    return /*#__PURE__*/React.createElement("span", {
+      className: `sb-reach derived-cell ${marked ? 'is-override' : ''}`,
+      "data-derived": "reach",
+      "data-overridden": marked ? 'true' : 'false'
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "sb-lbl"
+    }, "Reach"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+      className: "sb-input tiny",
+      "aria-label": `Reach in feet, ${base} ft from size`,
+      "data-field": "reach",
+      value: creatureReachFt(entity),
+      readOnly: !canEdit,
+      onCommit: v => set({
+        reach: Number(v) > 0 && Number(v) !== base ? Number(v) : null
+      }),
+      min: 0,
+      max: 60,
+      step: 5
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "sb-lbl"
+    }, "ft"), /*#__PURE__*/React.createElement("span", {
+      className: "derived-src"
+    }, marked ? `printed (size gives ${base})` : 'from size'), marked && canEdit && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn xs derived-clear",
+      onClick: () => set({
+        reach: null
+      }),
+      "aria-label": `Clear the printed reach and use ${base} ft from size`
+    }, "Use ", base));
+  })())), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
-  }, "Saving throws ", /*#__PURE__*/React.createElement("i", null, "a printed total replaces the derived one")), /*#__PURE__*/React.createElement("div", {
+  }, "Saving throws ", /*#__PURE__*/React.createElement("i", null, "blank uses the worked-out total; a printed total replaces it")), /*#__PURE__*/React.createElement("div", {
     className: "sb-grid"
-  }, ABILITIES.map(ab => /*#__PURE__*/React.createElement("div", {
-    key: ab,
-    className: "sb-cell"
-  }, /*#__PURE__*/React.createElement("span", null, ab.toUpperCase()), /*#__PURE__*/React.createElement("input", {
-    className: "sb-input tiny",
-    type: "number",
-    disabled: !canEdit,
-    value: entity.saveBonuses?.[ab] ?? '',
-    placeholder: "-",
-    onChange: e => setSave(ab, e.target.value)
-  }))))), !thing && /*#__PURE__*/React.createElement("div", {
+  }, ABILITIES.map(ab => {
+    const t = printedSaveOf(entity, ab);
+    return /*#__PURE__*/React.createElement("div", {
+      key: ab,
+      className: `sb-cell derived-cell ${t.marked ? 'is-override' : ''}`,
+      "data-derived": `save-${ab}`,
+      "data-overridden": t.marked ? 'true' : 'false'
+    }, /*#__PURE__*/React.createElement("span", null, ab.toUpperCase()), /*#__PURE__*/React.createElement("input", {
+      className: "sb-input tiny",
+      type: "number",
+      "aria-label": `${ab.toUpperCase()} saving throw total, worked out ${fmtMod(t.workedOut)}`,
+      disabled: !canEdit,
+      "data-field": "saveBonuses",
+      value: entity.saveBonuses?.[ab] ?? '',
+      placeholder: fmtMod(t.workedOut),
+      title: t.marked ? `Printed ${fmtMod(t.printed)}, worked out ${fmtMod(t.workedOut)}` : undefined,
+      onChange: e => setSave(ab, e.target.value)
+    }), t.marked && canEdit && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn xs derived-clear",
+      onClick: () => setSave(ab, ''),
+      "aria-label": `Clear the printed ${ab.toUpperCase()} saving throw and use the worked-out ${fmtMod(t.workedOut)}`
+    }, "Use ", fmtMod(t.workedOut)));
+  }))), !thing && /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
   }, "Skills"), /*#__PURE__*/React.createElement("div", {
     className: "sb-grid wide"
-  }, SKILL_NAMES.map(s => /*#__PURE__*/React.createElement("div", {
-    key: s,
-    className: "sb-cell"
-  }, /*#__PURE__*/React.createElement("span", {
-    title: s
-  }, s), /*#__PURE__*/React.createElement("input", {
-    className: "sb-input tiny",
-    type: "number",
-    disabled: !canEdit,
-    value: entity.skillBonuses?.[s] ?? '',
-    placeholder: "-",
-    onChange: e => setSkill(s, e.target.value)
-  }))))), /*#__PURE__*/React.createElement("div", {
+  }, SKILL_NAMES.map(s => {
+    const t = printedSkillOf(entity, s);
+    return /*#__PURE__*/React.createElement("div", {
+      key: s,
+      className: `sb-cell derived-cell ${t.marked ? 'is-override' : ''}`,
+      "data-derived": `skill-${s}`,
+      "data-overridden": t.marked ? 'true' : 'false'
+    }, /*#__PURE__*/React.createElement("span", {
+      title: s
+    }, s), /*#__PURE__*/React.createElement("input", {
+      className: "sb-input tiny",
+      type: "number",
+      "aria-label": `${s} total, worked out ${fmtMod(t.workedOut)}`,
+      disabled: !canEdit,
+      "data-field": "skillBonuses",
+      value: entity.skillBonuses?.[s] ?? '',
+      placeholder: fmtMod(t.workedOut),
+      title: t.marked ? `Printed ${fmtMod(t.printed)}, worked out ${fmtMod(t.workedOut)}` : undefined,
+      onChange: e => setSkill(s, e.target.value)
+    }), t.marked && canEdit && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn xs derived-clear",
+      onClick: () => setSkill(s, ''),
+      "aria-label": `Clear the printed ${s} total and use the worked-out ${fmtMod(t.workedOut)}`
+    }, "Use ", fmtMod(t.workedOut)));
+  }))), /*#__PURE__*/React.createElement("div", {
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
@@ -45472,6 +45620,7 @@ function StatblockEditor({
     className: "sb-cap"
   }, "Multiattack"), /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": "Multiattack description",
     placeholder: "One bite and two claws.",
     disabled: !canEdit,
     value: entity.multiattack?.desc || '',
@@ -45490,6 +45639,7 @@ function StatblockEditor({
     className: "sb-row"
   }, /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": `Multiattack attack ${i + 1}`,
     placeholder: "Bite",
     disabled: !canEdit,
     value: r.name || '',
@@ -45505,6 +45655,7 @@ function StatblockEditor({
   }), /*#__PURE__*/React.createElement("input", {
     className: "sb-input tiny",
     type: "number",
+    "aria-label": `Multiattack attack ${i + 1} count`,
     min: "1",
     disabled: !canEdit,
     value: r.count ?? 1,
@@ -45569,6 +45720,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Actions per round"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Legendary actions per round",
     value: entity.legendaryActions?.max ?? 0,
     min: 0,
     max: 5,
@@ -45589,6 +45741,7 @@ function StatblockEditor({
     className: "sb-row"
   }, /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": `Legendary action ${i + 1}`,
     placeholder: "Wing Attack",
     disabled: !canEdit,
     value: o.name || '',
@@ -45604,6 +45757,7 @@ function StatblockEditor({
   }), /*#__PURE__*/React.createElement("input", {
     className: "sb-input tiny",
     type: "number",
+    "aria-label": `Legendary action ${i + 1} cost`,
     min: "1",
     max: "3",
     disabled: !canEdit,
@@ -45643,6 +45797,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Legendary Resistances / day"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Legendary resistances per day",
     value: entity.legendaryResistances?.max ?? 0,
     min: 0,
     max: 5,
@@ -45664,6 +45819,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Lair action initiative"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Lair action initiative",
     value: entity.lairActions?.initiative ?? LAIR_ACTION_INITIATIVE,
     min: 0,
     max: 30,
@@ -45683,6 +45839,7 @@ function StatblockEditor({
     className: "sb-row"
   }, /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": `Lair action ${i + 1}`,
     placeholder: "Magma erupts",
     disabled: !canEdit,
     value: o.name || '',
@@ -45733,6 +45890,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Save DC"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Spell save DC",
     value: entity.spellcasting?.saveDc ?? 0,
     min: 0,
     max: 30,
@@ -45746,6 +45904,7 @@ function StatblockEditor({
   }), /*#__PURE__*/React.createElement("span", {
     className: "sb-lbl"
   }, "Attack"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    "aria-label": "Spell attack bonus",
     value: entity.spellcasting?.attackBonus ?? 0,
     min: -5,
     max: 20,
@@ -45762,6 +45921,7 @@ function StatblockEditor({
     className: "sb-lbl"
   }, "Ability"), /*#__PURE__*/React.createElement("select", {
     className: "sb-input",
+    "aria-label": "Spellcasting ability",
     disabled: !canEdit,
     value: entity.innateSpellcasting?.ability || entity.spellcasting?.ability || '',
     onChange: e => set({
@@ -45782,6 +45942,7 @@ function StatblockEditor({
     className: "sb-field"
   }, /*#__PURE__*/React.createElement("label", null, "Innate at will"), /*#__PURE__*/React.createElement("input", {
     className: "sb-input",
+    "aria-label": "Innate spells at will",
     placeholder: "Minor Illusion, Dancing Lights",
     disabled: !canEdit,
     value: (entity.innateSpellcasting?.atWill || []).join(', '),
@@ -45807,6 +45968,7 @@ function StatblockEditor({
   }, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("input", {
     className: "sb-input tiny",
     type: "number",
+    "aria-label": `${label} in feet`,
     min: "0",
     step: "5",
     disabled: !canEdit,
@@ -55710,62 +55872,499 @@ function migrateHitDice(entity) {
 }
 // v7.8: standard 5e races. speed (ft), size, a suggested height, and a short
 // note of the race's signature bonuses (informational on the sheet).
+// v26.130: each record also carries the facts the rules read, as data: the
+// creature type, darkvision, languages (and how many more to choose), skill
+// and damage-resistance grants, and its traits as `{ id, name, desc }` with
+// a stable id an engine can key on. SRD 5.1 gives one subrace each (hill
+// dwarf, high elf, rock gnome, lightfoot halfling); their traits are here.
+// Ability score increases are listed for the builder and never applied to a
+// sheet. Read through `speciesNamed`, so a 2024 record of the same name sits
+// beside these and a table reads its own edition. (CONTRACT 11nv)
 const DND_RACES = [{
   name: 'Dragonborn',
   speed: 30,
   size: 'Medium',
   height: "5'10\"-6'8\"",
-  bonus: 'Breath weapon, damage resistance by ancestry'
+  bonus: 'Breath weapon, damage resistance by ancestry',
+  creatureType: 'humanoid',
+  darkvision: 0,
+  languages: ['Common', 'Draconic'],
+  languageChoices: 0,
+  skills: [],
+  resist: [],
+  asi: {
+    str: 2,
+    cha: 1
+  },
+  traits: [{
+    id: 'draconic-ancestry',
+    name: 'Draconic Ancestry',
+    desc: 'Choose a type of dragon; it sets your breath weapon’s damage type and shape and your damage resistance.'
+  }, {
+    id: 'breath-weapon',
+    name: 'Breath Weapon',
+    desc: 'An action: 2d6 damage of your ancestry’s type, DC 8 + CON modifier + proficiency bonus, half on a success. Once per short or long rest. 3d6 at 6th level, 4d6 at 11th, 5d6 at 16th.'
+  }, {
+    id: 'damage-resistance-ancestry',
+    name: 'Damage Resistance',
+    desc: 'Resistance to the damage type of your draconic ancestry.'
+  }]
 }, {
   name: 'Dwarf',
   speed: 25,
   size: 'Medium',
   height: "4'0\"-5'0\"",
-  bonus: 'Darkvision, poison resilience, stonecunning'
+  bonus: 'Darkvision, poison resilience, stonecunning',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Dwarvish'],
+  languageChoices: 0,
+  skills: [],
+  resist: ['poison'],
+  asi: {
+    con: 2,
+    wis: 1
+  },
+  traits: [{
+    id: 'heavy-armor-speed',
+    name: 'Speed',
+    desc: 'Your speed is not reduced by wearing heavy armour.'
+  }, {
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'dwarven-resilience',
+    name: 'Dwarven Resilience',
+    desc: 'Advantage on saving throws against poison, and resistance to poison damage.'
+  }, {
+    id: 'dwarven-combat-training',
+    name: 'Dwarven Combat Training',
+    desc: 'Proficiency with the battleaxe, handaxe, light hammer and warhammer.'
+  }, {
+    id: 'tool-proficiency',
+    name: 'Tool Proficiency',
+    desc: 'Proficiency with smith’s tools, brewer’s supplies or mason’s tools, your choice.'
+  }, {
+    id: 'stonecunning',
+    name: 'Stonecunning',
+    desc: 'On a History check about the origin of stonework, you count as proficient and add double your proficiency bonus.'
+  }, {
+    id: 'dwarven-toughness',
+    name: 'Dwarven Toughness',
+    desc: 'Hill dwarf: your hit point maximum increases by 1, and by 1 again each time you gain a level.'
+  }]
 }, {
   name: 'Elf',
   speed: 30,
   size: 'Medium',
   height: "5'0\"-6'6\"",
-  bonus: 'Darkvision, Fey Ancestry, Trance, keen senses'
+  bonus: 'Darkvision, Fey Ancestry, Trance, keen senses',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Elvish'],
+  languageChoices: 1,
+  skills: ['Perception'],
+  resist: [],
+  asi: {
+    dex: 2,
+    int: 1
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'keen-senses',
+    name: 'Keen Senses',
+    desc: 'Proficiency in the Perception skill.'
+  }, {
+    id: 'fey-ancestry',
+    name: 'Fey Ancestry',
+    desc: 'Advantage on saving throws against being charmed, and magic can’t put you to sleep.'
+  }, {
+    id: 'trance',
+    name: 'Trance',
+    desc: 'You meditate for 4 hours instead of sleeping 8.'
+  }, {
+    id: 'elf-weapon-training',
+    name: 'Elf Weapon Training',
+    desc: 'High elf: proficiency with the longsword, shortsword, shortbow and longbow.'
+  }, {
+    id: 'cantrip',
+    name: 'Cantrip',
+    desc: 'High elf: one wizard cantrip of your choice; Intelligence is your spellcasting ability for it.'
+  }, {
+    id: 'extra-language',
+    name: 'Extra Language',
+    desc: 'High elf: one extra language of your choice.'
+  }]
 }, {
   name: 'Gnome',
   speed: 25,
   size: 'Small',
   height: "3'0\"-4'0\"",
-  bonus: 'Darkvision, Gnome Cunning (INT/WIS/CHA saves vs magic)'
+  bonus: 'Darkvision, Gnome Cunning (INT/WIS/CHA saves vs magic)',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Gnomish'],
+  languageChoices: 0,
+  skills: [],
+  resist: [],
+  asi: {
+    int: 2,
+    con: 1
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'gnome-cunning',
+    name: 'Gnome Cunning',
+    desc: 'Advantage on Intelligence, Wisdom and Charisma saving throws against magic.'
+  }, {
+    id: 'artificers-lore',
+    name: 'Artificer’s Lore',
+    desc: 'Rock gnome: on a History check about magic items, alchemical objects or technological devices, add twice your proficiency bonus.'
+  }, {
+    id: 'tinker',
+    name: 'Tinker',
+    desc: 'Rock gnome: proficiency with tinker’s tools, and you can build tiny clockwork devices.'
+  }]
 }, {
   name: 'Half-Elf',
   speed: 30,
   size: 'Medium',
   height: "5'0\"-6'2\"",
-  bonus: 'Darkvision, Fey Ancestry, two extra skills'
+  bonus: 'Darkvision, Fey Ancestry, two extra skills',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Elvish'],
+  languageChoices: 1,
+  skills: [],
+  skillChoices: 2,
+  resist: [],
+  asi: {
+    cha: 2,
+    choose: 2
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'fey-ancestry',
+    name: 'Fey Ancestry',
+    desc: 'Advantage on saving throws against being charmed, and magic can’t put you to sleep.'
+  }, {
+    id: 'skill-versatility',
+    name: 'Skill Versatility',
+    desc: 'Proficiency in two skills of your choice.'
+  }]
 }, {
   name: 'Half-Orc',
   speed: 30,
   size: 'Medium',
   height: "5'4\"-6'10\"",
-  bonus: 'Darkvision, Relentless Endurance, Savage Attacks'
+  bonus: 'Darkvision, Relentless Endurance, Savage Attacks',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Orc'],
+  languageChoices: 0,
+  skills: ['Intimidation'],
+  resist: [],
+  asi: {
+    str: 2,
+    con: 1
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'menacing',
+    name: 'Menacing',
+    desc: 'Proficiency in the Intimidation skill.'
+  }, {
+    id: 'relentless-endurance',
+    name: 'Relentless Endurance',
+    desc: 'When you drop to 0 hit points but are not killed outright, you drop to 1 instead. Once per long rest.'
+  }, {
+    id: 'savage-attacks',
+    name: 'Savage Attacks',
+    desc: 'On a melee weapon critical hit, roll one of the weapon’s damage dice once more and add it.'
+  }]
 }, {
   name: 'Halfling',
   speed: 25,
   size: 'Small',
   height: "2'7\"-3'5\"",
-  bonus: 'Lucky, Brave, Halfling Nimbleness'
+  bonus: 'Lucky, Brave, Halfling Nimbleness',
+  creatureType: 'humanoid',
+  darkvision: 0,
+  languages: ['Common', 'Halfling'],
+  languageChoices: 0,
+  skills: [],
+  resist: [],
+  asi: {
+    dex: 2,
+    cha: 1
+  },
+  traits: [{
+    id: 'lucky',
+    name: 'Lucky',
+    desc: 'When you roll a 1 on the d20 for an attack roll, ability check or saving throw, you can reroll it and must use the new roll.'
+  }, {
+    id: 'brave',
+    name: 'Brave',
+    desc: 'Advantage on saving throws against being frightened.'
+  }, {
+    id: 'halfling-nimbleness',
+    name: 'Halfling Nimbleness',
+    desc: 'You can move through the space of any creature larger than you.'
+  }, {
+    id: 'naturally-stealthy',
+    name: 'Naturally Stealthy',
+    desc: 'Lightfoot: you can try to hide when obscured only by a creature at least one size larger than you.'
+  }]
 }, {
   name: 'Human',
   speed: 30,
   size: 'Medium',
   height: "4'8\"-6'2\"",
-  bonus: 'Versatile - +1 to all scores (or a feat, variant)'
+  bonus: 'Versatile - +1 to all scores (or a feat, variant)',
+  creatureType: 'humanoid',
+  darkvision: 0,
+  languages: ['Common'],
+  languageChoices: 1,
+  skills: [],
+  resist: [],
+  asi: {
+    str: 1,
+    dex: 1,
+    con: 1,
+    int: 1,
+    wis: 1,
+    cha: 1
+  },
+  traits: [{
+    id: 'ability-score-increase',
+    name: 'Ability Score Increase',
+    desc: 'Each of your ability scores increases by 1.'
+  }, {
+    id: 'extra-language',
+    name: 'Languages',
+    desc: 'Common and one extra language of your choice.'
+  }]
 }, {
   name: 'Tiefling',
   speed: 30,
   size: 'Medium',
   height: "5'0\"-6'2\"",
-  bonus: 'Darkvision, Hellish Resistance (fire), innate magic'
+  bonus: 'Darkvision, Hellish Resistance (fire), innate magic',
+  creatureType: 'humanoid',
+  darkvision: 60,
+  languages: ['Common', 'Infernal'],
+  languageChoices: 0,
+  skills: [],
+  resist: ['fire'],
+  asi: {
+    cha: 2,
+    int: 1
+  },
+  traits: [{
+    id: 'darkvision',
+    name: 'Darkvision',
+    desc: '60 ft.'
+  }, {
+    id: 'hellish-resistance',
+    name: 'Hellish Resistance',
+    desc: 'Resistance to fire damage.'
+  }, {
+    id: 'infernal-legacy',
+    name: 'Infernal Legacy',
+    desc: 'You know thaumaturgy; at 3rd level hellish rebuke once per long rest (as a 2nd-level spell), at 5th darkness once per long rest. Charisma is your spellcasting ability for them.'
+  }]
 }];
 stampBuiltinContent('species', DND_RACES); // v26.109: edition and source (11na)
+// v26.130: the species record a table reads for `name`: its own edition,
+// then one for both, then the other (R8 adds the 2024 records beside these).
+// Homebrew species are not in this list and return null. (CONTRACT 11nv)
+function speciesNamed(name, tableId) {
+  const key = String(name || '').trim().toLowerCase();
+  if (!key) return null;
+  return pickByEdition(DND_RACES.filter(r => String(r.name).toLowerCase() === key), tableId);
+}
+// ---- Defaults from a species or a class (v26.130, CONTRACT 11nv) ------------
+// One helper for every route that picks a species or a class: the player's
+// builder applies every row; the sheet lists them and lets the GM untick
+// any. A row is { id, label, from, to, patch, typed }. `typed` means the
+// current value was set by hand (it is neither blank nor what the old
+// species or class gave), so the sheet leaves it unticked and says so.
+// Rows that would change nothing are left out. Merged lists (languages,
+// resistances) only ever add.
+const DEFAULT_ROW_LABEL = {
+  size: 'Size',
+  speed: 'Walking speed',
+  darkvision: 'Darkvision',
+  creatureType: 'Creature type',
+  languages: 'Languages',
+  raceSkills: 'Species skills',
+  resist: 'Damage resistances',
+  hitDice: 'Hit dice',
+  hpMax: 'Hit point maximum',
+  saveProfs: 'Saving throws'
+};
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const splitList = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
+function speciesDefaultValues(rec) {
+  if (!rec) return null;
+  return {
+    size: rec.size || 'Medium',
+    speed: Number(rec.speed) || 30,
+    darkvision: Number(rec.darkvision) || 0,
+    creatureType: rec.creatureType || '',
+    languages: [...(rec.languages || [])],
+    raceSkills: [...(rec.skills || [])],
+    resist: [...(rec.resist || [])]
+  };
+}
+function classDefaultValues(cls, entity) {
+  if (!cls || !CLASS_INFO[cls]) return null;
+  const level = Math.max(1, Number(entity?.level) || 1);
+  const die = hitDieForClass(cls);
+  return {
+    hitDice: [{
+      sides: die,
+      max: level,
+      spent: 0
+    }],
+    hpMax: level === 1 ? Math.max(1, die + abilityMod(Number(entity?.stats?.con) || 10)) : null,
+    saveProfs: inferSaveProfsFromClass(cls)
+  };
+}
+function characterDefaultsFor(entity, {
+  race,
+  cls
+} = {}, tableId) {
+  const e = entity || {};
+  const rows = [];
+  const push = (id, from, to, patch, typed) => {
+    if (sameValue(from, to)) return;
+    rows.push({
+      id,
+      label: DEFAULT_ROW_LABEL[id] || id,
+      from,
+      to,
+      patch,
+      typed: !!typed
+    });
+  };
+  if (race !== undefined) {
+    const rec = speciesNamed(race, tableId);
+    const next = speciesDefaultValues(rec);
+    const prev = speciesDefaultValues(speciesNamed(e.race, tableId));
+    if (next) {
+      const fromRec = {
+        speciesEdition: contentEditionOf(rec)
+      };
+      const size = sizeCategoryOf(e);
+      push('size', size, next.size, {
+        size: next.size,
+        sizeCategory: next.size,
+        ...fromRec
+      }, size !== 'Medium' && size !== prev?.size);
+      const walk = walkSpeedOf(e);
+      push('speed', walk, next.speed, {
+        speed: next.speed,
+        speeds: {
+          ...(e.speeds || {}),
+          walk: next.speed
+        },
+        ...fromRec
+      }, walk !== 30 && walk !== prev?.speed);
+      const dv = Math.max(0, Number(e.darkvision) || 0);
+      push('darkvision', dv, next.darkvision, {
+        darkvision: next.darkvision,
+        ...fromRec
+      }, dv !== 0 && dv !== prev?.darkvision);
+      const ct = String(e.creatureType || '').trim();
+      if (next.creatureType) push('creatureType', ct, next.creatureType, {
+        creatureType: next.creatureType,
+        ...fromRec
+      }, ct !== '' && ct !== prev?.creatureType);
+      const have = splitList(e.languages);
+      const addLang = next.languages.filter(l => !have.some(h => h.toLowerCase() === l.toLowerCase()));
+      if (addLang.length) push('languages', have.join(', '), [...have, ...addLang].join(', '), {
+        languages: [...have, ...addLang].join(', '),
+        ...fromRec
+      }, false);
+      const rp = e.raceProfs || {};
+      const skillsNow = [...(rp.skills || [])];
+      push('raceSkills', skillsNow, next.raceSkills, {
+        raceProfs: {
+          ...rp,
+          skills: next.raceSkills
+        },
+        ...fromRec
+      }, skillsNow.length > 0 && !sameValue(skillsNow, prev?.raceSkills || []));
+      const res = normalizeTypeList(e.resist);
+      const addRes = next.resist.filter(t => !res.includes(t));
+      if (addRes.length) push('resist', res, [...res, ...addRes], {
+        resist: [...res, ...addRes],
+        ...fromRec
+      }, false);
+    }
+  }
+  if (cls !== undefined) {
+    const next = classDefaultValues(cls, e);
+    const prev = classDefaultValues(e.class, e);
+    if (next) {
+      const multi = classEntriesOf(e).length > 1;
+      const pools = Array.isArray(e.hitDicePools) ? e.hitDicePools.map(p => ({
+        sides: p.sides,
+        max: p.max,
+        spent: p.spent || 0
+      })) : [];
+      if (!multi) push('hitDice', pools, next.hitDice, {
+        hitDicePools: next.hitDice,
+        hitDice: `${next.hitDice[0].max}d${next.hitDice[0].sides}`
+      }, pools.length > 0 && !sameValue(pools, prev?.hitDice));
+      const hpMax = Number(e.hp?.max) || 0;
+      if (next.hpMax != null) push('hpMax', hpMax, next.hpMax, {
+        hp: {
+          ...(e.hp || {}),
+          max: next.hpMax,
+          current: Math.min(Number(e.hp?.current ?? next.hpMax), next.hpMax) || next.hpMax
+        }
+      }, hpMax !== 10 && hpMax > 0 && hpMax !== prev?.hpMax);
+      const sp = e.saveProfs || {};
+      push('saveProfs', sp, next.saveProfs, {
+        saveProfs: next.saveProfs
+      }, Object.keys(sp).length > 0 && !sameValue(sp, prev?.saveProfs));
+      // Weapon and armour training are not offered: CLASS_INFO describes the
+      // 2024 classes in prose (a Rogue's "Martial weapons with Finesse or
+      // Light", a Druid without medium armour), and reading it would grant a
+      // 2014 character the wrong training. REMAINING-ISSUES 6e.
+    }
+  }
+  return rows;
+}
+// One patch from the rows the user kept (all of them by default).
+function patchFromDefaultRows(rows, keep = null) {
+  const out = {};
+  for (const r of rows || []) {
+    if (keep && !keep.has(r.id)) continue;
+    for (const [k, v] of Object.entries(r.patch || {})) {
+      out[k] = v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]) ? {
+        ...out[k],
+        ...v
+      } : v;
+    }
+  }
+  return out;
+}
 // v7.8: per-class level-1 info, transcribed for the class-selection phase.
 const CLASS_INFO = {
   Barbarian: {
@@ -55884,7 +56483,42 @@ const CLASS_INFO = {
 // and reusable calculators. Monsters can carry flat save/skill bonuses that
 // override the calculated values (their stat block is authoritative).
 // ============================================================================
-const SKILL_NAMES = CHECK_SKILLS.filter(([k]) => !/^[A-Z]{3}$/.test(k)).map(([k]) => k);
+// v26.124: Thieves' Tools is a TOOL. It stays in CHECK_SKILLS, the checks a
+// lock or the GM can ask for, but it is not a skill: it was listed (and
+// trainable) in every skills list, monsters' included (11np). Its check is
+// `toolCheckMod`, which counts tool proficiency.
+const TOOL_CHECK_NAMES = new Set(["Thieves' Tools"]);
+const SKILL_NAMES = CHECK_SKILLS.filter(([k]) => !/^[A-Z]{3}$/.test(k) && !TOOL_CHECK_NAMES.has(k)).map(([k]) => k);
+// The proficiency resolver names tools as written in the books ("Thieves’
+// tools"); a check names them as CHECK_SKILLS does. Compare without case or
+// apostrophe style.
+const toolKey = n => String(n || '').toLowerCase().replace(/[‘’`]/g, "'").trim();
+function toolProficiencyOf(entity, tool) {
+  const want = toolKey(tool);
+  let tools = {};
+  try {
+    tools = resolveProficiencies(entity).tools || {};
+  } catch {
+    tools = {};
+  }
+  for (const [name, rec] of Object.entries(tools)) {
+    if (toolKey(name) === want) return rec?.expertise ? 'expertise' : 'proficient';
+  }
+  return 'none';
+}
+// A tool check: the ability, the proficiency bonus when proficient with the
+// tool (twice with expertise), an item's bonus, and a printed total if the
+// stat block has one.
+function toolCheckMod(entity, tool) {
+  const ability = CHECK_ABILITY_OF[tool] || 'dex';
+  const item = itemSkillBonus(entity, tool);
+  const exh = d20TestPenalty(entity);
+  const override = entity?.skillBonuses;
+  if (override && tool in override && Number.isFinite(Number(override[tool]))) return Number(override[tool]) + item - exh;
+  const lvl = toolProficiencyOf(entity, tool);
+  const prof = proficiencyBonusOf(entity);
+  return abilityMod(effectiveStat(entity, ability)) + (lvl === 'expertise' ? prof * 2 : lvl === 'proficient' ? prof : 0) + item - exh;
+}
 const WEAPON_CATEGORIES = ['simple', 'martial'];
 const ARMOR_CATEGORIES = ['light', 'medium', 'heavy'];
 const STANDARD_TOOLS = ["Thieves' Tools", "Herbalism Kit", "Disguise Kit", "Poisoner's Kit", "Navigator's Tools", "Cartographer's Tools", "Smith's Tools", "Alchemist's Supplies", "Musical Instrument", "Gaming Set"];
@@ -55953,7 +56587,8 @@ function rollBreakdownFor(entity, kind, key) {
   });
   const prof = proficiencyBonusOf(entity);
   if (kind === 'skill') {
-    const level = skillProfLevel(entity, key);
+    // v26.124: a tool's proficiency comes from the tool list (11np)
+    const level = TOOL_CHECK_NAMES.has(key) ? toolProficiencyOf(entity, key) : skillProfLevel(entity, key);
     if (level === 'expertise') parts.push({
       source: 'expertise',
       label: 'Expertise',
@@ -56090,6 +56725,16 @@ function rollOptionsFor(state, entityId, {
   if (kinds.includes('skill')) {
     for (const sk of SKILL_NAMES || []) add('skill', sk, sk, skillCheckMod(e, sk));
   }
+  // v26.124: a tool check, offered to whoever is proficient with the tool.
+  // It rolls as the 'skill' it always was (the host's path is unchanged) and
+  // is listed under its own heading (11np).
+  if (kinds.includes('skill')) {
+    for (const t of TOOL_CHECK_NAMES) {
+      if (toolProficiencyOf(e, t) === 'none') continue;
+      add('skill', t, t, toolCheckMod(e, t));
+      out[out.length - 1].group = 'tool';
+    }
+  }
   if (kinds.includes('initiative')) {
     add('initiative', 'initiative', 'Initiative', initiativeModifierOf(e));
   }
@@ -56177,6 +56822,7 @@ function abilityCheckMod(entity, ability) {
 // ability+training calculation (its stat block is authoritative); item bonuses
 // still stack on top.
 function skillCheckMod(entity, skill) {
+  if (TOOL_CHECK_NAMES.has(skill)) return toolCheckMod(entity, skill); // v26.124 (11np)
   const ability = CHECK_ABILITY_OF[skill] || 'dex';
   const item = itemSkillBonus(entity, skill);
   const override = entity?.skillBonuses;
@@ -56909,7 +57555,8 @@ function ClassSelect({
   onCommit,
   className,
   disabled = false,
-  'data-field': dataField
+  'data-field': dataField,
+  'aria-label': ariaLabel
 }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'class'); // v26.109 (11na)
@@ -56918,6 +57565,7 @@ function ClassSelect({
     return /*#__PURE__*/React.createElement("div", {
       className: "class-select-wrap"
     }, /*#__PURE__*/React.createElement(LiveInput, {
+      "aria-label": ariaLabel,
       value: v,
       onCommit: onCommit,
       placeholder: "Type a class…"
@@ -56934,6 +57582,7 @@ function ClassSelect({
     value: v,
     disabled: disabled || undefined,
     "data-field": dataField,
+    "aria-label": ariaLabel,
     onChange: e => {
       const nv = e.target.value;
       if (nv === '__other') setEditing(true);else onCommit(nv);
@@ -56957,7 +57606,8 @@ function RaceSelect({
   onCommit,
   className,
   disabled = false,
-  'data-field': dataField
+  'data-field': dataField,
+  'aria-label': ariaLabel
 }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'species'); // v26.109 (11na)
@@ -56966,6 +57616,7 @@ function RaceSelect({
     return /*#__PURE__*/React.createElement("div", {
       className: "class-select-wrap"
     }, /*#__PURE__*/React.createElement(LiveInput, {
+      "aria-label": ariaLabel,
       value: v,
       onCommit: onCommit,
       placeholder: "Type a race…"
@@ -56983,6 +57634,7 @@ function RaceSelect({
     value: v,
     disabled: disabled || undefined,
     "data-field": dataField,
+    "aria-label": ariaLabel,
     onChange: e => {
       const nv = e.target.value;
       if (nv === '__other') setEditing(true);else onCommit(nv);
@@ -61755,6 +62407,7 @@ function LevelUpPanel({
     className: "bg-cap"
   }, "Add a class"), /*#__PURE__*/React.createElement("select", {
     className: "bg-select sm",
+    "aria-label": "Add a class",
     value: "",
     onChange: e => e.target.value && levelClass(e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
@@ -61794,6 +62447,7 @@ function LevelUpPanel({
       className: "lvl-at"
     }, p.class, " ", p.level)), /*#__PURE__*/React.createElement("select", {
       className: "bg-select sm",
+      "aria-label": `${p.label}, ${p.class} ${p.level}`,
       disabled: !canEdit,
       value: entries.find(c => c.class === p.class)?.subclass || '',
       onChange: e => setM({
@@ -61840,6 +62494,7 @@ function LevelUpPanel({
       className: "lvl-sub"
     }, "or take a feat:"), /*#__PURE__*/React.createElement("select", {
       className: "bg-select sm",
+      "aria-label": "Take a feat instead",
       disabled: !canEdit,
       value: "",
       onChange: e => e.target.value && takeAsi(p.level, {
@@ -61982,6 +62637,7 @@ function BackgroundSelector({
     className: "bg-row"
   }, /*#__PURE__*/React.createElement("select", {
     className: "bg-select",
+    "aria-label": "Background",
     value: entity.background || '',
     disabled: !canEdit,
     onChange: e => set({
@@ -62027,6 +62683,7 @@ function BackgroundSelector({
   }, "Skills (choose 2)"), [0, 1].map(i => /*#__PURE__*/React.createElement("select", {
     key: i,
     className: "bg-select sm",
+    "aria-label": `Background skill ${i + 1}`,
     disabled: !canEdit,
     value: entity.customBackground?.skills?.[i] || '',
     onChange: e => {
@@ -62069,6 +62726,7 @@ function BackgroundSelector({
     className: "bg-cap"
   }, "Choose tool"), /*#__PURE__*/React.createElement("select", {
     className: "bg-select sm",
+    "aria-label": `Background tool ${i + 1}`,
     disabled: !canEdit,
     value: chosenTools[i] || '',
     onChange: e => setToolChoice(i, e.target.value)
@@ -62103,6 +62761,7 @@ function BackgroundSelector({
     className: "bg-conflict"
   }, /*#__PURE__*/React.createElement("b", null, c.name), " is granted twice (", c.existing.name, " and ", c.duplicate.name, "). The duplicate does not stack - choose a different skill instead:", /*#__PURE__*/React.createElement("select", {
     className: "bg-select sm",
+    "aria-label": "Replacement skill",
     disabled: !canEdit,
     value: (entity.proficiencyReplacements || {})[c.name] || '',
     onChange: e => replaceSkill(c.name, e.target.value)
@@ -62226,8 +62885,12 @@ function ProficiencyManager({
     disabled: !canEdit,
     className: `prof-chip ${entity.saveProfs?.[ab] ? 'on' : ''} ${entity.saveBonuses && ab in entity.saveBonuses ? 'override' : ''}`,
     onClick: () => toggleSave(ab),
-    title: entity.saveBonuses && ab in entity.saveBonuses ? 'stat-block override' : '',
-    "aria-label": entity.saveBonuses && ab in entity.saveBonuses ? 'stat-block override' : ''
+    title: entity.saveBonuses && ab in entity.saveBonuses ? 'stat-block override' : ''
+    // v26.124: an empty aria-label hid the chip's own text from a
+    // screen reader; it now says what the chip is (11np)
+    ,
+    "aria-pressed": !!entity.saveProfs?.[ab],
+    "aria-label": `${ab.toUpperCase()} saving throw ${fmt(savingThrowMod(entity, ab))}${entity.saveBonuses && ab in entity.saveBonuses ? ', stat-block override' : ''}`
   }, ab.toUpperCase(), " ", /*#__PURE__*/React.createElement("b", null, fmt(savingThrowMod(entity, ab)))))), /*#__PURE__*/React.createElement("div", {
     className: "prof-cap"
   }, "Skills ", /*#__PURE__*/React.createElement("span", {
@@ -62418,6 +63081,7 @@ function ArmorManager({
     className: "armor-lbl"
   }, "Body"), /*#__PURE__*/React.createElement("select", {
     className: "armor-select",
+    "aria-label": "Armour",
     value: armor?.name || '',
     onChange: e => {
       const p = ARMOR_PRESETS.find(x => x.name === e.target.value);
@@ -62438,6 +63102,7 @@ function ArmorManager({
     className: "armor-lbl"
   }, "Shield"), shield ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("select", {
     className: "armor-select",
+    "aria-label": "Shield",
     value: shield.name,
     onChange: e => setShieldPreset(e.target.value)
   }, SHIELD_PRESETS.map(s => /*#__PURE__*/React.createElement("option", {
@@ -62539,6 +63204,7 @@ function LanguagePicker({
     className: "lang-add"
   }, /*#__PURE__*/React.createElement("input", {
     className: "obj-input",
+    "aria-label": "Add a homebrew language",
     placeholder: "Add homebrew language…",
     value: custom,
     onChange: e => setCustom(e.target.value),
@@ -65612,6 +66278,61 @@ function attackDescription(w, a) {
 // `LiveNumberInput` for saves and skills - editable number fields for figures
 // the rules compute - so a player could type a save bonus that the next
 // recalculation would silently overwrite.
+// v26.128: a value the rules work out, with where it comes from and, for the
+// GM, an override that is visibly marked and can be cleared. The override is
+// its own field (`acOverride`, `initiativeOverride`, `proficiencyBonus`,
+// `passivePerception`); the worked-out value is never written. A player sees
+// the value, its sources and the mark, and cannot change it. (CONTRACT 11nt)
+function DerivedOverride({
+  label,
+  name = label,
+  field,
+  writes,
+  value,
+  derived,
+  overridden,
+  sources = '',
+  canOverride = false,
+  onSet = null,
+  onClear = null,
+  fmt = v => String(v),
+  min = -99,
+  max = 99
+}) {
+  const shown = fmt(value);
+  const why = overridden ? `GM override (worked out ${fmt(derived)})` : sources || 'worked out from the sheet';
+  return /*#__PURE__*/React.createElement("div", {
+    className: `csheet-combatbox derived-box ${overridden ? 'is-override' : ''}`,
+    "data-derived": field,
+    "data-overridden": overridden ? 'true' : 'false'
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "csheet-combatlbl"
+  }, label), canOverride ? /*#__PURE__*/React.createElement(LiveInput, {
+    className: "mono",
+    "aria-label": `${name} override, worked out ${fmt(derived)}`,
+    "data-field": writes,
+    value: overridden ? String(value) : '',
+    placeholder: fmt(derived),
+    onCommit: v => {
+      const t = String(v).trim();
+      if (t === '' || !Number.isFinite(Number(t))) onClear?.();else onSet?.(Math.max(min, Math.min(max, Math.round(Number(t)))));
+    }
+  }) : /*#__PURE__*/React.createElement("span", {
+    className: "csheet-combatval mono",
+    title: why,
+    "data-field": writes,
+    readOnly: true,
+    "aria-label": `${name} ${shown}${overridden ? ', GM override' : ''}`
+  }, shown), /*#__PURE__*/React.createElement("span", {
+    className: "derived-src",
+    title: why
+  }, overridden ? 'GM override' : sources || 'worked out'), overridden && canOverride && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn xs derived-clear",
+    onClick: () => onClear?.(),
+    "aria-label": `Clear the ${name} override and use the worked-out ${fmt(derived)}`
+  }, "Use ", fmt(derived)));
+}
 function DerivedValue({
   label,
   value,
@@ -65653,6 +66374,7 @@ function AbilityScoreBlock({
       className: "ability-key"
     }, k.toUpperCase()), canEdit ? /*#__PURE__*/React.createElement(LiveNumberInput, {
       className: "mono ability-score",
+      "aria-label": `${k.toUpperCase()} score`,
       value: score,
       onCommit: v => onField({
         stats: {
@@ -65745,59 +66467,288 @@ function FeatureListBlock({
     }, f.source));
   }))));
 }
+
+// v26.123: the attacks list on the sheet (CONTRACT 11no). The rows are the
+// attack workflow's own (`attackOptionsFor`): the bonus and damage come from
+// a real preparation, so the number shown is the number that will be rolled,
+// and the unarmed strike is listed as it is there. Attack starts the same
+// workflow; with no handler (the GM's sheet, where attacks are made from the
+// token on the map) there is no button rather than one that does nothing.
 function WeaponAttackSection({
   entity,
-  onUse,
+  state = null,
+  onUse = null,
   onAttack = null
 }) {
   const [openKey, setOpenKey] = useState(null);
-  const weapons = (entity?.weapons || []).filter(w => w.equipped && Array.isArray(w.attacks) && w.attacks.length);
+  let rows = [];
+  try {
+    rows = attackOptionsFor(state || {
+      entities: {
+        [entity.id]: entity
+      }
+    }, {
+      attackerId: entity.id
+    });
+  } catch {
+    rows = [];
+  }
+  const weaponOf = id => (entity?.weapons || []).find(w => w.id === id) || null;
   return /*#__PURE__*/React.createElement("div", {
-    className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Weapon Attacks"), weapons.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block csheet-attacks"
+  }, /*#__PURE__*/React.createElement("label", null, "Attacks"), rows.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, "No equipped weapons. Equip one in the Gear tab and its attacks appear here.") : /*#__PURE__*/React.createElement("div", {
+  }, "No attacks. Add a weapon on the Inventory tab.") : /*#__PURE__*/React.createElement("div", {
     className: "watk-list"
-  }, weapons.flatMap(w => (w.attacks || []).map(a => {
-    const key = `${w.id}:${a.id}`;
-    const open = openKey === key;
-    const info = [`${a.range || 0} ft`, (a.damage || []).map(formatDamageComp).join(', ') || '-', (a.mode || 'toHit') === 'save' ? `${a.save?.ability || 'DEX'} save` : `+${a.toHit || 0} hit`].join(' · ');
+  }, rows.map(r => {
+    const w = weaponOf(r.id);
+    const open = openKey === r.id;
+    const reach = r.rangeFt ? `${r.rangeFt.normal}/${r.rangeFt.long} ft` : `${r.reachFt || 5} ft`;
+    const bonus = r.attackBonus == null ? '' : fmtMod(r.attackBonus);
+    const dmg = r.damage ? `${r.damage} ${String(r.damageType || '').toLowerCase()}` : '';
+    const firstAttack = w && Array.isArray(w.attacks) && w.attacks[0];
     return /*#__PURE__*/React.createElement("div", {
-      key: key,
-      className: `watk-card ${open ? 'open' : ''}`
+      key: r.id,
+      className: `watk-card ${open ? 'open' : ''}`,
+      "data-attack": r.id
     }, /*#__PURE__*/React.createElement("div", {
       className: "watk-head"
-      /* v20.3: it declared role="button" with no tabIndex and no
-         key handler, which is worse than nothing - it announces a
-         control that cannot be focused. */,
-      ...clickableProps(() => setOpenKey(open ? null : key)),
-      title: "Tap for details",
-      "aria-label": `${w.name} attack details`
     }, /*#__PURE__*/React.createElement("div", {
       className: "watk-title"
     }, /*#__PURE__*/React.createElement("span", {
       className: "watk-name"
-    }, w.name, a.name && a.name !== 'Strike' ? ` · ${a.name}` : ''), /*#__PURE__*/React.createElement("span", {
+    }, r.name), /*#__PURE__*/React.createElement("span", {
       className: "watk-info"
-    }, info)), /*#__PURE__*/React.createElement("button", {
+    }, [r.kind, reach, ...(r.ammo ? [`${r.ammo.count} ${r.ammo.name}`] : [])].join(' · '))), /*#__PURE__*/React.createElement("span", {
+      className: "watk-bonus mono",
+      title: "Attack bonus"
+    }, bonus), /*#__PURE__*/React.createElement("span", {
+      className: "watk-dmg"
+    }, dmg), onAttack && /*#__PURE__*/React.createElement("button", {
+      type: "button",
       className: "btn sm primary watk-use",
-      onClick: e => {
-        e.stopPropagation();
-        onAttack?.(w, a);
-      },
-      title: `Attack with ${w.name}`
-    }, "⚔ Attack"), /*#__PURE__*/React.createElement("button", {
+      disabled: !r.available,
+      title: r.available ? `Attack with ${r.name}` : r.disabledReason || '',
+      onClick: () => onAttack(w || {
+        id: r.id,
+        name: r.name
+      }, firstAttack || null)
+    }, "⚔ Attack"), onUse && w && firstAttack && /*#__PURE__*/React.createElement("button", {
+      type: "button",
       className: "btn sm watk-range",
-      onClick: e => {
-        e.stopPropagation();
-        onUse?.(w, a);
-      },
+      onClick: () => onUse(w, firstAttack),
       title: `Show ${w.name}'s reach on the map`,
       "aria-label": `Show ${w.name}'s reach on the map`
-    }, "◎")), open && /*#__PURE__*/React.createElement("div", {
+    }, '◎'), firstAttack && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn sm ghost watk-more",
+      "aria-expanded": open,
+      "aria-label": `${r.name} details`,
+      onClick: () => setOpenKey(open ? null : r.id)
+    }, open ? '▾' : '▸')), !r.available && r.disabledReason && /*#__PURE__*/React.createElement("div", {
+      className: "watk-why"
+    }, r.disabledReason), open && firstAttack && /*#__PURE__*/React.createElement("div", {
       className: "watk-desc"
-    }, attackDescription(w, a)));
-  }))));
+    }, attackDescription(w, firstAttack)));
+  })), !onAttack && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-hint"
+  }, "Attacks are made from the token on the map."));
+}
+// v26.123: when a pool comes back, in words (CONTRACT 11no)
+function rechargeWords(recharge) {
+  return {
+    short: 'per short rest',
+    shortRest: 'per short rest',
+    long: 'per long rest',
+    longRest: 'per long rest',
+    dawn: 'at dawn',
+    dusk: 'at dusk'
+  }[recharge] || (recharge ? `recharge ${recharge}` : '');
+}
+// The pools a character spends during play: class and species resources from
+// the progression (as the Actions drawer reads them) and spell slots. One row
+// each with what is left, when it comes back, and Use, which is the same
+// validated transaction as everywhere else.
+function sheetLimitedUseRows(entity) {
+  const rows = [];
+  let prog = null;
+  try {
+    prog = resolveMulticlassProgression(entity);
+  } catch {
+    prog = null;
+  }
+  const seen = new Set();
+  for (const r of prog?.resources || []) {
+    if (!r || seen.has(r.id)) continue;
+    seen.add(r.id);
+    const tracked = featureResource(entity, r.id);
+    const max = Number(tracked?.max ?? r.max) || 0;
+    if (max <= 0) continue;
+    rows.push({
+      key: `f:${r.id}`,
+      kind: 'feature',
+      id: r.id,
+      name: tracked?.name || r.name || r.id,
+      from: [r.class, r.from && r.from !== r.name ? r.from : null].filter(Boolean).join(' · '),
+      max,
+      left: tracked ? featureUsesLeft(entity, r.id) : max,
+      tracked: !!tracked,
+      recharge: tracked?.recharge || r.recharge
+    });
+  }
+  // a pool the character has that no progression names (homebrew, imported)
+  for (const [id, t] of Object.entries(entity?.featureUses || {})) {
+    if (seen.has(id) || !(Number(t?.max) > 0)) continue;
+    rows.push({
+      key: `f:${id}`,
+      kind: 'feature',
+      id,
+      name: t.name || id,
+      from: '',
+      max: Number(t.max),
+      left: featureUsesLeft(entity, id),
+      tracked: true,
+      recharge: t.recharge
+    });
+  }
+  let slots = {};
+  try {
+    slots = spellSlotsMaxFor(entity) || {};
+  } catch {
+    slots = {};
+  }
+  const used = entity?.spellSlotsUsed || {};
+  for (const l of Object.keys(slots).map(Number).filter(l => (slots[l] || 0) > 0).sort((a, b) => a - b)) {
+    rows.push({
+      key: `s:${l}`,
+      kind: 'slot',
+      level: l,
+      name: `Spell slots, level ${l}`,
+      from: '',
+      max: slots[l],
+      left: Math.max(0, slots[l] - (Number(used[l]) || 0)),
+      tracked: true,
+      recharge: 'long'
+    });
+  }
+  return rows;
+}
+function UsePips({
+  left,
+  max
+}) {
+  if (max > 10) return /*#__PURE__*/React.createElement("span", {
+    className: "csheet-pipcount mono"
+  }, left, " / ", max);
+  return /*#__PURE__*/React.createElement("span", {
+    className: "csheet-pips",
+    role: "img",
+    "aria-label": `${left} of ${max} left`
+  }, Array.from({
+    length: max
+  }, (_, i) => /*#__PURE__*/React.createElement("i", {
+    key: i,
+    className: i < left ? 'on' : ''
+  })));
+}
+function SheetResourcesTab({
+  entity,
+  state = null,
+  isDM = false,
+  canEdit = true,
+  ownRequests = [],
+  onAttack = null,
+  onUseWeapon = null,
+  onUseFeature = null,
+  onSpendSlot = null,
+  onSpendHitDie = null,
+  onField = null,
+  onShortRest = null,
+  onLongRest = null,
+  onRequestRest = null
+}) {
+  const rows = sheetLimitedUseRows(entity);
+  const restPending = ownRequests.find(r => r.kind === 'build_change' && r.payload?.field === 'rest' && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
+  const canUse = r => canEdit && r.left > 0 && (r.kind === 'slot' ? !!onSpendSlot : !!onUseFeature && r.tracked);
+  const use = r => r.kind === 'slot' ? onSpendSlot?.(r.level) : onUseFeature?.(r.id);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-resources"
+  }, /*#__PURE__*/React.createElement("section", {
+    className: "csheet-res-sec csheet-res-rest",
+    "aria-label": "Rest"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-res-cap"
+  }, "Rest ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-res-who"
+  }, isDM ? 'You decide when' : 'The GM decides when')), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-res-restrow"
+  }, isDM ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    disabled: !canEdit || !onShortRest,
+    onClick: () => onShortRest?.()
+  }, "Short rest"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    disabled: !canEdit || !onLongRest,
+    onClick: () => onLongRest?.()
+  }, "Long rest")) : restPending ? /*#__PURE__*/React.createElement("span", {
+    className: "req-pending"
+  }, `Asked for a ${restPending.payload?.value === 'short' ? 'short' : 'long'} rest; waiting for the GM`) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    disabled: !canEdit || !onRequestRest,
+    onClick: () => onRequestRest?.('short')
+  }, "Ask for a short rest"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    disabled: !canEdit || !onRequestRest,
+    onClick: () => onRequestRest?.('long')
+  }, "Ask for a long rest"))), /*#__PURE__*/React.createElement(HitDiceManager, {
+    entity: entity,
+    canEdit: canEdit,
+    onField: onField,
+    onSpendHitDie: onSpendHitDie
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-hint"
+  }, isDM ? 'A short rest refreshes short-rest pools; a long rest refreshes everything. Hit dice heal when spent.' : 'A request goes to the GM. Spending a hit die is yours to do during a short rest.')), /*#__PURE__*/React.createElement("section", {
+    className: "csheet-res-sec csheet-res-limited",
+    "aria-label": "Limited use"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-res-cap"
+  }, "Limited use"), rows.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint"
+  }, "No limited-use pools.") : /*#__PURE__*/React.createElement("div", {
+    className: "csheet-res-list"
+  }, rows.map(r => /*#__PURE__*/React.createElement("div", {
+    key: r.key,
+    className: "csheet-res-row",
+    "data-resource": r.kind === 'slot' ? `slot${r.level}` : r.id
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-res-name"
+  }, r.name, /*#__PURE__*/React.createElement("span", {
+    className: "csheet-res-src"
+  }, [r.from, rechargeWords(r.recharge)].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement(UsePips, {
+    left: r.left,
+    max: r.max
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "csheet-res-left mono"
+  }, r.left, "/", r.max), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm",
+    disabled: !canUse(r),
+    "aria-label": `Use ${r.name}`,
+    title: r.left <= 0 ? 'None left' : !r.tracked ? 'Not tracked yet: level the character to set it up' : `Use one ${r.name}`,
+    onClick: () => use(r)
+  }, "Use"))))), /*#__PURE__*/React.createElement("section", {
+    className: "csheet-res-sec csheet-res-attacks",
+    "aria-label": "Attacks"
+  }, /*#__PURE__*/React.createElement(WeaponAttackSection, {
+    entity: entity,
+    state: state,
+    onUse: onUseWeapon,
+    onAttack: onAttack
+  })));
 }
 
 // v9.56: the old tab ids remain valid, so a deep link or a saved preference
@@ -65810,7 +66761,9 @@ const SHEET_TAB_ALIASES = {
   //
   // Abilities is the ROLL surface, which is what a combat tab is for, and the
   // weapon readout moves there with it (see below).
-  combat: 'abilities',
+  // v26.123: a character's attacks are on Resources; a creature without that
+  // tab still lands on Abilities (normalizeSheetTab) (11no)
+  combat: 'resources',
   gear: 'inventory',
   story: 'biography',
   // already correct
@@ -65820,13 +66773,255 @@ const SHEET_TAB_ALIASES = {
   entity: 'overview'
 };
 function normalizeSheetTab(tab, available = null) {
+  // v26.125: a tab this sheet really has wins over an old alias, so a
+  // character's Combat tab opens itself (11nq)
+  if (available && tab && available.some(t => (Array.isArray(t) ? t[0] : t) === tab)) return tab;
+  // v26.127: the old Entity tab held the GM's own fields, which are on the
+  // GM tab where a sheet has one (11ns)
+  if (tab === 'entity' && available && available.some(t => (Array.isArray(t) ? t[0] : t) === 'gm')) return 'gm';
   const id = SHEET_TAB_ALIASES[tab] || tab;
   if (!available) return id || 'overview';
   const ids = available.map(t => Array.isArray(t) ? t[0] : t);
   if (ids.includes(id)) return id;
+  // v26.125: Level & background, and the old Overview's who-is-this half,
+  // are a character's Identity (11nq)
+  if ((id === 'build' || id === 'overview') && ids.includes('identity')) return 'identity';
+  if (id === 'resources' && ids.includes('abilities')) return 'abilities';
   // an alias that maps to a tab this creature does not have falls back rather
   // than leaving the sheet blank
   return ids[0] || 'overview';
+}
+// v26.122: the sheet's summary (CONTRACT 11nn). One place for the facts a
+// player glances at in play: who this is, AC, initiative, speed, hit points
+// with temporary hit points, damage and healing, conditions, concentration,
+// and for a character Inspiration and the three passives. A rail on the left
+// of a wide sheet, a strip above the tabs on a tablet and a phone. Every
+// control here goes through the same validated actions as before; this moves
+// them, it does not add a path.
+// v26.123: the Hit Dice box showed a literal "3d8" whatever the character
+// was. It now shows the character's own pools, from the class levels (11no).
+function hitDicePlaceholder(entity) {
+  const pools = (entity?.hitDicePools || []).filter(p => Number(p.max) > 0);
+  return pools.length ? pools.map(p => `${p.max}d${p.sides}`).join(' + ') : 'e.g. 3d8';
+}
+function sheetSummaryLine(entity) {
+  if (entity.type === 'Object') return 'Object';
+  const size = sizeCategoryOf(entity);
+  const kind = creatureTypeOf(entity) || (entity.type === 'PC' ? 'humanoid' : String(entity.type || '').toLowerCase());
+  const build = entity.type === 'PC' || entity.class ? [entity.race, entity.class, entity.level ? String(entity.level) : ''].filter(Boolean).join(' ') : '';
+  return [build, [size, kind].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+}
+// v26.127: which creatures get the stat block layout: a monster, a
+// familiar, a neutral beast, and an NPC with no class. An NPC with a class
+// keeps the character-style tabs. (CONTRACT 11ns)
+function usesStatblockLayout(entity) {
+  const t = entity?.type;
+  if (t === 'Monster' || t === 'Familiar' || t === 'Neutral Beast') return true;
+  if (t === 'NPC') return !entity.class && !(Array.isArray(entity.classes) && entity.classes.length);
+  return false;
+}
+// a stat-block creature casts when its stat block says so or it has spells
+function statblockCasts(entity) {
+  const inn = entity?.innateSpellcasting || {};
+  return Array.isArray(entity?.spellbook) && entity.spellbook.length > 0 || !!entity?.spellcasting || Array.isArray(inn.atWill) && inn.atWill.length > 0 || Object.keys(inn.perDay || {}).length > 0;
+}
+// v26.126: the AC a sheet, the summary and the roster all show: the rules'
+// AC (armour, Dexterity, shield, or a stat block's), else the typed number.
+// The roster read the stored `ac`, so a character in chain mail listed as
+// AC 10 while the sheet said 16 (11nr)
+function sheetAcOf(entity) {
+  return resolveArmorClass(entity).ac || Number(entity?.ac) || 10;
+}
+function SheetSummary({
+  entity,
+  obfuscateHp = false,
+  canEdit = true,
+  hpDelta = 0,
+  setHpDelta = () => {},
+  onHpAdjust = null,
+  onSetHp = null,
+  onTempHp = null,
+  onToggleCondition = null,
+  onExhaustionChange = null,
+  onInspiration = null,
+  onDropConcentration = null,
+  campaignState = null,
+  condOpen = false,
+  onCondOpen = () => {}
+}) {
+  const isPC = entity.type === 'PC';
+  const isObject = entity.type === 'Object';
+  const maxHp = effectiveMaxHp(entity) || 0;
+  const cur = Number(entity.hp?.current) || 0;
+  const temp = Math.max(0, Number(entity.tempHp) || 0);
+  const scale = Math.max(maxHp, cur + temp, 1);
+  const pctCur = Math.max(0, Math.min(100, cur / scale * 100));
+  const pctTemp = Math.max(0, Math.min(100 - pctCur, temp / scale * 100));
+  const ac = sheetAcOf(entity);
+  const conds = Array.isArray(entity.conditions) ? entity.conditions : [];
+  const exh = exhaustionLevelOf(entity);
+  const conc = concentrationName(entity.concentratingOn);
+  const condsEditable = canEdit && !!onToggleCondition;
+  const pp = isPC ? passivePerceptionOf(entity, {
+    state: campaignState
+  }) : null;
+  const vitals = isObject ? [['AC', String(ac), 'Armour class']] : [['AC', String(ac), 'Armour class'], ['Init', fmtMod(initiativeModifierOf(entity)), 'Initiative'], ['Speed', String(walkSpeedOf(entity)), 'Walking speed in feet']];
+  return /*#__PURE__*/React.createElement("aside", {
+    className: "csheet-summary",
+    "aria-label": "Summary"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-token"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-portrait",
+    style: {
+      background: entity.color
+    }
+  }, entity.imageUrl ? /*#__PURE__*/React.createElement("img", {
+    src: entity.imageUrl,
+    alt: "",
+    draggable: "false"
+  }) : /*#__PURE__*/React.createElement("span", null, (entity.name || '?').slice(0, 1).toUpperCase())), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-id"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-name"
+  }, entity.name || 'Unnamed'), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-sub"
+  }, sheetSummaryLine(entity)))), /*#__PURE__*/React.createElement("div", {
+    className: `csheet-sum-vitals ${isObject ? 'one' : ''}`
+  }, vitals.map(([k, v, title]) => /*#__PURE__*/React.createElement("div", {
+    key: k,
+    className: "csheet-sum-vital",
+    title: title,
+    "data-vital": k.toLowerCase()
+  }, /*#__PURE__*/React.createElement("b", {
+    className: "mono"
+  }, v), /*#__PURE__*/React.createElement("span", null, k === 'Speed' ? 'Speed ft' : k)))), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hp",
+    "data-vital": "hp"
+  }, obfuscateHp ? /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hp-band"
+  }, hpLabel(maxHp > 0 ? cur / maxHp * 100 : 0).text) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hp-top"
+  }, /*#__PURE__*/React.createElement("span", null, "Hit points"), /*#__PURE__*/React.createElement("label", {
+    className: "csheet-sum-temp",
+    title: "Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature."
+  }, /*#__PURE__*/React.createElement("span", null, "Temp"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    className: "mono",
+    value: temp,
+    min: 0,
+    max: 10000,
+    onCommit: v => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0))),
+    readOnly: !onTempHp,
+    "aria-label": "Temporary hit points",
+    "data-op": "tempHp"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hp-num"
+  }, /*#__PURE__*/React.createElement(LiveNumberInput, {
+    className: "mono",
+    value: cur,
+    min: 0,
+    max: 10000,
+    "aria-label": "Current hit points",
+    "data-op": "hp",
+    readOnly: !onSetHp && !onHpAdjust,
+    onCommit: v => {
+      // v8.79: sheet HP edits run through the HP transaction pipeline.
+      // v26.84: where the sheet can SET hit points (the GM's), it does:
+      // a difference run as damage burned temporary hit points first
+      // (CONTRACT 11ma)
+      const delta = v - cur;
+      if (delta && onSetHp) onSetHp(v);else if (delta && onHpAdjust) onHpAdjust(delta, {
+        source: 'sheet edit'
+      });
+    }
+  }), /*#__PURE__*/React.createElement("small", null, "/ ", maxHp)), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-bar",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("i", {
+    style: {
+      width: `${pctCur}%`
+    }
+  }), pctTemp > 0 && /*#__PURE__*/React.createElement("i", {
+    className: "temp",
+    style: {
+      width: `${pctTemp}%`
+    }
+  })))), !obfuscateHp && onHpAdjust && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-hpquick"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn danger sm",
+    onClick: () => {
+      if (hpDelta) onHpAdjust(-Math.abs(hpDelta));
+      setHpDelta(0);
+    }
+  }, "Damage"), /*#__PURE__*/React.createElement("input", {
+    type: "number",
+    min: 0,
+    "aria-label": "Damage or healing amount",
+    "data-op": "hp",
+    value: hpDelta,
+    onChange: e => setHpDelta(Math.abs(Number(e.target.value)) || 0)
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm",
+    onClick: () => {
+      if (hpDelta) onHpAdjust(Math.abs(hpDelta));
+      setHpDelta(0);
+    }
+  }, "Heal")), !isObject && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-conds"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-cap"
+  }, "Conditions"), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-chips"
+  }, conc && /*#__PURE__*/React.createElement("span", {
+    className: "csheet-chip conc",
+    title: "Concentrating"
+  }, `◎ ${conc}`, canEdit && onDropConcentration && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "csheet-chip-x",
+    "aria-label": `Drop concentration on ${conc}`,
+    onClick: () => onDropConcentration()
+  }, '×')), exh > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "csheet-chip cond"
+  }, `Exhaustion ${exh}`), conds.map(c => condsEditable ? /*#__PURE__*/React.createElement("button", {
+    key: c,
+    type: "button",
+    className: "csheet-chip cond",
+    "aria-label": `Remove ${c}`,
+    title: `Remove ${c}`,
+    onClick: () => onToggleCondition(c)
+  }, c, " ", '×') : /*#__PURE__*/React.createElement("span", {
+    key: c,
+    className: "csheet-chip cond"
+  }, c)), (condsEditable || canEdit && onExhaustionChange) && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "csheet-chip add",
+    "aria-expanded": condOpen,
+    onClick: () => onCondOpen(!condOpen)
+  }, condOpen ? 'Done' : '+ Add'), !conc && !exh && conds.length === 0 && !(condsEditable || canEdit && onExhaustionChange) && /*#__PURE__*/React.createElement("span", {
+    className: "csheet-sum-none"
+  }, "None"))), isPC && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-more"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-insp"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-sum-cap"
+  }, inspirationLabel()), /*#__PURE__*/React.createElement(InspirationToggle, {
+    entity: entity,
+    onChange: onInspiration
+  })), /*#__PURE__*/React.createElement("dl", {
+    className: "csheet-sum-passives"
+  }, /*#__PURE__*/React.createElement("div", {
+    title: pp.reasons?.length ? pp.reasons.join('; ') : undefined
+  }, /*#__PURE__*/React.createElement("dt", null, "Passive Perception"), /*#__PURE__*/React.createElement("dd", {
+    className: "mono"
+  }, pp.score)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Passive Insight"), /*#__PURE__*/React.createElement("dd", {
+    className: "mono"
+  }, passiveCheckOf(entity, 'Insight'))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Passive Investigation"), /*#__PURE__*/React.createElement("dd", {
+    className: "mono"
+  }, passiveCheckOf(entity, 'Investigation'))))));
 }
 // v19.8: how long a temporary effect has left. "Until removed" is the honest
 // answer for one with neither duration - the hour expiry skips it and the turn
@@ -66121,17 +67316,26 @@ function CharacterSheet({
   onActivateItem = null,
   onAttuneItem = null,
   onLevelUp = null,
-  onRemoveEffect = null
+  onRemoveEffect = null,
+  // v26.123: the Resources tab's rests: the GM's own, or the player's request (11no)
+  onShortRest = null,
+  onRequestRest = null
 }) {
   // v9.56: a deep link or saved preference using an OLD tab id still works -
   // `?tab=gear` opens Inventory rather than a blank sheet.
-  const [tabRaw, setTabRaw] = useState(() => normalizeSheetTab(initialTab || 'overview'));
+  // v26.123: a character opens on Resources, where play happens (11no)
+  // v26.125: the id is kept as asked and resolved against this sheet's own
+  // tabs when it renders, so a real tab (a character's Combat) wins over an
+  // old alias of the same name (11nq)
+  const [tabRaw, setTabRaw] = useState(() => initialTab || (entity?.type === 'PC' ? 'resources' : 'overview'));
   const setTab = t => {
-    const id = normalizeSheetTab(t);
+    const id = t || null;
     setTabRaw(id);
     onTabChange?.(id); // v9.60: a build tab puts the sheet in edit mode
   };
   const [hpDelta, setHpDelta] = useState(0);
+  // v26.122: the condition picker opens from the summary's "+ Add" (11nn)
+  const [condOpen, setCondOpen] = useState(false);
   // v7.6: when opened to a specific section from the HUD, follow the
   // requested tab (and updates to it) even if the sheet is already open.
   useEffect(() => {
@@ -66185,6 +67389,7 @@ function CharacterSheet({
   // a name, a colour, the GM's block and a description, nothing else. (11mo)
   const isLabel = entity.type === 'Label';
   const isCreature = !isObject && !isLabel;
+  const isStatblock = usesStatblockLayout(entity);
   // v9.56: eight sections with one subject each. The old five mixed them -
   // proficiencies and level progression lived under Gear, weapons appeared in
   // both Combat and Spells, and Core held both derived values and the build.
@@ -66243,7 +67448,22 @@ function CharacterSheet({
   // Two names for two different things is the § 11cs fault. The tab is gone and
   // its three UNIQUE pieces moved rather than being deleted with it: nothing
   // here was useless, it was just in the wrong place under a confusing name.
-  const TABS = isPC ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography'], ['build', '⚒ Edit Build']] : isObject ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']] : isLabel ? [['overview', '◆ Overview'], ['biography', '❧ Biography']] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
+  // the GM-only block renders only when the mount SAYS the viewer is the GM;
+  // the `!isPC` fallback above is not trusted with it
+  const showGmBlock = isDM === true && canEdit;
+  // v26.125: a character's Overview is split by what each part is for:
+  // Combat (AC, speeds, hit point maximum, defences, senses), Identity (who
+  // they are, and levelling, which was the Level & background tab) and, for
+  // the GM only, a GM tab. A monster, object or label keeps Overview until
+  // its own layout (sheet step 3). (CONTRACT 11nq)
+  const TABS = isPC ? [['resources', '⚔ Resources'], ['abilities', '✧ Abilities'], ['combat', '🛡 Combat'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['identity', '◆ Identity'], ['biography', '❧ Biography'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
+  // v26.126: an object's sheet is about the object, a label's about the
+  // label; the GM's own fields are on a GM tab, as a character's are. The
+  // ids stay, so a saved tab still opens (11nr)
+  : isObject ? [['overview', '◆ Object'], ['interact', '🔑 Interact'], ['biography', '❧ Description'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : isLabel ? [['overview', '◆ Label'], ['biography', '❧ Description'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
+  // v26.127: a monster's sheet is its stat block; its loot and notes,
+  // its spells when it casts, and the GM's own fields (11ns)
+  : isStatblock ? [['overview', '📜 Stat block'], ...(statblockCasts(entity) ? [['spells', '✦ Spells']] : []), ['inventory', '🜚 Loot'], ['biography', '❧ Notes'], ...(showGmBlock ? [['gm', '⚿ GM']] : [])] : canCast ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']] : [['overview', '◆ Overview'], ['abilities', '✧ Abilities'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']];
   // resolved against what this creature actually HAS: an alias pointing at a
   // tab a monster does not have falls back rather than blanking the sheet
   // v14.5: the DM's entity fields are a SECTION of the sheet, not a second
@@ -66255,24 +67475,17 @@ function CharacterSheet({
   // the sheet's own sections, the GM's own in the GM-only block on Overview.
   // One editor, one door (the 📜 button). (CONTRACT 11mo)
   const ALL_TABS = TABS;
-  // the GM-only block renders only when the mount SAYS the viewer is the GM;
-  // the `!isPC` fallback above is not trusted with it
-  const showGmBlock = isDM === true && canEdit;
   const tab = normalizeSheetTab(tabRaw, ALL_TABS);
-  return /*#__PURE__*/React.createElement("div", {
-    className: "csheet"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "csheet-tabbar"
-  }, ALL_TABS.map(([k, l]) => /*#__PURE__*/React.createElement("button", {
-    key: k,
-    className: `csheet-tab ${tab === k ? 'active' : ''}`,
-    onClick: () => setTab(k)
-  }, l))), /*#__PURE__*/React.createElement("div", {
-    className: "csheet-body"
-  }, /*#__PURE__*/React.createElement("fieldset", {
-    className: "csheet-lock",
-    disabled: readOnly
-  }, tab === 'overview' && /*#__PURE__*/React.createElement(React.Fragment, null, activeEffectRows(entity, campaignState).length > 0 && /*#__PURE__*/React.createElement("div", {
+  // which parts of the old Overview this tab shows (v26.125, 11nq)
+  const secIdentity = isPC ? tab === 'identity' : tab === 'overview';
+  const secCombat = isPC ? tab === 'combat' : tab === 'overview';
+  const hasGmTab = isPC || isObject || isLabel || isStatblock;
+  const secGm = hasGmTab ? tab === 'gm' : tab === 'overview';
+
+  // v26.123: what is affecting this creature right now, with End and Escape.
+  // A character's is on Resources, where play happens; every other sheet's is
+  // on Overview. One block, rendered in one of the two places (11no).
+  const effectsBlock = () => /*#__PURE__*/React.createElement(React.Fragment, null, activeEffectRows(entity, campaignState).length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Active effects"), /*#__PURE__*/React.createElement("div", {
     className: "tfx-list"
@@ -66288,12 +67501,106 @@ function CharacterSheet({
     title: r.verb === 'Escape' ? `Attempt a ${r.skill} check to escape ${r.name}` : `End ${r.name}`,
     "aria-label": r.verb === 'Escape' ? `Escape ${r.name} with a ${r.skill} check` : `End ${r.name}`,
     onClick: () => onRemoveEffect(r.id, r.kind, r.skill, r.ids)
-  }, r.verb || 'End'))))), viewerIsDM && entity.handEntered && /*#__PURE__*/React.createElement("div", {
+  }, r.verb || 'End'))))));
+  // v26.122: every sheet but a map label has the summary (11nn)
+  const hasSummary = !isLabel;
+  return /*#__PURE__*/React.createElement("div", {
+    className: `csheet ${hasSummary ? 'has-summary' : ''}`
+  }, hasSummary && /*#__PURE__*/React.createElement(SheetSummary, {
+    entity: entity,
+    obfuscateHp: obfuscateHp,
+    canEdit: canEdit && !readOnly,
+    hpDelta: hpDelta,
+    setHpDelta: setHpDelta,
+    onHpAdjust: onHpAdjust,
+    onSetHp: onSetHp,
+    onTempHp: onTempHp,
+    onToggleCondition: onToggleCondition,
+    onExhaustionChange: onExhaustionChange,
+    onInspiration: onInspiration,
+    onDropConcentration: onDropConcentration,
+    campaignState: campaignState,
+    condOpen: condOpen,
+    onCondOpen: setCondOpen
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-main"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-tabbar",
+    role: "tablist",
+    "aria-label": "Sheet sections",
+    onKeyDown: e => {
+      const keys = ALL_TABS.map(([k]) => k);
+      const at = keys.indexOf(tab);
+      const to = e.key === 'ArrowRight' ? keys[(at + 1) % keys.length] : e.key === 'ArrowLeft' ? keys[(at - 1 + keys.length) % keys.length] : e.key === 'Home' ? keys[0] : e.key === 'End' ? keys[keys.length - 1] : null;
+      if (!to) return;
+      e.preventDefault();
+      setTab(to);
+      const bar = e.currentTarget;
+      requestAnimationFrame(() => {
+        const b = bar.querySelector(`[data-tab="${to}"]`);
+        b?.focus();
+        b?.scrollIntoView?.({
+          block: 'nearest',
+          inline: 'nearest'
+        });
+      });
+    }
+  }, ALL_TABS.map(([k, l]) => /*#__PURE__*/React.createElement("button", {
+    key: k,
+    type: "button",
+    role: "tab",
+    "data-tab": k,
+    "aria-selected": tab === k,
+    tabIndex: tab === k ? 0 : -1,
+    className: `csheet-tab ${tab === k ? 'active' : ''}`,
+    onClick: e => {
+      setTab(k);
+      e?.currentTarget?.scrollIntoView?.({
+        block: 'nearest',
+        inline: 'nearest'
+      });
+    }
+  }, l))), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-body"
+  }, condOpen && hasSummary && !readOnly && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block csheet-condpanel"
+  }, /*#__PURE__*/React.createElement("label", null, "Conditions ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, " - tap one to add or remove it")), /*#__PURE__*/React.createElement(ConditionPicker, {
+    entity: entity,
+    exhaustion: exhaustionLevelOf(entity),
+    onExhaustion: onExhaustionChange || null,
+    active: entity.conditions,
+    onToggle: onToggleCondition,
+    canEdit: canEdit && !!onToggleCondition
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm",
+    onClick: () => setCondOpen(false)
+  }, "Done"))), /*#__PURE__*/React.createElement("fieldset", {
+    className: "csheet-lock",
+    disabled: readOnly
+  }, tab === 'resources' && isPC && effectsBlock(), tab === 'resources' && isPC && /*#__PURE__*/React.createElement(SheetResourcesTab, {
+    entity: entity,
+    state: campaignState,
+    isDM: viewerIsDM,
+    canEdit: canEdit && !readOnly,
+    ownRequests: ownRequests,
+    onAttack: onAttackWeapon,
+    onUseWeapon: onUseWeapon,
+    onUseFeature: onUseFeature,
+    onSpendSlot: onSpendSlot,
+    onSpendHitDie: onSpendHitDie,
+    onField: onField,
+    onShortRest: onShortRest,
+    onLongRest: viewerIsDM ? onLongRest : null,
+    onRequestRest: onRequestRest
+  }), (secIdentity || secCombat || secGm) && /*#__PURE__*/React.createElement(React.Fragment, null, !isPC && secCombat && effectsBlock(), secGm && viewerIsDM && entity.handEntered && /*#__PURE__*/React.createElement("div", {
     className: "csheet-hand-entered",
     role: "note"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-hand-entered-tag"
-  }, "✎ Hand-entered"), /*#__PURE__*/React.createElement("span", null, "The player typed in these ability scores and hit points; they were not rolled here.")), /*#__PURE__*/React.createElement("div", {
+  }, "✎ Hand-entered"), /*#__PURE__*/React.createElement("span", null, "The player typed in these ability scores and hit points; they were not rolled here.")), secIdentity && /*#__PURE__*/React.createElement("div", {
     className: "csheet-identity"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-portrait",
@@ -66315,9 +67622,10 @@ function CharacterSheet({
     onCommit: v => onField({
       name: v
     }),
+    "aria-label": "Name",
     readOnly: ro('name'),
     "data-field": df('name')
-  })), showGmBlock && /*#__PURE__*/React.createElement("div", {
+  })), showGmBlock && !hasGmTab && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", {
     htmlFor: `csheet-type-${entity.id}`
@@ -66331,7 +67639,7 @@ function CharacterSheet({
   }, ENTITY_TYPES.map(t => /*#__PURE__*/React.createElement("option", {
     key: t,
     value: t
-  }, t)))), isCreature && /*#__PURE__*/React.createElement("div", {
+  }, t)))), isCreature && !isStatblock && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", null, "Level"), requestMode ? (() => {
     const pend = ownRequests.find(r => r.kind === 'level_change' && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
@@ -66371,9 +67679,23 @@ function CharacterSheet({
     }),
     min: 1,
     max: 30,
+    "aria-label": "Level",
     readOnly: ro('level'),
     "data-field": df('level')
-  }))), isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }))), isCreature && isStatblock && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-row"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field grow"
+  }, /*#__PURE__*/React.createElement("label", null, "Alignment"), /*#__PURE__*/React.createElement(LiveInput, {
+    value: workingEntity.alignment || '',
+    onCommit: v => onField({
+      alignment: v
+    }),
+    placeholder: "e.g. chaotic evil",
+    "aria-label": "Alignment",
+    readOnly: ro('alignment'),
+    "data-field": df('alignment')
+  }))), isCreature && !isStatblock && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-field grow"
@@ -66382,6 +67704,7 @@ function CharacterSheet({
     onCommit: v => onField({
       class: v
     }),
+    "aria-label": "Class",
     disabled: ro('class'),
     "data-field": df('class')
   })), /*#__PURE__*/React.createElement("div", {
@@ -66391,17 +67714,19 @@ function CharacterSheet({
     onCommit: v => onField({
       race: v
     }),
+    "aria-label": "Race or kin",
     disabled: ro('race'),
     "data-field": df('race')
   }))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, !(isPC && canEdit) && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field grow"
   }, /*#__PURE__*/React.createElement("label", null, "Background"), /*#__PURE__*/React.createElement(LiveInput, {
     value: workingEntity.background || '',
     onCommit: v => onField({
       background: v
     }),
+    "aria-label": "Background",
     readOnly: ro('background'),
     "data-field": df('background')
   })), /*#__PURE__*/React.createElement("div", {
@@ -66412,6 +67737,7 @@ function CharacterSheet({
       alignment: v
     }),
     placeholder: "e.g. NG",
+    "aria-label": "Alignment",
     readOnly: ro('alignment'),
     "data-field": df('alignment')
   }))), /*#__PURE__*/React.createElement("div", {
@@ -66423,6 +67749,7 @@ function CharacterSheet({
     onCommit: v => onField({
       playerName: v
     }),
+    "aria-label": "Player",
     readOnly: ro('playerName'),
     "data-field": df('playerName')
   })), /*#__PURE__*/React.createElement("div", {
@@ -66435,6 +67762,7 @@ function CharacterSheet({
     min: 0,
     max: 1e9,
     step: 10,
+    "aria-label": "Experience points",
     readOnly: ro('xp'),
     "data-field": df('xp')
   })))), entity.type === 'Familiar' && /*#__PURE__*/React.createElement("div", {
@@ -66488,7 +67816,164 @@ function CharacterSheet({
       background: 'transparent',
       cursor: 'pointer'
     }
-  })))), !isLabel && /*#__PURE__*/React.createElement("div", {
+  })))), isPC && secIdentity && requestMode && entity.awaitingHpRoll && /*#__PURE__*/React.createElement("div", {
+    className: "levelup-hp"
+  }, /*#__PURE__*/React.createElement("label", null, "⬆ Level ", entity.awaitingHpRoll.level, " - roll your new Hit Points"), /*#__PURE__*/React.createElement(LevelUpHpRoller, {
+    die: entity.awaitingHpRoll.die,
+    conMod: modFor(workingEntity.stats.con ?? 10),
+    onResult: roll => onRollLevelHp?.(roll)
+  })), isPC && secIdentity && canEdit && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-fieldgroup",
+    "data-field": df('level')
+  }, /*#__PURE__*/React.createElement(LevelUpPanel, {
+    entity: entity,
+    canEdit: writable('level'),
+    onField: onField,
+    onRollLevelHp: onRollLevelHp,
+    onLevelUp: onLevelUp,
+    writeVerdict: canPlayerWriteField('level', {
+      sheetMode,
+      isDM: !!isDM,
+      owns: true
+    })
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-fieldgroup",
+    "data-field": df('background')
+  }, /*#__PURE__*/React.createElement(BackgroundSelector, {
+    entity: entity,
+    canEdit: writable('background'),
+    onField: onField,
+    writeVerdict: canPlayerWriteField('background', {
+      sheetMode,
+      isDM: !!isDM,
+      owns: true
+    })
+  }))), hasGmTab && secGm && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field"
+  }, /*#__PURE__*/React.createElement("label", {
+    htmlFor: `csheet-type-${entity.id}`
+  }, "Type"), /*#__PURE__*/React.createElement("select", {
+    id: `csheet-type-${entity.id}`,
+    className: "class-select",
+    value: entity.type,
+    onChange: e => onField({
+      type: e.target.value
+    })
+  }, ENTITY_TYPES.map(t => /*#__PURE__*/React.createElement("option", {
+    key: t,
+    value: t
+  }, t))))), secCombat && isPC && (() => {
+    const acNow = resolveArmorClass(entity);
+    const acBase = resolveArmorClass({
+      ...entity,
+      acOverride: null
+    });
+    const acOver = hasAcOverride(entity);
+    const initOver = initiativeOverrideOf(entity);
+    const initBase = initiativeModifierOf({
+      ...entity,
+      initiativeOverride: null
+    });
+    const ppNow = passivePerceptionOf(entity, {
+      state: campaignState
+    });
+    const ppBase = passivePerceptionOf(entity, {
+      state: campaignState,
+      ignorePrinted: true
+    });
+    // the stored bonus is also a cache the level-up path writes and
+    // spell DCs read, so it is an override only when it differs
+    // from the level's, and clearing writes the level's (11nt)
+    const pbExplicit = Number(entity.proficiencyBonus);
+    const pbBase = proficiencyBonusOf({
+      ...entity,
+      proficiencyBonus: null
+    });
+    const pbOver = Number.isFinite(pbExplicit) && pbExplicit > 0 && pbExplicit !== pbBase;
+    const gm = viewerIsDM && canEdit;
+    const partsText = parts => (parts || []).map(p => `${p.label} ${p.value >= 0 ? '+' : ''}${p.value}`).join(', ');
+    const swingText = ppNow.swing ? `, ${ppNow.swing > 0 ? 'advantage +5' : 'disadvantage -5'}` : '';
+    return /*#__PURE__*/React.createElement("div", {
+      className: "csheet-combatrow",
+      "data-derived-row": "true"
+    }, /*#__PURE__*/React.createElement(DerivedOverride, {
+      label: "AC",
+      name: "Armour class",
+      field: "ac",
+      writes: "acOverride",
+      value: acNow.ac,
+      derived: acBase.ac,
+      overridden: acOver,
+      sources: partsText(acBase.parts) || acBase.formulaLabel,
+      canOverride: gm,
+      min: 0,
+      max: 40,
+      onSet: v => onField({
+        acOverride: v
+      }),
+      onClear: () => onField({
+        acOverride: null
+      })
+    }), /*#__PURE__*/React.createElement(DerivedOverride, {
+      label: "Init",
+      name: "Initiative",
+      field: "initiative",
+      writes: "initiativeOverride",
+      value: initiativeModifierOf(entity),
+      derived: initBase,
+      overridden: initOver != null,
+      sources: "DEX and feats",
+      canOverride: gm,
+      fmt: fmtMod,
+      min: -10,
+      max: 20,
+      onSet: v => onField({
+        initiativeOverride: v
+      }),
+      onClear: () => onField({
+        initiativeOverride: null
+      })
+    }), /*#__PURE__*/React.createElement(DerivedOverride, {
+      label: "Passive",
+      name: "Passive Perception",
+      field: "passivePerception",
+      writes: "passivePerception",
+      value: ppNow.score,
+      derived: ppBase.base + ppNow.swing,
+      overridden: ppNow.printed != null,
+      sources: `10 + Perception ${fmtMod(ppBase.base - 10)}${swingText}`,
+      canOverride: gm,
+      min: 0,
+      max: 40,
+      onSet: v => onField({
+        passivePerception: v - ppNow.swing
+      }),
+      onClear: () => onField({
+        passivePerception: null
+      })
+    }), /*#__PURE__*/React.createElement(DerivedOverride, {
+      label: "Prof",
+      name: "Proficiency bonus",
+      field: "proficiencyBonus",
+      writes: "proficiencyBonus",
+      value: proficiencyBonusOf(entity),
+      derived: pbBase,
+      overridden: pbOver,
+      sources: `level ${totalCharacterLevel(entity)}`,
+      canOverride: gm,
+      fmt: fmtMod,
+      min: 1,
+      max: 12,
+      onSet: v => onField({
+        proficiencyBonus: v
+      }),
+      onClear: () => onField({
+        proficiencyBonus: pbBase
+      })
+    }));
+  })(), secCombat && !isLabel && !isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
   }, (isObject ? [['AC', 'ac', 0, 40, 1]] : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1], ['Passive', 'passivePerception', 0, 40, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => /*#__PURE__*/React.createElement("div", {
     key: f,
@@ -66512,10 +67997,14 @@ function CharacterSheet({
   }) : /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatval mono",
     title: "DEX, Jack of All Trades and feats"
-  }, fmtMod(initiativeModifierOf(entity)))) : /*#__PURE__*/React.createElement(LiveNumberInput, {
+  }, fmtMod(initiativeModifierOf(entity)))) :
+  /*#__PURE__*/
+  /* v26.122: with no AC typed in, the box shows the AC the
+     rules use (the summary's), not 0 (11nn) */
+  React.createElement(LiveNumberInput, {
     className: "mono",
     "aria-label": lbl,
-    value: entity[f] ?? 0,
+    value: f === 'ac' && entity.ac == null ? resolveArmorClass(entity).ac : entity[f] ?? 0,
     onCommit: v => onField({
       [f]: v
     }),
@@ -66524,7 +68013,7 @@ function CharacterSheet({
     step: st,
     readOnly: ro(f),
     "data-field": df(f)
-  })))), isCreature && /*#__PURE__*/React.createElement("div", {
+  })))), secCombat && isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Movement speeds (ft)"), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
@@ -66624,53 +68113,16 @@ function CharacterSheet({
     step: 5,
     readOnly: ro('speeds'),
     "data-field": df('speeds')
-  })))), !isLabel && /*#__PURE__*/React.createElement("div", {
+  })))), secCombat && !isLabel && !obfuscateHp && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Hit Points"), obfuscateHp ? /*#__PURE__*/React.createElement("div", {
-    className: "csheet-hp-hidden"
-  }, "HP hidden by DM - ", hpLabel(entity.hp.max > 0 ? entity.hp.current / entity.hp.max * 100 : 0).text) : /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("label", null, "Hit point maximum"), /*#__PURE__*/React.createElement("div", {
     className: "csheet-hp"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "csheet-field"
-  }, /*#__PURE__*/React.createElement("label", null, "Current"), /*#__PURE__*/React.createElement(LiveNumberInput, {
-    value: entity.hp.current,
-    onCommit: v => {
-      // v8.79: sheet HP edits run through the HP transaction pipeline
-      const delta = v - (Number(entity.hp?.current) || 0);
-      // v9.59: NO generic fallback. `hp` through `field_set` is
-      // refused by the host anyway, so the old `else` branch was a
-      // control that silently did nothing.
-      // v26.84: where the sheet can SET hit points (the GM's), it
-      // does: a difference run as damage burned temporary hit
-      // points first, so typing 10 over 15 with 5 temp left 15
-      // (CONTRACT 11ma)
-      if (delta && onSetHp) onSetHp(v);else if (delta && onHpAdjust) onHpAdjust(delta, {
-        source: 'sheet edit'
-      });
-    },
-    readOnly: !onSetHp && !onHpAdjust,
-    min: 0,
-    max: 10000,
-    "aria-label": "Current hit points",
-    "data-op": "hp"
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "csheet-field csheet-temphp"
-  }, /*#__PURE__*/React.createElement("label", null, "Temp HP"), /*#__PURE__*/React.createElement(LiveNumberInput, {
-    value: entity.tempHp || 0,
-    onCommit: v => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0))),
-    readOnly: !onTempHp,
-    "aria-label": "Temporary hit points",
-    "data-op": "tempHp",
-    min: 0,
-    max: 10000
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "csheet-temphp-hint",
-    title: "Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature."
-  }, "?")), /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
   }, /*#__PURE__*/React.createElement("label", null, "Max"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     value: entity.hp.max,
     onCommit: v => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0))),
+    "aria-label": "Maximum hit points",
     readOnly: !onMaxHp || ro('hpMax'),
     "data-field": df('hpMax'),
     min: 0,
@@ -66685,35 +68137,16 @@ function CharacterSheet({
     onCommit: v => onField({
       hitDice: v
     }),
-    placeholder: "3d8",
+    placeholder: hitDicePlaceholder(workingEntity),
+    "aria-label": "Hit dice",
     readOnly: ro('hitDice'),
     "data-field": df('hitDice')
-  })), onHpAdjust && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-hpquick"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn danger sm",
-    onClick: () => {
-      if (hpDelta) onHpAdjust(-Math.abs(hpDelta));
-      setHpDelta(0);
-    }
-  }, "− Dmg"), /*#__PURE__*/React.createElement("input", {
-    type: "number",
-    "aria-label": "Damage or healing amount",
-    "data-op": "hp",
-    value: hpDelta,
-    onChange: e => setHpDelta(Math.abs(Number(e.target.value)) || 0)
-  }), /*#__PURE__*/React.createElement("button", {
-    className: "btn sm",
-    onClick: () => {
-      if (hpDelta) onHpAdjust(Math.abs(hpDelta));
-      setHpDelta(0);
-    }
-  }, "+ Heal")))), isCreature && /*#__PURE__*/React.createElement(HitDiceManager, {
+  })))), secCombat && isCreature && !isPC && /*#__PURE__*/React.createElement(HitDiceManager, {
     entity: entity,
     canEdit: canEdit,
     onField: onField,
     onSpendHitDie: onSpendHitDie
-  }), isCreature && /*#__PURE__*/React.createElement("div", {
+  }), secCombat && isCreature && !isStatblock && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Damage Defenses ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -66748,7 +68181,7 @@ function CharacterSheet({
       title: `${t}: ${cur === 'weak' ? 'vulnerable' : cur}`,
       "aria-label": `${t}: ${cur === 'weak' ? 'vulnerable' : cur}`
     }, t);
-  }))), isCreature && /*#__PURE__*/React.createElement("div", {
+  }))), secCombat && isCreature && !isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Ability Scores", requestMode ? /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -66809,36 +68242,13 @@ function CharacterSheet({
       readOnly: ro('stats'),
       "data-field": df('stats')
     }));
-  })), ['PC', 'Familiar', 'NPC'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-money"
-  }, [['pp', 'PP'], ['gp', 'GP'], ['ep', 'EP'], ['sp', 'SP'], ['cp', 'CP']].map(([k, lbl]) => /*#__PURE__*/React.createElement("label", {
-    key: k,
-    className: "money-cell",
-    title: lbl
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "money-lbl"
-  }, lbl), requestMode ? /*#__PURE__*/React.createElement("span", {
-    className: "money-val"
-  }, workingEntity.money?.[k] || 0) : /*#__PURE__*/React.createElement(LiveNumberInput, {
-    className: "money-val",
-    "aria-label": `${lbl} coins`,
-    value: workingEntity.money?.[k] || 0,
-    onCommit: v => onField({
-      money: {
-        [k]: Math.max(0, v)
-      }
-    }),
-    min: 0,
-    max: 999999,
-    readOnly: ro('money'),
-    "data-field": df('money')
-  })))), requestMode && entity.awaitingHpRoll && /*#__PURE__*/React.createElement("div", {
+  })), requestMode && entity.awaitingHpRoll && /*#__PURE__*/React.createElement("div", {
     className: "levelup-hp"
   }, /*#__PURE__*/React.createElement("label", null, "⬆ Level ", entity.awaitingHpRoll.level, " - roll your new Hit Points"), /*#__PURE__*/React.createElement(LevelUpHpRoller, {
     die: entity.awaitingHpRoll.die,
     conMod: modFor(workingEntity.stats.con ?? 10),
     onResult: roll => onRollLevelHp?.(roll)
-  }))), isCreature && /*#__PURE__*/React.createElement("div", {
+  }))), secCombat && isCreature && !isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Languages"), /*#__PURE__*/React.createElement("fieldset", {
     className: "csheet-lock",
@@ -66850,7 +68260,7 @@ function CharacterSheet({
     onChange: v => onField({
       languages: v
     })
-  }))), ['PC', 'Familiar'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
+  }))), secCombat && ['PC', 'Familiar'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Vision ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -66866,6 +68276,7 @@ function CharacterSheet({
     min: 0,
     max: 600,
     step: 5,
+    "aria-label": "Darkvision in feet",
     readOnly: ro('darkvision'),
     "data-field": df('darkvision')
   })), /*#__PURE__*/React.createElement("div", {
@@ -66878,23 +68289,10 @@ function CharacterSheet({
     min: 0,
     max: 600,
     step: 5,
+    "aria-label": "Light radius in feet",
     readOnly: ro('lightRadius'),
     "data-field": df('lightRadius')
-  })))), entity.type === 'PC' && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, inspirationLabel()), /*#__PURE__*/React.createElement(InspirationToggle, {
-    entity: entity,
-    onChange: onInspiration
-  })), !isLabel && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Conditions"), /*#__PURE__*/React.createElement(ConditionPicker, {
-    entity: entity,
-    exhaustion: exhaustionLevelOf(entity),
-    onExhaustion: onExhaustionChange || null,
-    active: entity.conditions,
-    onToggle: onToggleCondition,
-    canEdit: canEdit && !!onToggleCondition
-  })), showGmBlock && isCreature && /*#__PURE__*/React.createElement("div", {
+  })))), secGm && showGmBlock && isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Sickness ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -66912,7 +68310,21 @@ function CharacterSheet({
     className: "sickness-num"
   }, lvl), /*#__PURE__*/React.createElement("span", {
     className: "sickness-label"
-  }, lvl === 0 ? 'Healthy' : SICKNESS_DESCRIPTORS[lvl]))))), !isPC && !isLabel && /*#__PURE__*/React.createElement(StatblockEditor, {
+  }, lvl === 0 ? 'Healthy' : SICKNESS_DESCRIPTORS[lvl]))))), secCombat && isStatblock && /*#__PURE__*/React.createElement(WeaponAttackSection, {
+    entity: entity,
+    state: campaignState,
+    onUse: onUseWeapon,
+    onAttack: onAttackWeapon
+  }), secCombat && isStatblock && onRoll && /*#__PURE__*/React.createElement(PlayerRollSurface, {
+    state: campaignState || {
+      entities: {
+        [entity.id]: entity
+      }
+    },
+    entityId: entity.id,
+    isDM: !isPC,
+    onRoll: onRoll
+  }), secCombat && !isPC && !isLabel && /*#__PURE__*/React.createElement(StatblockEditor, {
     entity: entity,
     canEdit: canEdit,
     onField: onField
@@ -66925,7 +68337,7 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
-  }), showGmBlock && /*#__PURE__*/React.createElement(SheetGmOnlyBlock, {
+  }), secGm && showGmBlock && /*#__PURE__*/React.createElement(SheetGmOnlyBlock, {
     entity: entity,
     onField: onField,
     onDelete: onDeleteEntity,
@@ -66987,6 +68399,7 @@ function CharacterSheet({
       }
     }, "Fill any of these to make this object readable. Leave blank for a plain object."), /*#__PURE__*/React.createElement("input", {
       className: "obj-input",
+      "aria-label": "Book title",
       placeholder: "Title",
       value: book.title || '',
       onChange: e => setBook({
@@ -66994,6 +68407,7 @@ function CharacterSheet({
       })
     }), /*#__PURE__*/React.createElement("input", {
       className: "obj-input",
+      "aria-label": "Book subtitle",
       placeholder: "Subtitle",
       value: book.subtitle || '',
       onChange: e => setBook({
@@ -67003,6 +68417,7 @@ function CharacterSheet({
       className: "obj-row"
     }, /*#__PURE__*/React.createElement("input", {
       className: "obj-input",
+      "aria-label": "Book author",
       placeholder: "Author",
       value: book.author || '',
       onChange: e => setBook({
@@ -67010,6 +68425,7 @@ function CharacterSheet({
       })
     }), /*#__PURE__*/React.createElement("input", {
       className: "obj-input",
+      "aria-label": "When the book was published",
       placeholder: "Published (e.g. 3rd Age, 214)",
       value: book.published || '',
       onChange: e => setBook({
@@ -67059,6 +68475,7 @@ function CharacterSheet({
       onChange: e => setBook({
         content: e.target.value
       }),
+      "aria-label": "Book text",
       placeholder: "The full text. It flows across pages automatically; readers can flip through."
     }));
   })(), tab === 'spells' && canCast && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SpellManager, {
@@ -67159,8 +68576,9 @@ function CharacterSheet({
     onToggleCondition: onToggleCondition,
     onActivateItem: onActivateItem,
     onAttuneItem: onAttuneItem
-  }))), tab === 'abilities' && /*#__PURE__*/React.createElement(React.Fragment, null, !isObject && /*#__PURE__*/React.createElement(WeaponAttackSection, {
+  }))), tab === 'abilities' && /*#__PURE__*/React.createElement(React.Fragment, null, !isObject && !isPC && /*#__PURE__*/React.createElement(WeaponAttackSection, {
     entity: entity,
+    state: campaignState,
     onUse: onUseWeapon,
     onAttack: onAttackWeapon
   }), onRoll && /*#__PURE__*/React.createElement(PlayerRollSurface, {
@@ -67172,7 +68590,54 @@ function CharacterSheet({
     entityId: entity.id,
     isDM: !isPC,
     onRoll: onRoll
-  }), /*#__PURE__*/React.createElement("div", {
+  }), isPC && requestMode && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block"
+  }, /*#__PURE__*/React.createElement("label", null, "Ask to change a score ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, "- ± asks the GM")), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-abilities"
+  }, ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(s => {
+    const score = workingEntity.stats[s] ?? 10;
+    const pend = ownRequests.find(r => r.kind === 'stat_change' && r.payload?.stat === s && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
+    return /*#__PURE__*/React.createElement("div", {
+      key: s,
+      className: "csheet-ability req"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "csheet-ability-k"
+    }, s.toUpperCase()), /*#__PURE__*/React.createElement("div", {
+      className: "req-stat"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "req-stat-score mono"
+    }, score), pend ? /*#__PURE__*/React.createElement("span", {
+      className: "req-pending"
+    }, "⏳→", pend.payload.to) : /*#__PURE__*/React.createElement("span", {
+      className: "req-btns"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "btn xs",
+      type: "button",
+      disabled: score <= 1,
+      "aria-label": `Ask to lower ${s.toUpperCase()} to ${score - 1}`,
+      onClick: () => onRequest({
+        kind: 'stat_change',
+        data: {
+          stat: s,
+          to: score - 1
+        }
+      })
+    }, "−"), /*#__PURE__*/React.createElement("button", {
+      className: "btn xs",
+      type: "button",
+      disabled: score >= 30,
+      "aria-label": `Ask to raise ${s.toUpperCase()} to ${score + 1}`,
+      onClick: () => onRequest({
+        kind: 'stat_change',
+        data: {
+          stat: s,
+          to: score + 1
+        }
+      })
+    }, "+"))));
+  }))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-fieldgroup",
     "data-field": df('stats')
   }, /*#__PURE__*/React.createElement(AbilityScoreBlock, {
@@ -67185,7 +68650,7 @@ function CharacterSheet({
   }, /*#__PURE__*/React.createElement(ProficiencyManager, {
     entity: workingEntity,
     canEdit: writable('saveProfs', 'skillProfs'),
-    canSetBonus: writable('proficiencyBonus'),
+    canSetBonus: !isPC && writable('proficiencyBonus'),
     onField: onField
     /* v18.9: the same verdict the write path uses, so the chip's
        disabled state and its explanation cannot drift */,
@@ -67194,39 +68659,25 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
-  })), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), tab === 'features' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(FeatureListBlock, {
+  })), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), (tab === 'features' || isStatblock && tab === 'biography') && /*#__PURE__*/React.createElement(React.Fragment, null, !isStatblock && /*#__PURE__*/React.createElement(FeatureListBlock, {
     entity: entity
-  }), textBlock('Features & Traits', 'features', 'Class features, racial traits, feats, resistances…')), tab === 'build' && canEdit && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "csheet-fieldgroup",
-    "data-field": df('level')
-  }, /*#__PURE__*/React.createElement(LevelUpPanel, {
-    entity: entity,
-    canEdit: writable('level'),
-    onField: onField,
-    onRollLevelHp: onRollLevelHp,
-    onLevelUp: onLevelUp,
-    writeVerdict: canPlayerWriteField('level', {
-      sheetMode,
-      isDM: !!isDM,
-      owns: true
+  }), isPC && /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block"
+  }, /*#__PURE__*/React.createElement("label", null, "Languages"), /*#__PURE__*/React.createElement("fieldset", {
+    className: "csheet-lock",
+    disabled: ro('languages'),
+    "data-field": df('languages')
+  }, /*#__PURE__*/React.createElement(LanguagePicker, {
+    value: workingEntity.languages || '',
+    worlds: castState?.table?.worlds || null,
+    onChange: v => onField({
+      languages: v
     })
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "csheet-fieldgroup",
-    "data-field": df('background')
-  }, /*#__PURE__*/React.createElement(BackgroundSelector, {
-    entity: entity,
-    canEdit: writable('background'),
-    onField: onField,
-    writeVerdict: canPlayerWriteField('background', {
-      sheetMode,
-      isDM: !!isDM,
-      owns: true
-    })
-  }))), tab === 'biography' && !isCreature && textBlock('Description', 'playerDescription', 'What players see when this is revealed or hovered…'), tab === 'biography' && isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }))), textBlock('Features & Traits', 'features', 'Class features, racial traits, feats, resistances…')), tab === 'biography' && !isCreature && textBlock('Description', 'playerDescription', 'What players see when this is revealed or hovered…'), tab === 'biography' && isCreature && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, textBlock('Personality Traits', 'traits', 'I always have a plan for when things go wrong.'), textBlock('Ideals', 'ideals', 'Freedom. Tyrants must not be allowed to oppress…')), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
-  }, textBlock('Bonds', 'bonds', 'I would die to recover an ancient relic of my faith.'), textBlock('Flaws', 'flaws', 'I can\'t resist a pretty face - or a fat purse.')), textBlock('Backstory', 'backstory', 'Where your character comes from, who they were before the adventure…'), textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…')))));
+  }, textBlock('Bonds', 'bonds', 'I would die to recover an ancient relic of my faith.'), textBlock('Flaws', 'flaws', 'I can\'t resist a pretty face - or a fat purse.')), textBlock('Backstory', 'backstory', 'Where your character comes from, who they were before the adventure…'), textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…'), isStatblock && textBlock('Proficiency notes', 'proficiencies', 'Training the stat block does not show…'))))));
 }
 function EditMySheetModal({
   state,
@@ -67266,10 +68717,10 @@ function EditMySheetModal({
   // delivered to CHAT - which they never saw, because they were on the Spells
   // tab. Nothing told them a mode existed, let alone that they were in the
   // wrong one.
-  const BUILD_TABS = ['spells', 'inventory', 'abilities', 'build'];
-  const onTabChange = t => {
-    if (BUILD_TABS.includes(t)) setSheetMode('edit');
-  };
+  // v26.124: the mode no longer flips when a tab opens (11np). Since v26.119
+  // a control the host would refuse in Play renders read-only, so the refusal
+  // v9.60 worked around cannot happen; the switch above is the one way in.
+  const onTabChange = null;
   const ctx = {
     isDM: false,
     owns: true,
@@ -67582,14 +69033,15 @@ function EditMySheetModal({
     // v9.59: there is no `player_drop_concentration` op. Dropping
     // concentration is a CONDITION change, which has one - rather than
     // inventing a host op the server does not implement.
+    // v26.123: `end_concentration` is the owner-gated op that ends it
+    // (CONCENTRATION_END). The old 'Concentrating' condition toggle
+    // ADDED that condition and left the spell running (11no)
     ,
     onDropConcentration: () => playerActionSender({
       type: 'patch_own_entity',
       payload: {
         entityId: entity.id,
-        op: 'player_condition',
-        condition: 'Concentrating',
-        remove: true
+        op: 'end_concentration'
       }
     }),
     onUseFeature: featureId => playerActionSender({
@@ -67599,13 +69051,28 @@ function EditMySheetModal({
         op: 'player_feature_use',
         featureId
       }
-    }),
+    })
+    // v26.123: the host reads `sides`; this sent `die`, so every
+    // spend from the sheet was refused as "no dNaN Hit Dice" (11no)
+    ,
     onSpendHitDie: die => playerActionSender({
       type: 'patch_own_entity',
       payload: {
         entityId: entity.id,
         op: 'player_spend_hit_die',
-        die
+        sides: Number(die)
+      }
+    }),
+    onRequestRest: kind => playerActionSender({
+      type: 'submit_request',
+      payload: {
+        kind: 'build_change',
+        data: {
+          entityId: entity.id,
+          field: 'rest',
+          value: kind === 'short' ? 'short' : 'long',
+          reason: kind === 'short' ? 'a short rest' : 'a long rest'
+        }
       }
     }),
     castState: state,
@@ -67709,7 +69176,9 @@ function DMSheetModal({
   onLevelUp = null,
   onRemoveEffect = null,
   isNew = false,
-  onCreate = null
+  onCreate = null,
+  onShortRest = null,
+  onLongRest = null
 }) {
   useEscClose(onClose);
   const entity = state.entities[entityId];
@@ -67879,6 +69348,38 @@ function DMSheetModal({
       type: 'ENTITY_TEMP_HP_SET',
       id: entity.id,
       value
+    })
+    /* v26.123: the GM's sheet passed none of the live-resource
+       handlers, so its Use, Spend and Drop buttons did nothing; these
+       are the reducers the player's validated ops reach (11no) */,
+    onUseFeature: isNew ? null : featureId => dispatch({
+      type: 'FEATURE_USE',
+      id: entity.id,
+      featureId
+    }),
+    onSpendSlot: isNew ? null : level => dispatch({
+      type: 'SPELL_SLOT_SPEND',
+      id: entity.id,
+      level
+    }),
+    onSpendHitDie: isNew ? null : sides => dispatch({
+      type: 'SPEND_HIT_DIE',
+      id: entity.id,
+      sides: Number(sides)
+    }),
+    onDropConcentration: isNew ? null : () => dispatch({
+      type: 'CONCENTRATION_DROP',
+      casterId: entity.id
+    }),
+    onShortRest: isNew ? null : () => onShortRest ? onShortRest(entity.id) : dispatch({
+      type: 'SHORT_REST',
+      entityIds: [entity.id],
+      at: Date.now()
+    }),
+    onLongRest: isNew ? null : () => onLongRest ? onLongRest(entity.id) : dispatch({
+      type: 'LONG_REST',
+      entityIds: [entity.id],
+      at: Date.now()
     }),
     initialTab: initialTab,
     onTabChange: onTabChange,
@@ -76380,6 +77881,8 @@ function DMInterface({
     initialTab: sheetTab,
     onDeleteEntity: deleteEntityById,
     onDuplicateEntity: duplicateEntityById,
+    onShortRest: shortRestOne,
+    onLongRest: longRestOne,
     onTabChange: t => setLastSheetTab(t),
     onClose: () => {
       setSheetEntityId(null);
@@ -78050,7 +79553,10 @@ function PlayerRollSurface({
   }, {
     kind: 'skill',
     label: 'Skills'
-  }].filter(g => kinds.includes(g.kind));
+  }, {
+    kind: 'tool',
+    label: 'Tool checks'
+  }].filter(g => kinds.includes(g.kind === 'tool' ? 'skill' : g.kind));
 
   // v9.79: which optional bonuses the player has armed. Held per ROLL KIND, so
   // arming Guidance for a check does not silently spend it on a save.
@@ -78121,7 +79627,7 @@ function PlayerRollSurface({
       setLast(r && typeof r === 'object' ? r : null);
     }
   }, `Reroll with ${inspirationLabel()}`)), groups.map(g => {
-    const rows = options.filter(o => o.kind === g.kind);
+    const rows = options.filter(o => (o.group || o.kind) === g.kind);
     if (!rows.length) return null;
     return /*#__PURE__*/React.createElement("div", {
       key: g.kind,
@@ -78159,7 +79665,7 @@ function PlayerRollSurface({
     }, o.advMode === 'advantage' ? '\u25b2' : '\u25bc'), (g.kind === 'skill' || g.kind === 'check') && /*#__PURE__*/React.createElement("span", {
       className: "roll-row-passive mono",
       title: "Passive score"
-    }, o.passive), /*#__PURE__*/React.createElement(RollBreakdown, {
+    }, o.passive), rollExtraParts(o).length > 0 && /*#__PURE__*/React.createElement(RollBreakdown, {
       parts: o.breakdown
     }))))));
   }));
@@ -82374,7 +83880,9 @@ function PlayerInterface({
   }, state.obfuscateHp && claimedEntity.hpView !== 'exact' ? hpLabel(claimedEntity.hp.max > 0 ? claimedEntity.hp.current / claimedEntity.hp.max * 100 : 0).text + ' HP' : `${claimedEntity.hp.current}/${claimedEntity.hp.max} HP`), /*#__PURE__*/React.createElement("div", {
     className: "hud-sheet-tabs topbar-wide-only",
     title: "Open your character sheet"
-  }, (claimedEntity.type === 'PC' ? [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['spells', '✦', 'Spells'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']] : [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']]).map(([key, icon, label]) => /*#__PURE__*/React.createElement("button", {
+  }, (claimedEntity.type === 'PC' ? [['resources', '⚔', 'Resources'], ['combat', '🛡', 'Combat'], ['spells', '✦', 'Spells'], ['inventory', '🜚', 'Inventory'], ['identity', '◆', 'Identity']]
+  // v26.127: a familiar's sheet is a stat block (11ns)
+  : usesStatblockLayout(claimedEntity) ? [['overview', '📜', 'Stat block'], ['inventory', '🜚', 'Loot'], ['biography', '❧', 'Notes']] : [['overview', '◆', 'Overview'], ['abilities', '✧', 'Abilities'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]).map(([key, icon, label]) => /*#__PURE__*/React.createElement("button", {
     key: key,
     className: "btn sm hud-sheet-tab",
     onClick: () => {
@@ -82415,7 +83923,7 @@ function PlayerInterface({
       key: 'sheet',
       label: '◆ My character sheet',
       onSelect: () => {
-        setSheetTab('core');
+        setSheetTab(claimedEntity.type === 'PC' ? 'resources' : 'core');
         setShowSheet(true);
       }
     }, claimedEntity && (availableFamiliars.length > 0 || (myClaim.familiars || []).length > 0) && {
@@ -85323,7 +86831,8 @@ function Session({
           // v26.96: built by `newCharacterEntityFrom`, the one builder the
           // hand-entered path shares (CONTRACT 11mn)
           const ent = newCharacterEntityFrom(action.payload || {}, grant, {
-            playerName: existing0?.playerName || grant.playerName || ''
+            playerName: existing0?.playerName || grant.playerName || '',
+            tableId: rulesetIdOfState(stateRef.current)
           });
           dispatch({
             type: 'ENTITY_UPSERT',

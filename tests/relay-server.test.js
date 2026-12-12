@@ -298,7 +298,7 @@ describe('The door: Settings, Connection', () => {
     const tree = H.renderTree(get('RelaySettingsSection'), { mode: 'dm', testImpl: async (c) => { tested = c; return { ok: true, ms: 5, detail: 'Got a relay address.' }; } });
     const radio = (label) => tree.root.findAll(n => n.type === 'label' && n.props.className === 'relay-mode')
       .find(l => l.findByType('span').props.children === label).findByType('input');
-    assert.equal(radio('No relay').props.checked, true, 'no relay is the default (v26.121)');
+    assert.equal(radio('No relay').props.checked, true, 'no relay is the default (v26.131)');
     assert.equal(tree.root.findAll(n => n.type === 'label' && n.props.className === 'relay-mode').length, 3, 'no built-in relay option');
     H.act(() => radio('Server details').props.onChange());
     const field = (label) => tree.root.findAll(n => n.type === 'label' && n.props.className === 'relay-field')
@@ -321,7 +321,7 @@ describe('The door: Settings, Connection', () => {
 });
 
 // ============================================================================
-// v26.121: THE BUILT-IN PUBLIC RELAY IS GONE (CONTRACT 11nm)
+// v26.131: THE BUILT-IN PUBLIC RELAY IS GONE (CONTRACT 11nw)
 // v26.113 defaulted every table to Metered's shared-secret relay,
 // staticauth.openrelay.metered.ca. Its host name no longer resolves (Chrome:
 // "TURN host lookup received error", 701, in Varge's WebRTC dump of
@@ -355,7 +355,7 @@ describe('A link that did not form is diagnosed in words', () => {
       /offered: this device\. It could not learn its public address.*relay gave no address: The relay could not be reached/);
     assert.match(d({ types: new Set(['host', 'srflx']), relaySet: true, errors: [{ code: 401 }] }), /your public address.*refused the login/);
     assert.match(d({ types: new Set(['host', 'srflx']), relaySet: false }), /No relay is set/);
-    assert.match(d({ types: new Set(['host', 'srflx']) }), /same computer or Wi-Fi, Windows Firewall .*mDNS-In/, 'the one-PC cause is named (v26.121)');
+    assert.match(d({ types: new Set(['host', 'srflx']) }), /same computer or Wi-Fi, Windows Firewall .*mDNS-In/, 'the one-PC cause is named (v26.131)');
     assert.doesNotMatch(d({ types: new Set(['srflx']) }), /mDNS/, 'not when no local address was offered');
     assert.doesNotMatch(d({ types: new Set(['host', 'srflx', 'relay']), relaySet: true }), /relay gave no address/);
   });

@@ -84,8 +84,11 @@ describe('The eight sections exist', () => {
     // doing a different job, and its unique contents moved to Overview and
     // Inventory rather than being deleted with it.
     const m = sheet();
-    for (const label of ['Overview', 'Abilities', 'Spells',
-      'Inventory', 'Features', 'Biography', 'Edit Build']) {
+    // v26.124: "Edit Build" was the mode switch's name too (11np). v26.123
+    // added Resources (11no). v26.125: Overview is Combat and Identity, and
+    // Level & background is part of Identity (11nq).
+    for (const label of ['Resources', 'Abilities', 'Combat', 'Spells',
+      'Inventory', 'Features', 'Identity', 'Biography']) {
       assert.ok(m.buttons().some(b => textOf(b).includes(label)), `no ${label} tab`);
     }
     m.done();
@@ -116,7 +119,10 @@ describe('Old tab ids still work', () => {
     // v14.3: 'actions' stopped existing in v13.6. This assertion kept passing
     // because it checked the ALIAS MAP rather than whether the destination was
     // a real tab - which is exactly how the dead button went unnoticed.
-    assert.equal(normalizeSheetTab('combat'), 'abilities');
+    // v26.123: a character's attacks are on Resources; a creature without
+    // that tab lands on Abilities, where its attacks still are (11no)
+    assert.equal(normalizeSheetTab('combat'), 'resources');
+    assert.equal(normalizeSheetTab('combat', [['overview', 'O'], ['abilities', 'A']]), 'abilities');
     assert.equal(normalizeSheetTab('gear'), 'inventory');
     assert.equal(normalizeSheetTab('story'), 'biography');
   });
@@ -142,20 +148,27 @@ describe('Old tab ids still work', () => {
 
 // ============================================================================
 describe('No section appears twice', () => {
-  test('the weapon section appears ONCE across the whole sheet', () => {
-    const sites = (SRC.match(/<WeaponAttackSection/g) || []).length;
-    assert.equal(sites, 1, `WeaponAttackSection is rendered at ${sites} places`);
+  // v26.123: one attacks list per sheet, by rendering every tab rather than
+  // counting JSX sites. A character's is on Resources (11no); every other
+  // creature's is on Abilities, the roll surface.
+  const tabsWithAttacks = (entity) => {
+    const out = [];
+    for (const tab of ['resources', 'overview', 'abilities', 'combat', 'spells', 'inventory', 'features', 'identity', 'biography', 'gm']) {
+      const t = H.renderTree(get('CharacterSheet'), { entity, canEdit: true, isDM: true, onField: () => {}, sheetMode: 'edit', initialTab: tab });
+      const shown = t.root.findAll(n => typeof n.type === 'string' && String(n.props?.className || '').split(' ').includes('csheet-attacks'), { deep: true }).length;
+      // the tab actually showing: an id this creature lacks falls back
+      const on = t.root.findAll(n => n.props?.role === 'tab' && n.props['aria-selected'], { deep: true })[0]?.props['data-tab'];
+      t.unmount();
+      if (shown && !out.includes(`${on}:${shown}`)) out.push(`${on}:${shown}`);
+    }
+    return out;
+  };
+  test('the attacks list appears ONCE across the whole sheet, on Resources for a character', () => {
+    assert.deepEqual(tabsWithAttacks(PC()), ['resources:1']);
   });
-  test('and it is under Abilities, the roll surface, not Spells', () => {
-    // v13.6 put it in Inventory beside the weapon manager; v14.3 moved it to
-    // Abilities so the topbar's Combat button has a real destination. Roll on
-    // one tab, configure on the other.
-    // find the guard that actually encloses it rather than guessing how far
-    // back it sits: a fixed window fails on the section's LENGTH, not its place
-    const i = SRC.indexOf('<WeaponAttackSection');
-    const guard = SRC.lastIndexOf("tab === '", i);
-    assert.match(SRC.slice(guard, guard + 30), /tab === 'abilities'/,
-      'the weapon section is not under Abilities');
+  // v26.127: a monster's are in its stat block (11ns)
+  test('and in the stat block for a monster', () => {
+    assert.deepEqual(tabsWithAttacks(MONSTER()), ['overview:1']);
   });
   test('the Spells section renders no weapon list', () => {
     const i = SRC.indexOf("tab === 'spells' && canCast");
@@ -170,7 +183,7 @@ describe('No section appears twice', () => {
 // ============================================================================
 describe('A player character has no monster statblock', () => {
   test('the editor is guarded on `isPC`', () => {
-    assert.match(SRC, /\{!isPC && !isLabel && <StatblockEditor/,
+    assert.match(SRC, /\{secCombat && !isPC && !isLabel && <StatblockEditor/,   // v26.126 (11nr)
       'every character is shown the monster statblock editor');
   });
   test('a PC does not render it', () => {
@@ -195,11 +208,12 @@ describe('Build items moved out of Inventory', () => {
   test('nor the proficiency manager', () => {
     assert.equal(countOf('ProficiencyManager', { initialTab: 'inventory' }), 0);
   });
-  test('Edit Build has the level-up panel', () => {
-    assert.equal(countOf('LevelUpPanel', { initialTab: 'build' }), 1);
+  // v26.125: Level & background is part of Identity (11nq)
+  test('Identity has the level-up panel', () => {
+    assert.equal(countOf('LevelUpPanel', { initialTab: 'identity' }), 1);
   });
   test('and the background selector', () => {
-    assert.equal(countOf('BackgroundSelector', { initialTab: 'build' }), 1);
+    assert.equal(countOf('BackgroundSelector', { initialTab: 'identity' }), 1);
   });
   test('Abilities has the proficiency manager', () => {
     assert.equal(countOf('ProficiencyManager', { initialTab: 'abilities' }), 1);
@@ -208,8 +222,8 @@ describe('Build items moved out of Inventory', () => {
     assert.equal(countOf('InventoryManager', { initialTab: 'inventory' }), 1);
     assert.equal(countOf('ArmorManager', { initialTab: 'inventory' }), 1);
   });
-  test('Edit Build is hidden when you cannot edit', () => {
-    const m = sheet({ canEdit: false, initialTab: 'build' });
+  test('levelling is hidden when you cannot edit', () => {
+    const m = sheet({ canEdit: false, initialTab: 'identity' });
     assert.equal(m.typesIn().filter(x => x === 'LevelUpPanel').length, 0,
       'a read-only viewer was offered a level-up');
     m.done();

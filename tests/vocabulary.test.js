@@ -85,23 +85,34 @@ describe('The gate holds the line', () => {
   });
 
   test('and it FAILS when a label drifts back', () => {
-    // a gate nobody has watched fail is a gate nobody knows works
-    const app = path.join(ROOT, 'app.js');
-    const original = fs.readFileSync(app, 'utf8');
+    // a gate nobody has watched fail is a gate nobody knows works.
+    // v26.120: the drifted copy is checked in a temporary folder. Writing it
+    // over the real app.js raced every other test file that reads app.js
+    // while this one ran (REMAINING-ISSUES; it failed CI on PR 34).
+    const original = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vocab-'));
     try {
+      fs.mkdirSync(path.join(dir, 'tools'));
+      fs.copyFileSync(path.join(ROOT, 'tools', 'check-vocabulary.js'), path.join(dir, 'tools', 'check-vocabulary.js'));
       // the confirm copy contains the same phrase, so target the LABEL
-      fs.writeFileSync(app, original.replace(
-        '</span> Remove token from map', '</span> Remove token'));
+      const drifted = original.replace('</span> Remove token from map', '</span> Remove token');
+      assert.notEqual(drifted, original, 'the label to drift is no longer in app.js');
+      fs.writeFileSync(path.join(dir, 'app.js'), drifted);
       let failed = false, stderr = '';
       try {
-        execFileSync('node', ['tools/check-vocabulary.js'],
-          { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' });
+        execFileSync(process.execPath, [path.join(dir, 'tools', 'check-vocabulary.js')],
+          { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
       } catch (e) { failed = true; stderr = String(e.stderr || ''); }
       assert.equal(failed, true, 'a drifted label passed the gate');
       assert.match(stderr, /Remove token/);
     } finally {
-      fs.writeFileSync(app, original);
+      fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('the drift check never writes the real app.js', () => {
+    const body = fs.readFileSync(__filename, 'utf8');
+    assert.doesNotMatch(body, /writeFileSync\(app,/);
   });
 
   test('it checks user-facing strings, not code identifiers', () => {

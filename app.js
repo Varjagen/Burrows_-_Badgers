@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.121";
+const APP_VERSION = "26.131";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -1538,7 +1538,10 @@ function canGrappleSize(attacker, target) { return sizeRank(target) - sizeRank(a
 // Full eligibility for initiating a grapple: a free hand, size, and reach (5 ft
 // by default, more for larger creatures). Returns { ok, reason }.
 // v9.01: the generic reach service; grapple reach follows it.
-function grappleReachFt(entity) { return Math.max(5, Number(entity?.reach) || (sizeRank(entity) >= 4 ? 10 : 5)); }
+// v26.129: the sheet showed a Large creature's reach as 10 ft while this
+// used 5, so the number on the sheet was not the one grapple and shove used.
+// Both read creatureReachFt now. (CONTRACT 11nu)
+function grappleReachFt(entity) { return Math.max(5, creatureReachFt(entity)); }
 function canInitiateGrapple(attacker, target, distFt = 5) {
   if (isIncapacitated(attacker)) return { ok: false, reason: 'attacker is incapacitated' };
   if (!hasFreeHand(attacker)) return { ok: false, reason: 'no free hand' };
@@ -2792,6 +2795,11 @@ function acAbilityMod(entity, ability) { return abilityMod(effectiveStat(entity,
 function isWearingArmor(entity) { return !!entity?.armor; }
 function isWieldingShield(entity) { return !!entity?.shield; }
 
+// v26.128: is a GM AC override set? `null` and '' mean cleared (11nt)
+function hasAcOverride(e) {
+  const v = e?.acOverride;
+  return v != null && v !== '' && Number.isFinite(Number(v));
+}
 const AC_FORMULAS = [
   {
     id: 'explicit',
@@ -2805,10 +2813,12 @@ const AC_FORMULAS = [
     // character - the AC printed on its stat block. A monster's printed AC is
     // authoritative and must never be second-guessed by a derived formula;
     // configuring actual armour or a shield on the creature opts back out.
-    appliesTo: (e) => Number.isFinite(Number(e?.acOverride))
+    // v26.128: a cleared override is `null`, which `Number()` reads as 0;
+    // only a real number counts (11nt)
+    appliesTo: (e) => hasAcOverride(e)
       || (e?.type && e.type !== 'PC' && !e?.armor && !e?.shield && Number.isFinite(Number(e?.ac))),
     compute: (e) => {
-      const v = Number.isFinite(Number(e?.acOverride)) ? Number(e.acOverride) : Number(e.ac);
+      const v = hasAcOverride(e) ? Number(e.acOverride) : Number(e.ac);
       return { value: v, parts: [{ label: 'stat block', value: v }] };
     },
     allowsShield: true,
@@ -4747,6 +4757,17 @@ function initiativeModifierOf(entity) {
 // stat block value that differs from its DEX was set on purpose (by the GM or
 // the book), so it becomes the explicit override; 0 is makeEntity's old default
 // and is dropped rather than pinning the creature to +0. (CONTRACT 11mi)
+// v26.128: makeEntity gave every creature `passivePerception: 10`. On a
+// stat block that is the printed value; on a character it was never chosen,
+// yet it won over the worked-out score, so a character's passive Perception
+// stayed 10 whatever their Wisdom and training. A character's 10 is dropped,
+// and the score is worked out; any other number is the GM's override and
+// stays. (CONTRACT 11nt)
+function migrateDefaultPassive(e) {
+  if (!e || e.type !== 'PC' || Number(e.passivePerception) !== 10) return e;
+  const { passivePerception, ...rest } = e;
+  return rest;
+}
 function migrateInitiativeBonus(e) {
   if (!e || typeof e !== 'object' || !('initBonus' in e)) return e;
   const { initBonus, ...rest } = e;
@@ -5302,8 +5323,27 @@ function creatureSpaceFt(entity) {
 function creatureReachFt(entity) {
   const explicit = Number(entity?.reach);
   if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  // Large and bigger reach further by default
-  return sizeRank(entity) >= SIZE_INFO.Large.rank ? 10 : 5;
+  // v26.129: Huge and bigger reach further by default; most SRD Large
+  // creatures print 5 ft. This was Large and up, and grapple used Huge and
+  // up, so the sheet and the rules disagreed. (CONTRACT 11nu)
+  return sizeRank(entity) >= SIZE_INFO.Huge.rank ? 10 : 5;
+}
+// v26.129: the reach the size gives, ignoring a typed or printed reach
+function derivedReachFt(entity) { return creatureReachFt({ ...(entity || {}), reach: null }); }
+// v26.129: a printed (or GM-typed) total marks itself only when it differs
+// from what the sheet works out. `now` and `workedOut` carry the same
+// temporary penalties, so only the printed number itself can differ.
+function printedSaveOf(entity, ab) {
+  const printed = monsterSaveBonus(entity, ab);
+  const now = savingThrowMod(entity, ab);
+  const workedOut = savingThrowMod({ ...(entity || {}), saveBonuses: {} }, ab);
+  return { printed, now, workedOut, marked: printed != null && now !== workedOut };
+}
+function printedSkillOf(entity, skill) {
+  const printed = monsterSkillBonus(entity, skill);
+  const now = skillCheckMod(entity, skill);
+  const workedOut = skillCheckMod({ ...(entity || {}), skillBonuses: {} }, skill);
+  return { printed, now, workedOut, marked: printed != null && now !== workedOut };
 }
 // --- Death saves ------------------------------------------------------------------
 // PCs and named NPCs roll them; ordinary monsters die at 0. `usesDeathSaves`
@@ -6676,7 +6716,7 @@ function manualCharacterProblems(p) {
 // scores from the HOST's pool, HP held to the band its dice allow) and the
 // hand-entered path (the player's own numbers, range-checked). One builder
 // for both, so the two cannot drift. Pure; the caller dispatches.
-function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName = '' } = {}) {
+function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName = '', tableId = null } = {}) {
   const ABIL = ABILITY_KEYS;
   const name = (String(p.name || '').trim().slice(0, 60)) || 'New Hero';
   const cls = String(p.class || '').slice(0, 40);
@@ -6721,7 +6761,7 @@ function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName
     hpMax = Math.min(Math.max(hpMax, Math.max(1, hpFloor)), Math.max(hpCeil, die + conMod));
     hpMax = Math.max(1, hpMax);
   }
-  const raceData = DND_RACES.find(r => r.name === race);
+  const raceData = speciesNamed(race, tableId); // v26.130 (11nv)
   // v7.8: accept a custom speed from the builder (homebrew races); clamp
   // to a sane band, else fall back to the known race's speed or 30.
   const reqSpeed = Math.round(Number(p.speed));
@@ -6742,7 +6782,7 @@ function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName
   if (meta.length) raceLines.push(meta.join(' · '));
   if (desc.traits) raceLines.push(String(desc.traits).trim());
   const clip = (v, n) => String(v || '').slice(0, n);
-  return makeEntity({
+  const built = makeEntity({
     type: 'PC', name, class: cls, level, stats, race,
     speed,
     features: raceLines.join('\n'),
@@ -6759,6 +6799,15 @@ function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName
     playerName: playerName || grant?.playerName || '',
     ...(manual ? { handEntered: true } : {}),
   });
+  // v26.130: the species' size, senses, languages, skills, resistances and
+  // type, and the class's saves and weapon and armour training, from the one
+  // helper the sheet also uses. Hit points and hit dice stay the builder's
+  // (rolled or typed above). A homebrew speed the player typed is kept.
+  // Before this an Elf arrived with darkvision 0 and no languages, and a
+  // Druid with no saving throws. (CONTRACT 11nv)
+  const rows = characterDefaultsFor({ ...built, race: '', class: '' }, { race, cls }, tableId)
+    .filter(r => r.id !== 'hpMax' && r.id !== 'hitDice' && !(r.id === 'speed' && !raceData));
+  return { ...built, ...patchFromDefaultRows(rows) };
 }
 // The live review this player has waiting, if any.
 function liveCharacterReview(state, peerId) {
@@ -6783,7 +6832,7 @@ function manualCharacterSubmission(state, peerId, payload = {}, { now = Date.now
   if (liveCharacterReview(state, peerId)) return { duplicate: true };
   const problems = manualCharacterProblems(payload);
   if (problems.length) return { refused: problems.join(' ') };
-  const draft = newCharacterEntityFrom(payload, grant, { manual: true, playerName: playerName || grant.playerName || '' });
+  const draft = newCharacterEntityFrom(payload, grant, { manual: true, playerName: playerName || grant.playerName || '', tableId: rulesetIdOfState(state) });
   return { request: {
     id: uid('req_'), peerId, playerName: playerName || grant.playerName || '',
     kind: 'character_review', payload: { draft, grantId: grant.id, submissionId: String(payload.submissionId || '').slice(0, 40) || null },
@@ -7844,7 +7893,9 @@ function validateLiveAction(entity, op, payload = {}) {
       const sides = Number(payload.sides);
       const pool = (entity.hitDicePools || []).find(p => Number(p.sides) === sides);
       if (!pool) return no(`you have no d${sides} Hit Dice`);
-      if ((Number(pool.used) || 0) >= (Number(pool.max) || 0)) return no(`no d${sides} Hit Dice left`);
+      // v26.123: a pool counts `spent` (spendHitDie, migrateHitDice); this
+      // read `used`, which no pool has, so an empty pool passed here (11no)
+      if ((Number(pool.spent ?? pool.used) || 0) >= (Number(pool.max) || 0)) return no(`no d${sides} Hit Dice left`);
       return { ok: true, reason: null };
     }
     case 'player_condition': {
@@ -16427,6 +16478,11 @@ function rosterTypeLabel(state, e) {
   if (!e) return '';
   if (e.type === 'PC') return `L${e.level} ${e.class || ''}`;
   if (e.type === 'Monster') return (e.cr != null && e.cr !== '') ? `CR ${e.cr}` : 'Monster';
+  // v26.126: an iron chest is an Object, not an NPC; a label is a label; a
+  // neutral beast is a beast (REMAINING-ISSUES 6a, CONTRACT 11nr)
+  if (e.type === 'Object') return 'Object';
+  if (e.type === 'Label') return 'Label';
+  if (e.type === 'Neutral Beast') return (e.cr != null && e.cr !== '') ? `Beast, CR ${e.cr}` : 'Beast';
   if (e.type === 'Familiar') {
     const owner = state?.entities?.[familiarOwnerPcId(state, e.id)];
     return owner ? `Familiar of ${owner.name}` : 'Familiar, unclaimed';
@@ -17633,7 +17689,7 @@ const makeDefaultState = () => {
   };
 };
 
-const makeEntity = (overrides = {}) => ({
+const makeEntityRecord = (overrides = {}) => ({
   id: uid('ent_'),
   name: 'Unnamed',
   type: 'PC',
@@ -17713,6 +17769,13 @@ const makeEntity = (overrides = {}) => ({
   backstory: '',
   ...overrides,
 });
+// v26.128: a character's passive Perception is worked out, so a new one has
+// no printed value (11nt)
+const makeEntity = (overrides = {}) => {
+  const e = makeEntityRecord(overrides);
+  if (e.type === 'PC' && !('passivePerception' in overrides)) delete e.passivePerception;
+  return e;
+};
 
 // v7.6: standard token images. Drop files in assets/tokens/ named after a
 // preset (e.g. goblin.png) and they become that preset's default token
@@ -17915,6 +17978,7 @@ function migrateStateCore(raw) {
     entities[id] = migrateArmouryWeapons(entities[id]);
     entities[id] = markLiveArmouryAttacks(entities[id]);   // v26.48 (11kq)
     entities[id] = migrateInitiativeBonus(entities[id]);    // v26.91 (11mi)
+    entities[id] = migrateDefaultPassive(entities[id]);     // v26.128 (11nt)
     entities[id] = migrateSpellZones(entities[id]);        // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]);        // v26.95 (11mm)
     entities[id] = migrateSpellAreaOptions(entities[id]);  // v26.110 (11nb)
@@ -22641,7 +22705,7 @@ const STUN_SERVERS = [
 const ICE_SERVERS = { iceServers: STUN_SERVERS };
 const RELAY_KEY = 'plagues-call.relay.v1';
 const RELAY_MODES = ['none', 'server', 'provider'];
-// v26.121: the default is no relay; the built-in public one is gone (11nm)
+// v26.131: the default is no relay; the built-in public one is gone (11nw)
 // (CONTRACT 11ne)
 const RELAY_DEFAULTS = { mode: 'none', urls: '', username: '', credential: '', credentialsUrl: '', forceRelay: false };
 const RELAY_CHANGED_EVENT = 'bnb-relay-changed';
@@ -22651,7 +22715,7 @@ function normalizeRelaySettings(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
   return {
-    mode: RELAY_MODES.includes(r.mode) ? r.mode : 'none',   // v26.121: 'public' is gone (11nm)
+    mode: RELAY_MODES.includes(r.mode) ? r.mode : 'none',   // v26.131: 'public' is gone (11nw)
     urls: str(r.urls, 2000),
     username: str(r.username, 500),
     credential: str(r.credential, 500),
@@ -22709,11 +22773,11 @@ function iceServersFromProvider(json) {
 function hasRelayServer(iceServers) {
   return (iceServers || []).some(s => [].concat(s.urls || []).some(u => /^turns?:/i.test(u)));
 }
-// v26.121: the built-in public relay of v26.113 (Metered's shared-secret
+// v26.131: the built-in public relay of v26.113 (Metered's shared-secret
 // staticauth.openrelay.metered.ca) is gone: its host name no longer resolves
 // (Chrome: "TURN host lookup received error", 701), so it only added errors
 // and a misleading "even through your relay". A table on 'public' reads as
-// 'none'; a table's own relay is unchanged. (CONTRACT 11nm)
+// 'none'; a table's own relay is unchanged. (CONTRACT 11nw)
 // The RTCConfiguration for a set of servers. "Always use the relay" applies
 // only when there is a relay to use; with none it would block every link.
 function iceConfigFrom(extra, forceRelay) {
@@ -22817,8 +22881,8 @@ function linkDiagnosis({ types = new Set(), errors = [], relaySet = false } = {}
   if (!t.has('srflx')) parts.push('It could not learn its public address (STUN), so a firewall may be blocking it.');
   if (relaySet && !t.has('relay')) parts.push(`The relay gave no address: ${relayFailureDetail(errors)}`);
   if (!relaySet) parts.push('No relay is set (Settings, Connection).');
-  // v26.121: on one computer or one Wi-Fi the direct route needs the other
-  // browser's local name (mDNS); Windows Firewall can block it (11nm)
+  // v26.131: on one computer or one Wi-Fi the direct route needs the other
+  // browser's local name (mDNS); Windows Firewall can block it (11nw)
   if (t.has('host')) parts.push('If you and the GM are on the same computer or Wi-Fi, Windows Firewall may be blocking Chrome\'s or Edge\'s "mDNS-In" rule; see the README.');
   return parts.join(' ');
 }
@@ -27368,8 +27432,9 @@ function EntitySidebar({ state, dispatch, onNewEntity, onSelectEntity, selectedE
                     <div className="entity-name">{e.name}</div>
                     <div className="entity-meta">
                       <span className="mono">{rosterTypeLabel(state, e)}</span>
-                      <span className={`entity-hp ${hpClass} mono`}>{e.hp.current}/{e.hp.max}{e.tempHp > 0 && <span className="temp-hp-badge" title="Temporary HP">+{e.tempHp}</span>}</span>
-                      <span className="mono" style={{ color: 'var(--ink-mute)' }}>AC {e.ac}</span>
+                      {/* v26.126: a label has no hit points or AC to list (11nr) */}
+                      {e.type !== 'Label' && <span className={`entity-hp ${hpClass} mono`}>{e.hp.current}/{e.hp.max}{e.tempHp > 0 && <span className="temp-hp-badge" title="Temporary HP">+{e.tempHp}</span>}</span>}
+                      {e.type !== 'Label' && <span className="mono" style={{ color: 'var(--ink-mute)' }} data-roster-ac>AC {sheetAcOf(e)}</span>}
                     </div>
                   </div>
                   {/* Eye toggle - only shown when entity has a token on current map */}
@@ -27914,7 +27979,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
   const listField = (key, label, placeholder) => (
     <div className="sb-field">
       <label>{label}</label>
-      <input className="sb-input" placeholder={placeholder} disabled={!canEdit}
+      <input className="sb-input" aria-label={label} placeholder={placeholder} disabled={!canEdit}
         value={typeof entity[key] === 'string' ? entity[key] : (entity[key] || []).join(', ')}
         onChange={(e) => set({ [key]: e.target.value })} />
     </div>
@@ -27927,7 +27992,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         {list.map((r, i) => (
           <div key={i} className="sb-row">
             {cols.map(([f, ph, w]) => (
-              <input key={f} className="sb-input" style={{ flex: w || 1 }} placeholder={ph} disabled={!canEdit}
+              <input key={f} className="sb-input" aria-label={`${key} ${i + 1}: ${f}`} style={{ flex: w || 1 }} placeholder={ph} disabled={!canEdit}
                 value={r[f] ?? ''} onChange={(e) => upd(i, { [f]: e.target.value })} />
             ))}
             {canEdit && <button className="btn xs" onClick={() => set({ [key]: list.filter((_, n) => n !== i) })}>×</button>}
@@ -27959,24 +28024,52 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
             onChange={(e) => set({ size: e.target.value, sizeCategory: e.target.value })}>
             {Object.keys(SIZE_INFO).map(s => <option key={s} value={s}>{s}</option>)}
           </select>
-          <span className="sb-lbl">Reach</span>
-          <LiveNumberInput className="sb-input tiny" aria-label="Reach in feet" value={entity.reach ?? p.reachFt} onCommit={(v) => set({ reach: v })} min={0} max={60} step={5} />
-          <span className="sb-lbl">ft</span>
+          {/* v26.129: reach shows the value the rules use. A typed or printed
+              reach that differs from the size's is marked and can be
+              cleared back to it. (CONTRACT 11nu) */}
+          {(() => {
+            const base = derivedReachFt(entity);
+            const marked = Number(entity.reach) > 0 && Number(entity.reach) !== base;
+            return (
+              <span className={`sb-reach derived-cell ${marked ? 'is-override' : ''}`} data-derived="reach" data-overridden={marked ? 'true' : 'false'}>
+                <span className="sb-lbl">Reach</span>
+                <LiveNumberInput className="sb-input tiny" aria-label={`Reach in feet, ${base} ft from size`} data-field="reach" value={creatureReachFt(entity)} readOnly={!canEdit}
+                  onCommit={(v) => set({ reach: (Number(v) > 0 && Number(v) !== base) ? Number(v) : null })} min={0} max={60} step={5} />
+                <span className="sb-lbl">ft</span>
+                <span className="derived-src">{marked ? `printed (size gives ${base})` : 'from size'}</span>
+                {marked && canEdit && (
+                  <button type="button" className="btn xs derived-clear" onClick={() => set({ reach: null })}
+                    aria-label={`Clear the printed reach and use ${base} ft from size`}>Use {base}</button>
+                )}
+              </span>
+            );
+          })()}
         </div>
       </div>
 
       {!thing && (
       <div className="sb-group">
-        <div className="sb-cap">Saving throws <i>a printed total replaces the derived one</i></div>
+        <div className="sb-cap">Saving throws <i>blank uses the worked-out total; a printed total replaces it</i></div>
         <div className="sb-grid">
-          {ABILITIES.map(ab => (
-            <div key={ab} className="sb-cell">
-              <span>{ab.toUpperCase()}</span>
-              <input className="sb-input tiny" type="number" disabled={!canEdit}
-                value={entity.saveBonuses?.[ab] ?? ''} placeholder="-"
-                onChange={(e) => setSave(ab, e.target.value)} />
-            </div>
-          ))}
+          {/* v26.129: each box shows the worked-out total as its placeholder,
+              and a printed total that differs is marked with a way back.
+              (CONTRACT 11nu) */}
+          {ABILITIES.map(ab => {
+            const t = printedSaveOf(entity, ab);
+            return (
+              <div key={ab} className={`sb-cell derived-cell ${t.marked ? 'is-override' : ''}`} data-derived={`save-${ab}`} data-overridden={t.marked ? 'true' : 'false'}>
+                <span>{ab.toUpperCase()}</span>
+                <input className="sb-input tiny" type="number" aria-label={`${ab.toUpperCase()} saving throw total, worked out ${fmtMod(t.workedOut)}`} disabled={!canEdit}
+                  data-field="saveBonuses" value={entity.saveBonuses?.[ab] ?? ''} placeholder={fmtMod(t.workedOut)}
+                  title={t.marked ? `Printed ${fmtMod(t.printed)}, worked out ${fmtMod(t.workedOut)}` : undefined}
+                  onChange={(e) => setSave(ab, e.target.value)} />
+                {t.marked && canEdit && (
+                  <button type="button" className="btn xs derived-clear" onClick={() => setSave(ab, '')}
+                    aria-label={`Clear the printed ${ab.toUpperCase()} saving throw and use the worked-out ${fmtMod(t.workedOut)}`}>Use {fmtMod(t.workedOut)}</button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
       )}
@@ -27985,14 +28078,22 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
       <div className="sb-group">
         <div className="sb-cap">Skills</div>
         <div className="sb-grid wide">
-          {SKILL_NAMES.map(s => (
-            <div key={s} className="sb-cell">
-              <span title={s}>{s}</span>
-              <input className="sb-input tiny" type="number" disabled={!canEdit}
-                value={entity.skillBonuses?.[s] ?? ''} placeholder="-"
-                onChange={(e) => setSkill(s, e.target.value)} />
-            </div>
-          ))}
+          {SKILL_NAMES.map(s => {
+            const t = printedSkillOf(entity, s);
+            return (
+              <div key={s} className={`sb-cell derived-cell ${t.marked ? 'is-override' : ''}`} data-derived={`skill-${s}`} data-overridden={t.marked ? 'true' : 'false'}>
+                <span title={s}>{s}</span>
+                <input className="sb-input tiny" type="number" aria-label={`${s} total, worked out ${fmtMod(t.workedOut)}`} disabled={!canEdit}
+                  data-field="skillBonuses" value={entity.skillBonuses?.[s] ?? ''} placeholder={fmtMod(t.workedOut)}
+                  title={t.marked ? `Printed ${fmtMod(t.printed)}, worked out ${fmtMod(t.workedOut)}` : undefined}
+                  onChange={(e) => setSkill(s, e.target.value)} />
+                {t.marked && canEdit && (
+                  <button type="button" className="btn xs derived-clear" onClick={() => setSkill(s, '')}
+                    aria-label={`Clear the printed ${s} total and use the worked-out ${fmtMod(t.workedOut)}`}>Use {fmtMod(t.workedOut)}</button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
       )}
@@ -28020,15 +28121,15 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
       {!thing && (
       <div className="sb-group">
         <div className="sb-cap">Multiattack</div>
-        <input className="sb-input" placeholder="One bite and two claws." disabled={!canEdit}
+        <input className="sb-input" aria-label="Multiattack description" placeholder="One bite and two claws." disabled={!canEdit}
           value={entity.multiattack?.desc || ''}
           onChange={(e) => set({ multiattack: { ...(entity.multiattack || { routine: [] }), desc: e.target.value } })} />
         <div className="sb-rows">
           {(entity.multiattack?.routine || []).map((r, i) => (
             <div key={i} className="sb-row">
-              <input className="sb-input" placeholder="Bite" disabled={!canEdit} value={r.name || ''}
+              <input className="sb-input" aria-label={`Multiattack attack ${i + 1}`} placeholder="Bite" disabled={!canEdit} value={r.name || ''}
                 onChange={(e) => set({ multiattack: { ...entity.multiattack, routine: entity.multiattack.routine.map((x, n) => n === i ? { ...x, name: e.target.value } : x) } })} />
-              <input className="sb-input tiny" type="number" min="1" disabled={!canEdit} value={r.count ?? 1}
+              <input className="sb-input tiny" type="number" aria-label={`Multiattack attack ${i + 1} count`} min="1" disabled={!canEdit} value={r.count ?? 1}
                 onChange={(e) => set({ multiattack: { ...entity.multiattack, routine: entity.multiattack.routine.map((x, n) => n === i ? { ...x, count: Number(e.target.value) } : x) } })} />
               {canEdit && <button className="btn xs" onClick={() => set({ multiattack: { ...entity.multiattack, routine: entity.multiattack.routine.filter((_, n) => n !== i) } })}>×</button>}
             </div>
@@ -28062,16 +28163,16 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         <div className="sb-cap">Legendary</div>
         <div className="sb-row">
           <span className="sb-lbl">Actions per round</span>
-          <LiveNumberInput value={entity.legendaryActions?.max ?? 0} min={0} max={5} step={1}
+          <LiveNumberInput aria-label="Legendary actions per round" value={entity.legendaryActions?.max ?? 0} min={0} max={5} step={1}
             onCommit={(v) => set({ legendaryActions: v > 0 ? { ...(entity.legendaryActions || { options: [] }), max: v, used: Math.min(v, entity.legendaryActions?.used || 0) } : null })} />
         </div>
         {p.legendaryActions && (
           <div className="sb-rows">
             {(entity.legendaryActions.options || []).map((o, i) => (
               <div key={i} className="sb-row">
-                <input className="sb-input" placeholder="Wing Attack" disabled={!canEdit} value={o.name || ''}
+                <input className="sb-input" aria-label={`Legendary action ${i + 1}`} placeholder="Wing Attack" disabled={!canEdit} value={o.name || ''}
                   onChange={(e) => set({ legendaryActions: { ...entity.legendaryActions, options: entity.legendaryActions.options.map((x, n) => n === i ? { ...x, name: e.target.value } : x) } })} />
-                <input className="sb-input tiny" type="number" min="1" max="3" disabled={!canEdit} value={o.cost ?? 1}
+                <input className="sb-input tiny" type="number" aria-label={`Legendary action ${i + 1} cost`} min="1" max="3" disabled={!canEdit} value={o.cost ?? 1}
                   onChange={(e) => set({ legendaryActions: { ...entity.legendaryActions, options: entity.legendaryActions.options.map((x, n) => n === i ? { ...x, cost: Number(e.target.value) } : x) } })} />
                 {canEdit && <button className="btn xs" onClick={() => set({ legendaryActions: { ...entity.legendaryActions, options: entity.legendaryActions.options.filter((_, n) => n !== i) } })}>×</button>}
               </div>
@@ -28082,7 +28183,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         )}
         <div className="sb-row">
           <span className="sb-lbl">Legendary Resistances / day</span>
-          <LiveNumberInput value={entity.legendaryResistances?.max ?? 0} min={0} max={5} step={1}
+          <LiveNumberInput aria-label="Legendary resistances per day" value={entity.legendaryResistances?.max ?? 0} min={0} max={5} step={1}
             onCommit={(v) => set({ legendaryResistances: v > 0 ? { max: v, used: Math.min(v, entity.legendaryResistances?.used || 0) } : null })} />
         </div>
         {p.legendaryResistances && <div className="sb-note">{p.legendaryResistances.remaining} of {p.legendaryResistances.max} left.</div>}
@@ -28094,14 +28195,14 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         <div className="sb-cap">Lair &amp; region</div>
         <div className="sb-row">
           <span className="sb-lbl">Lair action initiative</span>
-          <LiveNumberInput value={entity.lairActions?.initiative ?? LAIR_ACTION_INITIATIVE} min={0} max={30} step={1}
+          <LiveNumberInput aria-label="Lair action initiative" value={entity.lairActions?.initiative ?? LAIR_ACTION_INITIATIVE} min={0} max={30} step={1}
             onCommit={(v) => set({ lairActions: { ...(entity.lairActions || { options: [] }), initiative: v } })} />
         </div>
         {entity.lairActions && (
           <div className="sb-rows">
             {(entity.lairActions.options || []).map((o, i) => (
               <div key={i} className="sb-row">
-                <input className="sb-input" placeholder="Magma erupts" disabled={!canEdit} value={o.name || ''}
+                <input className="sb-input" aria-label={`Lair action ${i + 1}`} placeholder="Magma erupts" disabled={!canEdit} value={o.name || ''}
                   onChange={(e) => set({ lairActions: { ...entity.lairActions, options: entity.lairActions.options.map((x, n) => n === i ? { ...x, name: e.target.value } : x) } })} />
                 {canEdit && <button className="btn xs" onClick={() => set({ lairActions: { ...entity.lairActions, options: entity.lairActions.options.filter((_, n) => n !== i) } })}>×</button>}
               </div>
@@ -28125,15 +28226,15 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         <div className="sb-cap">Spellcasting</div>
         <div className="sb-row">
           <span className="sb-lbl">Save DC</span>
-          <LiveNumberInput value={entity.spellcasting?.saveDc ?? 0} min={0} max={30} step={1}
+          <LiveNumberInput aria-label="Spell save DC" value={entity.spellcasting?.saveDc ?? 0} min={0} max={30} step={1}
             onCommit={(v) => set({ spellcasting: { ...(entity.spellcasting || {}), saveDc: v || undefined } })} />
           <span className="sb-lbl">Attack</span>
-          <LiveNumberInput value={entity.spellcasting?.attackBonus ?? 0} min={-5} max={20} step={1}
+          <LiveNumberInput aria-label="Spell attack bonus" value={entity.spellcasting?.attackBonus ?? 0} min={-5} max={20} step={1}
             onCommit={(v) => set({ spellcasting: { ...(entity.spellcasting || {}), attackBonus: v } })} />
         </div>
         <div className="sb-row">
           <span className="sb-lbl">Ability</span>
-          <select className="sb-input" disabled={!canEdit} value={entity.innateSpellcasting?.ability || entity.spellcasting?.ability || ''}
+          <select className="sb-input" aria-label="Spellcasting ability" disabled={!canEdit} value={entity.innateSpellcasting?.ability || entity.spellcasting?.ability || ''}
             onChange={(e) => set({ innateSpellcasting: { ...(entity.innateSpellcasting || { atWill: [], perDay: {} }), ability: e.target.value } })}>
             <option value="">-</option>
             {ABILITIES.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}
@@ -28141,7 +28242,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         </div>
         <div className="sb-field">
           <label>Innate at will</label>
-          <input className="sb-input" placeholder="Minor Illusion, Dancing Lights" disabled={!canEdit}
+          <input className="sb-input" aria-label="Innate spells at will" placeholder="Minor Illusion, Dancing Lights" disabled={!canEdit}
             value={(entity.innateSpellcasting?.atWill || []).join(', ')}
             onChange={(e) => set({ innateSpellcasting: { ...(entity.innateSpellcasting || { perDay: {} }), atWill: e.target.value.split(',').map(s => s.trim()).filter(Boolean) } })} />
         </div>
@@ -28155,7 +28256,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
           {[['darkvision', 'Darkvision'], ['blindsight', 'Blindsight'], ['tremorsense', 'Tremorsense'], ['truesight', 'Truesight'], ['lightRadius', 'Light radius']].map(([k, label]) => (
             <div key={k} className="sb-cell">
               <span>{label}</span>
-              <input className="sb-input tiny" type="number" min="0" step="5" disabled={!canEdit}
+              <input className="sb-input tiny" type="number" aria-label={`${label} in feet`} min="0" step="5" disabled={!canEdit}
                 value={entity[k] ?? 0} onChange={(e) => set({ [k]: Number(e.target.value) })} />
             </div>
           ))}
@@ -34819,18 +34920,210 @@ function migrateHitDice(entity) {
 }
 // v7.8: standard 5e races. speed (ft), size, a suggested height, and a short
 // note of the race's signature bonuses (informational on the sheet).
+// v26.130: each record also carries the facts the rules read, as data: the
+// creature type, darkvision, languages (and how many more to choose), skill
+// and damage-resistance grants, and its traits as `{ id, name, desc }` with
+// a stable id an engine can key on. SRD 5.1 gives one subrace each (hill
+// dwarf, high elf, rock gnome, lightfoot halfling); their traits are here.
+// Ability score increases are listed for the builder and never applied to a
+// sheet. Read through `speciesNamed`, so a 2024 record of the same name sits
+// beside these and a table reads its own edition. (CONTRACT 11nv)
 const DND_RACES = [
-  { name: 'Dragonborn', speed: 30, size: 'Medium', height: "5'10\"-6'8\"", bonus: 'Breath weapon, damage resistance by ancestry' },
-  { name: 'Dwarf', speed: 25, size: 'Medium', height: "4'0\"-5'0\"", bonus: 'Darkvision, poison resilience, stonecunning' },
-  { name: 'Elf', speed: 30, size: 'Medium', height: "5'0\"-6'6\"", bonus: 'Darkvision, Fey Ancestry, Trance, keen senses' },
-  { name: 'Gnome', speed: 25, size: 'Small', height: "3'0\"-4'0\"", bonus: 'Darkvision, Gnome Cunning (INT/WIS/CHA saves vs magic)' },
-  { name: 'Half-Elf', speed: 30, size: 'Medium', height: "5'0\"-6'2\"", bonus: 'Darkvision, Fey Ancestry, two extra skills' },
-  { name: 'Half-Orc', speed: 30, size: 'Medium', height: "5'4\"-6'10\"", bonus: 'Darkvision, Relentless Endurance, Savage Attacks' },
-  { name: 'Halfling', speed: 25, size: 'Small', height: "2'7\"-3'5\"", bonus: 'Lucky, Brave, Halfling Nimbleness' },
-  { name: 'Human', speed: 30, size: 'Medium', height: "4'8\"-6'2\"", bonus: 'Versatile - +1 to all scores (or a feat, variant)' },
-  { name: 'Tiefling', speed: 30, size: 'Medium', height: "5'0\"-6'2\"", bonus: 'Darkvision, Hellish Resistance (fire), innate magic' },
+  { name: 'Dragonborn', speed: 30, size: 'Medium', height: "5'10\"-6'8\"", bonus: 'Breath weapon, damage resistance by ancestry',
+    creatureType: 'humanoid', darkvision: 0, languages: ['Common', 'Draconic'], languageChoices: 0, skills: [], resist: [],
+    asi: { str: 2, cha: 1 },
+    traits: [
+      { id: 'draconic-ancestry', name: 'Draconic Ancestry', desc: 'Choose a type of dragon; it sets your breath weapon’s damage type and shape and your damage resistance.' },
+      { id: 'breath-weapon', name: 'Breath Weapon', desc: 'An action: 2d6 damage of your ancestry’s type, DC 8 + CON modifier + proficiency bonus, half on a success. Once per short or long rest. 3d6 at 6th level, 4d6 at 11th, 5d6 at 16th.' },
+      { id: 'damage-resistance-ancestry', name: 'Damage Resistance', desc: 'Resistance to the damage type of your draconic ancestry.' },
+    ] },
+  { name: 'Dwarf', speed: 25, size: 'Medium', height: "4'0\"-5'0\"", bonus: 'Darkvision, poison resilience, stonecunning',
+    creatureType: 'humanoid', darkvision: 60, languages: ['Common', 'Dwarvish'], languageChoices: 0, skills: [], resist: ['poison'],
+    asi: { con: 2, wis: 1 },
+    traits: [
+      { id: 'heavy-armor-speed', name: 'Speed', desc: 'Your speed is not reduced by wearing heavy armour.' },
+      { id: 'darkvision', name: 'Darkvision', desc: '60 ft.' },
+      { id: 'dwarven-resilience', name: 'Dwarven Resilience', desc: 'Advantage on saving throws against poison, and resistance to poison damage.' },
+      { id: 'dwarven-combat-training', name: 'Dwarven Combat Training', desc: 'Proficiency with the battleaxe, handaxe, light hammer and warhammer.' },
+      { id: 'tool-proficiency', name: 'Tool Proficiency', desc: 'Proficiency with smith’s tools, brewer’s supplies or mason’s tools, your choice.' },
+      { id: 'stonecunning', name: 'Stonecunning', desc: 'On a History check about the origin of stonework, you count as proficient and add double your proficiency bonus.' },
+      { id: 'dwarven-toughness', name: 'Dwarven Toughness', desc: 'Hill dwarf: your hit point maximum increases by 1, and by 1 again each time you gain a level.' },
+    ] },
+  { name: 'Elf', speed: 30, size: 'Medium', height: "5'0\"-6'6\"", bonus: 'Darkvision, Fey Ancestry, Trance, keen senses',
+    creatureType: 'humanoid', darkvision: 60, languages: ['Common', 'Elvish'], languageChoices: 1, skills: ['Perception'], resist: [],
+    asi: { dex: 2, int: 1 },
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '60 ft.' },
+      { id: 'keen-senses', name: 'Keen Senses', desc: 'Proficiency in the Perception skill.' },
+      { id: 'fey-ancestry', name: 'Fey Ancestry', desc: 'Advantage on saving throws against being charmed, and magic can’t put you to sleep.' },
+      { id: 'trance', name: 'Trance', desc: 'You meditate for 4 hours instead of sleeping 8.' },
+      { id: 'elf-weapon-training', name: 'Elf Weapon Training', desc: 'High elf: proficiency with the longsword, shortsword, shortbow and longbow.' },
+      { id: 'cantrip', name: 'Cantrip', desc: 'High elf: one wizard cantrip of your choice; Intelligence is your spellcasting ability for it.' },
+      { id: 'extra-language', name: 'Extra Language', desc: 'High elf: one extra language of your choice.' },
+    ] },
+  { name: 'Gnome', speed: 25, size: 'Small', height: "3'0\"-4'0\"", bonus: 'Darkvision, Gnome Cunning (INT/WIS/CHA saves vs magic)',
+    creatureType: 'humanoid', darkvision: 60, languages: ['Common', 'Gnomish'], languageChoices: 0, skills: [], resist: [],
+    asi: { int: 2, con: 1 },
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '60 ft.' },
+      { id: 'gnome-cunning', name: 'Gnome Cunning', desc: 'Advantage on Intelligence, Wisdom and Charisma saving throws against magic.' },
+      { id: 'artificers-lore', name: 'Artificer’s Lore', desc: 'Rock gnome: on a History check about magic items, alchemical objects or technological devices, add twice your proficiency bonus.' },
+      { id: 'tinker', name: 'Tinker', desc: 'Rock gnome: proficiency with tinker’s tools, and you can build tiny clockwork devices.' },
+    ] },
+  { name: 'Half-Elf', speed: 30, size: 'Medium', height: "5'0\"-6'2\"", bonus: 'Darkvision, Fey Ancestry, two extra skills',
+    creatureType: 'humanoid', darkvision: 60, languages: ['Common', 'Elvish'], languageChoices: 1, skills: [], skillChoices: 2, resist: [],
+    asi: { cha: 2, choose: 2 },
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '60 ft.' },
+      { id: 'fey-ancestry', name: 'Fey Ancestry', desc: 'Advantage on saving throws against being charmed, and magic can’t put you to sleep.' },
+      { id: 'skill-versatility', name: 'Skill Versatility', desc: 'Proficiency in two skills of your choice.' },
+    ] },
+  { name: 'Half-Orc', speed: 30, size: 'Medium', height: "5'4\"-6'10\"", bonus: 'Darkvision, Relentless Endurance, Savage Attacks',
+    creatureType: 'humanoid', darkvision: 60, languages: ['Common', 'Orc'], languageChoices: 0, skills: ['Intimidation'], resist: [],
+    asi: { str: 2, con: 1 },
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '60 ft.' },
+      { id: 'menacing', name: 'Menacing', desc: 'Proficiency in the Intimidation skill.' },
+      { id: 'relentless-endurance', name: 'Relentless Endurance', desc: 'When you drop to 0 hit points but are not killed outright, you drop to 1 instead. Once per long rest.' },
+      { id: 'savage-attacks', name: 'Savage Attacks', desc: 'On a melee weapon critical hit, roll one of the weapon’s damage dice once more and add it.' },
+    ] },
+  { name: 'Halfling', speed: 25, size: 'Small', height: "2'7\"-3'5\"", bonus: 'Lucky, Brave, Halfling Nimbleness',
+    creatureType: 'humanoid', darkvision: 0, languages: ['Common', 'Halfling'], languageChoices: 0, skills: [], resist: [],
+    asi: { dex: 2, cha: 1 },
+    traits: [
+      { id: 'lucky', name: 'Lucky', desc: 'When you roll a 1 on the d20 for an attack roll, ability check or saving throw, you can reroll it and must use the new roll.' },
+      { id: 'brave', name: 'Brave', desc: 'Advantage on saving throws against being frightened.' },
+      { id: 'halfling-nimbleness', name: 'Halfling Nimbleness', desc: 'You can move through the space of any creature larger than you.' },
+      { id: 'naturally-stealthy', name: 'Naturally Stealthy', desc: 'Lightfoot: you can try to hide when obscured only by a creature at least one size larger than you.' },
+    ] },
+  { name: 'Human', speed: 30, size: 'Medium', height: "4'8\"-6'2\"", bonus: 'Versatile - +1 to all scores (or a feat, variant)',
+    creatureType: 'humanoid', darkvision: 0, languages: ['Common'], languageChoices: 1, skills: [], resist: [],
+    asi: { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 },
+    traits: [
+      { id: 'ability-score-increase', name: 'Ability Score Increase', desc: 'Each of your ability scores increases by 1.' },
+      { id: 'extra-language', name: 'Languages', desc: 'Common and one extra language of your choice.' },
+    ] },
+  { name: 'Tiefling', speed: 30, size: 'Medium', height: "5'0\"-6'2\"", bonus: 'Darkvision, Hellish Resistance (fire), innate magic',
+    creatureType: 'humanoid', darkvision: 60, languages: ['Common', 'Infernal'], languageChoices: 0, skills: [], resist: ['fire'],
+    asi: { cha: 2, int: 1 },
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '60 ft.' },
+      { id: 'hellish-resistance', name: 'Hellish Resistance', desc: 'Resistance to fire damage.' },
+      { id: 'infernal-legacy', name: 'Infernal Legacy', desc: 'You know thaumaturgy; at 3rd level hellish rebuke once per long rest (as a 2nd-level spell), at 5th darkness once per long rest. Charisma is your spellcasting ability for them.' },
+    ] },
 ];
 stampBuiltinContent('species', DND_RACES); // v26.109: edition and source (11na)
+// v26.130: the species record a table reads for `name`: its own edition,
+// then one for both, then the other (R8 adds the 2024 records beside these).
+// Homebrew species are not in this list and return null. (CONTRACT 11nv)
+function speciesNamed(name, tableId) {
+  const key = String(name || '').trim().toLowerCase();
+  if (!key) return null;
+  return pickByEdition(DND_RACES.filter(r => String(r.name).toLowerCase() === key), tableId);
+}
+// ---- Defaults from a species or a class (v26.130, CONTRACT 11nv) ------------
+// One helper for every route that picks a species or a class: the player's
+// builder applies every row; the sheet lists them and lets the GM untick
+// any. A row is { id, label, from, to, patch, typed }. `typed` means the
+// current value was set by hand (it is neither blank nor what the old
+// species or class gave), so the sheet leaves it unticked and says so.
+// Rows that would change nothing are left out. Merged lists (languages,
+// resistances) only ever add.
+const DEFAULT_ROW_LABEL = {
+  size: 'Size', speed: 'Walking speed', darkvision: 'Darkvision', creatureType: 'Creature type',
+  languages: 'Languages', raceSkills: 'Species skills', resist: 'Damage resistances',
+  hitDice: 'Hit dice', hpMax: 'Hit point maximum', saveProfs: 'Saving throws',
+};
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const splitList = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
+function speciesDefaultValues(rec) {
+  if (!rec) return null;
+  return {
+    size: rec.size || 'Medium', speed: Number(rec.speed) || 30, darkvision: Number(rec.darkvision) || 0,
+    creatureType: rec.creatureType || '', languages: [...(rec.languages || [])], raceSkills: [...(rec.skills || [])],
+    resist: [...(rec.resist || [])],
+  };
+}
+function classDefaultValues(cls, entity) {
+  if (!cls || !CLASS_INFO[cls]) return null;
+  const level = Math.max(1, Number(entity?.level) || 1);
+  const die = hitDieForClass(cls);
+  return {
+    hitDice: [{ sides: die, max: level, spent: 0 }],
+    hpMax: level === 1 ? Math.max(1, die + abilityMod(Number(entity?.stats?.con) || 10)) : null,
+    saveProfs: inferSaveProfsFromClass(cls),
+  };
+}
+function characterDefaultsFor(entity, { race, cls } = {}, tableId) {
+  const e = entity || {};
+  const rows = [];
+  const push = (id, from, to, patch, typed) => {
+    if (sameValue(from, to)) return;
+    rows.push({ id, label: DEFAULT_ROW_LABEL[id] || id, from, to, patch, typed: !!typed });
+  };
+  if (race !== undefined) {
+    const rec = speciesNamed(race, tableId);
+    const next = speciesDefaultValues(rec);
+    const prev = speciesDefaultValues(speciesNamed(e.race, tableId));
+    if (next) {
+      const fromRec = { speciesEdition: contentEditionOf(rec) };
+      const size = sizeCategoryOf(e);
+      push('size', size, next.size, { size: next.size, sizeCategory: next.size, ...fromRec },
+        size !== 'Medium' && size !== prev?.size);
+      const walk = walkSpeedOf(e);
+      push('speed', walk, next.speed, { speed: next.speed, speeds: { ...(e.speeds || {}), walk: next.speed }, ...fromRec },
+        walk !== 30 && walk !== prev?.speed);
+      const dv = Math.max(0, Number(e.darkvision) || 0);
+      push('darkvision', dv, next.darkvision, { darkvision: next.darkvision, ...fromRec }, dv !== 0 && dv !== prev?.darkvision);
+      const ct = String(e.creatureType || '').trim();
+      if (next.creatureType) push('creatureType', ct, next.creatureType, { creatureType: next.creatureType, ...fromRec },
+        ct !== '' && ct !== prev?.creatureType);
+      const have = splitList(e.languages);
+      const addLang = next.languages.filter(l => !have.some(h => h.toLowerCase() === l.toLowerCase()));
+      if (addLang.length) push('languages', have.join(', '), [...have, ...addLang].join(', '),
+        { languages: [...have, ...addLang].join(', '), ...fromRec }, false);
+      const rp = e.raceProfs || {};
+      const skillsNow = [...(rp.skills || [])];
+      push('raceSkills', skillsNow, next.raceSkills, { raceProfs: { ...rp, skills: next.raceSkills }, ...fromRec },
+        skillsNow.length > 0 && !sameValue(skillsNow, prev?.raceSkills || []));
+      const res = normalizeTypeList(e.resist);
+      const addRes = next.resist.filter(t => !res.includes(t));
+      if (addRes.length) push('resist', res, [...res, ...addRes], { resist: [...res, ...addRes], ...fromRec }, false);
+    }
+  }
+  if (cls !== undefined) {
+    const next = classDefaultValues(cls, e);
+    const prev = classDefaultValues(e.class, e);
+    if (next) {
+      const multi = classEntriesOf(e).length > 1;
+      const pools = Array.isArray(e.hitDicePools) ? e.hitDicePools.map(p => ({ sides: p.sides, max: p.max, spent: p.spent || 0 })) : [];
+      if (!multi) push('hitDice', pools, next.hitDice, { hitDicePools: next.hitDice, hitDice: `${next.hitDice[0].max}d${next.hitDice[0].sides}` },
+        pools.length > 0 && !sameValue(pools, prev?.hitDice));
+      const hpMax = Number(e.hp?.max) || 0;
+      if (next.hpMax != null) push('hpMax', hpMax, next.hpMax,
+        { hp: { ...(e.hp || {}), max: next.hpMax, current: Math.min(Number(e.hp?.current ?? next.hpMax), next.hpMax) || next.hpMax } },
+        hpMax !== 10 && hpMax > 0 && hpMax !== prev?.hpMax);
+      const sp = e.saveProfs || {};
+      push('saveProfs', sp, next.saveProfs, { saveProfs: next.saveProfs }, Object.keys(sp).length > 0 && !sameValue(sp, prev?.saveProfs));
+      // Weapon and armour training are not offered: CLASS_INFO describes the
+      // 2024 classes in prose (a Rogue's "Martial weapons with Finesse or
+      // Light", a Druid without medium armour), and reading it would grant a
+      // 2014 character the wrong training. REMAINING-ISSUES 6e.
+    }
+  }
+  return rows;
+}
+// One patch from the rows the user kept (all of them by default).
+function patchFromDefaultRows(rows, keep = null) {
+  const out = {};
+  for (const r of rows || []) {
+    if (keep && !keep.has(r.id)) continue;
+    for (const [k, v] of Object.entries(r.patch || {})) {
+      out[k] = (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) ? { ...out[k], ...v } : v;
+    }
+  }
+  return out;
+}
 // v7.8: per-class level-1 info, transcribed for the class-selection phase.
 const CLASS_INFO = {
   Barbarian: { primary: 'STR', saves: 'STR & CON', skills: 'Choose 2: Animal Handling, Athletics, Intimidation, Nature, Perception, Survival', weapons: 'Simple & Martial', tools: 'None', armor: 'Light & Medium armor, Shields', equipment: 'A: Greataxe, 4 Handaxes, Explorer’s Pack, 15 GP  •  B: 75 GP' },
@@ -34853,7 +35146,38 @@ const CLASS_INFO = {
 // and reusable calculators. Monsters can carry flat save/skill bonuses that
 // override the calculated values (their stat block is authoritative).
 // ============================================================================
-const SKILL_NAMES = CHECK_SKILLS.filter(([k]) => !/^[A-Z]{3}$/.test(k)).map(([k]) => k);
+// v26.124: Thieves' Tools is a TOOL. It stays in CHECK_SKILLS, the checks a
+// lock or the GM can ask for, but it is not a skill: it was listed (and
+// trainable) in every skills list, monsters' included (11np). Its check is
+// `toolCheckMod`, which counts tool proficiency.
+const TOOL_CHECK_NAMES = new Set(["Thieves' Tools"]);
+const SKILL_NAMES = CHECK_SKILLS.filter(([k]) => !/^[A-Z]{3}$/.test(k) && !TOOL_CHECK_NAMES.has(k)).map(([k]) => k);
+// The proficiency resolver names tools as written in the books ("Thieves’
+// tools"); a check names them as CHECK_SKILLS does. Compare without case or
+// apostrophe style.
+const toolKey = (n) => String(n || '').toLowerCase().replace(/[‘’`]/g, "'").trim();
+function toolProficiencyOf(entity, tool) {
+  const want = toolKey(tool);
+  let tools = {};
+  try { tools = resolveProficiencies(entity).tools || {}; } catch { tools = {}; }
+  for (const [name, rec] of Object.entries(tools)) {
+    if (toolKey(name) === want) return rec?.expertise ? 'expertise' : 'proficient';
+  }
+  return 'none';
+}
+// A tool check: the ability, the proficiency bonus when proficient with the
+// tool (twice with expertise), an item's bonus, and a printed total if the
+// stat block has one.
+function toolCheckMod(entity, tool) {
+  const ability = CHECK_ABILITY_OF[tool] || 'dex';
+  const item = itemSkillBonus(entity, tool);
+  const exh = d20TestPenalty(entity);
+  const override = entity?.skillBonuses;
+  if (override && (tool in override) && Number.isFinite(Number(override[tool]))) return Number(override[tool]) + item - exh;
+  const lvl = toolProficiencyOf(entity, tool);
+  const prof = proficiencyBonusOf(entity);
+  return abilityMod(effectiveStat(entity, ability)) + (lvl === 'expertise' ? prof * 2 : lvl === 'proficient' ? prof : 0) + item - exh;
+}
 const WEAPON_CATEGORIES = ['simple', 'martial'];
 const ARMOR_CATEGORIES = ['light', 'medium', 'heavy'];
 const STANDARD_TOOLS = ["Thieves' Tools", "Herbalism Kit", "Disguise Kit", "Poisoner's Kit", "Navigator's Tools", "Cartographer's Tools", "Smith's Tools", "Alchemist's Supplies", "Musical Instrument", "Gaming Set"];
@@ -34911,7 +35235,8 @@ function rollBreakdownFor(entity, kind, key) {
 
   const prof = proficiencyBonusOf(entity);
   if (kind === 'skill') {
-    const level = skillProfLevel(entity, key);
+    // v26.124: a tool's proficiency comes from the tool list (11np)
+    const level = TOOL_CHECK_NAMES.has(key) ? toolProficiencyOf(entity, key) : skillProfLevel(entity, key);
     if (level === 'expertise') parts.push({ source: 'expertise', label: 'Expertise', value: prof * 2 });
     else if (level === 'proficient') parts.push({ source: 'proficiency', label: 'Proficient', value: prof });
     else if (level === 'half') {
@@ -35009,6 +35334,16 @@ function rollOptionsFor(state, entityId, { kinds = ROLL_KINDS } = {}) {
   if (kinds.includes('skill')) {
     for (const sk of (SKILL_NAMES || [])) add('skill', sk, sk, skillCheckMod(e, sk));
   }
+  // v26.124: a tool check, offered to whoever is proficient with the tool.
+  // It rolls as the 'skill' it always was (the host's path is unchanged) and
+  // is listed under its own heading (11np).
+  if (kinds.includes('skill')) {
+    for (const t of TOOL_CHECK_NAMES) {
+      if (toolProficiencyOf(e, t) === 'none') continue;
+      add('skill', t, t, toolCheckMod(e, t));
+      out[out.length - 1].group = 'tool';
+    }
+  }
   if (kinds.includes('initiative')) {
     add('initiative', 'initiative', 'Initiative', initiativeModifierOf(e));
   }
@@ -35086,6 +35421,7 @@ function abilityCheckMod(entity, ability) {
 // ability+training calculation (its stat block is authoritative); item bonuses
 // still stack on top.
 function skillCheckMod(entity, skill) {
+  if (TOOL_CHECK_NAMES.has(skill)) return toolCheckMod(entity, skill);   // v26.124 (11np)
   const ability = CHECK_ABILITY_OF[skill] || 'dex';
   const item = itemSkillBonus(entity, skill);
   const override = entity?.skillBonuses;
@@ -35574,21 +35910,21 @@ function migrateEntityProficiencies(e) {
 }
 // v7.8: roll one hit die (d-sided) for level-up HP.
 function rollHitDie(sides) { return 1 + Math.floor(Math.random() * sides); }
-function ClassSelect({ value, onCommit, className, disabled = false, 'data-field': dataField }) {
+function ClassSelect({ value, onCommit, className, disabled = false, 'data-field': dataField, 'aria-label': ariaLabel }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'class'); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
       <div className="class-select-wrap">
-        <LiveInput value={v} onCommit={onCommit} placeholder="Type a class…" />
+        <LiveInput aria-label={ariaLabel} value={v} onCommit={onCommit} placeholder="Type a class…" />
         <button type="button" className="class-select-toggle" title="Choose from the list" onClick={() => setEditing(false)}>▾</button>
       </div>
     );
   }
   const known = DND_CLASSES.includes(v);
   return (
-    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField}
+    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField} aria-label={ariaLabel}
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Class -</option>
       {v && !known && <option value={v}>{v}</option>}
@@ -35600,14 +35936,14 @@ function ClassSelect({ value, onCommit, className, disabled = false, 'data-field
 
 // v7.8: race picker mirroring ClassSelect - the standard 5e races plus a
 // homebrew text option. Preserves an existing custom value as its own option.
-function RaceSelect({ value, onCommit, className, disabled = false, 'data-field': dataField }) {
+function RaceSelect({ value, onCommit, className, disabled = false, 'data-field': dataField, 'aria-label': ariaLabel }) {
   const v = value || '';
   const showContent = useContentFilter(null, 'species'); // v26.109 (11na)
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
       <div className="class-select-wrap">
-        <LiveInput value={v} onCommit={onCommit} placeholder="Type a race…" />
+        <LiveInput aria-label={ariaLabel} value={v} onCommit={onCommit} placeholder="Type a race…" />
         <button type="button" className="class-select-toggle" title="Choose from the list" onClick={() => setEditing(false)}>▾</button>
       </div>
     );
@@ -35615,7 +35951,7 @@ function RaceSelect({ value, onCommit, className, disabled = false, 'data-field'
   const names = DND_RACES.filter(r => r.name === v || showContent(r)).map(r => r.name);
   const known = names.includes(v);
   return (
-    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField}
+    <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField} aria-label={ariaLabel}
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Race -</option>
       {v && !known && <option value={v}>{v}</option>}
@@ -38162,7 +38498,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
       {canEdit && totalLvl < 20 && (
         <div className="mc-add">
           <span className="bg-cap">Add a class</span>
-          <select className="bg-select sm" value=""
+          <select className="bg-select sm" aria-label="Add a class" value=""
             onChange={(e) => e.target.value && levelClass(e.target.value)}>
             <option value="">- multiclass into -</option>
             {options.filter(o => !o.alreadyHas).map(o => (
@@ -38208,7 +38544,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
         if (p.kind === 'subclass') return (
           <div key={i} className="lvl-choice">
             <div className="lvl-choice-head">{p.label} <span className="lvl-at">{p.class} {p.level}</span></div>
-            <select className="bg-select sm" disabled={!canEdit}
+            <select className="bg-select sm" aria-label={`${p.label}, ${p.class} ${p.level}`} disabled={!canEdit}
               value={entries.find(c => c.class === p.class)?.subclass || ''}
               onChange={(e) => setM({
                 classes: entries.map(({ primary, ...c }) => (c.class === p.class ? { ...c, subclass: e.target.value } : c)),
@@ -38231,7 +38567,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
             </div>
             <div className="lvl-asi-row">
               <span className="lvl-sub">or take a feat:</span>
-              <select className="bg-select sm" disabled={!canEdit} value=""
+              <select className="bg-select sm" aria-label="Take a feat instead" disabled={!canEdit} value=""
                 onChange={(e) => e.target.value && takeAsi(p.level, { feat: e.target.value })}>
                 <option value="">- choose a feat -</option>
                 {shownContentNames(FEAT_NAMES, n => FEATS[n], showFeat).map(f => {
@@ -38344,7 +38680,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
       <ReadOnlyNote show={!canEdit} verdict={writeVerdict} />
       <label>Background</label>
       <div className="bg-row">
-        <select className="bg-select" value={entity.background || ''} disabled={!canEdit}
+        <select className="bg-select" aria-label="Background" value={entity.background || ''} disabled={!canEdit}
           onChange={(e) => set({ background: e.target.value })}>
           <option value="">- none -</option>
           {shownContentNames(BACKGROUND_NAMES, n => BACKGROUND_DEFS[n], showContent, entity.background).map(n => <option key={n} value={n}>{n}{editionSuffix(BACKGROUND_DEFS[n])}</option>)}
@@ -38364,7 +38700,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
           <div className="bg-custom-skills">
             <span className="bg-cap">Skills (choose 2)</span>
             {[0, 1].map(i => (
-              <select key={i} className="bg-select sm" disabled={!canEdit}
+              <select key={i} className="bg-select sm" aria-label={`Background skill ${i + 1}`} disabled={!canEdit}
                 value={entity.customBackground?.skills?.[i] || ''}
                 onChange={(e) => {
                   const sk = [...(entity.customBackground?.skills || [])];
@@ -38393,7 +38729,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
           {toolSlots.map((from, i) => (
             <div key={i} className="bg-grants">
               <span className="bg-cap">Choose tool</span>
-              <select className="bg-select sm" disabled={!canEdit} value={chosenTools[i] || ''}
+              <select className="bg-select sm" aria-label={`Background tool ${i + 1}`} disabled={!canEdit} value={chosenTools[i] || ''}
                 onChange={(e) => setToolChoice(i, e.target.value)}>
                 <option value="">- choose -</option>
                 {from.map(o => <option key={o} value={o}>{o}</option>)}
@@ -38423,7 +38759,7 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
         <div key={i} className="bg-conflict">
           <b>{c.name}</b> is granted twice ({c.existing.name} and {c.duplicate.name}).
           The duplicate does not stack - choose a different skill instead:
-          <select className="bg-select sm" disabled={!canEdit}
+          <select className="bg-select sm" aria-label="Replacement skill" disabled={!canEdit}
             value={(entity.proficiencyReplacements || {})[c.name] || ''}
             onChange={(e) => replaceSkill(c.name, e.target.value)}>
             <option value="">- choose a replacement -</option>
@@ -38491,7 +38827,11 @@ function ProficiencyManager({ entity, canEdit, onField, writeVerdict = null, can
       <div className="prof-cap">Saving throws</div>
       <div className="prof-chips">
         {ABILITY_KEYS.map(ab => (
-          <button key={ab} type="button" disabled={!canEdit} className={`prof-chip ${entity.saveProfs?.[ab] ? 'on' : ''} ${entity.saveBonuses && (ab in entity.saveBonuses) ? 'override' : ''}`} onClick={() => toggleSave(ab)} title={entity.saveBonuses && (ab in entity.saveBonuses) ? 'stat-block override' : ''} aria-label={entity.saveBonuses && (ab in entity.saveBonuses) ? 'stat-block override' : ''}>
+          <button key={ab} type="button" disabled={!canEdit} className={`prof-chip ${entity.saveProfs?.[ab] ? 'on' : ''} ${entity.saveBonuses && (ab in entity.saveBonuses) ? 'override' : ''}`} onClick={() => toggleSave(ab)} title={entity.saveBonuses && (ab in entity.saveBonuses) ? 'stat-block override' : ''}
+            // v26.124: an empty aria-label hid the chip's own text from a
+            // screen reader; it now says what the chip is (11np)
+            aria-pressed={!!entity.saveProfs?.[ab]}
+            aria-label={`${ab.toUpperCase()} saving throw ${fmt(savingThrowMod(entity, ab))}${entity.saveBonuses && (ab in entity.saveBonuses) ? ', stat-block override' : ''}`}>
             {ab.toUpperCase()} <b>{fmt(savingThrowMod(entity, ab))}</b>
           </button>
         ))}
@@ -38625,7 +38965,7 @@ function ArmorManager({ entity, canEdit, onField, writeVerdict = null }) {
 
       <div className="armor-row">
         <span className="armor-lbl">Body</span>
-        <select className="armor-select" value={armor?.name || ''} onChange={e => {
+        <select className="armor-select" aria-label="Armour" value={armor?.name || ''} onChange={e => {
           const p = ARMOR_PRESETS.find(x => x.name === e.target.value);
           equipArmor(p || null);
         }}>
@@ -38647,7 +38987,7 @@ function ArmorManager({ entity, canEdit, onField, writeVerdict = null }) {
         <span className="armor-lbl">Shield</span>
         {shield ? (
           <>
-            <select className="armor-select" value={shield.name} onChange={e => setShieldPreset(e.target.value)}>
+            <select className="armor-select" aria-label="Shield" value={shield.name} onChange={e => setShieldPreset(e.target.value)}>
               {SHIELD_PRESETS.map(s => <option key={s.name} value={s.name}>{s.name} - +{s.acBonus} AC{s.strReq ? `, STR ${s.strReq}` : ''}{s.stealthDis ? ', stealth ▼' : ''}</option>)}
             </select>
             <button className="btn sm ghost" onClick={() => equipShield(false)}>Remove</button>
@@ -38727,7 +39067,7 @@ function LanguagePicker({ value, onChange, worlds = null }) {
         {homebrew.map(l => <button key={l} type="button" className="lang-chip on custom" onClick={() => toggle(l)} title="Homebrew - click to remove">{l} ×</button>)}
       </div>
       <div className="lang-add">
-        <input className="obj-input" placeholder="Add homebrew language…" value={custom} onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />
+        <input className="obj-input" aria-label="Add a homebrew language" placeholder="Add homebrew language…" value={custom} onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />
         <button className="btn sm" type="button" onClick={addCustom}>Add</button>
       </div>
     </div>
@@ -40707,6 +41047,37 @@ function attackDescription(w, a) {
 // `LiveNumberInput` for saves and skills - editable number fields for figures
 // the rules compute - so a player could type a save bonus that the next
 // recalculation would silently overwrite.
+// v26.128: a value the rules work out, with where it comes from and, for the
+// GM, an override that is visibly marked and can be cleared. The override is
+// its own field (`acOverride`, `initiativeOverride`, `proficiencyBonus`,
+// `passivePerception`); the worked-out value is never written. A player sees
+// the value, its sources and the mark, and cannot change it. (CONTRACT 11nt)
+function DerivedOverride({ label, name = label, field, writes, value, derived, overridden, sources = '', canOverride = false,
+  onSet = null, onClear = null, fmt = (v) => String(v), min = -99, max = 99 }) {
+  const shown = fmt(value);
+  const why = overridden ? `GM override (worked out ${fmt(derived)})` : (sources || 'worked out from the sheet');
+  return (
+    <div className={`csheet-combatbox derived-box ${overridden ? 'is-override' : ''}`} data-derived={field} data-overridden={overridden ? 'true' : 'false'}>
+      <span className="csheet-combatlbl">{label}</span>
+      {canOverride ? (
+        <LiveInput className="mono" aria-label={`${name} override, worked out ${fmt(derived)}`} data-field={writes}
+          value={overridden ? String(value) : ''} placeholder={fmt(derived)}
+          onCommit={(v) => {
+            const t = String(v).trim();
+            if (t === '' || !Number.isFinite(Number(t))) onClear?.();
+            else onSet?.(Math.max(min, Math.min(max, Math.round(Number(t)))));
+          }} />
+      ) : (
+        <span className="csheet-combatval mono" title={why} data-field={writes} readOnly aria-label={`${name} ${shown}${overridden ? ', GM override' : ''}`}>{shown}</span>
+      )}
+      <span className="derived-src" title={why}>{overridden ? 'GM override' : (sources || 'worked out')}</span>
+      {overridden && canOverride && (
+        <button type="button" className="btn xs derived-clear" onClick={() => onClear?.()}
+          aria-label={`Clear the ${name} override and use the worked-out ${fmt(derived)}`}>Use {fmt(derived)}</button>
+      )}
+    </div>
+  );
+}
 function DerivedValue({ label, value, sources = [], className = '' }) {
   const why = sources.filter(Boolean).join(' · ');
   return (
@@ -40736,7 +41107,7 @@ function AbilityScoreBlock({ entity, canEdit, onField }) {
                 <span className="ability-key">{k.toUpperCase()}</span>
                 {/* the SCORE is real data and stays editable */}
                 {canEdit ? (
-                  <LiveNumberInput className="mono ability-score" value={score}
+                  <LiveNumberInput className="mono ability-score" aria-label={`${k.toUpperCase()} score`} value={score}
                     onCommit={(v) => onField({ stats: { ...entity.stats, [k]: Number(v) || 10 } })} />
                 ) : <span className="mono ability-score">{score}</span>}
                 {/* the MODIFIER is derived, so it is shown, not typed */}
@@ -40822,50 +41193,164 @@ function FeatureListBlock({ entity }) {
   );
 }
 
-function WeaponAttackSection({ entity, onUse, onAttack = null }) {
+// v26.123: the attacks list on the sheet (CONTRACT 11no). The rows are the
+// attack workflow's own (`attackOptionsFor`): the bonus and damage come from
+// a real preparation, so the number shown is the number that will be rolled,
+// and the unarmed strike is listed as it is there. Attack starts the same
+// workflow; with no handler (the GM's sheet, where attacks are made from the
+// token on the map) there is no button rather than one that does nothing.
+function WeaponAttackSection({ entity, state = null, onUse = null, onAttack = null }) {
   const [openKey, setOpenKey] = useState(null);
-  const weapons = (entity?.weapons || []).filter(w => w.equipped && Array.isArray(w.attacks) && w.attacks.length);
+  let rows = [];
+  try { rows = attackOptionsFor(state || { entities: { [entity.id]: entity } }, { attackerId: entity.id }); } catch { rows = []; }
+  const weaponOf = (id) => (entity?.weapons || []).find(w => w.id === id) || null;
   return (
-    <div className="csheet-block">
-      <label>Weapon Attacks</label>
-      {weapons.length === 0 ? (
-        <div className="settings-hint">No equipped weapons. Equip one in the Gear tab and its attacks appear here.</div>
+    <div className="csheet-block csheet-attacks">
+      <label>Attacks</label>
+      {rows.length === 0 ? (
+        <div className="settings-hint">No attacks. Add a weapon on the Inventory tab.</div>
       ) : (
         <div className="watk-list">
-          {weapons.flatMap(w => (w.attacks || []).map(a => {
-            const key = `${w.id}:${a.id}`;
-            const open = openKey === key;
-            const info = [`${a.range || 0} ft`, (a.damage || []).map(formatDamageComp).join(', ') || '-',
-              (a.mode || 'toHit') === 'save' ? `${a.save?.ability || 'DEX'} save` : `+${a.toHit || 0} hit`].join(' · ');
+          {rows.map(r => {
+            const w = weaponOf(r.id);
+            const open = openKey === r.id;
+            const reach = r.rangeFt ? `${r.rangeFt.normal}/${r.rangeFt.long} ft` : `${r.reachFt || 5} ft`;
+            const bonus = r.attackBonus == null ? '' : fmtMod(r.attackBonus);
+            const dmg = r.damage ? `${r.damage} ${String(r.damageType || '').toLowerCase()}` : '';
+            const firstAttack = w && Array.isArray(w.attacks) && w.attacks[0];
             return (
-              <div key={key} className={`watk-card ${open ? 'open' : ''}`}>
-                <div className="watk-head"
-                  /* v20.3: it declared role="button" with no tabIndex and no
-                     key handler, which is worse than nothing - it announces a
-                     control that cannot be focused. */
-                  {...clickableProps(() => setOpenKey(open ? null : key))}
-                  title="Tap for details" aria-label={`${w.name} attack details`}>
+              <div key={r.id} className={`watk-card ${open ? 'open' : ''}`} data-attack={r.id}>
+                <div className="watk-head">
                   <div className="watk-title">
-                    <span className="watk-name">{w.name}{a.name && a.name !== 'Strike' ? ` · ${a.name}` : ''}</span>
-                    <span className="watk-info">{info}</span>
+                    <span className="watk-name">{r.name}</span>
+                    <span className="watk-info">{[r.kind, reach, ...(r.ammo ? [`${r.ammo.count} ${r.ammo.name}`] : [])].join(' · ')}</span>
                   </div>
-                  {/* v9.47: "Use" drew a range circle and closed the sheet, which
-                      is not attacking. ATTACK is now the primary action; the
-                      range preview keeps its own small icon beside it. */}
-                  <button className="btn sm primary watk-use"
-                    onClick={(e) => { e.stopPropagation(); onAttack?.(w, a); }}
-                    title={`Attack with ${w.name}`}>⚔ Attack</button>
-                  <button className="btn sm watk-range"
-                    onClick={(e) => { e.stopPropagation(); onUse?.(w, a); }}
-                    title={`Show ${w.name}'s reach on the map`}
-                    aria-label={`Show ${w.name}'s reach on the map`}>◎</button>
+                  <span className="watk-bonus mono" title="Attack bonus">{bonus}</span>
+                  <span className="watk-dmg">{dmg}</span>
+                  {onAttack && (
+                    <button type="button" className="btn sm primary watk-use" disabled={!r.available}
+                      title={r.available ? `Attack with ${r.name}` : r.disabledReason || ''}
+                      onClick={() => onAttack(w || { id: r.id, name: r.name }, firstAttack || null)}>⚔ Attack</button>
+                  )}
+                  {onUse && w && firstAttack && (
+                    <button type="button" className="btn sm watk-range"
+                      onClick={() => onUse(w, firstAttack)}
+                      title={`Show ${w.name}'s reach on the map`}
+                      aria-label={`Show ${w.name}'s reach on the map`}>{'◎'}</button>
+                  )}
+                  {firstAttack && (
+                    <button type="button" className="btn sm ghost watk-more" aria-expanded={open}
+                      aria-label={`${r.name} details`} onClick={() => setOpenKey(open ? null : r.id)}>{open ? '▾' : '▸'}</button>
+                  )}
                 </div>
-                {open && <div className="watk-desc">{attackDescription(w, a)}</div>}
+                {!r.available && r.disabledReason && <div className="watk-why">{r.disabledReason}</div>}
+                {open && firstAttack && <div className="watk-desc">{attackDescription(w, firstAttack)}</div>}
               </div>
             );
-          }))}
+          })}
         </div>
       )}
+      {!onAttack && <div className="csheet-hint">Attacks are made from the token on the map.</div>}
+    </div>
+  );
+}
+// v26.123: when a pool comes back, in words (CONTRACT 11no)
+function rechargeWords(recharge) {
+  return { short: 'per short rest', shortRest: 'per short rest', long: 'per long rest', longRest: 'per long rest',
+    dawn: 'at dawn', dusk: 'at dusk' }[recharge] || (recharge ? `recharge ${recharge}` : '');
+}
+// The pools a character spends during play: class and species resources from
+// the progression (as the Actions drawer reads them) and spell slots. One row
+// each with what is left, when it comes back, and Use, which is the same
+// validated transaction as everywhere else.
+function sheetLimitedUseRows(entity) {
+  const rows = [];
+  let prog = null;
+  try { prog = resolveMulticlassProgression(entity); } catch { prog = null; }
+  const seen = new Set();
+  for (const r of (prog?.resources || [])) {
+    if (!r || seen.has(r.id)) continue;
+    seen.add(r.id);
+    const tracked = featureResource(entity, r.id);
+    const max = Number(tracked?.max ?? r.max) || 0;
+    if (max <= 0) continue;
+    rows.push({ key: `f:${r.id}`, kind: 'feature', id: r.id, name: tracked?.name || r.name || r.id,
+      from: [r.class, r.from && r.from !== r.name ? r.from : null].filter(Boolean).join(' · '),
+      max, left: tracked ? featureUsesLeft(entity, r.id) : max, tracked: !!tracked, recharge: tracked?.recharge || r.recharge });
+  }
+  // a pool the character has that no progression names (homebrew, imported)
+  for (const [id, t] of Object.entries(entity?.featureUses || {})) {
+    if (seen.has(id) || !(Number(t?.max) > 0)) continue;
+    rows.push({ key: `f:${id}`, kind: 'feature', id, name: t.name || id, from: '', max: Number(t.max),
+      left: featureUsesLeft(entity, id), tracked: true, recharge: t.recharge });
+  }
+  let slots = {};
+  try { slots = spellSlotsMaxFor(entity) || {}; } catch { slots = {}; }
+  const used = entity?.spellSlotsUsed || {};
+  for (const l of Object.keys(slots).map(Number).filter(l => (slots[l] || 0) > 0).sort((a, b) => a - b)) {
+    rows.push({ key: `s:${l}`, kind: 'slot', level: l, name: `Spell slots, level ${l}`, from: '',
+      max: slots[l], left: Math.max(0, slots[l] - (Number(used[l]) || 0)), tracked: true, recharge: 'long' });
+  }
+  return rows;
+}
+function UsePips({ left, max }) {
+  if (max > 10) return <span className="csheet-pipcount mono">{left} / {max}</span>;
+  return (
+    <span className="csheet-pips" role="img" aria-label={`${left} of ${max} left`}>
+      {Array.from({ length: max }, (_, i) => <i key={i} className={i < left ? 'on' : ''} />)}
+    </span>
+  );
+}
+function SheetResourcesTab({ entity, state = null, isDM = false, canEdit = true, ownRequests = [],
+  onAttack = null, onUseWeapon = null, onUseFeature = null, onSpendSlot = null, onSpendHitDie = null, onField = null,
+  onShortRest = null, onLongRest = null, onRequestRest = null }) {
+  const rows = sheetLimitedUseRows(entity);
+  const restPending = ownRequests.find(r => r.kind === 'build_change' && r.payload?.field === 'rest'
+    && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
+  const canUse = (r) => canEdit && r.left > 0 && (r.kind === 'slot' ? !!onSpendSlot : (!!onUseFeature && r.tracked));
+  const use = (r) => (r.kind === 'slot' ? onSpendSlot?.(r.level) : onUseFeature?.(r.id));
+  return (
+    <div className="csheet-resources">
+      <section className="csheet-res-sec csheet-res-rest" aria-label="Rest">
+        <div className="csheet-res-cap">Rest <span className="csheet-res-who">{isDM ? 'You decide when' : 'The GM decides when'}</span></div>
+        <div className="csheet-res-restrow">
+          {isDM ? (<>
+            <button type="button" className="btn" disabled={!canEdit || !onShortRest} onClick={() => onShortRest?.()}>Short rest</button>
+            <button type="button" className="btn" disabled={!canEdit || !onLongRest} onClick={() => onLongRest?.()}>Long rest</button>
+          </>) : restPending ? (
+            <span className="req-pending">{`Asked for a ${restPending.payload?.value === 'short' ? 'short' : 'long'} rest; waiting for the GM`}</span>
+          ) : (<>
+            <button type="button" className="btn" disabled={!canEdit || !onRequestRest} onClick={() => onRequestRest?.('short')}>Ask for a short rest</button>
+            <button type="button" className="btn" disabled={!canEdit || !onRequestRest} onClick={() => onRequestRest?.('long')}>Ask for a long rest</button>
+          </>)}
+        </div>
+        <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />
+        <div className="csheet-hint">{isDM
+          ? 'A short rest refreshes short-rest pools; a long rest refreshes everything. Hit dice heal when spent.'
+          : 'A request goes to the GM. Spending a hit die is yours to do during a short rest.'}</div>
+      </section>
+      <section className="csheet-res-sec csheet-res-limited" aria-label="Limited use">
+        <div className="csheet-res-cap">Limited use</div>
+        {rows.length === 0 ? <div className="settings-hint">No limited-use pools.</div> : (
+          <div className="csheet-res-list">
+            {rows.map(r => (
+              <div key={r.key} className="csheet-res-row" data-resource={r.kind === 'slot' ? `slot${r.level}` : r.id}>
+                <div className="csheet-res-name">{r.name}
+                  <span className="csheet-res-src">{[r.from, rechargeWords(r.recharge)].filter(Boolean).join(' · ')}</span>
+                </div>
+                <UsePips left={r.left} max={r.max} />
+                <span className="csheet-res-left mono">{r.left}/{r.max}</span>
+                <button type="button" className="btn sm" disabled={!canUse(r)}
+                  aria-label={`Use ${r.name}`} title={r.left <= 0 ? 'None left' : !r.tracked ? 'Not tracked yet: level the character to set it up' : `Use one ${r.name}`}
+                  onClick={() => use(r)}>Use</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="csheet-res-sec csheet-res-attacks" aria-label="Attacks">
+        <WeaponAttackSection entity={entity} state={state} onUse={onUseWeapon} onAttack={onAttack} />
+      </section>
     </div>
   );
 }
@@ -40880,7 +41365,9 @@ const SHEET_TAB_ALIASES = {
   //
   // Abilities is the ROLL surface, which is what a combat tab is for, and the
   // weapon readout moves there with it (see below).
-  combat: 'abilities',
+  // v26.123: a character's attacks are on Resources; a creature without that
+  // tab still lands on Abilities (normalizeSheetTab) (11no)
+  combat: 'resources',
   gear: 'inventory',
   story: 'biography',
   // already correct
@@ -40889,13 +41376,188 @@ const SHEET_TAB_ALIASES = {
   entity: 'overview',
 };
 function normalizeSheetTab(tab, available = null) {
+  // v26.125: a tab this sheet really has wins over an old alias, so a
+  // character's Combat tab opens itself (11nq)
+  if (available && tab && available.some(t => (Array.isArray(t) ? t[0] : t) === tab)) return tab;
+  // v26.127: the old Entity tab held the GM's own fields, which are on the
+  // GM tab where a sheet has one (11ns)
+  if (tab === 'entity' && available && available.some(t => (Array.isArray(t) ? t[0] : t) === 'gm')) return 'gm';
   const id = SHEET_TAB_ALIASES[tab] || tab;
   if (!available) return id || 'overview';
   const ids = available.map(t => (Array.isArray(t) ? t[0] : t));
   if (ids.includes(id)) return id;
+  // v26.125: Level & background, and the old Overview's who-is-this half,
+  // are a character's Identity (11nq)
+  if ((id === 'build' || id === 'overview') && ids.includes('identity')) return 'identity';
+  if (id === 'resources' && ids.includes('abilities')) return 'abilities';
   // an alias that maps to a tab this creature does not have falls back rather
   // than leaving the sheet blank
   return ids[0] || 'overview';
+}
+// v26.122: the sheet's summary (CONTRACT 11nn). One place for the facts a
+// player glances at in play: who this is, AC, initiative, speed, hit points
+// with temporary hit points, damage and healing, conditions, concentration,
+// and for a character Inspiration and the three passives. A rail on the left
+// of a wide sheet, a strip above the tabs on a tablet and a phone. Every
+// control here goes through the same validated actions as before; this moves
+// them, it does not add a path.
+// v26.123: the Hit Dice box showed a literal "3d8" whatever the character
+// was. It now shows the character's own pools, from the class levels (11no).
+function hitDicePlaceholder(entity) {
+  const pools = (entity?.hitDicePools || []).filter(p => Number(p.max) > 0);
+  return pools.length ? pools.map(p => `${p.max}d${p.sides}`).join(' + ') : 'e.g. 3d8';
+}
+function sheetSummaryLine(entity) {
+  if (entity.type === 'Object') return 'Object';
+  const size = sizeCategoryOf(entity);
+  const kind = creatureTypeOf(entity) || (entity.type === 'PC' ? 'humanoid' : String(entity.type || '').toLowerCase());
+  const build = entity.type === 'PC' || entity.class
+    ? [entity.race, entity.class, entity.level ? String(entity.level) : ''].filter(Boolean).join(' ')
+    : '';
+  return [build, [size, kind].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+}
+// v26.127: which creatures get the stat block layout: a monster, a
+// familiar, a neutral beast, and an NPC with no class. An NPC with a class
+// keeps the character-style tabs. (CONTRACT 11ns)
+function usesStatblockLayout(entity) {
+  const t = entity?.type;
+  if (t === 'Monster' || t === 'Familiar' || t === 'Neutral Beast') return true;
+  if (t === 'NPC') return !entity.class && !(Array.isArray(entity.classes) && entity.classes.length);
+  return false;
+}
+// a stat-block creature casts when its stat block says so or it has spells
+function statblockCasts(entity) {
+  const inn = entity?.innateSpellcasting || {};
+  return (Array.isArray(entity?.spellbook) && entity.spellbook.length > 0) || !!entity?.spellcasting
+    || (Array.isArray(inn.atWill) && inn.atWill.length > 0) || Object.keys(inn.perDay || {}).length > 0;
+}
+// v26.126: the AC a sheet, the summary and the roster all show: the rules'
+// AC (armour, Dexterity, shield, or a stat block's), else the typed number.
+// The roster read the stored `ac`, so a character in chain mail listed as
+// AC 10 while the sheet said 16 (11nr)
+function sheetAcOf(entity) {
+  return resolveArmorClass(entity).ac || Number(entity?.ac) || 10;
+}
+function SheetSummary({ entity, obfuscateHp = false, canEdit = true, hpDelta = 0, setHpDelta = () => {},
+  onHpAdjust = null, onSetHp = null, onTempHp = null, onToggleCondition = null, onExhaustionChange = null,
+  onInspiration = null, onDropConcentration = null, campaignState = null, condOpen = false, onCondOpen = () => {} }) {
+  const isPC = entity.type === 'PC';
+  const isObject = entity.type === 'Object';
+  const maxHp = effectiveMaxHp(entity) || 0;
+  const cur = Number(entity.hp?.current) || 0;
+  const temp = Math.max(0, Number(entity.tempHp) || 0);
+  const scale = Math.max(maxHp, cur + temp, 1);
+  const pctCur = Math.max(0, Math.min(100, (cur / scale) * 100));
+  const pctTemp = Math.max(0, Math.min(100 - pctCur, (temp / scale) * 100));
+  const ac = sheetAcOf(entity);
+  const conds = Array.isArray(entity.conditions) ? entity.conditions : [];
+  const exh = exhaustionLevelOf(entity);
+  const conc = concentrationName(entity.concentratingOn);
+  const condsEditable = canEdit && !!onToggleCondition;
+  const pp = isPC ? passivePerceptionOf(entity, { state: campaignState }) : null;
+  const vitals = isObject
+    ? [['AC', String(ac), 'Armour class']]
+    : [['AC', String(ac), 'Armour class'], ['Init', fmtMod(initiativeModifierOf(entity)), 'Initiative'],
+       ['Speed', String(walkSpeedOf(entity)), 'Walking speed in feet']];
+  return (
+    <aside className="csheet-summary" aria-label="Summary">
+      <div className="csheet-sum-token">
+        <div className="csheet-sum-portrait" style={{ background: entity.color }}>
+          {entity.imageUrl ? <img src={entity.imageUrl} alt="" draggable="false" /> : <span>{(entity.name || '?').slice(0, 1).toUpperCase()}</span>}
+        </div>
+        <div className="csheet-sum-id">
+          <div className="csheet-sum-name">{entity.name || 'Unnamed'}</div>
+          <div className="csheet-sum-sub">{sheetSummaryLine(entity)}</div>
+        </div>
+      </div>
+      <div className={`csheet-sum-vitals ${isObject ? 'one' : ''}`}>
+        {vitals.map(([k, v, title]) => (
+          <div key={k} className="csheet-sum-vital" title={title} data-vital={k.toLowerCase()}>
+            <b className="mono">{v}</b><span>{k === 'Speed' ? 'Speed ft' : k}</span>
+          </div>
+        ))}
+      </div>
+      <div className="csheet-sum-hp" data-vital="hp">
+        {obfuscateHp ? (
+          <div className="csheet-sum-hp-band">{hpLabel(maxHp > 0 ? cur / maxHp * 100 : 0).text}</div>
+        ) : (<>
+          <div className="csheet-sum-hp-top">
+            <span>Hit points</span>
+            <label className="csheet-sum-temp" title="Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature.">
+              <span>Temp</span>
+              <LiveNumberInput className="mono" value={temp} min={0} max={10000}
+                onCommit={(v) => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0)))}
+                readOnly={!onTempHp} aria-label="Temporary hit points" data-op="tempHp" />
+            </label>
+          </div>
+          <div className="csheet-sum-hp-num">
+            <LiveNumberInput className="mono" value={cur} min={0} max={10000} aria-label="Current hit points" data-op="hp"
+              readOnly={!onSetHp && !onHpAdjust}
+              onCommit={(v) => {
+                // v8.79: sheet HP edits run through the HP transaction pipeline.
+                // v26.84: where the sheet can SET hit points (the GM's), it does:
+                // a difference run as damage burned temporary hit points first
+                // (CONTRACT 11ma)
+                const delta = v - cur;
+                if (delta && onSetHp) onSetHp(v);
+                else if (delta && onHpAdjust) onHpAdjust(delta, { source: 'sheet edit' });
+              }} />
+            <small>/ {maxHp}</small>
+          </div>
+          <div className="csheet-sum-bar" aria-hidden="true">
+            <i style={{ width: `${pctCur}%` }} />
+            {pctTemp > 0 && <i className="temp" style={{ width: `${pctTemp}%` }} />}
+          </div>
+        </>)}
+      </div>
+      {!obfuscateHp && onHpAdjust && (
+        <div className="csheet-sum-hpquick">
+          <button type="button" className="btn danger sm" onClick={() => { if (hpDelta) onHpAdjust(-Math.abs(hpDelta)); setHpDelta(0); }}>Damage</button>
+          <input type="number" min={0} aria-label="Damage or healing amount" data-op="hp" value={hpDelta}
+            onChange={e => setHpDelta(Math.abs(Number(e.target.value)) || 0)} />
+          <button type="button" className="btn sm" onClick={() => { if (hpDelta) onHpAdjust(Math.abs(hpDelta)); setHpDelta(0); }}>Heal</button>
+        </div>
+      )}
+      {!isObject && (
+        <div className="csheet-sum-conds">
+          <div className="csheet-sum-cap">Conditions</div>
+          <div className="csheet-sum-chips">
+            {conc && (
+              <span className="csheet-chip conc" title="Concentrating">
+                {`◎ ${conc}`}
+                {canEdit && onDropConcentration && (
+                  <button type="button" className="csheet-chip-x" aria-label={`Drop concentration on ${conc}`} onClick={() => onDropConcentration()}>{'×'}</button>
+                )}
+              </span>
+            )}
+            {exh > 0 && <span className="csheet-chip cond">{`Exhaustion ${exh}`}</span>}
+            {conds.map(c => condsEditable
+              ? <button key={c} type="button" className="csheet-chip cond" aria-label={`Remove ${c}`} title={`Remove ${c}`} onClick={() => onToggleCondition(c)}>{c} {'×'}</button>
+              : <span key={c} className="csheet-chip cond">{c}</span>)}
+            {(condsEditable || (canEdit && onExhaustionChange)) && (
+              <button type="button" className="csheet-chip add" aria-expanded={condOpen} onClick={() => onCondOpen(!condOpen)}>
+                {condOpen ? 'Done' : '+ Add'}
+              </button>
+            )}
+            {!conc && !exh && conds.length === 0 && !(condsEditable || (canEdit && onExhaustionChange)) && <span className="csheet-sum-none">None</span>}
+          </div>
+        </div>
+      )}
+      {isPC && (
+        <div className="csheet-sum-more">
+          <div className="csheet-sum-insp">
+            <div className="csheet-sum-cap">{inspirationLabel()}</div>
+            <InspirationToggle entity={entity} onChange={onInspiration} />
+          </div>
+          <dl className="csheet-sum-passives">
+            <div title={pp.reasons?.length ? pp.reasons.join('; ') : undefined}><dt>Passive Perception</dt><dd className="mono">{pp.score}</dd></div>
+            <div><dt>Passive Insight</dt><dd className="mono">{passiveCheckOf(entity, 'Insight')}</dd></div>
+            <div><dt>Passive Investigation</dt><dd className="mono">{passiveCheckOf(entity, 'Investigation')}</dd></div>
+          </dl>
+        </div>
+      )}
+    </aside>
+  );
 }
 // v19.8: how long a temporary effect has left. "Until removed" is the honest
 // answer for one with neither duration - the hour expiry skips it and the turn
@@ -41063,16 +41725,24 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   onDeathSave = null, onExhaustion = null, inCombat = false, toast = null, castState = null, onCastRequest = null, onCommitCast = null, onNeedsTarget = null, onExhaustionChange = null, onDeleteEntity = null, onDuplicateEntity = null,
   onInspiration = null,
   onActivateItem = null, onAttuneItem = null, onLevelUp = null,
-  onRemoveEffect = null }) {
+  onRemoveEffect = null,
+  // v26.123: the Resources tab's rests: the GM's own, or the player's request (11no)
+  onShortRest = null, onRequestRest = null }) {
   // v9.56: a deep link or saved preference using an OLD tab id still works -
   // `?tab=gear` opens Inventory rather than a blank sheet.
-  const [tabRaw, setTabRaw] = useState(() => normalizeSheetTab(initialTab || 'overview'));
+  // v26.123: a character opens on Resources, where play happens (11no)
+  // v26.125: the id is kept as asked and resolved against this sheet's own
+  // tabs when it renders, so a real tab (a character's Combat) wins over an
+  // old alias of the same name (11nq)
+  const [tabRaw, setTabRaw] = useState(() => initialTab || (entity?.type === 'PC' ? 'resources' : 'overview'));
   const setTab = (t) => {
-    const id = normalizeSheetTab(t);
+    const id = t || null;
     setTabRaw(id);
     onTabChange?.(id);   // v9.60: a build tab puts the sheet in edit mode
   };
   const [hpDelta, setHpDelta] = useState(0);
+  // v26.122: the condition picker opens from the summary's "+ Add" (11nn)
+  const [condOpen, setCondOpen] = useState(false);
   // v7.6: when opened to a specific section from the HUD, follow the
   // requested tab (and updates to it) even if the sheet is already open.
   useEffect(() => { if (initialTab) setTab(initialTab); }, [initialTab]);
@@ -41105,6 +41775,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // a name, a colour, the GM's block and a description, nothing else. (11mo)
   const isLabel = entity.type === 'Label';
   const isCreature = !isObject && !isLabel;
+  const isStatblock = usesStatblockLayout(entity);
   // v9.56: eight sections with one subject each. The old five mixed them -
   // proficiencies and level progression lived under Gear, weapons appeared in
   // both Combat and Spells, and Core held both derived values and the build.
@@ -41152,14 +41823,34 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // Two names for two different things is the § 11cs fault. The tab is gone and
   // its three UNIQUE pieces moved rather than being deleted with it: nothing
   // here was useless, it was just in the wrong place under a confusing name.
+  // the GM-only block renders only when the mount SAYS the viewer is the GM;
+  // the `!isPC` fallback above is not trusted with it
+  const showGmBlock = isDM === true && canEdit;
+  // v26.125: a character's Overview is split by what each part is for:
+  // Combat (AC, speeds, hit point maximum, defences, senses), Identity (who
+  // they are, and levelling, which was the Level & background tab) and, for
+  // the GM only, a GM tab. A monster, object or label keeps Overview until
+  // its own layout (sheet step 3). (CONTRACT 11nq)
   const TABS = isPC
-    ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'],
+    ? [['resources', '⚔ Resources'], ['abilities', '✧ Abilities'], ['combat', '🛡 Combat'],
        ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'],
-       ['biography', '❧ Biography'], ['build', '⚒ Edit Build']]
+       ['identity', '◆ Identity'], ['biography', '❧ Biography'],
+       ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
+    // v26.126: an object's sheet is about the object, a label's about the
+    // label; the GM's own fields are on a GM tab, as a character's are. The
+    // ids stay, so a saved tab still opens (11nr)
     : isObject
-      ? [['overview', '◆ Overview'], ['interact', '🔑 Interact'], ['biography', '❧ Biography']]
+      ? [['overview', '◆ Object'], ['interact', '🔑 Interact'], ['biography', '❧ Description'],
+         ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
       : isLabel
-        ? [['overview', '◆ Overview'], ['biography', '❧ Biography']]
+        ? [['overview', '◆ Label'], ['biography', '❧ Description'],
+           ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
+      // v26.127: a monster's sheet is its stat block; its loot and notes,
+      // its spells when it casts, and the GM's own fields (11ns)
+      : isStatblock
+        ? [['overview', '📜 Stat block'], ...(statblockCasts(entity) ? [['spells', '✦ Spells']] : []),
+           ['inventory', '🜚 Loot'], ['biography', '❧ Notes'],
+           ...(showGmBlock ? [['gm', '⚿ GM']] : [])]
       : canCast
         ? [['overview', '◆ Overview'], ['abilities', '✧ Abilities'],
            ['spells', '✦ Spells'], ['inventory', '🜚 Inventory'], ['features', '❖ Features'], ['biography', '❧ Biography']]
@@ -41176,26 +41867,18 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // the sheet's own sections, the GM's own in the GM-only block on Overview.
   // One editor, one door (the 📜 button). (CONTRACT 11mo)
   const ALL_TABS = TABS;
-  // the GM-only block renders only when the mount SAYS the viewer is the GM;
-  // the `!isPC` fallback above is not trusted with it
-  const showGmBlock = isDM === true && canEdit;
   const tab = normalizeSheetTab(tabRaw, ALL_TABS);
+  // which parts of the old Overview this tab shows (v26.125, 11nq)
+  const secIdentity = isPC ? tab === 'identity' : tab === 'overview';
+  const secCombat = isPC ? tab === 'combat' : tab === 'overview';
+  const hasGmTab = isPC || isObject || isLabel || isStatblock;
+  const secGm = hasGmTab ? tab === 'gm' : tab === 'overview';
 
-  return (
-    <div className="csheet">
-      <div className="csheet-tabbar">
-        {ALL_TABS.map(([k, l]) => (
-          <button key={k} className={`csheet-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{l}</button>
-        ))}
-      </div>
-
-      {/* v26.96: a sheet only to read, such as a hand-entered character in
-          the GM's review: the tabs still switch, nothing in the body edits */}
-      <div className="csheet-body">
-      <fieldset className="csheet-lock" disabled={readOnly}>
-        {/* ---------------- CORE ---------------- */}
-        {tab === 'overview' && (
-          <>
+  // v26.123: what is affecting this creature right now, with End and Escape.
+  // A character's is on Resources, where play happens; every other sheet's is
+  // on Overview. One block, rendered in one of the two places (11no).
+  const effectsBlock = () => (
+    <>
             {/* v19.8: temporary effects were invisible. Nothing in the app
                 listed them and nothing removed one, so a consumable with no
                 duration left a permanent modifier that neither the player nor
@@ -41225,22 +41908,85 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 </div>
               </div>
             )}
+    </>
+  );
+  // v26.122: every sheet but a map label has the summary (11nn)
+  const hasSummary = !isLabel;
+  return (
+    <div className={`csheet ${hasSummary ? 'has-summary' : ''}`}>
+      {hasSummary && <SheetSummary entity={entity} obfuscateHp={obfuscateHp} canEdit={canEdit && !readOnly}
+        hpDelta={hpDelta} setHpDelta={setHpDelta} onHpAdjust={onHpAdjust} onSetHp={onSetHp} onTempHp={onTempHp}
+        onToggleCondition={onToggleCondition} onExhaustionChange={onExhaustionChange} onInspiration={onInspiration}
+        onDropConcentration={onDropConcentration} campaignState={campaignState}
+        condOpen={condOpen} onCondOpen={setCondOpen} />}
+      <div className="csheet-main">
+      {/* v26.120: one row of tabs that scrolls sideways; the arrow keys,
+          Home and End move along it, and the chosen tab is kept in view (11nl) */}
+      <div className="csheet-tabbar" role="tablist" aria-label="Sheet sections" onKeyDown={(e) => {
+        const keys = ALL_TABS.map(([k]) => k);
+        const at = keys.indexOf(tab);
+        const to = e.key === 'ArrowRight' ? keys[(at + 1) % keys.length]
+          : e.key === 'ArrowLeft' ? keys[(at - 1 + keys.length) % keys.length]
+          : e.key === 'Home' ? keys[0] : e.key === 'End' ? keys[keys.length - 1] : null;
+        if (!to) return;
+        e.preventDefault();
+        setTab(to);
+        const bar = e.currentTarget;
+        requestAnimationFrame(() => { const b = bar.querySelector(`[data-tab="${to}"]`); b?.focus(); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
+      }}>
+        {ALL_TABS.map(([k, l]) => (
+          <button key={k} type="button" role="tab" data-tab={k} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
+            className={`csheet-tab ${tab === k ? 'active' : ''}`}
+            onClick={(e) => { setTab(k); e?.currentTarget?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }}>{l}</button>
+        ))}
+      </div>
+
+      {/* v26.96: a sheet only to read, such as a hand-entered character in
+          the GM's review: the tabs still switch, nothing in the body edits */}
+      <div className="csheet-body">
+      {/* v26.122: the summary's "+ Add" opens the picker here, at the top of
+          whatever tab is showing, so it never scrolls the summary (11nn) */}
+      {condOpen && hasSummary && !readOnly && (
+        <div className="csheet-block csheet-condpanel">
+          <label>Conditions <span className="csheet-hint"> - tap one to add or remove it</span></label>
+          <ConditionPicker
+            entity={entity}
+            exhaustion={exhaustionLevelOf(entity)}
+            onExhaustion={onExhaustionChange || null}
+            active={entity.conditions} onToggle={onToggleCondition} canEdit={canEdit && !!onToggleCondition} />
+          <div><button type="button" className="btn sm" onClick={() => setCondOpen(false)}>Done</button></div>
+        </div>
+      )}
+      <fieldset className="csheet-lock" disabled={readOnly}>
+        {/* v26.123: attacks, limited-use pools and rests (11no) */}
+        {tab === 'resources' && isPC && effectsBlock()}
+        {tab === 'resources' && isPC && (
+          <SheetResourcesTab entity={entity} state={campaignState} isDM={viewerIsDM} canEdit={canEdit && !readOnly}
+            ownRequests={ownRequests} onAttack={onAttackWeapon} onUseWeapon={onUseWeapon}
+            onUseFeature={onUseFeature} onSpendSlot={onSpendSlot} onSpendHitDie={onSpendHitDie} onField={onField}
+            onShortRest={onShortRest} onLongRest={viewerIsDM ? onLongRest : null} onRequestRest={onRequestRest} />
+        )}
+        {/* ---------------- CORE ---------------- */}
+        {(secIdentity || secCombat || secGm) && (
+          <>
+            {/* v26.126: on the first tab only, not again on an object's GM tab (11nr) */}
+            {!isPC && secCombat && effectsBlock()}
             {/* v26.96: the GM can always tell a character typed in from paper (11mn) */}
-            {viewerIsDM && entity.handEntered && (
+            {secGm && viewerIsDM && entity.handEntered && (
               <div className="csheet-hand-entered" role="note">
                 <span className="csheet-hand-entered-tag">✎ Hand-entered</span>
                 <span>The player typed in these ability scores and hit points; they were not rolled here.</span>
               </div>
             )}
-            <div className="csheet-identity">
+            {secIdentity && <div className="csheet-identity">
               <div className="csheet-portrait" style={{ background: entity.color }}>
                 {entity.imageUrl ? <img src={entity.imageUrl} alt="" draggable="false" /> : <span>{(entity.name || '?').slice(0, 1).toUpperCase()}</span>}
               </div>
               <div className="csheet-id-fields">
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Name</label><LiveInput value={entity.name} onCommit={(v) => onField({ name: v })} readOnly={ro('name')} data-field={df('name')} /></div>
+                  <div className="csheet-field grow"><label>Name</label><LiveInput value={entity.name} onCommit={(v) => onField({ name: v })} aria-label="Name" readOnly={ro('name')} data-field={df('name')} /></div>
                   {/* v26.97: what kind of entity this is; the GM's to change (11mo) */}
-                  {showGmBlock && (
+                  {showGmBlock && !hasGmTab && (
                     <div className="csheet-field"><label htmlFor={`csheet-type-${entity.id}`}>Type</label>
                       <select id={`csheet-type-${entity.id}`} className="class-select" value={entity.type}
                         onChange={(e) => onField({ type: e.target.value })}>
@@ -41248,7 +41994,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                       </select>
                     </div>
                   )}
-                  {isCreature && <div className="csheet-field"><label>Level</label>
+                  {isCreature && !isStatblock && <div className="csheet-field"><label>Level</label>
                     {requestMode ? (() => {
                       const pend = ownRequests.find(r => r.kind === 'level_change' && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
                       return (
@@ -41263,22 +42009,32 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                         </div>
                       );
                     })() : (
-                      <LiveNumberInput value={workingEntity.level} onCommit={(v) => onField({ level: Math.max(1, v) })} min={1} max={30} readOnly={ro('level')} data-field={df('level')} />
+                      <LiveNumberInput value={workingEntity.level} onCommit={(v) => onField({ level: Math.max(1, v) })} min={1} max={30} aria-label="Level" readOnly={ro('level')} data-field={df('level')} />
                     )}
                   </div>}
                 </div>
-                {isCreature && <>
+                {/* v26.127: a stat block has no class, species, background,
+                    player or XP; its alignment is in the row below (11ns) */}
+                {isCreature && isStatblock && (
+                  <div className="csheet-row">
+                    <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. chaotic evil" aria-label="Alignment" readOnly={ro('alignment')} data-field={df('alignment')} /></div>
+                  </div>
+                )}
+                {isCreature && !isStatblock && <>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Class</label><ClassSelect value={entity.class || ''} onCommit={(v) => onField({ class: v })} disabled={ro('class')} data-field={df('class')} /></div>
-                  <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => onField({ race: v })} disabled={ro('race')} data-field={df('race')} /></div>
+                  <div className="csheet-field grow"><label>Class</label><ClassSelect value={entity.class || ''} onCommit={(v) => onField({ class: v })} aria-label="Class" disabled={ro('class')} data-field={df('class')} /></div>
+                  <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => onField({ race: v })} aria-label="Race or kin" disabled={ro('race')} data-field={df('race')} /></div>
                 </div>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Background</label><LiveInput value={workingEntity.background || ''} onCommit={(v) => onField({ background: v })} readOnly={ro('background')} data-field={df('background')} /></div>
-                  <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. NG" readOnly={ro('alignment')} data-field={df('alignment')} /></div>
+                  {/* v26.125: a character who can edit picks the background
+                      below, in the background picker; a second box here wrote
+                      the same field (11nq) */}
+                  {!(isPC && canEdit) && <div className="csheet-field grow"><label>Background</label><LiveInput value={workingEntity.background || ''} onCommit={(v) => onField({ background: v })} aria-label="Background" readOnly={ro('background')} data-field={df('background')} /></div>}
+                  <div className="csheet-field grow"><label>Alignment</label><LiveInput value={workingEntity.alignment || ''} onCommit={(v) => onField({ alignment: v })} placeholder="e.g. NG" aria-label="Alignment" readOnly={ro('alignment')} data-field={df('alignment')} /></div>
                 </div>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Player</label><LiveInput value={entity.playerName || ''} onCommit={(v) => onField({ playerName: v })} readOnly={ro('playerName')} data-field={df('playerName')} /></div>
-                  <div className="csheet-field"><label>XP</label><LiveNumberInput value={workingEntity.xp || 0} onCommit={(v) => onField({ xp: Math.max(0, v) })} min={0} max={1e9} step={10} readOnly={ro('xp')} data-field={df('xp')} /></div>
+                  <div className="csheet-field grow"><label>Player</label><LiveInput value={entity.playerName || ''} onCommit={(v) => onField({ playerName: v })} aria-label="Player" readOnly={ro('playerName')} data-field={df('playerName')} /></div>
+                  <div className="csheet-field"><label>XP</label><LiveNumberInput value={workingEntity.xp || 0} onCommit={(v) => onField({ xp: Math.max(0, v) })} min={0} max={1e9} step={10} aria-label="Experience points" readOnly={ro('xp')} data-field={df('xp')} /></div>
                 </div>
                 </>}
                 {/* v26.97: a familiar's bond is shared with its player, so it
@@ -41299,9 +42055,83 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                     style={{ width: 44, height: 24, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
                 </div>
               </div>
-            </div>
+            </div>}
 
-            {!isLabel && <div className="csheet-combatrow">
+            {/* v26.125: levelling starts on Identity; this was the Level &
+                background tab (11nq) */}
+            {isPC && secIdentity && requestMode && entity.awaitingHpRoll && (
+              <div className="levelup-hp">
+                <label>⬆ Level {entity.awaitingHpRoll.level} - roll your new Hit Points</label>
+                <LevelUpHpRoller die={entity.awaitingHpRoll.die} conMod={modFor(workingEntity.stats.con ?? 10)}
+                  onResult={(roll) => onRollLevelHp?.(roll)} />
+              </div>
+            )}
+            {isPC && secIdentity && canEdit && (
+              <>
+                <div className="csheet-fieldgroup" data-field={df('level')}>
+                <LevelUpPanel entity={entity} canEdit={writable('level')} onField={onField} onRollLevelHp={onRollLevelHp}
+                  onLevelUp={onLevelUp}
+                  writeVerdict={canPlayerWriteField('level', { sheetMode, isDM: !!isDM, owns: true })} />
+                </div>
+                <div className="csheet-fieldgroup" data-field={df('background')}>
+                <BackgroundSelector entity={entity} canEdit={writable('background')} onField={onField}
+                  writeVerdict={canPlayerWriteField('background', { sheetMode, isDM: !!isDM, owns: true })} />
+                </div>
+              </>
+            )}
+            {/* v26.125: a character's type is the GM's, on the GM tab (11nq);
+                v26.126: an object's and a label's too (11nr) */}
+            {hasGmTab && secGm && (
+              <div className="csheet-block">
+                <div className="csheet-field"><label htmlFor={`csheet-type-${entity.id}`}>Type</label>
+                  <select id={`csheet-type-${entity.id}`} className="class-select" value={entity.type}
+                    onChange={(e) => onField({ type: e.target.value })}>
+                    {ENTITY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {/* v26.128: a character's AC, initiative, passive Perception and
+                proficiency bonus are worked out, with a marked GM override
+                each (11nt). Other creatures keep their printed values here
+                until 4b. */}
+            {secCombat && isPC && (() => {
+              const acNow = resolveArmorClass(entity);
+              const acBase = resolveArmorClass({ ...entity, acOverride: null });
+              const acOver = hasAcOverride(entity);
+              const initOver = initiativeOverrideOf(entity);
+              const initBase = initiativeModifierOf({ ...entity, initiativeOverride: null });
+              const ppNow = passivePerceptionOf(entity, { state: campaignState });
+              const ppBase = passivePerceptionOf(entity, { state: campaignState, ignorePrinted: true });
+              // the stored bonus is also a cache the level-up path writes and
+              // spell DCs read, so it is an override only when it differs
+              // from the level's, and clearing writes the level's (11nt)
+              const pbExplicit = Number(entity.proficiencyBonus);
+              const pbBase = proficiencyBonusOf({ ...entity, proficiencyBonus: null });
+              const pbOver = Number.isFinite(pbExplicit) && pbExplicit > 0 && pbExplicit !== pbBase;
+              const gm = viewerIsDM && canEdit;
+              const partsText = (parts) => (parts || []).map(p => `${p.label} ${p.value >= 0 ? '+' : ''}${p.value}`).join(', ');
+              const swingText = ppNow.swing ? `, ${ppNow.swing > 0 ? 'advantage +5' : 'disadvantage -5'}` : '';
+              return (
+                <div className="csheet-combatrow" data-derived-row="true">
+                  <DerivedOverride label="AC" name="Armour class" field="ac" writes="acOverride" value={acNow.ac} derived={acBase.ac} overridden={acOver}
+                    sources={partsText(acBase.parts) || acBase.formulaLabel} canOverride={gm} min={0} max={40}
+                    onSet={(v) => onField({ acOverride: v })} onClear={() => onField({ acOverride: null })} />
+                  <DerivedOverride label="Init" name="Initiative" field="initiative" writes="initiativeOverride" value={initiativeModifierOf(entity)} derived={initBase}
+                    overridden={initOver != null} sources="DEX and feats" canOverride={gm} fmt={fmtMod} min={-10} max={20}
+                    onSet={(v) => onField({ initiativeOverride: v })} onClear={() => onField({ initiativeOverride: null })} />
+                  <DerivedOverride label="Passive" name="Passive Perception" field="passivePerception" writes="passivePerception" value={ppNow.score} derived={ppBase.base + ppNow.swing}
+                    overridden={ppNow.printed != null} sources={`10 + Perception ${fmtMod(ppBase.base - 10)}${swingText}`}
+                    canOverride={gm} min={0} max={40}
+                    onSet={(v) => onField({ passivePerception: v - ppNow.swing })} onClear={() => onField({ passivePerception: null })} />
+                  <DerivedOverride label="Prof" name="Proficiency bonus" field="proficiencyBonus" writes="proficiencyBonus" value={proficiencyBonusOf(entity)} derived={pbBase}
+                    overridden={pbOver} sources={`level ${totalCharacterLevel(entity)}`} canOverride={gm} fmt={fmtMod} min={1} max={12}
+                    onSet={(v) => onField({ proficiencyBonus: v })} onClear={() => onField({ proficiencyBonus: pbBase })} />
+                </div>
+              );
+            })()}
+            {secCombat && !isLabel && !isPC && <div className="csheet-combatrow">
               {(isObject
                 ? [['AC', 'ac', 0, 40, 1]]
                 : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1],
@@ -41318,13 +42148,15 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                           onCommit={(v) => onField({ initiativeOverride: String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Math.max(mn, Math.min(mx, Math.round(Number(v)))) })} />
                       : <span className="csheet-combatval mono" title="DEX, Jack of All Trades and feats">{fmtMod(initiativeModifierOf(entity))}</span>
                   ) : (
-                    <LiveNumberInput className="mono" aria-label={lbl} value={entity[f] ?? 0} onCommit={(v) => onField({ [f]: v })} min={mn} max={mx} step={st} readOnly={ro(f)} data-field={df(f)} />
+                    /* v26.122: with no AC typed in, the box shows the AC the
+                       rules use (the summary's), not 0 (11nn) */
+                    <LiveNumberInput className="mono" aria-label={lbl} value={f === 'ac' && entity.ac == null ? resolveArmorClass(entity).ac : (entity[f] ?? 0)} onCommit={(v) => onField({ [f]: v })} min={mn} max={mx} step={st} readOnly={ro(f)} data-field={df(f)} />
                   )}
                 </div>
               ))}
             </div>}
 
-            {isCreature && (
+            {secCombat && isCreature && (
             <div className="csheet-block">
               <label>Movement speeds (ft)</label>
               <div className="csheet-combatrow">
@@ -41352,41 +42184,22 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             </div>
             )}
 
-            {!isLabel && <div className="csheet-block">
-              <label>Hit Points</label>
-              {obfuscateHp ? (
-                <div className="csheet-hp-hidden">HP hidden by DM - {hpLabel(entity.hp.max > 0 ? entity.hp.current / entity.hp.max * 100 : 0).text}</div>
-              ) : (
-                <div className="csheet-hp">
-                  <div className="csheet-field"><label>Current</label><LiveNumberInput value={entity.hp.current} onCommit={(v) => {
-                    // v8.79: sheet HP edits run through the HP transaction pipeline
-                    const delta = v - (Number(entity.hp?.current) || 0);
-                    // v9.59: NO generic fallback. `hp` through `field_set` is
-                    // refused by the host anyway, so the old `else` branch was a
-                    // control that silently did nothing.
-                    // v26.84: where the sheet can SET hit points (the GM's), it
-                    // does: a difference run as damage burned temporary hit
-                    // points first, so typing 10 over 15 with 5 temp left 15
-                    // (CONTRACT 11ma)
-                    if (delta && onSetHp) onSetHp(v);
-                    else if (delta && onHpAdjust) onHpAdjust(delta, { source: 'sheet edit' });
-                  }} readOnly={!onSetHp && !onHpAdjust} min={0} max={10000} aria-label="Current hit points" data-op="hp" /></div>
-                  <div className="csheet-field csheet-temphp"><label>Temp HP</label><LiveNumberInput value={entity.tempHp || 0} onCommit={(v) => onTempHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onTempHp} aria-label="Temporary hit points" data-op="tempHp" min={0} max={10000} /><span className="csheet-temphp-hint" title="Temporary hit points: a separate pool that damage burns through first. They don't stack, healing doesn't restore them, and they don't wake a downed creature.">?</span></div>
-                  <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
-                  {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder="3d8" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
-                  {onHpAdjust && (
-                    <div className="csheet-hpquick">
-                      <button className="btn danger sm" onClick={() => { if (hpDelta) onHpAdjust(-Math.abs(hpDelta)); setHpDelta(0); }}>− Dmg</button>
-                      <input type="number" aria-label="Damage or healing amount" data-op="hp" value={hpDelta} onChange={e => setHpDelta(Math.abs(Number(e.target.value)) || 0)} />
-                      <button className="btn sm" onClick={() => { if (hpDelta) onHpAdjust(Math.abs(hpDelta)); setHpDelta(0); }}>+ Heal</button>
-                    </div>
-                  )}
-                </div>
-              )}
+            {/* v26.122: current and temporary hit points, damage and healing
+                live in the summary; the maximum and the hit dice stay here (11nn) */}
+            {secCombat && !isLabel && !obfuscateHp && <div className="csheet-block">
+              <label>Hit point maximum</label>
+              <div className="csheet-hp">
+                <div className="csheet-field"><label>Max</label><LiveNumberInput value={entity.hp.max} onCommit={(v) => onMaxHp?.(Math.max(0, Math.floor(Number(v) || 0)))} aria-label="Maximum hit points" readOnly={!onMaxHp || ro('hpMax')} data-field={df('hpMax')} min={0} max={10000} />{itemHpMaxDelta(entity) !== 0 && <span className="csheet-hpbonus" title="From equipped items / active effects">{itemHpMaxDelta(entity) > 0 ? '+' : ''}{itemHpMaxDelta(entity)} = {effectiveMaxHp(entity)}</span>}</div>
+                {isCreature && <div className="csheet-field"><label>Hit Dice</label><LiveInput value={workingEntity.hitDice || ''} onCommit={(v) => onField({ hitDice: v })} placeholder={hitDicePlaceholder(workingEntity)} aria-label="Hit dice" readOnly={ro('hitDice')} data-field={df('hitDice')} /></div>}
+              </div>
             </div>}
-            {isCreature && <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />}
+            {/* v26.123: a character spends hit dice on Resources, beside the rests (11no) */}
+            {secCombat && isCreature && !isPC && <HitDiceManager entity={entity} canEdit={canEdit} onField={onField} onSpendHitDie={onSpendHitDie} />}
 
-            {isCreature && (
+            {/* v26.127: a stat block's damage defences are its own fields,
+                which take qualifiers ("from nonmagical attacks"); the chips
+                were a second control for them (11ns) */}
+            {secCombat && isCreature && !isStatblock && (
             <div className="csheet-block">
               <label>Damage Defenses <span className="csheet-hint"> - tap a type: none → resist → immune → weak</span></label>
               <div className="csheet-dmgmods">
@@ -41410,7 +42223,9 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             </div>
             )}
 
-            {isCreature && (
+            {/* v26.125: a character's scores are on Abilities only; a
+                player's requests to change them go there too (11nq) */}
+            {secCombat && isCreature && !isPC && (
             <div className="csheet-block">
               <label>Ability Scores{requestMode ? <span className="csheet-hint"> - modifiers shown large; ± asks the DM</span> : ''}</label>
               <div className="csheet-abilities">
@@ -41439,18 +42254,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                   );
                 })}
               </div>
-              {['PC', 'Familiar', 'NPC'].includes(entity.type) && (
-                <div className="csheet-money">
-                  {[['pp', 'PP'], ['gp', 'GP'], ['ep', 'EP'], ['sp', 'SP'], ['cp', 'CP']].map(([k, lbl]) => (
-                    <label key={k} className="money-cell" title={lbl}>
-                      <span className="money-lbl">{lbl}</span>
-                      {requestMode
-                        ? <span className="money-val">{workingEntity.money?.[k] || 0}</span>
-                        : <LiveNumberInput className="money-val" aria-label={`${lbl} coins`} value={workingEntity.money?.[k] || 0} onCommit={(v) => onField({ money: { [k]: Math.max(0, v) } })} min={0} max={999999} readOnly={ro('money')} data-field={df('money')} />}
-                    </label>
-                  ))}
-                </div>
-              )}
+              {/* v26.124: money lives on Inventory only (11np) */}
               {requestMode && entity.awaitingHpRoll && (
                 <div className="levelup-hp">
                   <label>⬆ Level {entity.awaitingHpRoll.level} - roll your new Hit Points</label>
@@ -41461,7 +42265,8 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             </div>
             )}
 
-            {isCreature && (
+            {/* v26.125: a character's languages are on Features (11nq) */}
+            {secCombat && isCreature && !isPC && (
               <div className="csheet-block">
                 <label>Languages</label>
                 <fieldset className="csheet-lock" disabled={ro('languages')} data-field={df('languages')}>
@@ -41470,34 +42275,20 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               </div>
             )}
 
-            {['PC', 'Familiar'].includes(entity.type) && (
+            {secCombat && ['PC', 'Familiar'].includes(entity.type) && (
               <div className="csheet-block">
                 <label>Vision <span className="csheet-hint">- feet</span></label>
                 <div className="csheet-row">
-                  <div className="csheet-field grow"><label>Darkvision</label><LiveNumberInput value={entity.darkvision || 0} onCommit={(v) => onField({ darkvision: v })} min={0} max={600} step={5} readOnly={ro('darkvision')} data-field={df('darkvision')} /></div>
-                  <div className="csheet-field grow"><label>Light Radius</label><LiveNumberInput value={entity.lightRadius || 0} onCommit={(v) => onField({ lightRadius: v })} min={0} max={600} step={5} readOnly={ro('lightRadius')} data-field={df('lightRadius')} /></div>
+                  <div className="csheet-field grow"><label>Darkvision</label><LiveNumberInput value={entity.darkvision || 0} onCommit={(v) => onField({ darkvision: v })} min={0} max={600} step={5} aria-label="Darkvision in feet" readOnly={ro('darkvision')} data-field={df('darkvision')} /></div>
+                  <div className="csheet-field grow"><label>Light Radius</label><LiveNumberInput value={entity.lightRadius || 0} onCommit={(v) => onField({ lightRadius: v })} min={0} max={600} step={5} aria-label="Light radius in feet" readOnly={ro('lightRadius')} data-field={df('lightRadius')} /></div>
                 </div>
               </div>
             )}
 
-            {entity.type === 'PC' && (
-              <div className="csheet-block">
-                <label>{inspirationLabel()}</label>
-                <InspirationToggle entity={entity} onChange={onInspiration} />
-              </div>
-            )}
-
-            {!isLabel && <div className="csheet-block">
-              <label>Conditions</label>
-              <ConditionPicker
-                entity={entity}
-                exhaustion={exhaustionLevelOf(entity)}
-                onExhaustion={onExhaustionChange || null}
-                active={entity.conditions} onToggle={onToggleCondition} canEdit={canEdit && !!onToggleCondition} />
-            </div>}
+            {/* v26.122: Inspiration and conditions are in the summary (11nn) */}
             {/* v26.97: sickness is the GM's to set; players see its descriptor
                 on the token, so it is not in the GM-only block (11mo) */}
-            {showGmBlock && isCreature && (
+            {secGm && showGmBlock && isCreature && (
               <div className="csheet-block">
                 <label>Sickness <span className="csheet-hint">- players see the descriptor on the token</span></label>
                 <div className="sickness-picker">
@@ -41517,14 +42308,21 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 Inventory tab to receive it, and deleting the tab without
                 rehoming this would have taken challenge rating, legendary
                 actions and damage immunities with it. */}
-            {!isPC && !isLabel && <StatblockEditor entity={entity} canEdit={canEdit} onField={onField}
+            {/* v26.127: a stat block's actions and rolls, from the Abilities
+                tab it no longer has (11ns) */}
+            {secCombat && isStatblock && <WeaponAttackSection entity={entity} state={campaignState} onUse={onUseWeapon} onAttack={onAttackWeapon} />}
+            {secCombat && isStatblock && onRoll && (
+              <PlayerRollSurface state={campaignState || { entities: { [entity.id]: entity } }}
+                entityId={entity.id} isDM={!isPC} onRoll={onRoll} />
+            )}
+            {secCombat && !isPC && !isLabel && <StatblockEditor entity={entity} canEdit={canEdit} onField={onField}
               /* v19.0: `size`, not `ac`. `ac` answers "calculated from your sheet
                  and cannot be set directly", which is true of AC and not of
                  this panel. The statblock fields are GM-owned, and `size`
                  returns the reason that actually applies. */
               writeVerdict={canPlayerWriteField('size', { sheetMode, isDM: !!isDM, owns: true })} />}
             {/* v26.97: the GM's own fields, never sent to a player (11mo) */}
-            {showGmBlock && <SheetGmOnlyBlock entity={entity} onField={onField}
+            {secGm && showGmBlock && <SheetGmOnlyBlock entity={entity} onField={onField}
               onDelete={onDeleteEntity} onDuplicate={onDuplicateEntity} />}
           </>
         )}
@@ -41551,11 +42349,11 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
 
               <label style={{ marginTop: 14 }}>Book / readable text</label>
               <div className="settings-hint" style={{ marginBottom: 6 }}>Fill any of these to make this object readable. Leave blank for a plain object.</div>
-              <input className="obj-input" placeholder="Title" value={book.title || ''} onChange={e => setBook({ title: e.target.value })} />
-              <input className="obj-input" placeholder="Subtitle" value={book.subtitle || ''} onChange={e => setBook({ subtitle: e.target.value })} />
+              <input className="obj-input" aria-label="Book title" placeholder="Title" value={book.title || ''} onChange={e => setBook({ title: e.target.value })} />
+              <input className="obj-input" aria-label="Book subtitle" placeholder="Subtitle" value={book.subtitle || ''} onChange={e => setBook({ subtitle: e.target.value })} />
               <div className="obj-row">
-                <input className="obj-input" placeholder="Author" value={book.author || ''} onChange={e => setBook({ author: e.target.value })} />
-                <input className="obj-input" placeholder="Published (e.g. 3rd Age, 214)" value={book.published || ''} onChange={e => setBook({ published: e.target.value })} />
+                <input className="obj-input" aria-label="Book author" placeholder="Author" value={book.author || ''} onChange={e => setBook({ author: e.target.value })} />
+                <input className="obj-input" aria-label="When the book was published" placeholder="Published (e.g. 3rd Age, 214)" value={book.published || ''} onChange={e => setBook({ published: e.target.value })} />
               </div>
               <div className="obj-row">
                 <label>Language<input className="obj-input" placeholder="Common" value={book.language || ''} onChange={e => setBook({ language: e.target.value })} /></label>
@@ -41567,7 +42365,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               </div>
               <div className="settings-hint">If set, a reader who knows the language must pass this check to read it; failure keeps the text scrambled.</div>
               <label style={{ marginTop: 10 }}>Contents</label>
-              <AutoTextarea className="obj-textarea" value={book.content || ''} onChange={e => setBook({ content: e.target.value })} placeholder="The full text. It flows across pages automatically; readers can flip through." />
+              <AutoTextarea className="obj-textarea" value={book.content || ''} onChange={e => setBook({ content: e.target.value })} aria-label="Book text" placeholder="The full text. It flows across pages automatically; readers can flip through." />
             </div>
           );
         })()}
@@ -41649,18 +42447,46 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 you ROLL things; Inventory is where you configure them. That is
                 the split spells already have, and it gives Combat a
                 destination that is actually about combat. */}
-            {!isObject && <WeaponAttackSection entity={entity} onUse={onUseWeapon} onAttack={onAttackWeapon} />}
+            {/* v26.123: a character's attacks are on Resources (11no) */}
+            {!isObject && !isPC && <WeaponAttackSection entity={entity} state={campaignState} onUse={onUseWeapon} onAttack={onAttackWeapon} />}
             {/* v9.76: roll it, do not just read it. Every modifier on this tab
                 was displayed and none of them was clickable. */}
             {onRoll && (
               <PlayerRollSurface state={campaignState || { entities: { [entity.id]: entity } }}
                 entityId={entity.id} isDM={!isPC} onRoll={onRoll} />
             )}
+            {/* v26.125: a player asks the GM to change a score here; it was on
+                Overview, beside a second copy of the scores (11nq) */}
+            {isPC && requestMode && (
+              <div className="csheet-block">
+                <label>Ask to change a score <span className="csheet-hint">- ± asks the GM</span></label>
+                <div className="csheet-abilities">
+                  {['str', 'dex', 'con', 'int', 'wis', 'cha'].map(s => {
+                    const score = workingEntity.stats[s] ?? 10;
+                    const pend = ownRequests.find(r => r.kind === 'stat_change' && r.payload?.stat === s && !requestStatusIsTerminal(normalizeRequestStatus(r.status)));
+                    return (
+                      <div key={s} className="csheet-ability req">
+                        <span className="csheet-ability-k">{s.toUpperCase()}</span>
+                        <div className="req-stat">
+                          <span className="req-stat-score mono">{score}</span>
+                          {pend ? <span className="req-pending">⏳→{pend.payload.to}</span> : (
+                            <span className="req-btns">
+                              <button className="btn xs" type="button" disabled={score <= 1} aria-label={`Ask to lower ${s.toUpperCase()} to ${score - 1}`} onClick={() => onRequest({ kind: 'stat_change', data: { stat: s, to: score - 1 } })}>−</button>
+                              <button className="btn xs" type="button" disabled={score >= 30} aria-label={`Ask to raise ${s.toUpperCase()} to ${score + 1}`} onClick={() => onRequest({ kind: 'stat_change', data: { stat: s, to: score + 1 } })}>+</button>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="csheet-fieldgroup" data-field={df('stats')}>
               <AbilityScoreBlock entity={workingEntity} canEdit={writable('stats')} onField={onField} />
             </div>
             <div className="csheet-fieldgroup" data-field={df('saveProfs', 'skillProfs')}>
-            <ProficiencyManager entity={workingEntity} canEdit={writable('saveProfs', 'skillProfs')} canSetBonus={writable('proficiencyBonus')} onField={onField}
+            <ProficiencyManager entity={workingEntity} canEdit={writable('saveProfs', 'skillProfs')} canSetBonus={!isPC && writable('proficiencyBonus')} onField={onField}
               /* v18.9: the same verdict the write path uses, so the chip's
                  disabled state and its explanation cannot drift */
               writeVerdict={canPlayerWriteField('saveProfs', {
@@ -41671,30 +42497,25 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
         )}
 
         {/* ---------------- FEATURES ---------------- */}
-        {tab === 'features' && (
+        {(tab === 'features' || (isStatblock && tab === 'biography')) && (
           <>
-            <FeatureListBlock entity={entity} />
+            {/* v26.127: a stat block's traits are in the stat block; text
+                typed here before stays, on Notes (11ns) */}
+            {!isStatblock && <FeatureListBlock entity={entity} />}
+            {/* v26.125: a character's languages, moved from Overview (11nq) */}
+            {isPC && (
+              <div className="csheet-block">
+                <label>Languages</label>
+                <fieldset className="csheet-lock" disabled={ro('languages')} data-field={df('languages')}>
+                  <LanguagePicker value={workingEntity.languages || ''} worlds={castState?.table?.worlds || null} onChange={(v) => onField({ languages: v })} />
+                </fieldset>
+              </div>
+            )}
             {textBlock('Features & Traits', 'features', 'Class features, racial traits, feats, resistances…')}
           </>
         )}
 
-        {/* ---------------- EDIT BUILD ---------------- */}
-        {/* v9.56: everything that CHANGES the character, gathered. Level
-            progression and background lived under Gear, which is where a player
-            looking for their backpack found a level-up button. */}
-        {tab === 'build' && canEdit && (
-          <>
-            <div className="csheet-fieldgroup" data-field={df('level')}>
-            <LevelUpPanel entity={entity} canEdit={writable('level')} onField={onField} onRollLevelHp={onRollLevelHp}
-              onLevelUp={onLevelUp}
-              writeVerdict={canPlayerWriteField('level', { sheetMode, isDM: !!isDM, owns: true })} />
-            </div>
-            <div className="csheet-fieldgroup" data-field={df('background')}>
-            <BackgroundSelector entity={entity} canEdit={writable('background')} onField={onField}
-              writeVerdict={canPlayerWriteField('background', { sheetMode, isDM: !!isDM, owns: true })} />
-            </div>
-          </>
-        )}
+        {/* v26.125: the Level & background tab is part of Identity (11nq) */}
 
         {/* ---------------- STORY ---------------- */}
         {tab === 'biography' && !isCreature && textBlock('Description', 'playerDescription', 'What players see when this is revealed or hovered…')}
@@ -41710,9 +42531,12 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
             </div>
             {textBlock('Backstory', 'backstory', 'Where your character comes from, who they were before the adventure…')}
             {textBlock('Notes / Description', 'playerDescription', 'A short description others see when your token is revealed…')}
+            {/* v26.127: kept for a stat block, whose Abilities tab is gone (11ns) */}
+            {isStatblock && textBlock('Proficiency notes', 'proficiencies', 'Training the stat block does not show…')}
           </>
         )}
       </fieldset>
+      </div>
       </div>
     </div>
   );
@@ -41749,10 +42573,10 @@ function EditMySheetModal({ state, myPeerId, claim, playerActionSender, onClose,
   // delivered to CHAT - which they never saw, because they were on the Spells
   // tab. Nothing told them a mode existed, let alone that they were in the
   // wrong one.
-  const BUILD_TABS = ['spells', 'inventory', 'abilities', 'build'];
-  const onTabChange = (t) => {
-    if (BUILD_TABS.includes(t)) setSheetMode('edit');
-  };
+  // v26.124: the mode no longer flips when a tab opens (11np). Since v26.119
+  // a control the host would refuse in Play renders read-only, so the refusal
+  // v9.60 worked around cannot happen; the switch above is the one way in.
+  const onTabChange = null;
   const ctx = { isDM: false, owns: true, sheetMode, state };
 
   // v9.58: edits are STAGED. Sending every keystroke meant a name change was
@@ -41949,13 +42773,20 @@ function EditMySheetModal({ state, myPeerId, claim, playerActionSender, onClose,
             // v9.59: there is no `player_drop_concentration` op. Dropping
             // concentration is a CONDITION change, which has one - rather than
             // inventing a host op the server does not implement.
+            // v26.123: `end_concentration` is the owner-gated op that ends it
+            // (CONCENTRATION_END). The old 'Concentrating' condition toggle
+            // ADDED that condition and left the spell running (11no)
             onDropConcentration={() => playerActionSender({ type: 'patch_own_entity',
-              payload: { entityId: entity.id, op: 'player_condition',
-                condition: 'Concentrating', remove: true } })}
+              payload: { entityId: entity.id, op: 'end_concentration' } })}
             onUseFeature={(featureId) => playerActionSender({ type: 'patch_own_entity',
               payload: { entityId: entity.id, op: 'player_feature_use', featureId } })}
+            // v26.123: the host reads `sides`; this sent `die`, so every
+            // spend from the sheet was refused as "no dNaN Hit Dice" (11no)
             onSpendHitDie={(die) => playerActionSender({ type: 'patch_own_entity',
-              payload: { entityId: entity.id, op: 'player_spend_hit_die', die } })}
+              payload: { entityId: entity.id, op: 'player_spend_hit_die', sides: Number(die) } })}
+            onRequestRest={(kind) => playerActionSender({ type: 'submit_request',
+              payload: { kind: 'build_change', data: { entityId: entity.id,
+                field: 'rest', value: kind === 'short' ? 'short' : 'long', reason: kind === 'short' ? 'a short rest' : 'a long rest' } } })}
             castState={state}
             onCastRequest={(req) => prepareSpellCast(state, { ...req, isDM: false, actorPeerId: myPeerId })}
             onActivateItem={(itemId) => playerActionSender?.({ type: 'patch_own_entity',
@@ -41994,7 +42825,7 @@ function newEntityDraftStep(state, draft, action) {
   return next?.entities?.[draft.id] || draft;
 }
 function DMSheetModal({ state, entityId, dispatch, onClose, onNeedsTarget = null, initialTab = null, onDeleteEntity = null, onDuplicateEntity = null, onTabChange = null, onAttuneItem = null, onLevelUp = null, onRemoveEffect = null,
-  isNew = false, onCreate = null }) {
+  isNew = false, onCreate = null, onShortRest = null, onLongRest = null }) {
   useEscClose(onClose);
   const entity = state.entities[entityId];
   if (!entity) return null;
@@ -42058,6 +42889,15 @@ function DMSheetModal({ state, entityId, dispatch, onClose, onNeedsTarget = null
             onMaxHp={(max) => dispatch({ type: 'ENTITY_HP_SET', id: entity.id, max, source: 'GM edit' })}
             onSetHp={(current) => dispatch({ type: 'ENTITY_HP_SET', id: entity.id, current, source: 'GM edit' })}
             onTempHp={(value) => dispatch({ type: 'ENTITY_TEMP_HP_SET', id: entity.id, value })}
+            /* v26.123: the GM's sheet passed none of the live-resource
+               handlers, so its Use, Spend and Drop buttons did nothing; these
+               are the reducers the player's validated ops reach (11no) */
+            onUseFeature={isNew ? null : (featureId) => dispatch({ type: 'FEATURE_USE', id: entity.id, featureId })}
+            onSpendSlot={isNew ? null : (level) => dispatch({ type: 'SPELL_SLOT_SPEND', id: entity.id, level })}
+            onSpendHitDie={isNew ? null : (sides) => dispatch({ type: 'SPEND_HIT_DIE', id: entity.id, sides: Number(sides) })}
+            onDropConcentration={isNew ? null : () => dispatch({ type: 'CONCENTRATION_DROP', casterId: entity.id })}
+            onShortRest={isNew ? null : () => (onShortRest ? onShortRest(entity.id) : dispatch({ type: 'SHORT_REST', entityIds: [entity.id], at: Date.now() }))}
+            onLongRest={isNew ? null : () => (onLongRest ? onLongRest(entity.id) : dispatch({ type: 'LONG_REST', entityIds: [entity.id], at: Date.now() }))}
             initialTab={initialTab}
             onTabChange={onTabChange}
             onDeleteEntity={isNew ? null : onDeleteEntity} onDuplicateEntity={isNew ? null : onDuplicateEntity}
@@ -47967,6 +48807,7 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
       {sheetEntityId && state.entities[sheetEntityId] && (
         <DMSheetModal state={state} entityId={sheetEntityId} dispatch={dispatch} initialTab={sheetTab}
           onDeleteEntity={deleteEntityById} onDuplicateEntity={duplicateEntityById}
+          onShortRest={shortRestOne} onLongRest={longRestOne}
           onTabChange={(t) => setLastSheetTab(t)} onClose={() => { setSheetEntityId(null); setSheetTab(null); }}
           onNeedsTarget={(sp) => { setSheetEntityId(null); setCastTargeting({ casterId: sheetEntityId, spellId: sp.id,
             targets: Math.max(1, Number(sp?.targets) || 1), hit: [], parts: [], partIdx: 0, spentSlot: false, repeat: spellAllowsRepeatTargets(sp) }); }} />
@@ -49275,7 +50116,8 @@ function PlayerRollSurface({ state, entityId, isDM = false, onRoll, onReroll = n
     { kind: 'check', label: 'Ability Checks' },
     { kind: 'save', label: 'Saving Throws' },
     { kind: 'skill', label: 'Skills' },
-  ].filter(g => kinds.includes(g.kind));
+    { kind: 'tool', label: 'Tool checks' },
+  ].filter(g => kinds.includes(g.kind === 'tool' ? 'skill' : g.kind));
 
   // v9.79: which optional bonuses the player has armed. Held per ROLL KIND, so
   // arming Guidance for a check does not silently spend it on a save.
@@ -49340,7 +50182,7 @@ function PlayerRollSurface({ state, entityId, isDM = false, onRoll, onReroll = n
         </div>
       )}
       {groups.map(g => {
-        const rows = options.filter(o => o.kind === g.kind);
+        const rows = options.filter(o => (o.group || o.kind) === g.kind);
         if (!rows.length) return null;
         return (
           <div key={g.kind} className="roll-group">
@@ -49384,7 +50226,10 @@ function PlayerRollSurface({ state, entityId, isDM = false, onRoll, onReroll = n
                   {(g.kind === 'skill' || g.kind === 'check') && (
                     <span className="roll-row-passive mono" title="Passive score">{o.passive}</span>
                   )}
-                  <RollBreakdown parts={o.breakdown} />
+                  {/* v26.124: a breakdown that is only the ability modifier
+                      repeated the number beside it ("STR save +0 STR +0");
+                      it shows when something else contributes (11np) */}
+                  {rollExtraParts(o).length > 0 && <RollBreakdown parts={o.breakdown} />}
                 </button>
                 </div>
               ))}
@@ -52335,9 +53180,14 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
                 : `${claimedEntity.hp.current}/${claimedEntity.hp.max} HP`}
             </span>
             <div className="hud-sheet-tabs topbar-wide-only" title="Open your character sheet">
+              {/* v26.124: the sheet's own tab ids and names; "Core", "Combat",
+                  "Gear" and "Story" named tabs the sheet calls something else (11np) */}
               {(claimedEntity.type === 'PC'
-                ? [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['spells', '✦', 'Spells'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']]
-                : [['core', '◆', 'Core'], ['combat', '⚔', 'Combat'], ['gear', '🜚', 'Gear'], ['story', '❧', 'Story']]
+                ? [['resources', '⚔', 'Resources'], ['combat', '🛡', 'Combat'], ['spells', '✦', 'Spells'], ['inventory', '🜚', 'Inventory'], ['identity', '◆', 'Identity']]
+                // v26.127: a familiar's sheet is a stat block (11ns)
+                : usesStatblockLayout(claimedEntity)
+                  ? [['overview', '📜', 'Stat block'], ['inventory', '🜚', 'Loot'], ['biography', '❧', 'Notes']]
+                  : [['overview', '◆', 'Overview'], ['abilities', '✧', 'Abilities'], ['inventory', '🜚', 'Inventory'], ['biography', '❧', 'Biography']]
               ).map(([key, icon, label]) => (
                 <button key={key} className="btn sm hud-sheet-tab"
                   onClick={() => { setSheetTab(key); setShowSheet(true); }}
@@ -52379,7 +53229,7 @@ function PlayerInterface({ state, dispatch, intentResultRef = null, myPeerId, pl
         <TopbarMenu icon="menu" label="More" title="Your sheet, initiative, dice, requests and leaving"
           className="topbar-phone-only"
           items={[
-            claimedEntity && { key: 'sheet', label: '◆ My character sheet', onSelect: () => { setSheetTab('core'); setShowSheet(true); } },
+            claimedEntity && { key: 'sheet', label: '◆ My character sheet', onSelect: () => { setSheetTab(claimedEntity.type === 'PC' ? 'resources' : 'core'); setShowSheet(true); } },
             claimedEntity && (availableFamiliars.length > 0 || (myClaim.familiars || []).length > 0)
               && { key: 'familiar', label: '✦ Familiars…', onSelect: () => setShowClaim(true) },
             { key: 'init', label: '⚔ Initiative', active: showInit, onSelect: () => setShowInit(!showInit) },
@@ -54502,7 +55352,7 @@ function Session({ auth, onLogout, settings, onSettingsChange, onTableTheme, sho
         // v26.96: built by `newCharacterEntityFrom`, the one builder the
         // hand-entered path shares (CONTRACT 11mn)
         const ent = newCharacterEntityFrom(action.payload || {}, grant,
-          { playerName: existing0?.playerName || grant.playerName || '' });
+          { playerName: existing0?.playerName || grant.playerName || '', tableId: rulesetIdOfState(stateRef.current) });
         dispatch({ type: 'ENTITY_UPSERT', entity: ent });
         dispatch({ type: 'CLAIM_PC', peerId, entityId: ent.id, playerName: ent.playerName });
         dispatch({ type: 'REQUEST_REMOVE', id: grant.id }); // consume the grant

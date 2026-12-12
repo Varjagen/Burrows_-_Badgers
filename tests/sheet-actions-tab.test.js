@@ -62,7 +62,8 @@ describe('The tab is gone for every kind of creature', () => {
 
   test('the other tabs all survive', () => {
     const { tabs } = sheet(PC, 'overview');
-    for (const want of ['Overview', 'Abilities', 'Spells', 'Inventory', 'Features', 'Biography']) {
+    // v26.125: a character's Overview is its Combat and Identity tabs (11nq)
+    for (const want of ['Resources', 'Abilities', 'Combat', 'Spells', 'Inventory', 'Features', 'Identity', 'Biography']) {
       assert.ok(tabs.some(t => t.includes(want)), `${want} was lost`);
     }
   });
@@ -106,8 +107,13 @@ describe('Nothing unique to it was lost', () => {
     assert.equal((SRC.match(/<StatblockEditor/g) || []).length, 1);
   });
 
-  test('as is the weapon attack section', () => {
-    assert.equal((SRC.match(/<WeaponAttackSection/g) || []).length, 1);
+  // v26.123: two sites, one per kind of sheet: Resources for a character,
+  // Abilities for any other creature (11no; sheet-sections renders it)
+  // v26.127: and the stat block for a monster (11ns)
+  test('as is the weapon attack section, once per kind of sheet', () => {
+    assert.equal((SRC.match(/<WeaponAttackSection/g) || []).length, 3);
+    assert.match(SRC, /\{!isObject && !isPC && <WeaponAttackSection/);
+    assert.match(SRC, /\{secCombat && isStatblock && <WeaponAttackSection/);
   });
 });
 
@@ -119,7 +125,7 @@ describe('The duplicate was dropped, not moved', () => {
 
   test('and the Features tab still has it', () => {
     const i = SRC.indexOf("tab === 'features'");
-    assert.match(SRC.slice(i, i + 600), /textBlock\('Features & Traits', 'features'/);
+    assert.match(SRC.slice(i, i + 1400), /textBlock\('Features & Traits', 'features'/);
   });
 });
 
@@ -152,11 +158,12 @@ describe('A saved sheet pointing at the old tab still opens', () => {
 // MANAGER: roll on one tab, configure on the other, as spells already do.
 // ============================================================================
 const normalizeTab = get('normalizeSheetTab');
-const PC_TABS = [['overview', 'O'], ['abilities', 'A'], ['spells', 'S'],
-  ['inventory', 'I'], ['features', 'F'], ['biography', 'B'], ['build', 'E']];
+// v26.125: a character's tabs (11nq)
+const PC_TABS = [['resources', 'R'], ['abilities', 'A'], ['combat', 'C'], ['spells', 'S'],
+  ['inventory', 'I'], ['features', 'F'], ['identity', 'D'], ['biography', 'B']];
 
 describe('Every button in the strip reaches its own tab', () => {
-  const strip = { core: 'overview', combat: 'abilities', spells: 'spells',
+  const strip = { core: 'identity', combat: 'combat', spells: 'spells',
     gear: 'inventory', story: 'biography' };
 
   for (const [button, expected] of Object.entries(strip)) {
@@ -190,27 +197,32 @@ describe('The Combat button reaches the weapon readout', () => {
     return html;
   };
 
-  test('pressing Combat shows the weapon attacks', () => {
-    assert.match(at('combat'), /Weapon Attacks/);
+  // v26.123: a character's attacks are on Resources (11no)
+  // v26.125: and Combat is a character's own tab now, with AC, speeds and
+  // defences; a creature without it still lands on its attacks (11nq)
+  test('pressing Combat on a character opens its Combat tab', () => {
+    assert.match(at('combat'), /"data-derived":"ac"/);
+    assert.equal(/csheet-attacks/.test(at('combat')), false);
   });
 
   test('and the named tab does too', () => {
-    assert.match(at('abilities'), /Weapon Attacks/);
+    assert.match(at('resources'), /csheet-attacks/);
   });
 
   test('Core does not, so the two buttons now differ', () => {
     // this is the whole bug: Combat and Core rendered the same thing
-    assert.equal(/Weapon Attacks/.test(at('core')), false);
+    assert.equal(/csheet-attacks/.test(at('core')), false);
   });
 
   test('Inventory keeps the weapon MANAGER but not the readout', () => {
     const inv = at('inventory');
-    assert.equal(/Weapon Attacks/.test(inv), false, 'the readout is in two places');
+    assert.equal(/csheet-attacks/.test(inv), false, 'the readout is in two places');
     assert.match(inv, /Thorn Knife/, 'the weapon manager lost its weapon');
   });
 
-  test('the readout is still rendered exactly once', () => {
-    assert.equal((SRC.match(/<WeaponAttackSection/g) || []).length, 1);
+  test('the readout is rendered on one tab only', () => {
+    const on = ['resources', 'abilities', 'combat', 'spells', 'inventory', 'features', 'identity', 'biography'].filter(t => /csheet-attacks/.test(at(t)));
+    assert.deepEqual(on, ['resources']);
   });
 });
 
