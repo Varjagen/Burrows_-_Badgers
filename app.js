@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.132";
+const APP_VERSION = "26.133";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -1417,6 +1417,35 @@ function sizeRank(entity) { return SIZE_INFO[sizeCategoryOf(entity)].rank; }
 function tokenFootprintSquares(entity) { return SIZE_INFO[sizeCategoryOf(entity)].squares; }
 function tokenFootprintFt(entity, squareFt = 5) { return tokenFootprintSquares(entity) * squareFt; }
 function tokenScaleForSize(entity) { return SIZE_INFO[sizeCategoryOf(entity)].scale; }
+// ---- Size as one source (v26.133, CONTRACT 11ny) ------------------------------
+// `sizeCategory` is the field every rule reads (through sizeCategoryOf); `size`
+// is the stat block's name for it and is always written with it, so the two
+// never disagree. Every size control writes `sizePatch`.
+function sizePatch(sz) { return SIZE_INFO[sz] ? { sizeCategory: sz, size: sz } : {}; }
+// How big the creature's tokens are drawn, in squares: the size's scale times
+// the optional `tokenScale` (1 = the size's own; a dragon drawn a little
+// larger is 1.2). Placed tokens follow it.
+function tokenDrawScale(entity) {
+  const k = Number(entity?.tokenScale);
+  return clamp(tokenScaleForSize(entity) * (Number.isFinite(k) && k > 0 ? k : 1), 0.3, 4);
+}
+// A size or token-scale change redraws the creature's placed tokens. A size
+// change keeps any per-token adjustment made on the map (the ratio is
+// carried); a token-scale change sets every token to the new scale.
+function rescaleEntityTokens(tokens, entityId, before, after) {
+  if (!tokens || !before || !after) return tokens;
+  const sizeChanged = sizeCategoryOf(before) !== sizeCategoryOf(after);
+  const scaleChanged = (Number(before.tokenScale) || 1) !== (Number(after.tokenScale) || 1);
+  if (!sizeChanged && !scaleChanged) return tokens;
+  const from = tokenDrawScale(before), to = tokenDrawScale(after);
+  let out = tokens;
+  for (const [id, t] of Object.entries(tokens)) {
+    if (!t || t.entityId !== entityId) continue;
+    const scale = scaleChanged ? to : clamp((Number(t.scale) || from) * (to / from), 0.3, 4);
+    if (scale !== t.scale) { if (out === tokens) out = { ...tokens }; out[id] = { ...t, scale: Math.round(scale * 1000) / 1000 }; }
+  }
+  return out;
+}
 
 // A creature can hover if it has the Hover trait (or magical flight keeps it up).
 function canHover(entity) {
@@ -4763,6 +4792,17 @@ function initiativeModifierOf(entity) {
 // stayed 10 whatever their Wisdom and training. A character's 10 is dropped,
 // and the score is worked out; any other number is the GM's override and
 // stays. (CONTRACT 11nt)
+// v26.133: `size` follows `sizeCategory`, the field the rules read. The token
+// panel wrote only `sizeCategory`, so a creature it resized kept a stale
+// `size` that the stat block's select then showed. What the rules read does
+// not change. (CONTRACT 11ny)
+function migrateSizeFields(e) {
+  if (!e || typeof e !== 'object') return e;
+  const has = SIZE_INFO[e.sizeCategory] || SIZE_INFO[e.size];
+  if (!has) return e;
+  const sz = sizeCategoryOf(e);
+  return (e.sizeCategory === sz && e.size === sz) ? e : { ...e, sizeCategory: sz, size: sz };
+}
 function migrateDefaultPassive(e) {
   if (!e || e.type !== 'PC' || Number(e.passivePerception) !== 10) return e;
   const { passivePerception, ...rest } = e;
@@ -7502,6 +7542,10 @@ const DM_FIELDS = new Set([
   // something a player chooses during character building. `reach` and `scale`
   // belong with it for the same reason.
   'sizeCategory', 'size', 'reach', 'scale',
+  // v26.133: the token's drawn scale and the creature type are the GM's too,
+  // and the species edition a sheet records (11ny); none was a recognised
+  // field, so every write of them was refused, the GM's included
+  'tokenScale', 'creatureType', 'speciesEdition',
 ]);
 // --- DERIVED: computed, writable by nobody -----------------------------------
 // A control that writes one of these cannot round-trip: the value is
@@ -17774,6 +17818,11 @@ const makeEntityRecord = (overrides = {}) => ({
 const makeEntity = (overrides = {}) => {
   const e = makeEntityRecord(overrides);
   if (e.type === 'PC' && !('passivePerception' in overrides)) delete e.passivePerception;
+  // v26.133: a record that names only `size` (a stat block, an import) kept
+  // the default Medium `sizeCategory`, which the rules read (11ny)
+  if (SIZE_INFO[overrides.size] && !SIZE_INFO[overrides.sizeCategory]) e.sizeCategory = overrides.size;
+  else if (SIZE_INFO[overrides.sizeCategory] && !SIZE_INFO[overrides.size]) e.size = overrides.sizeCategory;
+  else if (!SIZE_INFO[e.size]) e.size = e.sizeCategory;
   return e;
 };
 
@@ -17979,6 +18028,7 @@ function migrateStateCore(raw) {
     entities[id] = markLiveArmouryAttacks(entities[id]);   // v26.48 (11kq)
     entities[id] = migrateInitiativeBonus(entities[id]);    // v26.91 (11mi)
     entities[id] = migrateDefaultPassive(entities[id]);     // v26.128 (11nt)
+    entities[id] = migrateSizeFields(entities[id]);         // v26.133 (11ny)
     entities[id] = migrateSpellZones(entities[id]);        // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]);        // v26.95 (11mm)
     entities[id] = migrateSpellAreaOptions(entities[id]);  // v26.110 (11nb)
@@ -18654,7 +18704,9 @@ function reducerCore(state, action) {
       const entityOrder = isNew
         ? [...(state.entityOrder || []), action.entity.id]
         : (state.entityOrder || []);
-      return { ...state, entities, entityOrder };
+      // v26.133: a size or token-scale change redraws its tokens (11ny)
+      const tokens = isNew ? state.tokens : rescaleEntityTokens(state.tokens, action.entity.id, state.entities[action.entity.id], entities[action.entity.id]);
+      return { ...state, entities, entityOrder, tokens };
     }
     case 'ENTITY_DELETE':
       // v26.35: tokens, order, claims and initiative as before, and now the
@@ -18998,7 +19050,11 @@ function reducerCore(state, action) {
         t => t.entityId === action.token.entityId && t.mapId === action.token.mapId
       );
       if (existing) return state;
-      const tokens = { ...state.tokens, [action.token.id]: action.token };
+      // v26.133: a token with no scale given is drawn at its creature's size;
+      // a Large ogre was placed one square wide (11ny)
+      const placed = action.token.scale == null && state.entities?.[action.token.entityId]
+        ? { ...action.token, scale: tokenDrawScale(state.entities[action.token.entityId]) } : action.token;
+      const tokens = { ...state.tokens, [action.token.id]: placed };
       // v7.6: if combat is underway on this map, a freshly-placed token
       // immediately rolls and joins the initiative order.
       let initiative = state.initiative;
@@ -21546,7 +21602,8 @@ function reducerCore(state, action) {
       if (patch.hp || patch.hp === 0) {
         next.hp.current = clamp(next.hp.current || 0, 0, next.hp.max || 0);
       }
-      return { ...src, entities: { ...src.entities, [action.id]: next } };
+      // v26.133: a size or token-scale change redraws its tokens (11ny)
+      return { ...src, entities: { ...src.entities, [action.id]: next }, tokens: rescaleEntityTokens(src.tokens, action.id, base, next) };
     }
 
     // v3: death save counters (DM-only writes; action-site enforced)
@@ -28021,7 +28078,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
               to 12px. Both are labelled now, and reach is a fixed narrow box.
               (CONTRACT 11ni) */}
           <select className="sb-input sb-size" aria-label="Size" disabled={!canEdit} value={p.size}
-            onChange={(e) => set({ size: e.target.value, sizeCategory: e.target.value })}>
+            onChange={(e) => set(sizePatch(e.target.value))}>
             {Object.keys(SIZE_INFO).map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           {/* v26.129: reach shows the value the rules use. A typed or printed
@@ -30749,7 +30806,7 @@ function TokenDetailPanel({ state, token, entity, mode, dispatch, onClose, claim
                 {['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'].map(sz => (
                   <button key={sz} className={`btn xs ${sizeCategoryOf(entity) === sz ? 'active' : ''}`}
                     title={`${sz} · ${SIZE_INFO[sz].squares} sq (${SIZE_INFO[sz].spaceFt} ft space)`} aria-label={`${sz} · ${SIZE_INFO[sz].squares} sq (${SIZE_INFO[sz].spaceFt} ft space)`}
-                    onClick={() => { dispatch({ type: 'ENTITY_PATCH', id: entity.id, patch: { sizeCategory: sz } }); dispatch({ type: 'TOKEN_SCALE', id: token.id, scale: SIZE_INFO[sz].scale }); }}>
+                    onClick={() => dispatch({ type: 'ENTITY_PATCH', id: entity.id, patch: sizePatch(sz) })}>
                     {sz[0]}
                   </button>
                 ))}
@@ -41762,6 +41819,79 @@ function ApplyDefaultsOffer({ offer, canWrite = () => true, onApply, onDismiss }
     </div>
   );
 }
+// v26.133: size, reach and the drawn token, on the sheet (CONTRACT 11ny).
+// One size field (`sizePatch`), the reach the rules use with a typed reach
+// marked, and the token's scale with a live preview: the creature's space as
+// squares and its token drawn over them at the scale placed tokens use. A
+// stat block keeps its own size and reach row, so `showSize` is false there.
+function SizeTokenBlock({ entity, showSize = true, canSize = false, canReach = false, canScale = false, onField }) {
+  if (!entity) return null;
+  const size = sizeCategoryOf(entity);
+  const squares = tokenFootprintSquares(entity);
+  const draw = tokenDrawScale(entity);
+  const pct = Math.round((Number(entity.tokenScale) > 0 ? Number(entity.tokenScale) : 1) * 100);
+  const base = derivedReachFt(entity);
+  const reachMarked = Number(entity.reach) > 0 && Number(entity.reach) !== base;
+  // the space sits centred on the board, so the board grows by a square on
+  // each side until the drawn token fits
+  const cells = squares + 2 * Math.max(0, Math.ceil((draw - squares) / 2));
+  return (
+    <div className="csheet-block size-token" data-size-block="true">
+      <label>{showSize ? 'Size, reach and token' : 'Token'}</label>
+      <div className="size-token-grid">
+        <div className="size-token-fields">
+          {showSize && (
+            <div className="csheet-field">
+              <label htmlFor={`size-${entity.id}`}>Size</label>
+              <select id={`size-${entity.id}`} className="sb-input sb-size" aria-label="Size" data-field="sizeCategory,size" disabled={!canSize}
+                value={size} onChange={(e) => onField(sizePatch(e.target.value))}>
+                {Object.keys(SIZE_INFO).map(sz => <option key={sz} value={sz}>{sz}</option>)}
+              </select>
+            </div>
+          )}
+          {showSize && (
+            <div className={`csheet-field reach-field derived-cell ${reachMarked ? 'is-override' : ''}`} data-derived="reach" data-overridden={reachMarked ? 'true' : 'false'}>
+              <label>Reach (ft)</label>
+              <LiveNumberInput className="mono" aria-label={`Reach in feet, ${base} ft from size`} data-field="reach" value={creatureReachFt(entity)} readOnly={!canReach}
+                onCommit={(v) => onField({ reach: (Number(v) > 0 && Number(v) !== base) ? Number(v) : null })} min={0} max={60} step={5} />
+              <span className="derived-src">{reachMarked ? `typed (size gives ${base})` : 'from size'}</span>
+              {reachMarked && canReach && (
+                <button type="button" className="btn xs derived-clear" onClick={() => onField({ reach: null })}
+                  aria-label={`Clear the typed reach and use ${base} ft from size`}>Use {base}</button>
+              )}
+            </div>
+          )}
+          <div className="csheet-field">
+            <label htmlFor={`tscale-${entity.id}`}>Token scale</label>
+            <div className="size-token-scale">
+              <input id={`tscale-${entity.id}`} type="range" min="50" max="200" step="5" value={pct} disabled={!canScale}
+                aria-label="Token scale, percent of the size's own" aria-valuetext={`${pct} percent`} data-field="tokenScale"
+                onChange={(e) => { const v = Number(e.target.value); onField({ tokenScale: v === 100 ? null : v / 100 }); }} />
+              <span className="mono">{pct}%</span>
+              {pct !== 100 && canScale && (
+                <button type="button" className="btn xs" onClick={() => onField({ tokenScale: null })} aria-label="Draw the token at its size's own scale">Use size</button>
+              )}
+            </div>
+          </div>
+        </div>
+        <figure className="size-token-preview" aria-label={`Token preview: ${size}, a ${squares * 5} ft space, drawn ${draw} ${draw === 1 ? 'square' : 'squares'} wide`}>
+          <div className="size-token-board" style={{ '--cells': cells }}>
+            {Array.from({ length: cells * cells }, (_, i) => {
+              const r = Math.floor(i / cells), c = i % cells;
+              const off = Math.floor((cells - squares) / 2);
+              const inSpace = r >= off && r < off + squares && c >= off && c < off + squares;
+              return <span key={i} className={`size-token-cell ${inSpace ? 'space' : ''}`} />;
+            })}
+            <span className="size-token-disc" style={{ '--draw': draw / cells, background: entity.color || undefined }} aria-hidden="true">
+              {(entity.name || '?').slice(0, 1).toUpperCase()}
+            </span>
+          </div>
+          <figcaption className="size-token-cap">{`${size} · ${squares * 5} ft space · drawn ${Math.round(draw * 100) / 100} sq`}</figcaption>
+        </figure>
+      </div>
+    </div>
+  );
+}
 function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = null, readOnly = false, onField, onHpAdjust, onToggleCondition, initialTab,
   // v9.58: `requestMode` was a PARALLEL permission model - a boolean deciding
   // whether edits became requests, sitting beside `canPlayerWriteField`, which
@@ -42230,6 +42360,11 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               ))}
             </div>}
 
+            {/* v26.133: one size, reach and the token, with a preview (11ny) */}
+            {secCombat && !isLabel && (
+              <SizeTokenBlock entity={workingEntity} showSize={isPC || entity.type === 'Familiar'}
+                canSize={writable('sizeCategory', 'size')} canReach={writable('reach')} canScale={writable('tokenScale')} onField={onField} />
+            )}
             {secCombat && isCreature && (
             <div className="csheet-block">
               <label>Movement speeds (ft)</label>
@@ -47020,7 +47155,7 @@ function DMRequestsOverlay({ state, dispatch, toast, onApproveJoin, onRejectJoin
         if (existing) {
           dispatch({ type: 'TOKEN_MOVE', id: existing.id, x: p.x, y: p.y });
         } else {
-          dispatch({ type: 'TOKEN_PLACE', token: { id: uid('tok_'), entityId: p.entityId, mapId, x: p.x, y: p.y, visible: true, scale: 1.0 } });
+          dispatch({ type: 'TOKEN_PLACE', token: { id: uid('tok_'), entityId: p.entityId, mapId, x: p.x, y: p.y, visible: true } });
         }
         toast(`Placed ${p.entityName || ent?.name || 'token'}`, 'success');
         return;

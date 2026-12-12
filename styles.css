@@ -2004,6 +2004,23 @@
   .derived-box.is-override { border-color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
   .derived-box.is-override .derived-src { color: var(--warning); font-weight: 700; }
   .derived-box .derived-clear { margin-top: var(--space-1); }
+  /* v26.133: size, reach and token, with a live preview (11ny) */
+  .size-token-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; }
+  .size-token-fields { display: grid; gap: var(--space-2); min-width: 0; }
+  .size-token-fields .csheet-field { min-width: 0; }
+  .size-token-scale { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .size-token-scale input[type=range] { flex: 1 1 120px; min-width: 0; min-height: 24px; accent-color: var(--accent); }
+  .reach-field { border: 1px solid transparent; border-radius: var(--radius-sm); }
+  .reach-field input { max-width: 7em; }
+  .reach-field .derived-src { font-size: var(--fs-xs); color: var(--ink-mute); }
+  .reach-field.is-override .derived-src { color: var(--warning); font-weight: 700; }
+  .size-token-preview { margin: 0; display: grid; gap: var(--space-1); justify-items: center; }
+  .size-token-board { --cells: 1; position: relative; width: 128px; height: 128px; display: grid; grid-template-columns: repeat(var(--cells), 1fr); grid-template-rows: repeat(var(--cells), 1fr); border: 1px solid var(--border); }
+  .size-token-cell { border: 1px dashed var(--border-soft); }
+  .size-token-cell.space { background: var(--accent-wash); border-style: solid; }
+  .size-token-disc { --draw: 1; position: absolute; left: 50%; top: 50%; width: calc(var(--draw) * 100%); height: calc(var(--draw) * 100%); transform: translate(-50%, -50%); border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: var(--fs-sm); border: 2px solid var(--ink); opacity: 0.85; }
+  .size-token-cap { font-size: var(--fs-xs); color: var(--ink-mute); text-align: center; max-width: 160px; }
+  @media (max-width: 480px) { .size-token-grid { grid-template-columns: minmax(0, 1fr); } }
   /* v26.132: the defaults a class or species offers on the sheet (11nx) */
   .defaults-offer { border: 1px solid var(--accent); border-radius: var(--radius-md); padding: var(--space-2); }
   .defaults-hint { font-size: var(--fs-xs); color: var(--ink-mute); margin-bottom: var(--space-1); }
