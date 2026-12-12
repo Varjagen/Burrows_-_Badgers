@@ -170,7 +170,8 @@ describe('Produce Flame: held, then hurled', () => {
       const out = cast(st, 'd', 'Produce Flame', ['c'], { mode: 'sustain' });
       const atk = queued(out)[0];
       assert.ok(atk, id);
-      assert.equal(atk.components[0].dice.length, 2, `${id}: 2d8 at 5th level`);
+      // (a critical hit, rolled at random here, doubles the dice)
+      assert.equal(atk.components[0].dice.length, atk.crit ? 4 : 2, `${id}: 2d8 at 5th level`);
       assert.ok(!(out.entities.d.tempEffects || []).some(t => t.heldSpell), `${id}: the spell ends`);
       assert.match(lines(st, out).join('\n'), /Fern hurls Produce Flame/);
     }

@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.142";
+const APP_VERSION = "26.143";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -1595,6 +1595,44 @@ function grappleContest(a, b, opts = {}) {
   const ar = resolveCheckWithConditions(st, a?.id, { actor: a, skill: aSkill, advMode: opts.aAdv, d20a: opts.aD20, reason: 'contest (A)' });
   const br = resolveCheckWithConditions(st, b?.id, { actor: b, skill: bSkill, advMode: opts.bAdv, d20a: opts.bD20, reason: 'contest (B)' });
   return { success: ar.total > br.total, tie: ar.total === br.total, a: ar, b: br, aSkill, bSkill };
+}
+// v26.143, R6: the 2024 Unarmed Strike's grapple and shove (CONTRACT 11oi).
+// SRD 5.2.1, Rules Glossary, "Unarmed Strike": the DC "equals 8 plus your
+// Strength modifier and Proficiency Bonus".
+function unarmedStrikeDc(entity) {
+  return 8 + abilityModFromScore(entity?.stats?.str) + proficiencyBonusOf(entity);
+}
+// The target's save, "a Strength or Dexterity saving throw (it chooses
+// which)". The choice comes as the defence the contest flow already asks a
+// player for (Athletics: Strength, Acrobatics: Dexterity); with none, the
+// better of its two saves.
+const GRAPPLE_SAVE_OF = { Athletics: 'str', Acrobatics: 'dex' };
+function grappleSaveAbility(target, defenderSkill) {
+  if (GRAPPLE_SAVE_OF[defenderSkill]) return GRAPPLE_SAVE_OF[defenderSkill];
+  return savingThrowMod(target, 'dex') > savingThrowMod(target, 'str') ? 'dex' : 'str';
+}
+function grappleSave(state, attacker, target, opts = {}) {
+  const dc = activeRules().modules.grapple.dc(attacker);
+  const ability = grappleSaveAbility(target, opts.defenderSkill);
+  const r = resolveSaveWithConditions(state, target.id, { actor: target, ability, dc, againstId: attacker.id,
+    magical: false, d20a: opts.bD20, rng: opts.rng });
+  return { success: !r.success, dc, ability, save: r };
+}
+// The escape under the 2024 rules: a check against the grapple's escape DC.
+function grappleEscapeCheck(state, escaper, grappler, opts = {}) {
+  const skill = opts.skill === 'Acrobatics' ? 'Acrobatics' : 'Athletics';
+  const dc = Number(escaper?.grappleEscapeDc) || activeRules().modules.grapple.dc(grappler);
+  const r = resolveCheckWithConditions(state, escaper.id, { actor: escaper, skill, dc, d20a: opts.d20, rng: opts.rng, reason: 'escape' });
+  return { success: r.total >= dc, dc, skill, check: r };
+}
+// What an escape attempt rolls, for its button (v26.143, 11oi).
+function grappleEscapeTitle(entity, skill) {
+  const ab = skill === 'Acrobatics' ? 'Dexterity' : 'Strength';
+  if (activeRules().modules.grapple.escape === 'dc') {
+    const dc = Number(entity?.grappleEscapeDc);
+    return `${ab} (${skill}) check against the grapple's escape DC${dc ? ` of ${dc}` : ''}`;
+  }
+  return `Contested ${ab} (${skill}) vs the grappler's Athletics`;
 }
 // A grapple ends when the grappler is incapacitated or the target is moved
 // beyond the grappler's reach.
@@ -5937,6 +5975,45 @@ function canAttemptHide(state, entityId) {
   return { ok: false, reason: 'you must be unseen or heavily obscured to hide' };
 }
 
+// ---- v26.143, R6: the 2024 Hide (CONTRACT 11oi) ---------------------------------
+// SRD 5.2.1, Rules Glossary, "Hide [Action]": "On a successful check, you have
+// the Invisible condition while hidden." The Invisible the Hide gives carries
+// the source 'hide', so it ends with the hiding, and so looking for a hidden
+// creature (a spot check, a Search) is not answered by that same invisibility.
+const HIDE_SOURCE = 'hide';
+function hideInvisibility(entity) {
+  return (entity?.conditions || []).includes('Invisible') && entity?.conditionSources?.Invisible === HIDE_SOURCE;
+}
+function withoutHideInvisibility(entity) {
+  if (!hideInvisibility(entity)) return entity;
+  const { Invisible: _i, ...src } = entity.conditionSources || {};
+  return { ...entity, conditions: entity.conditions.filter(c => c !== 'Invisible'), conditionSources: src };
+}
+// Three-quarters or total cover between an observer and the hider.
+function hideCoverFrom(state, observerId, hiderId) {
+  const toks = Object.values(state?.tokens || {});
+  const ot = toks.find(t => t?.entityId === observerId && t.mapId === state.currentMapId) || toks.find(t => t?.entityId === observerId);
+  const ht = toks.find(t => t?.entityId === hiderId && ot && t.mapId === ot.mapId);
+  if (!ot || !ht) return false;
+  const level = coverForTargets(state, ot.mapId, ot, ht, { originTokenId: ot.id })?.level;
+  return level === 'three-quarters' || level === 'total';
+}
+// "you must succeed ... while you're Heavily Obscured or behind Three-Quarters
+// Cover or Total Cover, and you must be out of any enemy's line of sight": no
+// awake enemy may see the hider past less than three-quarters cover. (Heavily
+// obscured, it cannot be seen at all.) null when it may try.
+function hideRequirementProblem(state, entityId) {
+  const e = state?.entities?.[entityId];
+  if (!e) return { reason: 'no such creature' };
+  const bare = withoutHideInvisibility(e);
+  if (conditionVisibilityProfile(bare).unseen) return null;
+  if (!Object.values(state.tokens || {}).some(t => t?.entityId === entityId)) return { reason: 'not on a map' };
+  const watchers = hostileObserversOf(state, entityId).filter(observerAwake)
+    .filter(o => canSeeCreature(state, o.id, bare).canSee && !hideCoverFrom(state, o.id, entityId));
+  if (!watchers.length) return null;
+  return { reason: 'you must be heavily obscured or behind three-quarters cover, out of every enemy\'s sight',
+    detail: `${watchers.map(o => o.name).join(', ')} can see ${e.name}` };
+}
 // ---- v26.11 / v26.12: hiding, automated, per observer (CONTRACT 11jf, 11jg) --
 // The Hide action added 'Hidden' and recorded the Stealth result, and nothing
 // else read either (v26.10). v26.11 made it one party-wide state; v26.12 makes
@@ -5980,7 +6057,11 @@ function observerAwake(o) {
 function spotCheck(state, observerId, hiddenId) {
   const o = state?.entities?.[observerId];
   if (!o || !observerAwake(o)) return null;
-  const seen = canSeeCreature(state, observerId, hiddenId);
+  // v26.143: the hide's own invisibility does not hide it from being found,
+  // and under the 2024 rules three-quarters cover keeps it out of sight (11oi)
+  const hm = activeRules().modules.hiding;
+  if (hm.needsCover && hideCoverFrom(state, observerId, hiddenId)) return null;
+  const seen = canSeeCreature(state, observerId, withoutHideInvisibility(state.entities?.[hiddenId]) || hiddenId);
   if (!seen.canSee) return null;
   if (!seen.obscurity || seen.obscurity === 'none') return { why: `${o.name} can see them clearly` };
   const n = noticesHiddenCreature(state, observerId, hiddenId);
@@ -6032,11 +6113,12 @@ function hiddenFromWholeParty(state, entity) {
 function revealHidden(state, hiddenId, why) {
   const e = state?.entities?.[hiddenId];
   if (!isHiddenCreature(e)) return state;
-  const { hideCheck, hiddenSpottedBy: _s, hidden: _h, ...rest } = e;
+  // v26.143: and the Invisible the 2024 Hide gave (11oi)
+  const { hideCheck, hiddenSpottedBy: _s, hidden: _h, ...rest } = withoutHideInvisibility(e);
   const log = { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '\u{1F441} Stealth',
     text: `${e.name} is no longer hidden: ${why}.` };
   return { ...state,
-    entities: { ...state.entities, [hiddenId]: { ...rest, conditions: (e.conditions || []).filter(c => c !== 'Hidden') } },
+    entities: { ...state.entities, [hiddenId]: { ...rest, conditions: (rest.conditions || []).filter(c => c !== 'Hidden') } },
     chat: [...(state.chat || []), log] };
 }
 // Re-check one hidden creature against each observer still fooled. Spotters
@@ -6061,7 +6143,12 @@ function updateHiddenFor(state, hiddenId) {
       senderId: 'system', senderName: '\u{1F441} Stealth', text: `${x.name} spots ${e.name}: ${x.why}.` }))] };
   }
   const awake = observers.filter(observerAwake);
-  if (awake.length && awake.every(o => !isHiddenFrom(out, hiddenId, o.id))) {
+  // v26.143: under the 2024 rules it stops being hidden when "an enemy finds
+  // you" (11oi)
+  const found = hiddenSpottedList(out.entities[hiddenId]).map(id => out.entities[id]).find(Boolean);
+  if (activeRules().modules.hiding.foundByOne && found) {
+    out = revealHidden(out, hiddenId, `${found.name} has found them`);
+  } else if (awake.length && awake.every(o => !isHiddenFrom(out, hiddenId, o.id))) {
     out = revealHidden(out, hiddenId, awake.length === 1 ? `${awake[0].name} has spotted them` : 'every enemy present has spotted them');
   }
   return { state: out, spotted };
@@ -9646,6 +9733,11 @@ const BASE_ACTIONS = [
   { id: 'shove', kind: 'shove', section: 'action', workflow: 'contest', label: 'Shove',
     desc: 'Replace one attack with a shove: push 5 feet or knock prone.',
     requires: 'freeHand' },
+  // v26.143: actions only some rulesets have (`actions.extra`) (11oi)
+  { id: 'study', kind: 'study', section: 'action', workflow: 'selfOnly', rulesetExtra: true,
+    desc: 'An Intelligence check to recall something important about a clue, a book or a creature.' },
+  { id: 'influence', kind: 'influence', section: 'action', workflow: 'selfOnly', rulesetExtra: true,
+    desc: 'Urge a creature to do something: the GM judges whether it needs a check, shaded by its attitude.' },
 ];
 
 // --- Feature effects -------------------------------------------------------------------
@@ -10014,9 +10106,12 @@ function selectActionDrawer(state, { entityId, filter = '' } = {}) {
   const entity = state?.entities?.[entityId];
   if (!entity) return { present: false, sections: [], total: 0, filter, reason: 'no creature' };
 
-  const base = BASE_ACTIONS.map(a => ({
+  // v26.143: the ruleset's own actions, names and descriptions (11oi)
+  const am = activeRules().modules.actions;
+  const base = BASE_ACTIONS.filter(a => !a.rulesetExtra || am.extra.includes(a.id)).map(a => ({
     ...a,
-    label: a.label || ACTION_KINDS[a.kind]?.label || a.id,
+    ...(am.descs[a.id] ? { desc: am.descs[a.id] } : {}),
+    label: am.labels[a.id] || a.label || ACTION_KINDS[a.kind]?.label || a.id,
     slot: a.slot ?? ACTION_KINDS[a.kind]?.slot ?? null,
     source: 'basic',
   }));
@@ -10148,6 +10243,9 @@ const ACTION_KINDS = {
   ready: { slot: 'action', label: 'Ready' },
   search: { slot: 'action', label: 'Search' },
   useObject: { slot: 'action', label: 'Use an Object' },
+  // v26.143: 2024 actions (11oi)
+  study: { slot: 'action', label: 'Study' },
+  influence: { slot: 'action', label: 'Influence' },
   // v24.8: stabilising a dying creature is an Action. It had no kind because
   // MEDICINE_STABILIZE spent the slot by hand. (CONTRACT 11ii)
   stabilize: { slot: 'action', label: 'Stabilize' },
@@ -10334,6 +10432,25 @@ function commitAction(state, plan) {
 // v26.9: the two things Help can be for (2014). The labels are the values the
 // form stores.
 const HELP_MODES = { check: 'an ability check', attack: 'an attack' };
+// v26.143: SRD 5.2.1 "Study [Action]", Areas of Knowledge; "Influence
+// [Action]", Influence Checks (the interaction each check is for) (11oi)
+const STUDY_SKILLS = ['Arcana', 'History', 'Investigation', 'Nature', 'Religion'];
+const INFLUENCE_SKILLS = {
+  Deception: 'Deceiving a monster that understands you',
+  Intimidation: 'Intimidating a monster',
+  Performance: 'Amusing a monster',
+  Persuasion: 'Persuading a monster that understands you',
+  'Animal Handling': 'Gently coaxing a Beast or Monstrosity',
+};
+// SRD 5.2.1, Rules Glossary, "Attitude": Friendly, Hostile or Indifferent;
+// Indifferent is the default. Advantage on a check to influence a Friendly
+// creature, disadvantage on one to influence a Hostile creature.
+const ATTITUDES = ['Friendly', 'Indifferent', 'Hostile'];
+function attitudeOf(entity) { return ATTITUDES.includes(entity?.attitude) ? entity.attitude : 'Indifferent'; }
+function influenceDc(target) { return Math.max(15, Number(target?.stats?.int) || 10); }
+// A detail's options and whether it is asked (v26.143, 11oi)
+function detailOptions(d, entity) { return typeof d.options === 'function' ? d.options(entity) : (d.options || []); }
+function detailShown(d, details) { return typeof d.showIf === 'function' ? !!d.showIf(details || {}) : true; }
 const LAY_ON_HANDS_MODES = { heal: 'Restore hit points', cure: 'Cure a poison' };
 // v26.29: Flexible Casting's two directions and its slot costs (CONTRACT 11jx)
 const FLEX_MODES = { toPoints: 'Turn a spell slot into sorcery points', toSlot: 'Turn sorcery points into a spell slot' };
@@ -10364,6 +10481,11 @@ const STANDARD_ACTION_DEFS = {
       { id: 'mode', label: 'Help with', kind: 'choice', required: false,
         options: [HELP_MODES.check, HELP_MODES.attack] },
       { id: 'foeId', label: 'Which enemy, within 5 ft of you?', kind: 'foe', required: false },
+      // v26.143: SRD 5.2.1 "Help [Action]": "Choose one of your skill or tool
+      // proficiencies"; the advantage is on a check with it (11oi)
+      { id: 'skill', label: 'With which of your proficiencies?', kind: 'choice', required: true,
+        options: (e) => proficientSkills(e).sort(),
+        showIf: (d) => activeRules().modules.actions.helpCheck === 'proficientSkill' && d.mode !== HELP_MODES.attack },
     ],
     confirm: (e, d, st) => {
       const ally = st?.entities?.[d.targetId];
@@ -10377,7 +10499,10 @@ const STANDARD_ACTION_DEFS = {
     label: 'Hide', kind: 'hide',
     details: [{ id: 'stealth', label: 'Stealth check result', kind: 'number', required: false,
       hint: 'leave blank to roll' }],
-    confirm: (e, d) => d.stealth != null
+    // v26.143: under the 2024 rules, DC 15, and the check is the DC to find them (11oi)
+    confirm: (e, d) => activeRules().modules.hiding.dc != null
+      ? `${e.name} tries to Hide: a Stealth check against DC ${activeRules().modules.hiding.dc}; its total is the DC to find them.`
+      : d.stealth != null
       ? `${e.name} Hides with a Stealth check of ${d.stealth}. A creature notices them if its passive Perception meets or beats it.`
       : `${e.name} Hides - roll Stealth; a creature notices them if its passive Perception meets or beats the result.`,
   },
@@ -10391,9 +10516,34 @@ const STANDARD_ACTION_DEFS = {
   },
   search: {
     label: 'Search', kind: 'search',
+    // v26.143: the ruleset's skills (2024: the Search table) (11oi)
     details: [{ id: 'skill', label: 'How are you searching?', kind: 'choice', required: true,
-      options: ['Perception', 'Investigation'] }],
+      options: () => activeRules().modules.actions.searchSkills }],
     confirm: (e, d) => `${e.name} Searches, using ${d.skill}.`,
+  },
+  // v26.143: SRD 5.2.1, Rules Glossary, "Study [Action]": "an Intelligence
+  // check to study your memory, a book, a clue, or another source of
+  // knowledge", with the Areas of Knowledge table (11oi)
+  study: {
+    label: 'Study', kind: 'study', rulesetExtra: true,
+    details: [
+      { id: 'skill', label: 'Area of knowledge', kind: 'choice', required: true, options: STUDY_SKILLS },
+      { id: 'subject', label: 'What are you studying?', kind: 'text', required: false, hint: 'a rune, a book, the creature' },
+    ],
+    confirm: (e, d) => `${e.name} Studies${d.subject ? ` ${d.subject}` : ''}, using ${d.skill}.`,
+  },
+  // v26.143: SRD 5.2.1, Rules Glossary, "Influence [Action]": the GM decides
+  // whether the monster is willing, unwilling or hesitant; a hesitant one
+  // needs a check affected by its attitude, DC 15 or its Intelligence score,
+  // whichever is higher (11oi)
+  influence: {
+    label: 'Influence', kind: 'influence', rulesetExtra: true,
+    details: [
+      { id: 'targetId', label: 'Which creature?', kind: 'creature', required: true },
+      { id: 'skill', label: 'How?', kind: 'choice', required: true, options: Object.keys(INFLUENCE_SKILLS) },
+      { id: 'urge', label: 'What do you urge it to do?', kind: 'text', required: true },
+    ],
+    confirm: (e, d, st) => `${e.name} urges ${st?.entities?.[d.targetId]?.name || 'a creature'} to ${d.urge}.`,
   },
   useObject: {
     label: 'Use an Object', kind: 'useObject',
@@ -10540,7 +10690,9 @@ const STANDARD_ACTION_DEFS = {
   },
 };
 // the eight standard actions; the minor entries are not actions
-const STANDARD_ACTION_KEYS = Object.keys(STANDARD_ACTION_DEFS).filter(k => !STANDARD_ACTION_DEFS[k].minor);
+const STANDARD_ACTION_KEYS = Object.keys(STANDARD_ACTION_DEFS).filter(k => !STANDARD_ACTION_DEFS[k].minor && !STANDARD_ACTION_DEFS[k].rulesetExtra);
+// v26.143: the table's own: the eight, and the actions its ruleset adds (11oi)
+function standardActionKeys() { return [...STANDARD_ACTION_KEYS, ...activeRules().modules.actions.extra]; }
 // v26.8: ONE answer to "can this creature stand up now?" - the drawer's form
 // and the token panel's Stand button both ask it. The panel's path refused a
 // creature that cannot move (§ 11hz) but not one without the movement left:
@@ -10581,16 +10733,17 @@ function standUpCheck(state, entityId) {
 
 // Which details are still missing. Returned rather than thrown, so the UI can
 // disable the confirm button and say what is needed.
-function missingActionDetails(actionId, details = {}) {
+function missingActionDetails(actionId, details = {}, entity = null) {
   const spec = STANDARD_ACTION_DEFS[actionId];
   if (!spec) return [`"${actionId}" is not a standard action`];
   const out = [];
   for (const d of spec.details) {
-    if (!d.required) continue;
+    if (!d.required || !detailShown(d, details)) continue;
     const v = details[d.id];
     const blank = v == null || (typeof v === 'string' && !v.trim());
     if (blank) out.push(d.label);
-    if (d.kind === 'choice' && v && !d.options.includes(v)) out.push(`${d.label} must be one of ${d.options.join(' or ')}`);
+    const opts = detailOptions(d, entity);
+    if (d.kind === 'choice' && v && !opts.includes(v)) out.push(`${d.label} must be one of ${opts.join(' or ')}`);
   }
   return out;
 }
@@ -10605,8 +10758,21 @@ function validateStandardAction(state, { entityId, actionId, details = {}, isDM 
   const entity = state?.entities?.[entityId];
   if (!entity) return no('no such creature');
 
-  const missing = missingActionDetails(actionId, details);
+  // v26.143: an action another ruleset has (11oi)
+  if (spec.rulesetExtra && !activeRules().modules.actions.extra.includes(actionId)) {
+    return no(`there is no ${spec.label} action under these rules`);
+  }
+  const missing = missingActionDetails(actionId, details, entity);
   if (missing.length) return no('missing details', `still needed: ${missing.join(', ')}`);
+  if (actionId === 'influence') {
+    const t = state.entities?.[details.targetId];
+    if (!t || t.id === entityId) return no('choose a creature to influence');
+    if (!canSeeCreature(state, entityId, t.id).canSee && !isDM) return no(`${entity.name} cannot see ${t.name}`);
+  }
+  if (actionId === 'hide' && activeRules().modules.hiding.needsCover) {
+    const why = hideRequirementProblem(state, entityId);
+    if (why) return no(why.reason, why.detail || null);
+  }
 
   if (actionId === 'standUp') {
     const chk = standUpCheck(state, entityId);
@@ -12048,8 +12214,17 @@ function contestPreview(state, { attackerId, targetId, kind = 'grapple', mode = 
     skill: sk,
     modifier: skillCheckMod(target, sk),
   }));
+  // v26.143: under the 2024 rules the target saves against a DC, and the
+  // escape is a check against it (CONTRACT 11oi)
+  const gm = activeRules().modules.grapple;
+  const bySave = kind !== 'escape' && gm.resolution === 'save';
+  const byDc = kind === 'escape' && gm.escape === 'dc';
+  const escDc = byDc ? (Number(attacker.grappleEscapeDc) || gm.dc(state.entities?.[attacker.grappledBy || attacker.grappledById])) : null;
   return {
     kind, label: spec.label, mode: kind === 'shove' ? mode : null,
+    resolution: bySave ? 'save' : byDc ? 'dc' : 'contest',
+    dc: bySave ? gm.dc(attacker) : escDc,
+    saves: bySave ? ['str', 'dex'].map(ab => ({ ability: ab, skill: ab === 'str' ? 'Athletics' : 'Acrobatics', modifier: savingThrowMod(target, ab) })) : null,
     eligible: elig.ok, reason: elig.reason, detail: elig.detail,
     distFt: elig.distFt != null ? Math.round(elig.distFt) : null,
     attacker: { name: attacker.name, skill: attackerSkill, modifier: skillCheckMod(attacker, attackerSkill),
@@ -16044,6 +16219,8 @@ function modifierApplies(mod, ctx) {
   const subject = a.kind === 'attackedBy' ? ctx.targetId : ctx.actorId;
   if (mod.targetId && mod.targetId !== subject) return false;
   if (a.ability && String(a.ability).toLowerCase() !== String(ctx.ability || '').toLowerCase()) return false;
+  // v26.143: a check for one skill only (2024 Help) (11oi)
+  if (a.skill && a.skill !== ctx.skill) return false;
   if (a.againstId && a.againstId !== (a.kind === 'attackedBy' ? ctx.actorId : ctx.targetId)) return false;
   if (a.attackKind && ctx.attackKind && a.attackKind !== ctx.attackKind) return false;
   if (mod.consume === 'oncePerTurn' && mod.usedThisTurn) return false;
@@ -19848,8 +20025,14 @@ function reducerCore(state, action) {
       const aSkill = kind === 'escape' ? (attackerSkill || 'Athletics') : 'Athletics';
       const bSkill = kind === 'escape' ? 'Athletics' : (defenderSkill || DEFENDER_CHOICE_DEFAULT);
 
-      const contest = grappleContest(state.entities[aId], state.entities[bId],
-        { state, aSkill, bSkill, aD20, bD20 });
+      // v26.143: under the 2024 rules the target saves, and the escape is a
+      // check against a DC (CONTRACT 11oi)
+      const gm = activeRules().modules.grapple;
+      const bySave = kind !== 'escape' && gm.resolution === 'save';
+      const byDc = kind === 'escape' && gm.escape === 'dc';
+      const contest = bySave ? grappleSave(state, attacker, target, { defenderSkill, bD20, rng: action.rng })
+        : byDc ? grappleEscapeCheck(state, attacker, state.entities[attacker.grappledBy || attacker.grappledById], { skill: aSkill, d20: aD20, rng: action.rng })
+        : grappleContest(state.entities[aId], state.entities[bId], { state, aSkill, bSkill, aD20, bD20 });
 
       let out = state;
       // a grapple or shove SPENDS one attack, whatever the outcome
@@ -19867,10 +20050,12 @@ function reducerCore(state, action) {
         out = commitAction(out, plan.plan);
       }
       const won = contest.success;
-      let text = `${attacker.name} ${aSkill} ${contest.a.total} vs ${target.name} ${bSkill} ${contest.b.total} - `;
+      let text = bySave ? `${target.name} ${contest.ability.toUpperCase()} save ${contest.save.total} against DC ${contest.dc} - `
+        : byDc ? `${attacker.name} ${contest.skill} ${contest.check.total} against DC ${contest.dc} - `
+        : `${attacker.name} ${aSkill} ${contest.a.total} vs ${target.name} ${bSkill} ${contest.b.total} - `;
 
       if (!won) {
-        text += contest.tie ? 'a tie; nothing changes.' : `${target.name} resists.`;
+        text += byDc ? `${attacker.name} is still held.` : contest.tie ? 'a tie; nothing changes.' : `${target.name} resists.`;
         return { ...out, chat: [...(out.chat || []), say(text, '\u270A Contest')] };
       }
       if (kind === 'grapple') {
@@ -19883,7 +20068,9 @@ function reducerCore(state, action) {
         // grappler dropped. The tests covered the dead path, so this was
         // invisible. (CONTRACT 11ft)
         out = { ...out, entities: { ...out.entities,
-          [targetId]: { ...out.entities[targetId], grappledBy: attackerId, grappledById: attackerId },
+          [targetId]: { ...out.entities[targetId], grappledBy: attackerId, grappledById: attackerId,
+            // v26.143: the escape DC is set when the grapple is made (11oi)
+            ...(bySave ? { grappleEscapeDc: contest.dc } : {}) },
           [attackerId]: { ...out.entities[attackerId], grapplingId: targetId } } };
         text += `${target.name} is Grappled.`;
       } else if (kind === 'escape') {
@@ -19894,7 +20081,7 @@ function reducerCore(state, action) {
         const grapplerId = t.grappledBy || t.grappledById;
         const grappler = grapplerId ? out.entities[grapplerId] : null;
         out = { ...out, entities: { ...out.entities,
-          [attackerId]: { ...t, conditions: conds, grappledBy: null, grappledById: null },
+          [attackerId]: { ...t, conditions: conds, grappledBy: null, grappledById: null, grappleEscapeDc: null },
           ...(grappler && grappler.grapplingId === attackerId
             ? { [grapplerId]: { ...grappler, grapplingId: null } } : {}) } };
         text += `${attacker.name} escapes.`;
@@ -20637,14 +20824,18 @@ function reducerCore(state, action) {
       const escEcon = prepareAction(state, { entityId: action.escaperId, kind: 'grappleEscape', isDM: action.isDM !== false, actorPeerId: action.actorPeerId, dedupeKey: action.dedupeKey });
       if (!escEcon.ok) return { ...state, chat: [...(state.chat || []), log(escEcon.explanation)] };
       state = escEcon.duplicate ? state : commitAction(state, escEcon.plan);
-      const c = grappleContest(escaper, grappler, { aSkill: action.skill, bSkill: 'Athletics', aD20: action.escaperD20, bD20: action.grapplerD20 });
-      if (!c.success) return { ...state, chat: [...(state.chat || []), log(`${escaper.name} fails to escape ${grappler.name} (${c.a.total} vs ${c.b.total})`)] };
+      // v26.143: under the 2024 rules, a check against the escape DC (11oi)
+      const byDc = activeRules().modules.grapple.escape === 'dc';
+      const c = byDc ? grappleEscapeCheck(state, escaper, grappler, { skill: action.skill, d20: action.escaperD20, rng: action.rng })
+        : grappleContest(escaper, grappler, { aSkill: action.skill, bSkill: 'Athletics', aD20: action.escaperD20, bD20: action.grapplerD20 });
+      const score = byDc ? `${c.skill} ${c.check.total} against DC ${c.dc}` : `${c.a.total} vs ${c.b.total}`;
+      if (!c.success) return { ...state, chat: [...(state.chat || []), log(`${escaper.name} fails to escape ${grappler.name} (${score})`)] };
       const escNow = state.entities[action.escaperId], grpNow = state.entities[escaper.grappledById];
       const entities = { ...state.entities,
-        [action.escaperId]: { ...escNow, conditions: (escNow.conditions || []).filter(x => x !== 'Grappled'), grappledById: null },
+        [action.escaperId]: { ...escNow, conditions: (escNow.conditions || []).filter(x => x !== 'Grappled'), grappledById: null, grappleEscapeDc: null },
         [escaper.grappledById]: { ...grpNow, grapplingId: grpNow.grapplingId === action.escaperId ? null : grpNow.grapplingId },
       };
-      return { ...state, entities, chat: [...(state.chat || []), log(`${escaper.name} escapes ${grappler.name}'s grapple (${c.a.total} vs ${c.b.total})`)] };
+      return { ...state, entities, chat: [...(state.chat || []), log(`${escaper.name} escapes ${grappler.name}'s grapple (${score})`)] };
     }
     // v8.61: end a grapple (separated beyond reach, grappler incapacitated, or a
     // manual release).
@@ -20658,7 +20849,7 @@ function reducerCore(state, action) {
         const tgt = state.entities[targetId];
         // v26.34: and the condition's source, which was left naming the
         // grappler after the grapple ended (CONTRACT 11kc)
-        entities[targetId] = clearConditionSource({ ...tgt, conditions: (tgt.conditions || []).filter(c => c !== 'Grappled'), grappledById: null }, 'Grappled');
+        entities[targetId] = clearConditionSource({ ...tgt, conditions: (tgt.conditions || []).filter(c => c !== 'Grappled'), grappledById: null, grappleEscapeDc: null }, 'Grappled');
       }
       return { ...state, entities };
     }
@@ -21483,7 +21674,7 @@ function reducerCore(state, action) {
           const found = [];
           for (const h of Object.values(out.entities || {})) {
             if (!isHiddenFrom(out, h, entityId)) continue;
-            if (!canSeeCreature(out, entityId, h.id).canSee) continue;
+            if (!canSeeCreature(out, entityId, withoutHideInvisibility(h)).canSee) continue;
             const stealth = Number(h.hideCheck) || (10 + skillCheckMod(h, 'Stealth') + d20TestPenalty(h));
             if (r.total < stealth) continue;
             found.push(h.name);
@@ -21496,6 +21687,26 @@ function reducerCore(state, action) {
           }
           searchNote += found.length ? ` Found: ${found.join(', ')}.` : ' Nothing found.';
         }
+      }
+      // v26.143: Study and Influence roll (11oi). Study: an Intelligence
+      // check with the chosen skill, reported; what it recalls is the GM's.
+      // Influence: the check, with advantage on a Friendly creature and
+      // disadvantage on a Hostile one, against 15 or its Intelligence score,
+      // whichever is higher. Whether the creature is willing, unwilling or
+      // hesitant (so whether the check counts at all) is the GM's call.
+      if (actionId === 'study') {
+        const r = resolveCheckWithConditions(out, entityId, { skill: details.skill, ability: 'int', rng: action.rng, reason: 'Study' });
+        searchNote = ` ${details.skill} ${r.total}. The GM says what it recalls.`;
+      }
+      if (actionId === 'influence') {
+        const t = out.entities[details.targetId];
+        const att = attitudeOf(t);
+        const advMode = att === 'Friendly' ? 'advantage' : att === 'Hostile' ? 'disadvantage' : null;
+        const dc = influenceDc(t);
+        const r = resolveCheckWithConditions(out, entityId, { skill: details.skill, rng: action.rng, reason: 'Influence',
+          social: true, subjectId: t?.id, aboutId: t?.id, ...(advMode ? { advMode } : {}) });
+        searchNote = ` ${details.skill} ${r.total} against DC ${dc}${advMode ? ` (${advMode === 'advantage' ? 'advantage' : 'disadvantage'} from its attitude)` : ''}: `
+          + `${r.total >= dc ? 'it does as urged' : 'it does not, and the same urging must wait 24 hours'} if it is hesitant. If it is willing or unwilling, no check is needed; the GM decides.`;
       }
       // v26.11: Hide rolls Stealth when no result was entered - the form says
       // "leave blank to roll", and nothing rolled - and is checked at once
@@ -21511,6 +21722,19 @@ function reducerCore(state, action) {
         hideNote = ` Stealth ${check}.`;
         // v26.12: a fresh hide - everyone who had spotted it must spot it again
         out = { ...out, entities: { ...out.entities, [entityId]: { ...out.entities[entityId], hiddenSpottedBy: [] } } };
+        // v26.143: SRD 5.2.1 "Hide [Action]": a DC 15 check, and Invisible
+        // while hidden (11oi)
+        const hm = activeRules().modules.hiding;
+        const me = out.entities[entityId];
+        if (hm.dc != null && check < hm.dc) {
+          const { hideCheck: _c, ...rest } = me;
+          out = { ...out, entities: { ...out.entities, [entityId]: { ...rest, conditions: (me.conditions || []).filter(c => c !== 'Hidden') } } };
+          hideNote += ` Below DC ${hm.dc}: not hidden.`;
+        } else if (hm.invisible && !(me.conditions || []).includes('Invisible')) {
+          out = { ...out, entities: { ...out.entities, [entityId]: { ...me, conditions: [...(me.conditions || []), 'Invisible'],
+            conditionSources: { ...(me.conditionSources || {}), Invisible: HIDE_SOURCE } } } };
+          hideNote += ' Invisible while hidden.';
+        }
         const res = updateHiddenFor(out, entityId);
         out = res.state;
         if (res.spotted.length) {
@@ -21538,9 +21762,11 @@ function reducerCore(state, action) {
           // Either way it lapses at the start of the helper's next turn. A new
           // Help from the same helper replaces the old one.
           const isAttack = details.mode === HELP_MODES.attack;
+          // v26.143: under the 2024 rules, a check with the chosen skill (11oi)
+          const oneSkill = !isAttack && activeRules().modules.actions.helpCheck === 'proficientSkill' && details.skill;
           const mod = makeRollModifier({
             sourceId: `help:${entityId}`, sourceName: `Help (${e.name})`, targetId: grant.targetId,
-            applies: isAttack ? { kind: 'attack', againstId: details.foeId } : { kind: 'check' },
+            applies: isAttack ? { kind: 'attack', againstId: details.foeId } : { kind: 'check', ...(oneSkill ? { skill: details.skill } : {}) },
             effect: { type: 'adv' }, consume: 'once', optIn: !isAttack,
             expiresAtStartOfTurnOf: combatActive(out) ? entityId : null,
             // v26.41: outside combat "until the start of your next turn" is a
@@ -24286,7 +24512,7 @@ function sanitizeEntityForPlayer(e, opts = {}) {
   const pulse = (hideHp && opts.seen === true) ? hpPulseToken(e.hpPulse) : null;
   const { dmNotes: _dn, secretNotes: _sn, hiddenConditions: _hc, hpPulse: _hp,
     cr: _cr, passiveHiding: _ph, rollsInitiative: _ri, nimbleEscape: _ne, faction: _fa, role: _ro,
-    concentrationInstanceId: _ci, lockOverrides: _lo, ...rest } = e;   // v26.106: the GM's (11mx)
+    concentrationInstanceId: _ci, lockOverrides: _lo, attitude: _at, ...rest } = e;   // v26.106: the GM's (11mx); v26.143: attitude (11oi)
   const kept = isOwned ? bakeNoteRules(e) : null;
   const aliases = opts.factionAliases || null;
   const side = e.type === 'Familiar' ? e.faction
@@ -30257,7 +30483,8 @@ function ActionEconomyBar({ entity, canEdit, onToggleSlot, onStandardAction, sta
             const active = a.cond && conds.includes(a.cond);
             return (
               <button key={a.key} className={`econ-act ${active ? 'on' : ''}`} onClick={() => onStandardAction(a)} title={a.cond ? `${a.label} (toggles ${a.cond})` : a.label}>
-                {a.label}
+                {/* v26.143: the 2024 name (11oi) */}
+                {a.key === 'useobj' && activeRules().modules.actions.labels.useObject !== 'Use an Object' ? activeRules().modules.actions.labels.useObject : a.label}
               </button>
             );
           })}
@@ -31482,12 +31709,23 @@ function TokenDetailPanel({ state, token, entity, mode, dispatch, onClose, claim
             )}
           </div>
         )}
+        {/* v26.143: a monster's attitude, for the 2024 Influence action (GM only) (11oi) */}
+        {show('info') && isDM && entity.type !== 'PC' && entity.type !== 'Object' && entity.type !== 'Label'
+          && activeRules().modules.actions.extra.includes('influence') && (
+          <div style={{ marginBottom: 10 }}>
+            <label htmlFor={`attitude-${entity.id}`}>Attitude <span className="settings-label-sub">- shades an Influence check; the players are not told</span></label>
+            <select id={`attitude-${entity.id}`} className="wf-input" value={attitudeOf(entity)}
+              onChange={(ev) => dispatch({ type: 'ENTITY_PATCH', id: entity.id, patch: { attitude: ev.target.value } })}>
+              {ATTITUDES.map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </div>
+        )}
         {show('info') && isDM && (entity.conditions || []).includes('Grappled') && (
           <div style={{ marginBottom: 10 }}>
             <label>Grappled <span className="settings-label-sub">- use an action to escape</span></label>
             <div className="death-save-actions">
-              <button className="btn sm primary" onClick={() => dispatch({ type: 'GRAPPLE_ESCAPE', escaperId: entity.id, skill: 'Athletics' })} title="Contested Strength (Athletics) vs the grappler's Athletics">🤼 Escape (Athletics)</button>
-              <button className="btn sm" onClick={() => dispatch({ type: 'GRAPPLE_ESCAPE', escaperId: entity.id, skill: 'Acrobatics' })} title="Contested Dexterity (Acrobatics) vs the grappler's Athletics">🤸 Escape (Acrobatics)</button>
+              <button className="btn sm primary" onClick={() => dispatch({ type: 'GRAPPLE_ESCAPE', escaperId: entity.id, skill: 'Athletics' })} title={grappleEscapeTitle(entity, 'Athletics')}>🤼 Escape (Athletics)</button>
+              <button className="btn sm" onClick={() => dispatch({ type: 'GRAPPLE_ESCAPE', escaperId: entity.id, skill: 'Acrobatics' })} title={grappleEscapeTitle(entity, 'Acrobatics')}>🤸 Escape (Acrobatics)</button>
             </div>
           </div>
         )}
@@ -36340,7 +36578,7 @@ function rollOptionsFor(state, entityId, { kinds = ROLL_KINDS } = {}) {
     const bd = rollBreakdownFor(e, kind, key);
     const total = bd.parts.reduce((a, p) => a + p.value, 0);
     const ctx = { kind: kind === 'skill' || kind === 'initiative' ? 'check' : kind,
-      actorId: entityId, ability: bd.ability };
+      actorId: entityId, ability: bd.ability, ...(kind === 'skill' ? { skill: key } : {}) };
     out.push({
       id: `${kind}:${key}`, kind, key, label,
       // v9.79: optional bonuses the player may spend on THIS roll (Guidance).
@@ -53001,10 +53239,21 @@ function ContestFlow({ state, attackerId, targetId, kind = 'grapple', mode = 'pr
       {at === 'review' && pv && (
         <>
           <dl className="wf-facts">
-            <dt>You roll</dt><dd className="mono">{pv.attacker.skill} {pv.attacker.modifier >= 0 ? '+' : ''}{pv.attacker.modifier}</dd>
-            <dt>They roll</dt><dd>
-              {pv.defender.choices.map(c => `${c.skill} ${c.modifier >= 0 ? '+' : ''}${c.modifier}`).join(' or ')}
-            </dd>
+            {pv.resolution === 'save' ? (
+              <>
+                {/* v26.143: the 2024 Unarmed Strike: the target saves (11oi) */}
+                <dt>They save</dt><dd className="mono">
+                  {pv.saves.map(c => `${c.ability.toUpperCase()} ${c.modifier >= 0 ? '+' : ''}${c.modifier}`).join(' or ')} against DC {pv.dc}
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt>You roll</dt><dd className="mono">{pv.attacker.skill} {pv.attacker.modifier >= 0 ? '+' : ''}{pv.attacker.modifier}{pv.resolution === 'dc' ? ` against DC ${pv.dc}` : ''}</dd>
+                {pv.resolution !== 'dc' && <><dt>They roll</dt><dd>
+                  {pv.defender.choices.map(c => `${c.skill} ${c.modifier >= 0 ? '+' : ''}${c.modifier}`).join(' or ')}
+                </dd></>}
+              </>
+            )}
             <dt>On success</dt><dd>{pv.outcome}</dd>
             <dt>Costs</dt><dd>{pv.cost}</dd>
             {pv.distFt != null && <><dt>Distance</dt><dd className="mono">{pv.distFt} ft</dd></>}
@@ -53182,7 +53431,7 @@ function StandardActionForm({ state, entityId, actionId, via = null, presetDetai
   // free of) opens with it chosen (CONTRACT 11ls)
   const [details, setDetails] = useState(() => ({ ...(presetDetails || {}) }));
   if (!spec) return null;
-  const missing = missingActionDetails(actionId, details);
+  const missing = missingActionDetails(actionId, details, state?.entities?.[entityId]);
   const verdict = validateStandardAction(state, { entityId, actionId, details, isDM: true, via });
   const title = BONUS_ACTION_VIAS[via] ? `${spec.label} (${BONUS_ACTION_VIAS[via].label})` : spec.label;
   const set = (k, v) => setDetails(d => ({ ...d, [k]: v }));
@@ -53204,6 +53453,7 @@ function StandardActionForm({ state, entityId, actionId, via = null, presetDetai
       {spec.details
         // v26.9: Help's enemy is asked only when the help is for an attack
         .filter(d => !(actionId === 'help' && d.id === 'foeId' && details.mode !== HELP_MODES.attack))
+        .filter(d => detailShown(d, details))
         .map(d => (
         <label key={d.id} className="wf-field">
           <span className="wf-field-label">
@@ -53213,7 +53463,17 @@ function StandardActionForm({ state, entityId, actionId, via = null, presetDetai
             <select className="wf-input" aria-label={d.label} value={details[d.id] || ''}
               onChange={(e) => set(d.id, e.target.value)}>
               <option value="">Choose…</option>
-              {d.options.map(o => <option key={o} value={o}>{o}</option>)}
+              {detailOptions(d, state.entities?.[entityId]).map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
+          ) : d.kind === 'creature' ? (
+            // v26.143: any creature in sight (Influence) (11oi)
+            <select className="wf-input" aria-label={d.label} value={details[d.id] || ''}
+              onChange={(e) => set(d.id, e.target.value)}>
+              <option value="">Choose…</option>
+              {Object.values(state.entities || {})
+                .filter(x => x.id !== entityId && x.type !== 'Object' && x.type !== 'Label')
+                .filter(x => entityDistanceFtOnMap(state, entityId, x.id) != null && canSeeCreature(state, entityId, x.id).canSee)
+                .map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           ) : d.kind === 'touch' ? (
             <select className="wf-input" aria-label={d.label} value={details[d.id] || ''}

@@ -3,6 +3,30 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.143 - The 2024 actions
+
+Ruleset plan R6. Detail in CONTRACT 11oi. Nothing changes at a 2014 table.
+
+### Added (2024 tables)
+- **Grapple and shove are Unarmed Strike options.** The target makes a
+  Strength or Dexterity save (its choice; the better one by default)
+  against 8 + your Strength modifier + Proficiency Bonus. Escaping is a
+  Strength (Athletics) or Dexterity (Acrobatics) check against the same DC.
+  The preview and the sheet's escape buttons say so.
+- **Hide** needs a DC 15 Stealth check and no enemy seeing you past less
+  than three-quarters cover. Hidden, you are Invisible; the check is the DC
+  to find you, and one enemy finding you ends it.
+- **Search** offers Insight, Medicine, Perception and Survival.
+- **Study** (an Intelligence check by area of knowledge) and **Influence**
+  (a check against 15 or the creature's Intelligence, with advantage on a
+  Friendly creature and disadvantage on a Hostile one) are new actions. The
+  GM sets a creature's Attitude on its sheet; players are not sent it.
+- **Help** with a check names one of your proficiencies, and only that
+  skill gains advantage.
+- The action drawer calls Cast a Spell the **Magic** action and Use an
+  Object **Utilize**, with the 2024 descriptions.
+- The 2024 ruleset no longer lists grapple or hiding as following 2014.
+
 ## v26.142 - Counterspell, and Produce Flame held
 
 Spell plan PR 6e (effects). Detail in CONTRACT 11oh.

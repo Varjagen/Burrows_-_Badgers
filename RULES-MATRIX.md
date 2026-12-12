@@ -17,7 +17,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 
 | Section | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) |
 | --- | --- | --- |
-| 1. Ability checks | Automated | Shared: same rule (Study and Influence arrive in R6) |
+| 1. Ability checks | Automated | Shared: same rule; the Study and Influence actions since v26.143 (`actions-2024`) |
 | 2. Saving throws | Automated | Shared |
 | 3. Attacks | Automated | Shared (weapon mastery arrives in R7) |
 | 4. Damage and healing | Automated | Shared |
@@ -28,7 +28,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 9. Movement | Automated | Shared |
 | 9b. Teleportation | Automated | Shared |
 | 10. Resting | Automated | Automated since v26.116: all Hit Dice back; exhaustion -1 with no food check. Interruptions are the GM's call, named in the rest prompt (no rest timer) |
-| 11. Action economy | Automated | One spell slot per turn since v26.118 (`inspiration-slot-per-turn`); the 2024 actions until R6 |
+| 11. Action economy | Automated | One spell slot per turn since v26.118 (`inspiration-slot-per-turn`); the 2024 actions since v26.143: Unarmed Strike grapple and shove as saves, Hide at DC 15 with Invisible, Search, Study, Influence, Help with a proficiency, Magic and Utilize (`actions-2024`) |
 | 12. Weapons | Automated | 2014 records until R7 and R12 |
 | 13. Armour and AC | Automated | Shared |
 | 14. Spell slots | Automated | 2014 tables until R9 and R10 |
@@ -58,8 +58,8 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | --- | --- | --- | --- |
 | Exhaustion | Automated | Automated (v26.116) | Settings, Procedures |
 | Surprise | Automated | Automated (v26.116): disadvantage on initiative, no lost turn | Settings, Procedures |
-| Grapple and shove | Automated | 2014 rule until R6 | Settings, Procedures |
-| Hiding | Manual (GM) | 2014 rule until R6 | Settings, Procedures |
+| Grapple and shove | Automated | Automated since v26.143: a Strength or Dexterity save against 8 + Strength modifier + Proficiency Bonus; the escape a check against it | Settings, Procedures |
+| Hiding | Automated | Automated since v26.143: DC 15, out of every enemy's sight past three-quarters cover; Invisible while hidden; found by one enemy is found | Settings, Procedures |
 | Inspiration / Heroic Inspiration | Automated (v26.118): the GM awards it on the sheet; spent for advantage on an attack, save or check, offered on the roll surface, the attack flow and the attack card's save. Since v26.135 the holder gives it to another player character from their sheet, and can mark it spent on a roll made at the table (CONTRACT 11oa) | Automated (v26.118): spent after a roll to reroll the lower d20 (attack, the target's save, the roll surface) or the lowest damage die; a Human regains it on a long rest from R8. Since v26.135 a second one awarded to a holder goes to the player character the GM picks, else it is lost (CONTRACT 11oa) | Settings, Procedures |
 | Weapon mastery | none in 2014 | not yet (R7) | Settings, Procedures |
 | One spell slot per turn | Automated (bonus-action rule) | Automated (v26.118) | Settings, Procedures |
@@ -238,7 +238,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Source** | `prepareAction` / `commitAction`, `normalizeEconomy`, `ACTION_KINDS`, `conditionEconomyProfile`, `workflowForOption`, `standUpCheck` |
 | **Tests** | `action-economy`, `action-service`, `live-combat`, `timed-effects`, `cross-system`, `dash-disengage-cunning`, `minor-actions`, `help-action`, `dodge-action`, `hiding`, `ready-lifecycle` |
 | **Manual** | Readied actions fire by GM decision, from the token menu; one not fired lapses at the start of the readier's next turn (v26.14, CONTRACT 11ji). |
-| **Limitation** | Legendary actions are tracked separately from the normal economy and reset on `INIT_ADVANCE`, not on a strict "end of another creature's turn" trigger. **Hide** (since v26.11) rolls Stealth, gives a hidden attacker advantage and attacks on it disadvantage, keeps it off players' screens, and ends when it attacks, casts aloud, or a hostile can see it clearly or meets its Stealth with passive Perception. Since v26.12 it is per observer: each hostile creature spots it separately, a player is sent it only once their own creature has spotted it, and it is re-checked when light, walls or the creatures present change, not only on moves. **Search** with Perception rolls against the Stealth of each hidden creature the searcher can see and spots those it meets (v26.13). Hearing is not modelled (CONTRACT 11jf, 11jg, 11jh). |
+| **Limitation** | Legendary actions are tracked separately from the normal economy and reset on `INIT_ADVANCE`, not on a strict "end of another creature's turn" trigger. **Hide** (since v26.11) rolls Stealth, gives a hidden attacker advantage and attacks on it disadvantage, keeps it off players' screens, and ends when it attacks, casts aloud, or a hostile can see it clearly or meets its Stealth with passive Perception. Since v26.12 it is per observer: each hostile creature spots it separately, a player is sent it only once their own creature has spotted it, and it is re-checked when light, walls or the creatures present change, not only on moves. **Search** with Perception rolls against the Stealth of each hidden creature the searcher can see and spots those it meets (v26.13). Hearing is not modelled (CONTRACT 11jf, 11jg, 11jh). At a 2024 table (v26.143, CONTRACT 11oi): grapple and shove are Unarmed Strike options the target saves against (Strength or Dexterity, its choice; DC 8 + Strength modifier + Proficiency Bonus), and the escape is a check against that DC; Hide needs DC 15 and no enemy seeing the hider past less than three-quarters cover, gives Invisible while hidden, and ends when one enemy finds it; Search offers Insight, Medicine, Perception and Survival; Study (an Intelligence check by area of knowledge) and Influence (against 15 or the creature's Intelligence, with advantage on a Friendly creature and disadvantage on a Hostile one; the GM's Attitude on its sheet) are actions; Help with a check names one of the helper's proficiencies and only that skill gains advantage; the drawer calls Cast a Spell the Magic action and Use an Object Utilize. Manual at 2024: whether an influenced creature is willing, unwilling or hesitant; a hider's noise; Magic actions on each turn of a casting of a minute or more. Tests: `actions-2024`. |
 | **GM override** | `ECONOMY_TOGGLE` sets any slot; `force: true` bypasses the check. |
 
 ## 12. Weapons
