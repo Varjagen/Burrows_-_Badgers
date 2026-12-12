@@ -308,6 +308,59 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ob. Sheet locks (v26.136)
+
+Sheet redesign step 9. Replaces the five permission areas and their three
+modes (11 of v11.6) with lock groups.
+
+- **Groups.** `SHEET_LOCK_GROUPS`: 19 groups `{ id, label, fields, locked,
+  from? }`; a field is in at most one (`sheetLockGroupOf`). Locked by
+  default: size, creatureType, senses, speeds, abilityScores, overrides
+  (`acOverride`, `initiativeOverride`), maxHp (`hpMax`, now a BUILD field),
+  levelUp, multiclass, species, proficiencies, defences. Unlocked: xp,
+  appearance, currency, inventory, spellsKnown, spellPreparation,
+  identity. GM-only fields (notes, faction, hidden things, stat block
+  data) are in none. The old area keys (abilityScores, levelUp,
+  multiclass, spellPreparation, inventory) are group ids, so a save's
+  choice stays.
+- **Value.** `playerPermissions[group.id]`: `'allow'` is Unlocked; any
+  other value (`'deny'`, an old `'request'`) is Locked
+  (`sheetLockLocked(state, id, entity)`; `entity` is for step 10's
+  per-character overrides).
+- **Gate.** `canPlayerWriteField`, after LIVE and DERIVED: a DM field in
+  `dmDelegated` is allowed; a field in a locked group is refused with
+  "the GM has locked <label>" and `action: 'submit_request'` in edit mode
+  (play mode: "switch the sheet to edit mode to ask the GM to change
+  <field>"; sheet editing off: no action). An unlocked BUILD field still
+  needs sheet editing on and edit mode. Fields in no group follow the old
+  category rules. `ctx.legacy` gives the v26.135 answer, for the notice.
+- **Spellbook.** `spellbook` is writable while either spell group is
+  unlocked; `filterPlayerPatch` then refuses a patch whose change
+  (`spellbookChangeKinds`: adding, removing or editing is known; flipping
+  `prepared` is prepared) falls in a locked group
+  (`spellbookGroupVerdict`).
+- **Host.** `field_set` is unchanged except that an allowed `hpMax` becomes
+  `ENTITY_HP_SET { max, source: 'player edit' }`. The GM's accept of a
+  `build_change` applies any lock-group field (hpMax through
+  `ENTITY_HP_SET`), not only BUILD fields.
+- **Migration.** `migrateSheetLocks` in `migrateState`: a save without
+  `locksVersion` gets each missing group written out (from its old area
+  for currency and spellsKnown, else the default); a delegated DM field
+  unlocks its group; `locksVersion: 1`. `newlyLocked` lists each locked
+  group a player could write by the old rules; a save with a player
+  character and such groups gets `sheetLockNotice { groups }` once. No
+  entity value changes. `SHEET_LOCK_NOTICE_DISMISS` removes it.
+- **Players.** `sheetLockNotice` has a `() => null` rule in
+  `PLAYER_SNAPSHOT_RULES`. `playerPermissions` stays public, as before.
+- **UI.** Settings, "Sheet locks" (`#settings-sheet-locks`): one row per
+  group with a toggle button (`aria-pressed`, labelled by the group).
+  `SheetLockNotice` sits at the bottom of the GM screen while settings
+  are closed. `PLAYER_PERMS_SET` logs "<label>: unlocked/locked".
+- **Tests.** `sheet-locks` (54). On v26.135 all fail but four, which
+  check what must not change: no notice without players or for a new
+  campaign, no character value, and `ENTITY_HP_SET`. Seven older files
+  are updated to the new defaults.
+
 ## 11oa. Inspiration passes between characters (v26.135)
 
 Sheet redesign step 8; finding 5 of the sheet review. Extends R5 (11nj).

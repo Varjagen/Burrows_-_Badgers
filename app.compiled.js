@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.135";
+const APP_VERSION = "26.136";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -12113,7 +12113,10 @@ const LIVE_FIELDS = {
   exhaustion: 'player_exhaustion'
 };
 // --- BUILD: character construction, edit mode only ---------------------------
-const BUILD_FIELDS = new Set(['classes', 'class', 'subclass', 'level', 'stats', 'saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs', 'armorProfs', 'toolProfs', 'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'proficiencyReplacements', 'feats', 'asiChoices', 'featureChoices', 'spellbook', 'preparedSpells', 'spellcastingAbility', 'casterProgression', 'spellSlotsMax', 'pactSlots', 'hitDicePools', 'hitDice', 'race', 'raceProfs', 'languages', 'speeds', 'unarmoredDefense', 'halfProficiency', 'weapons', 'armor', 'shield', 'handsTotal', 'items', 'inventory', 'money']);
+const BUILD_FIELDS = new Set(['classes', 'class', 'subclass', 'level', 'stats', 'saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs', 'armorProfs', 'toolProfs', 'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'proficiencyReplacements', 'feats', 'asiChoices', 'featureChoices', 'spellbook', 'preparedSpells', 'spellcastingAbility', 'casterProgression', 'spellSlotsMax', 'pactSlots', 'hitDicePools', 'hitDice', 'race', 'raceProfs', 'languages', 'speeds', 'unarmoredDefense', 'halfProficiency', 'weapons', 'armor', 'shield', 'handsTotal', 'items', 'inventory', 'money',
+// v26.136: the maximum hit points a player's sheet writes; it was in no
+// set, so every write was refused as unrecognised (CONTRACT 11ob)
+'hpMax']);
 // --- DM: secrets and rules overrides ----------------------------------------
 const DM_FIELDS = new Set([
 // v26.91: the GM's initiative override; `initBonus` is derived (CONTRACT 11mi)
@@ -12186,37 +12189,201 @@ function fieldCategory(field) {
 // --- Campaign permissions -----------------------------------------------------
 // What a table allows its players to do. Conservative defaults: a player may
 // build their own character but may not touch DM authority or derived stats.
+//
+// v26.136: SHEET LOCKS (CONTRACT 11ob). Each group of fields is Locked (only
+// the GM changes it; the player may ask) or Unlocked (the owning player
+// changes it on their own character). A group's value lives in
+// `playerPermissions[group.id]`: 'allow' is unlocked, anything else locked.
+// The five areas a table could set before (ability scores, levelling,
+// classes, spell preparation, inventory) are five of the groups and keep
+// their keys, so a save keeps its choice; their old "Ask" and "Locked"
+// are both Locked now, and a locked field's change is sent to the GM.
+const SHEET_LOCK_GROUPS = [{
+  id: 'size',
+  label: 'Size and token scale',
+  fields: ['sizeCategory', 'size', 'reach', 'scale', 'tokenScale'],
+  locked: true
+}, {
+  id: 'creatureType',
+  label: 'Creature type',
+  fields: ['creatureType'],
+  locked: true
+}, {
+  id: 'senses',
+  label: 'Senses and light',
+  fields: ['darkvision', 'blindsight', 'tremorsense', 'truesight', 'lightRadius'],
+  locked: true
+}, {
+  id: 'speeds',
+  label: 'Speeds',
+  fields: ['speeds'],
+  locked: true
+}, {
+  id: 'abilityScores',
+  label: 'Ability scores',
+  fields: ['stats'],
+  locked: true
+}, {
+  id: 'overrides',
+  label: 'AC and initiative overrides',
+  fields: ['acOverride', 'initiativeOverride'],
+  locked: true
+}, {
+  id: 'maxHp',
+  label: 'Maximum hit points',
+  fields: ['hpMax'],
+  locked: true
+}, {
+  id: 'levelUp',
+  label: 'Level, hit dice, ASIs and feats',
+  fields: ['level', 'hitDicePools', 'hitDice', 'asiChoices', 'feats', 'featureChoices'],
+  locked: true
+}, {
+  id: 'multiclass',
+  label: 'Class and subclass',
+  fields: ['classes', 'class', 'subclass'],
+  locked: true
+}, {
+  id: 'species',
+  label: 'Species, background and languages',
+  fields: ['race', 'raceProfs', 'speciesEdition', 'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'languages'],
+  locked: true
+}, {
+  id: 'proficiencies',
+  label: 'Proficiencies and expertise',
+  fields: ['saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs', 'armorProfs', 'toolProfs', 'proficiencyReplacements', 'halfProficiency'],
+  locked: true
+}, {
+  id: 'defences',
+  label: 'Damage defences',
+  fields: ['resist', 'immune', 'vulnerable', 'conditionImmunities', 'immunities'],
+  locked: true
+}, {
+  id: 'xp',
+  label: 'Experience points',
+  fields: ['xp'],
+  locked: false
+}, {
+  id: 'appearance',
+  label: 'Token colour and portrait',
+  fields: ['color', 'imageUrl'],
+  locked: false
+},
+// split from inventory: an old save's currency follows its inventory
+{
+  id: 'currency',
+  label: 'Currency',
+  fields: ['money'],
+  locked: false,
+  from: 'inventory'
+}, {
+  id: 'inventory',
+  label: 'Inventory and equipment',
+  fields: ['items', 'inventory', 'weapons', 'armor', 'shield', 'handsTotal'],
+  locked: false
+},
+// a spellbook change that adds or removes spells; preparing one is the next
+// group. An old save's spells known follow its spell preparation.
+{
+  id: 'spellsKnown',
+  label: 'Spells known',
+  fields: ['spellbook'],
+  locked: false,
+  from: 'spellPreparation'
+}, {
+  id: 'spellPreparation',
+  label: 'Prepared spells',
+  fields: ['preparedSpells'],
+  locked: false
+}, {
+  id: 'identity',
+  label: 'Name, alignment and biography',
+  fields: ['name', 'alignment', 'playerDescription', 'traits_text', 'ideals', 'bonds', 'flaws', 'backstory', 'features', 'proficiencies', 'attacks', 'spells'],
+  locked: false
+}];
+const SHEET_LOCK_BY_ID = Object.fromEntries(SHEET_LOCK_GROUPS.map(g => [g.id, g]));
+const SHEET_LOCK_BY_FIELD = Object.fromEntries(SHEET_LOCK_GROUPS.flatMap(g => g.fields.map(f => [f, g])));
+// The lock group a field belongs to, or null. GM-only fields (notes, faction,
+// hidden things, stat block data) are in none, so no lock can open them.
+function sheetLockGroupOf(field) {
+  return SHEET_LOCK_BY_FIELD[field] || null;
+}
+const SHEET_LOCKS_VERSION = 1;
 const PLAYER_PERMISSIONS_DEFAULT = {
   buildEditing: true,
   // may a player edit their own build at all?
-  levelUp: 'request',
-  // 'allow' | 'request' | 'deny'
-  abilityScores: 'request',
-  // ability scores are contentious; default to asking
-  multiclass: 'request',
-  spellPreparation: 'allow',
-  inventory: 'allow',
+  ...Object.fromEntries(SHEET_LOCK_GROUPS.map(g => [g.id, g.locked ? 'deny' : 'allow'])),
   derivedOverrides: false,
   // may a player override a DERIVED stat? almost never
   dmDelegated: [],
   // explicit DM fields delegated to players
-  familiarApproval: true // v26.100: does taking control of a familiar need the GM? (11mr)
+  familiarApproval: true,
+  // v26.100: does taking control of a familiar need the GM? (11mr)
+  locksVersion: SHEET_LOCKS_VERSION
 };
-// The build areas a GM can set independently, in the order the settings panel
-// shows them. Each is 'allow' | 'request' | 'deny', so a table can let players
-// manage their own gear while still approving a level-up.
-const PLAYER_PERM_LABELS = {
-  abilityScores: 'Ability scores',
-  levelUp: 'Levelling up',
-  multiclass: 'Classes and subclasses',
-  spellPreparation: 'Preparing spells',
-  inventory: 'Inventory and gear'
-};
-const PLAYER_PERM_MODES = [['allow', 'Free', 'players change this themselves'], ['request', 'Ask', 'the change is sent to you for approval'], ['deny', 'Locked', 'only you can change it']];
+// v26.136: kept for the permissions log; the settings list the groups
+const PLAYER_PERM_LABELS = Object.fromEntries(SHEET_LOCK_GROUPS.map(g => [g.id, g.label]));
 function playerPermissions(state) {
   return {
     ...PLAYER_PERMISSIONS_DEFAULT,
     ...(state?.playerPermissions || {})
+  };
+}
+// Is this group locked at this table? (A per-character override joins in
+// the next step; `entity` is accepted now so callers pass it.)
+function sheetLockLocked(state, groupId, entity = null) {
+  const g = SHEET_LOCK_BY_ID[groupId];
+  if (!g) return true;
+  return playerPermissions(state)[g.id] !== 'allow';
+}
+// v26.136: an old save's permissions with the lock groups filled in. A value
+// the save has stays; a group split from an old area takes that area's
+// choice; a DM field the GM delegated unlocks its group. `newlyLocked` is
+// every group now locked that a player could change before, for the GM's
+// one-time notice. Nothing on any character changes. (CONTRACT 11ob)
+function migrateSheetLocks(state) {
+  const raw = state?.playerPermissions && typeof state.playerPermissions === 'object' ? state.playerPermissions : null;
+  if (raw && Number(raw.locksVersion) >= SHEET_LOCKS_VERSION) return {
+    perms: raw,
+    newlyLocked: []
+  };
+  const before = {
+    ...(raw || {})
+  };
+  const next = {
+    ...before
+  };
+  const was = v => v === 'allow' ? 'allow' : 'deny';
+  for (const g of SHEET_LOCK_GROUPS) {
+    if (g.id in next) continue;
+    // a group split from an old area takes its choice; any other new group
+    // is written out at its default, so the save says what the GM sees
+    next[g.id] = g.from && g.from in before ? was(before[g.from]) : g.locked ? 'deny' : 'allow';
+  }
+  for (const f of Array.isArray(before.dmDelegated) ? before.dmDelegated : []) {
+    const g = sheetLockGroupOf(f);
+    if (g) next[g.id] = 'allow';
+  }
+  next.locksVersion = SHEET_LOCKS_VERSION;
+  // what a player could change before, by the old rules, on their own sheet
+  const oldCtx = {
+    isDM: false,
+    owns: true,
+    sheetMode: 'edit',
+    state: {
+      ...state,
+      playerPermissions: before
+    },
+    legacy: true
+  };
+  const nowState = {
+    ...state,
+    playerPermissions: next
+  };
+  const newlyLocked = SHEET_LOCK_GROUPS.filter(g => sheetLockLocked(nowState, g.id) && g.fields.some(f => canPlayerWriteField(f, oldCtx).ok)).map(g => g.id);
+  return {
+    perms: next,
+    newlyLocked
   };
 }
 
@@ -12227,7 +12394,9 @@ function playerPermissions(state) {
 // symmetry is the point - there should be no control that looks editable and
 // then silently fails.
 //
-// ctx: { isDM, sheetMode: 'play'|'edit', owns, state }
+// ctx: { isDM, sheetMode: 'play'|'edit', owns, state, entity }
+// `ctx.legacy` answers by the rules before sheet locks (v26.135), for the
+// migration's notice only.
 function canPlayerWriteField(field, ctx = {}) {
   const allow = category => ({
     ok: true,
@@ -12249,32 +12418,103 @@ function canPlayerWriteField(field, ctx = {}) {
     return cat === FIELD_CATEGORY.DERIVED ? deny(cat, `${field} is computed from other values; set its inputs instead`) : allow(cat);
   }
   if (!ctx.owns) return deny(cat, 'you do not control this creature');
+  if (cat === FIELD_CATEGORY.LIVE) return deny(cat, `${field} changes through play, not by editing`, LIVE_FIELDS[field]);
+  if (cat === FIELD_CATEGORY.DERIVED) {
+    return perms.derivedOverrides ? allow(cat) : deny(cat, `${field} is calculated from your character sheet and cannot be set directly`);
+  }
+
+  // v26.136: the field's lock group decides, before its category (11ob)
+  const group = ctx.legacy ? null : sheetLockGroupOf(field);
+  // a single DM field the GM delegated stays the player's, whatever its group
+  if (group && cat === FIELD_CATEGORY.DM && (perms.dmDelegated || []).includes(field)) return allow(cat);
+  if (group) {
+    // a spellbook write is open while either spell group is; the host holds
+    // the patch to what it changes (spellbookGroupVerdict)
+    const shut = field === 'spellbook' ? sheetLockLocked(ctx.state, 'spellsKnown', ctx.entity || null) && sheetLockLocked(ctx.state, 'spellPreparation', ctx.entity || null) : sheetLockLocked(ctx.state, group.id, ctx.entity || null);
+    if (shut) {
+      const why = `the GM has locked ${group.label.toLowerCase()}`;
+      if (perms.buildEditing === false) return deny(cat, why);
+      // in play mode the next step is edit mode, where a locked change is
+      // staged and sent to the GM to approve
+      if (ctx.sheetMode !== 'edit') return deny(cat, `switch the sheet to edit mode to ask the GM to change ${field}`);
+      return deny(cat, why, 'submit_request');
+    }
+    if (cat === FIELD_CATEGORY.BUILD) {
+      if (!perms.buildEditing) return deny(cat, 'this campaign locks character builds');
+      if (ctx.sheetMode !== 'edit') return deny(cat, `switch the sheet to edit mode to change ${field}`);
+    }
+    return allow(cat);
+  }
   switch (cat) {
     case FIELD_CATEGORY.COSMETIC:
       return allow(cat);
-    case FIELD_CATEGORY.LIVE:
-      // legal, but not through a generic patch
-      return deny(cat, `${field} changes through play, not by editing`, LIVE_FIELDS[field]);
-    case FIELD_CATEGORY.DERIVED:
-      return perms.derivedOverrides ? allow(cat) : deny(cat, `${field} is calculated from your character sheet and cannot be set directly`);
     case FIELD_CATEGORY.DM:
       return (perms.dmDelegated || []).includes(field) ? allow(cat) : deny(cat, `${field} is set by the GM`);
     case FIELD_CATEGORY.BUILD:
       {
         if (!perms.buildEditing) return deny(cat, 'this campaign locks character builds');
         if (ctx.sheetMode !== 'edit') return deny(cat, `switch the sheet to edit mode to change ${field}`);
-        // some build areas have their own campaign policy
+        if (!ctx.legacy) return allow(cat);
+        // the rules before v26.136, for the migration's notice
         const gate = (mode, label) => mode === 'allow' ? allow(cat) : mode === 'request' ? deny(cat, `${label} needs GM approval`, 'submit_request') : deny(cat, `${label} is not permitted in this campaign`);
-        if (field === 'stats') return gate(perms.abilityScores, 'changing ability scores');
-        if (field === 'level') return gate(perms.levelUp, 'levelling up');
-        if (field === 'classes' || field === 'subclass') return gate(perms.multiclass, 'changing classes');
-        if (field === 'preparedSpells' || field === 'spellbook') return gate(perms.spellPreparation, 'preparing spells');
-        if (field === 'items' || field === 'inventory' || field === 'money') return gate(perms.inventory, 'changing inventory');
+        const legacy = k => (ctx.state?.playerPermissions || {})[k] ?? {
+          levelUp: 'request',
+          abilityScores: 'request',
+          multiclass: 'request',
+          spellPreparation: 'allow',
+          inventory: 'allow'
+        }[k];
+        if (field === 'stats') return gate(legacy('abilityScores'), 'changing ability scores');
+        if (field === 'level') return gate(legacy('levelUp'), 'levelling up');
+        if (field === 'classes' || field === 'subclass') return gate(legacy('multiclass'), 'changing classes');
+        if (field === 'preparedSpells' || field === 'spellbook') return gate(legacy('spellPreparation'), 'preparing spells');
+        if (field === 'items' || field === 'inventory' || field === 'money') return gate(legacy('inventory'), 'changing inventory');
         return allow(cat);
       }
     default:
       return deny(cat, 'not permitted');
   }
+}
+// v26.136: a spellbook write is two groups: adding or removing a spell (or
+// changing one) is Spells known; flipping `prepared` is Prepared spells.
+// What this patch's spellbook changes, against the character's. (11ob)
+function spellbookChangeKinds(before, after) {
+  const key = sp => sp && (sp.id || sp.name) || null;
+  const strip = sp => {
+    if (!sp || typeof sp !== 'object') return sp;
+    const {
+      prepared,
+      ...rest
+    } = sp;
+    return rest;
+  };
+  const a = new Map((Array.isArray(before) ? before : []).map(sp => [key(sp), sp]));
+  const b = new Map((Array.isArray(after) ? after : []).map(sp => [key(sp), sp]));
+  let known = a.size !== b.size,
+    prepared = false;
+  for (const [k, sp] of b) {
+    const was = a.get(k);
+    if (!was) {
+      known = true;
+      if (sp?.prepared) prepared = true;
+      continue;
+    }
+    if (JSON.stringify(strip(was)) !== JSON.stringify(strip(sp))) known = true;
+    if (!!was.prepared !== !!sp?.prepared) prepared = true;
+  }
+  for (const k of a.keys()) if (!b.has(k)) known = true;
+  return {
+    known,
+    prepared
+  };
+}
+// May this player write `spellbook` at all? Either group open will do; the
+// host then holds the patch to what it changes (filterPlayerPatch).
+function spellbookGroupVerdict(ctx, kinds) {
+  const locked = id => sheetLockLocked(ctx.state, id, ctx.entity || null);
+  if (kinds.known && locked('spellsKnown')) return SHEET_LOCK_BY_ID.spellsKnown;
+  if (kinds.prepared && locked('spellPreparation')) return SHEET_LOCK_BY_ID.spellPreparation;
+  return null;
 }
 // v26.109: what in a player's patch is content written for neither the
 // table's ruleset nor the character's: { field: [names] } (CONTRACT 11na).
@@ -12343,6 +12583,19 @@ function filterPlayerPatch(patch, ctx = {}) {
       field: k,
       ...verdict
     });
+  }
+  // v26.136: adding a spell and preparing one are two lock groups (11ob)
+  if ('spellbook' in allowed && !ctx.isDM && ctx.entity) {
+    const g = spellbookGroupVerdict(ctx, spellbookChangeKinds(ctx.entity.spellbook, allowed.spellbook));
+    if (g) {
+      delete allowed.spellbook;
+      refused.push({
+        field: 'spellbook',
+        ok: false,
+        reason: `the GM has locked ${g.label.toLowerCase()}`,
+        action: ctx.sheetMode === 'edit' ? 'submit_request' : null
+      });
+    }
   }
   // v26.107: a malformed spell is refused, not stored (CONTRACT 11my)
   if ('spellbook' in allowed && !ctx.isDM) {
@@ -29656,6 +29909,24 @@ function migrateStateCore(raw) {
       familiarApproval: raw.playerPermissions.familiarApproval !== false
     };
   }
+  // v26.136: sheet locks. A save from before them gets each new group's
+  // default (or the old area it was split from), and the GM a one-time notice
+  // of what is now locked that players could change before; no character
+  // changes (CONTRACT 11ob)
+  {
+    const hadPlayers = Object.values(raw.entities || {}).some(e => e && e.type === 'PC');
+    const m = migrateSheetLocks({
+      ...state,
+      playerPermissions: state.playerPermissions || (hadPlayers ? {} : null)
+    });
+    state.playerPermissions = {
+      ...m.perms,
+      familiarApproval: m.perms.familiarApproval !== false
+    };
+    if (m.newlyLocked.length && hadPlayers && !raw.sheetLockNotice) state.sheetLockNotice = {
+      groups: m.newlyLocked
+    };
+  }
 
   // Ensure entities object
   state.entities = state.entities || {};
@@ -34009,6 +34280,16 @@ function reducerCore(state, action) {
     // since v9.58 and NOTHING WROTE IT - the defaults were the only value a
     // table could ever have, so "ability scores need GM approval" was a rule
     // every campaign was stuck with.
+    // v26.136: the GM read the one-time sheet locks notice (11ob)
+    case 'SHEET_LOCK_NOTICE_DISMISS':
+      {
+        if (!state.sheetLockNotice) return state;
+        const {
+          sheetLockNotice: _n,
+          ...rest
+        } = state;
+        return rest;
+      }
     case 'PLAYER_PERMS_SET':
       {
         const next = {
@@ -34019,6 +34300,8 @@ function reducerCore(state, action) {
           if (k === 'buildEditing') return `sheet editing ${v ? 'on' : 'off'}`;
           if (k === 'derivedOverrides') return `derived overrides ${v ? 'on' : 'off'}`;
           if (k === 'familiarApproval') return `familiar control ${v ? 'needs your approval' : 'is free'}`;
+          // v26.136: a lock group reads Locked or Unlocked (11ob)
+          if (SHEET_LOCK_BY_ID[k]) return `${SHEET_LOCK_BY_ID[k].label}: ${v === 'allow' ? 'unlocked' : 'locked'}`;
           return `${PLAYER_PERM_LABELS[k] || k}: ${v}`;
         };
         const changed = Object.entries(action.patch || {}).map(([k, v]) => label(k, v)).join(', ');
@@ -40584,6 +40867,8 @@ const PLAYER_SNAPSHOT_RULES = {
   clockHours: 'public',
   campaignRules: 'public',
   playerPermissions: 'public',
+  // v26.136: the GM's one-time notice about new sheet locks (11ob)
+  sheetLockNotice: () => null,
   obfuscateHp: 'public',
   // v26.78: the attack on screen. Shared by design, but not an attack this
   // viewer may not know of: between two creatures it was not sent, none at
@@ -51247,26 +51532,46 @@ function SettingsModal({
     onChange: e => onPermsChange({
       buildEditing: e.target.checked
     })
-  }), /*#__PURE__*/React.createElement("span", null, perms.buildEditing !== false ? 'Players may edit their own sheets' : 'Sheets are locked; only you may edit them')), perms.buildEditing !== false && /*#__PURE__*/React.createElement("div", {
-    className: "perm-grid"
-  }, Object.entries(PLAYER_PERM_LABELS).map(([key, label]) => /*#__PURE__*/React.createElement("div", {
-    key: key,
-    className: "perm-row"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "perm-label"
-  }, label), /*#__PURE__*/React.createElement("div", {
-    className: "perm-modes"
-  }, PLAYER_PERM_MODES.map(([val, short, why]) => /*#__PURE__*/React.createElement("button", {
-    key: val,
-    type: "button",
-    title: why,
-    className: `perm-mode ${perms[key] === val ? 'active' : ''}`,
-    onClick: () => onPermsChange({
-      [key]: val
-    })
-  }, short)))))), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, perms.buildEditing !== false ? 'Players may edit their own sheets' : 'Sheets are locked; only you may edit them')), /*#__PURE__*/React.createElement("div", {
     className: "settings-hint"
-  }, "\"Ask\" sends the change to you as a request rather than refusing it.")), mode === 'dm' && perms && onPermsChange && /*#__PURE__*/React.createElement("div", {
+  }, "What each group allows is set under Sheet locks below.")), mode === 'dm' && perms && onPermsChange && /*#__PURE__*/React.createElement("div", {
+    className: "settings-section",
+    id: "settings-sheet-locks",
+    "data-sheet-locks": "true"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "settings-label"
+  }, "Sheet locks ", /*#__PURE__*/React.createElement("span", {
+    className: "settings-label-sub"
+  }, "- locked: only you change it, and a player can ask")), /*#__PURE__*/React.createElement("div", {
+    className: "lock-grid",
+    role: "group",
+    "aria-label": "Sheet locks"
+  }, SHEET_LOCK_GROUPS.map(g => {
+    const locked = perms[g.id] !== 'allow';
+    return /*#__PURE__*/React.createElement("div", {
+      key: g.id,
+      className: `lock-row ${locked ? 'is-locked' : ''}`,
+      "data-lock-group": g.id
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "lock-label",
+      id: `lock-${g.id}`
+    }, g.label), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: `lock-toggle ${locked ? 'locked' : ''}`,
+      "aria-pressed": locked,
+      "aria-labelledby": `lock-${g.id}`,
+      "aria-describedby": `lock-${g.id}-state`,
+      onClick: () => onPermsChange({
+        [g.id]: locked ? 'allow' : 'deny'
+      })
+    }, /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true"
+    }, locked ? '\u{1F512}' : '\u{1F513}'), /*#__PURE__*/React.createElement("span", {
+      id: `lock-${g.id}-state`
+    }, locked ? 'Locked' : 'Unlocked')));
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "settings-hint"
+  }, "Unlocked: the player changes it on their own character. GM-only fields (notes, faction, hidden things) are in no group and stay yours.")), mode === 'dm' && perms && onPermsChange && /*#__PURE__*/React.createElement("div", {
     className: "settings-section"
   }, /*#__PURE__*/React.createElement("label", {
     className: "settings-label"
@@ -67973,6 +68278,34 @@ function CarryingBlock({
     })
   })));
 }
+// v26.136: the GM's one-time notice after an old save loads: which groups
+// players could change before and are locked now, with the way to the
+// settings. Dismissing it, or opening the settings, ends it. (CONTRACT 11ob)
+function SheetLockNotice({
+  notice,
+  onOpen,
+  onDismiss
+}) {
+  const groups = (notice?.groups || []).map(id => SHEET_LOCK_BY_ID[id]).filter(Boolean);
+  if (!groups.length) return null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "sheet-lock-notice",
+    role: "status",
+    "aria-label": "Sheet locks are new"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sheet-lock-notice-text"
+  }, /*#__PURE__*/React.createElement("b", null, "Sheet locks are new."), " Players could change these on their own characters before, and they are now locked: ", groups.map(g => g.label).join(', '), ". A player can still ask you for a change. Nothing on any character has changed."), /*#__PURE__*/React.createElement("div", {
+    className: "sheet-lock-notice-actions"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm primary",
+    onClick: onOpen
+  }, "Open sheet locks"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm",
+    onClick: onDismiss
+  }, "Dismiss")));
+}
 function CharacterSheet({
   entity,
   canEdit = true,
@@ -76030,7 +76363,18 @@ function DMRequestsOverlay({
         // Everything else is a build field. Re-check the category HERE rather
         // than trusting the payload: the request crossed the network from a
         // player, and a request queued minutes ago is applied now.
-        if (fieldCategory(field) === FIELD_CATEGORY.BUILD) {
+        // v26.136: a locked field's request is any field of a lock group
+        // (senses, creature type...), and maximum HP goes through the HP
+        // pipeline (11ob)
+        if (field === 'hpMax') {
+          dispatch({
+            type: 'ENTITY_HP_SET',
+            id: ent.id,
+            max: Math.max(0, Math.floor(Number(value) || 0)),
+            source: 'GM approval'
+          });
+          toast(`${ent.name}: maximum hit points updated`, 'success');
+        } else if (fieldCategory(field) === FIELD_CATEGORY.BUILD || sheetLockGroupOf(field) && ![FIELD_CATEGORY.LIVE, FIELD_CATEGORY.DERIVED].includes(fieldCategory(field))) {
           dispatch({
             type: 'ENTITY_PATCH',
             id: ent.id,
@@ -78701,6 +79045,17 @@ function DMInterface({
       type: 'TABLE_SET_RULE_MODULE',
       module,
       rulesetId
+    })
+  }), state.sheetLockNotice && !showSettings && /*#__PURE__*/React.createElement(SheetLockNotice, {
+    notice: state.sheetLockNotice,
+    onOpen: () => {
+      onOpenSettings?.('gameplay');
+      dispatch({
+        type: 'SHEET_LOCK_NOTICE_DISMISS'
+      });
+    },
+    onDismiss: () => dispatch({
+      type: 'SHEET_LOCK_NOTICE_DISMISS'
     })
   }), !state.table?.configured && /*#__PURE__*/React.createElement(TableSetupModal, {
     table: state.table,
@@ -88619,6 +88974,18 @@ function Session({
             if (typeof patch.imageUrl === 'string' && patch.imageUrl.length > 200000) {
               delete patch.imageUrl;
               toast?.('Portrait too large (max ~200KB) - not applied', 'error');
+            }
+            // v26.136: an unlocked maximum hit points goes through the HP
+            // pipeline, as the GM's does; it is not a field on the record (11ob)
+            if ('hpMax' in patch) {
+              const max = clamp(Math.floor(Number(patch.hpMax) || 0), 0, 10000);
+              delete patch.hpMax;
+              dispatch({
+                type: 'ENTITY_HP_SET',
+                id: targetId,
+                max,
+                source: 'player edit'
+              });
             }
             if (Object.keys(patch).length) {
               dispatch({

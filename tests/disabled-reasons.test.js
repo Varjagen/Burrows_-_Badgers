@@ -155,8 +155,9 @@ describe('3. The disabled state and the reason cannot drift', () => {
   });
 
   test('a granting verdict disables nothing and says nothing', () => {
+    // (v26.136: proficiencies are a locked group by default; this one is opened)
     const v = get('canPlayerWriteField')('saveProfs',
-      { sheetMode: 'edit', isDM: false, owns: true });
+      { sheetMode: 'edit', isDM: false, owns: true, state: { playerPermissions: { proficiencies: 'allow' } } });
     assert.equal(v.ok, true);
     const tree = H.renderTree(get('ProficiencyManager'),
       { entity: PC(), canEdit: v.ok, onField: noop, writeVerdict: v });
@@ -226,7 +227,7 @@ describe('4. Every read-only note comes from one component', () => {
     // `ac` would explain something else entirely
     const size = verdictFor('size');
     const ac = verdictFor('ac');
-    assert.match(size.reason, /set by the GM/);
+    assert.match(size.reason, /ask the GM to change size/);  // v26.136: size is a lock group (11ob)
     assert.match(ac.reason, /calculated/);
     const out = render('StatblockEditor', { entity: PC({ type: 'Monster' }),
       writeVerdict: size });

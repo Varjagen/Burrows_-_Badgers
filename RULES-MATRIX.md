@@ -378,6 +378,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Limitation** | The review is read only; the GM cannot correct the sheet before approving. |
 | **GM override** | The GM can change any field after approval, including clearing `handEntered`. |
 
+## 19c. Who changes a character sheet
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.136 (CONTRACT 11ob) each group of sheet fields is Locked or Unlocked in Settings, Sheet locks. Unlocked: the owning player changes it in edit mode. Locked: only the GM does; the player's change is sent as a request. Old saves keep their choices; the GM is told once what is newly locked. |
+| **Source** | `SHEET_LOCK_GROUPS`, `sheetLockLocked`, `canPlayerWriteField`, `filterPlayerPatch`, `spellbookGroupVerdict`, `migrateSheetLocks` |
+| **Tests** | `sheet-locks` (54), `player-permissions`, `player-permissions-ui`, `sheet-modes` |
+| **Manual** | Which groups to lock is the GM's choice. |
+| **Limitation** | One setting per table; per-character locks come in step 10. The sheet does not split a spellbook change by group (REMAINING-ISSUES 6h). |
+| **GM override** | The GM writes any field whatever the locks, and accepts or refuses each request. |
+
 ## 20. Multiclassing
 
 | | |

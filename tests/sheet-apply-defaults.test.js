@@ -110,6 +110,8 @@ describe('A player sees only what they may write as tickable', () => {
       assert.equal(!cb.props.disabled, ok, `${id}: tickable exactly when the host would take it`);
       if (!ok) { refused += 1; assert.match(textOf(li), /The GM sets this/); }
     }
-    assert.ok(refused > 0, 'some rows are the GM\u2019s at a default table (creature type, resistances)');
+    // v26.136 (11ob): a locked group is still the player's to ask for, so at a
+    // default table every row is tickable and travels as a request
+    assert.equal(refused, 0, 'a locked row is a request, not a refusal');
   });
 });

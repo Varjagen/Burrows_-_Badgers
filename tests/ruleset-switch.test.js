@@ -308,7 +308,7 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
   });
   test('the host accepts a fallback record from a 2024 character\'s player, of every kind', () => {
     const ent = pc({ ruleset: '2024', class: '', classes: [], race: '', background: '' });
-    const s = migrateState({ ...world('dnd5e-2024', { p: ent }), playerPermissions: { multiclass: 'allow' } });
+    const s = migrateState({ ...world('dnd5e-2024', { p: ent }), playerPermissions: { multiclass: 'allow', species: 'allow' } });  // v26.136: species is a lock group (11ob)
     const ctx = { isDM: false, owns: true, sheetMode: 'edit', state: s, entity: s.entities.p };
     const v = get('filterPlayerPatch')({ race: 'Dwarf', background: 'Acolyte', spellbook: [STANDARD_SPELLS[0]] }, ctx);
     assert.deepEqual(J(v.refused.filter(r => r.edition)), []);
@@ -320,7 +320,7 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
     const DND_RACES = get('DND_RACES');
     DND_RACES.push({ name: 'Goliath', speed: 35, size: 'Medium', edition: '2024', source: 'srd-5.2.1' });
     try {
-      const s = migrateState(world('dnd5e-2024', { p: pc({ ruleset: '2024', race: '' }) }));
+      const s = migrateState({ ...world('dnd5e-2024', { p: pc({ ruleset: '2024', race: '' }) }), playerPermissions: { species: 'allow' } });
       const v = get('filterPlayerPatch')({ race: 'Dwarf' }, { isDM: false, owns: true, sheetMode: 'edit', state: s, entity: s.entities.p });
       assert.equal(v.refused.some(r => r.field === 'race' && r.edition), true);
     } finally { DND_RACES.pop(); }
