@@ -3,6 +3,34 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.133 - size is one field, and tokens follow it
+
+Sheet redesign, step 6. Detail in CONTRACT 11ny.
+
+### Changed
+- **A character's Combat tab has Size, Reach and Token scale**, with a
+  live preview: the creature's space as squares and its token drawn over
+  them at the scale the map uses. A familiar gets the same; a monster,
+  NPC or object keeps size and reach in its stat block and gets the token
+  scale and preview beside it. On a player's sheet all three are shown
+  read-only, as the GM's.
+- **Tokens follow the size.** Changing size anywhere (sheet, stat block,
+  token panel, a species' defaults, Wild Shape) redraws that creature's
+  placed tokens; a tweak made on the map is kept in proportion. Token
+  scale on the sheet sets every placed token of the creature.
+
+### Fixed
+- **A new token was drawn one square wide whatever its size.** A Large
+  ogre took a 10 ft space for the rules and was drawn 5 ft wide. Tokens
+  are now placed at their creature's size.
+- **Size lived in two fields that could disagree.** The token panel wrote
+  `sizeCategory` only, so the stat block's select showed the old size;
+  a record that named only `size` (an import) was Medium to the rules.
+  Both fields are now written together, a save's stale `size` follows
+  `sizeCategory`, and what the rules read does not change.
+- **The GM could not set a creature type or token scale**: neither was a
+  recognised field, so every write was refused.
+
 ## v26.132 - choosing a class or species on the sheet offers its defaults
 
 Sheet redesign, step 5b. Detail in CONTRACT 11nx.

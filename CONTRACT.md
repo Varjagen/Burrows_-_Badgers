@@ -308,6 +308,42 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ny. Size is one field, and tokens follow it (v26.133)
+
+Sheet redesign step 6; finding 1 of the sheet review.
+
+- **The field.** `sizeCategory` is what every rule reads (`sizeCategoryOf`,
+  then space, footprint, grapple, carry factor, reach). `size` is the stat
+  block's name for it. `sizePatch(sz)` writes both; the sheet, the stat
+  block, the token panel and the species defaults all use it.
+  `makeEntity` copies one to the other when a record names only one (an
+  import with `size: 'Large'` kept the default Medium). `migrateSizeFields`
+  sets both to `sizeCategoryOf(e)`, so a save's stale `size` follows the
+  field the rules already read; nothing the rules read changes.
+- **The token.** `entity.tokenScale` (optional, 1 = the size's own, GM
+  field) multiplies the size's scale: `tokenDrawScale(e)`, clamped 0.3 to
+  4. `TOKEN_PLACE` without a scale draws at it (every placement passed or
+  defaulted 1.0, so a Large creature was drawn one square wide).
+  `rescaleEntityTokens` runs in `ENTITY_PATCH` and in `ENTITY_UPSERT` of an
+  existing entity: a size change multiplies each placed token's scale by
+  new/old (a map tweak is kept); a `tokenScale` change sets every token to
+  `tokenDrawScale`. The token panel's size buttons now send one
+  `ENTITY_PATCH`; its per-token slider is unchanged. Tokens already on the
+  map in an old save are not rescaled.
+- **The sheet.** `SizeTokenBlock`, on the tab that holds `secCombat`:
+  Size (PC and familiar; a stat block keeps its own row), Reach (the 11nu
+  rule; a typed reach that differs from the size's is marked, "Use N"
+  clears), Token scale (50 to 200 percent; 100 writes `null`), and a
+  preview: a board of `max(space, drawn)` squares with the space shaded
+  and a disc at the drawn width, named "Token preview: Large, a 10 ft
+  space, drawn 2.2 squares wide". Each control's read-only state is the
+  sheet's `writable` (CONTRACT 11nk).
+- **Fields.** `tokenScale`, `creatureType` and `speciesEdition` join the
+  DM field set. None was recognised, so `canPlayerWriteField` refused
+  them for the GM too. All three are player-visible.
+- **Tests.** `size-one-source` (15; 14 fail on v26.132, the one that
+  passes is "an edit that is not about size leaves tokens alone").
+
 ## 11nx. The sheet offers a class's or species' defaults (v26.132)
 
 Sheet redesign step 5b; the door for 11nv on the sheet.
