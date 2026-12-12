@@ -1,4 +1,4 @@
-# Remaining issues (v26.134)
+# Remaining issues (v26.135)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -30,9 +30,9 @@ Each has a manual path a GM can use today.
   makes from the dice tray; the GM can take the flag off and adjust by hand.
   The engine rerolls the lower d20 or the lowest damage die rather than
   asking which: for a d20 that is always the better choice, for damage
-  nearly always. Passing it to another character (2014: "give it to another
-  player character"; 2024: when gaining a second one) is the GM's: take it
-  from one sheet and award it on the other. The Human's Resourceful trait
+  nearly always. Passing it to another character is on the sheet since
+  v26.135 (CONTRACT 11oa): the holder gives it at a 2014 table, and the
+  GM picks who gets a second one at a 2024 table. The Human's Resourceful trait
   (Heroic Inspiration on every long rest) arrives with the 2024 species in R8.
   On a phone the Character drawer has no roll surface (it never had one), so
   the roll-surface doors (2014 advantage on a check or save, the 2024 reroll

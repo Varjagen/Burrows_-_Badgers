@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.134";
+const APP_VERSION = "26.135";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -24212,6 +24212,13 @@ function inspirationLabel() {
 function inspirationUse() {
   return inspirationRule().use || 'advantage';
 }
+// v26.135: how it passes between characters, from the module (11oa):
+//   'give'   (SRD 5.1): the holder may give it to another player character
+//   'onGain' (SRD 5.2.1): one gained while held is lost unless it goes to a
+//            player character who lacks it
+function inspirationPass() {
+  return inspirationRule().pass || 'give';
+}
 function hasInspiration(entity) {
   return !!entity && entity.inspiration === true;
 }
@@ -24261,6 +24268,33 @@ function setInspiration(state, entityId, on) {
       [entityId]: next
     }
   };
+}
+// v26.135: who can receive it from this creature: the other player
+// characters, in the table's order, that lack it (11oa)
+function inspirationGiveTargets(state, fromId) {
+  const order = state?.entityOrder?.length ? state.entityOrder : Object.keys(state?.entities || {});
+  return order.map(id => state.entities?.[id]).filter(e => e && e.type === 'PC' && e.id !== fromId && !hasInspiration(e));
+}
+function canReceiveInspiration(state, fromId, toId) {
+  return inspirationGiveTargets(state, fromId).some(e => e.id === toId);
+}
+// The holder gives theirs away (2014). Refused (state unchanged) when the
+// giver lacks it, the ruleset does not pass it this way, or the receiver is
+// not a player character who lacks it.
+function giveInspiration(state, fromId, toId) {
+  if (inspirationPass() !== 'give') return state;
+  if (!hasInspiration(state?.entities?.[fromId]) || !canReceiveInspiration(state, fromId, toId)) return state;
+  return setInspiration(setInspiration(state, fromId, false), toId, true);
+}
+// The GM awards it. A creature that already has it keeps one; with
+// `passTo` naming a player character who lacks it, that one gains it
+// (2024's rule; at a 2014 table the holder could give theirs and take the
+// new one, which ends the same). Without `passTo` the second is lost.
+function awardInspiration(state, id, passTo = null) {
+  const e = state?.entities?.[id];
+  if (!e) return state;
+  if (!hasInspiration(e)) return setInspiration(state, id, true);
+  return passTo && canReceiveInspiration(state, id, passTo) ? setInspiration(state, passTo, true) : state;
 }
 // 2024: reroll one d20 of a pair. The LOWER one: with advantage the higher is
 // kept anyway, and with disadvantage rerolling the higher can only make it
@@ -33035,7 +33069,20 @@ function reducerCore(state, action) {
     // v26.118: the GM awards or takes Inspiration (11nj). Never more than one.
     case 'ENTITY_SET_INSPIRATION':
       {
-        return setInspiration(state, action.id, !!action.on);
+        // v26.135: awarding to a holder can pass the new one on (11oa)
+        return action.on ? awardInspiration(state, action.id, action.passTo || null) : setInspiration(state, action.id, false);
+      }
+    // v26.135: a player gives theirs to another character (2014), or marks it
+    // spent on a roll made at the table; the host checks the sender owns
+    // `fromId` / `entityId` (11oa)
+    case 'INSPIRATION_GIVE':
+      {
+        return giveInspiration(state, action.fromId, action.toId);
+      }
+    case 'INSPIRATION_SPEND':
+      {
+        if (!hasInspiration(state.entities?.[action.entityId])) return state;
+        return setInspiration(state, action.entityId, false);
       }
     // v26.118: a player rerolled their own roll with Heroic Inspiration (2024
     // rules) in their browser, where the roll was made; the host spends it.
@@ -44400,26 +44447,67 @@ function ExhaustionTrack({
 // v26.118: Inspiration on the sheet (11nj). The GM awards or takes it; the
 // player sees whether they hold it and where it is spent, which depends on the
 // table's rules.
+// v26.135: Inspiration on the sheet, read through the ruleset's module
+// (label, how it is spent, how it passes). The GM awards or takes it; at a
+// 2024 table, awarding it to a holder offers the players who lack it. The
+// owner can mark it spent on a roll made at the table and, at a 2014 table,
+// give it to another player character. (CONTRACT 11oa)
 function InspirationToggle({
   entity,
-  onChange = null
+  onChange = null,
+  onGive = null,
+  onSpend = null,
+  giveTargets = []
 }) {
   const on = hasInspiration(entity);
   const label = inspirationLabel();
+  const pass = inspirationPass();
+  const [passTo, setPassTo] = useState('');
   const how = inspirationUse() === 'reroll' ? 'Spend it after a roll to reroll one die: on the attack card, or on your last roll.' : 'Spend it before an attack roll, saving throw or ability check for advantage.';
+  const targets = (giveTargets || []).filter(t => t && t.id !== entity?.id);
+  const pick = (id, aria, onPick, verb) => /*#__PURE__*/React.createElement("div", {
+    className: "insp-pass"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: "class-select",
+    "aria-label": aria,
+    value: passTo,
+    onChange: e => setPassTo(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, targets.length ? 'Choose a character' : 'Nobody lacks it'), targets.map(t => /*#__PURE__*/React.createElement("option", {
+    key: t.id,
+    value: t.id
+  }, t.name || 'Unnamed'))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn xs",
+    disabled: !passTo,
+    onClick: () => {
+      onPick(passTo);
+      setPassTo('');
+    }
+  }, verb));
   return /*#__PURE__*/React.createElement("div", {
-    className: "insp-toggle"
+    className: "insp-toggle",
+    "data-inspiration": on ? 'has' : 'none',
+    "data-pass": pass
   }, onChange ? /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: `btn xs ${on ? 'primary' : ''}`,
     "aria-pressed": on,
     title: on ? `Take ${label} away` : `Award ${label}`,
     onClick: () => onChange(!on)
-  }, on ? `\u2713 Has ${label}` : `Award ${label}`) : /*#__PURE__*/React.createElement("span", {
+  }, on ? `✓ Has ${label}` : `Award ${label}`) : /*#__PURE__*/React.createElement("span", {
     className: "mono"
-  }, on ? `\u2713 Has ${label}` : `No ${label}`), /*#__PURE__*/React.createElement("span", {
+  }, on ? `✓ Has ${label}` : `No ${label}`), /*#__PURE__*/React.createElement("span", {
     className: "insp-note"
-  }, on ? how : 'The GM awards it. You never hold more than one.'));
+  }, on ? how : 'The GM awards it. You never hold more than one.'), onChange && on && pass === 'onGain' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+    className: "insp-note"
+  }, "Award another and it goes to a player character who lacks it; otherwise it is lost."), pick('award', `Award another ${label} to`, id => onChange(true, id), 'Award')), !onChange && on && onSpend && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn xs",
+    onClick: () => onSpend(),
+    "aria-label": `Mark ${label} spent on a roll made at the table`
+  }, "Mark spent"), !onChange && on && onGive && pass === 'give' && pick('give', `Give your ${label} to`, id => onGive(id), 'Give'));
 }
 function ConditionPicker({
   active = [],
@@ -66981,6 +67069,8 @@ function SheetSummary({
   onToggleCondition = null,
   onExhaustionChange = null,
   onInspiration = null,
+  onGiveInspiration = null,
+  onSpendInspiration = null,
   onDropConcentration = null,
   campaignState = null,
   condOpen = false,
@@ -67147,7 +67237,13 @@ function SheetSummary({
     className: "csheet-sum-cap"
   }, inspirationLabel()), /*#__PURE__*/React.createElement(InspirationToggle, {
     entity: entity,
-    onChange: onInspiration
+    onChange: onInspiration,
+    onGive: onGiveInspiration,
+    onSpend: onSpendInspiration,
+    giveTargets: campaignState ? inspirationGiveTargets(campaignState, entity.id).map(e => ({
+      id: e.id,
+      name: e.name
+    })) : []
   })), /*#__PURE__*/React.createElement("dl", {
     className: "csheet-sum-passives"
   }, /*#__PURE__*/React.createElement("div", {
@@ -67930,6 +68026,8 @@ function CharacterSheet({
   onDeleteEntity = null,
   onDuplicateEntity = null,
   onInspiration = null,
+  onGiveInspiration = null,
+  onSpendInspiration = null,
   onActivateItem = null,
   onAttuneItem = null,
   onLevelUp = null,
@@ -68146,8 +68244,10 @@ function CharacterSheet({
     onToggleCondition: onToggleCondition,
     onExhaustionChange: onExhaustionChange,
     onInspiration: onInspiration,
+    onGiveInspiration: onGiveInspiration,
+    onSpendInspiration: onSpendInspiration,
     onDropConcentration: onDropConcentration,
-    campaignState: campaignState,
+    campaignState: campaignState || castState,
     condOpen: condOpen,
     onCondOpen: setCondOpen
   }), /*#__PURE__*/React.createElement("div", {
@@ -69694,7 +69794,24 @@ function EditMySheetModal({
         entityId: entity.id,
         op: 'end_concentration'
       }
-    }),
+    })
+    // v26.135: the owner spends or gives Inspiration; the host checks (11oa)
+    ,
+    onSpendInspiration: entity.type === 'PC' ? () => playerActionSender({
+      type: 'patch_own_entity',
+      payload: {
+        entityId: entity.id,
+        op: 'inspiration_spend'
+      }
+    }) : null,
+    onGiveInspiration: entity.type === 'PC' ? toId => playerActionSender({
+      type: 'patch_own_entity',
+      payload: {
+        entityId: entity.id,
+        op: 'inspiration_give',
+        toId
+      }
+    }) : null,
     onUseFeature: featureId => playerActionSender({
       type: 'patch_own_entity',
       payload: {
@@ -70036,10 +70153,13 @@ function DMSheetModal({
     onTabChange: onTabChange,
     onDeleteEntity: isNew ? null : onDeleteEntity,
     onDuplicateEntity: isNew ? null : onDuplicateEntity,
-    onInspiration: isNew ? null : on => dispatch({
+    onInspiration: isNew ? null : (on, passTo = null) => dispatch({
       type: 'ENTITY_SET_INSPIRATION',
       id: entity.id,
-      on
+      on,
+      ...(passTo ? {
+        passTo
+      } : {})
     }),
     castState: state,
     onCastRequest: req => prepareSpellCast(state, {
@@ -88365,6 +88485,25 @@ function Session({
             dispatch({
               type: 'CONCENTRATION_END',
               id: targetId
+            });
+            pushSoon();
+            return;
+          }
+          // v26.135: Inspiration from the owner's sheet; the reducer refuses
+          // what the rules do not allow (11oa)
+          if (op === 'inspiration_spend') {
+            dispatch({
+              type: 'INSPIRATION_SPEND',
+              entityId: targetId
+            });
+            pushSoon();
+            return;
+          }
+          if (op === 'inspiration_give') {
+            dispatch({
+              type: 'INSPIRATION_GIVE',
+              fromId: targetId,
+              toId: String(action.payload.toId || '')
             });
             pushSoon();
             return;

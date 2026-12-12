@@ -346,6 +346,9 @@ var RULESET_2014 = {
       label: 'Inspiration',
       // 'advantage': spent before the roll, for advantage on it
       use: 'advantage',
+      // SRD 5.1, "Passing Inspiration": if you have it, you can give it to
+      // another player character (v26.135, CONTRACT 11oa)
+      pass: 'give',
     },
     weaponMastery: {
       summary: 'No weapon mastery properties.',
@@ -456,6 +459,10 @@ var RULESET_2024 = {
       label: 'Heroic Inspiration',
       // 'reroll': spent after the roll, on one die
       use: 'reroll',
+      // SRD 5.2.1, Rules Glossary, "Heroic Inspiration": if you gain it but
+      // already have it, it is lost unless you give it to a player character
+      // who lacks it (v26.135, CONTRACT 11oa)
+      pass: 'onGain',
     },
     // SRD 5.2.1, Spells, Casting Spells, Casting Time, "One Spell with a Spell
     // Slot per Turn": on a turn, you can expend only one spell slot to cast a

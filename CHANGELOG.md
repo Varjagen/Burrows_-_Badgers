@@ -3,6 +3,24 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.135 - Inspiration passes between characters
+
+Sheet redesign, step 8. Detail in CONTRACT 11oa.
+
+### Added
+- **Give Inspiration to another character (2014 rules).** A player who
+  has Inspiration can give it from their sheet to another player character
+  who lacks it, as SRD 5.1's "Passing Inspiration" allows.
+- **A second Heroic Inspiration goes to someone (2024 rules).** When the
+  GM awards it to a character who already has it, the sheet lists the
+  player characters who lack it; the one picked gets it. Otherwise it is
+  lost, as SRD 5.2.1 says.
+- **Mark spent.** A player whose roll was made at the table can mark
+  their Inspiration spent from their sheet.
+
+Which of these a table gets follows its ruleset's inspiration module, so
+a 2014 table that switches to Heroic Inspiration gets the 2024 behaviour.
+
 ## v26.134 - creature type, every sense, passives and carry weight
 
 Sheet redesign, step 7. Detail in CONTRACT 11nz.

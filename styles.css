@@ -7986,6 +7986,10 @@ span.ability-score { display: inline-block; }
 /* v26.118: Inspiration on the sheet */
 .insp-toggle { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-sm); }
 .insp-toggle .insp-note { font-size: var(--fs-xs); opacity: 0.75; }
+/* v26.135: passing Inspiration on, and marking it spent (11oa) */
+.insp-pass { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; min-width: 0; }
+.insp-pass select { flex: 1 1 140px; min-width: 0; }
+@media (max-width: 640px) { .insp-toggle .btn, .insp-pass select { min-height: 32px; } }
 .roll-group { display: flex; flex-direction: column; gap: 2px; }
 .roll-group-head {
   font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.75;
