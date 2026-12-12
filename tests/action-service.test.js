@@ -152,8 +152,13 @@ test('Dodge, Disengage and Hide apply their real effects, not just a label', () 
   // and Disengage genuinely suppresses an opportunity attack
   const oa = reducer(t, { type: 'OPPORTUNITY_ATTACK', reactorId: 'd', moverId: 'f' });
   assert.equal(oa.entities.d.economy.reaction, false, 'no opportunity attack after Disengage');
-  let h = take(world(), { entityId: 'f', kind: 'hide' });
+  // v26.144: Hide rolls Stealth through STANDARD_ACTION (11oj); with the
+  // foe unable to see, it hides. (This took Hidden with no roll.)
+  const w = world();
+  const blind = { ...w, entities: { ...w.entities, d: { ...w.entities.d, conditions: ['Blinded'] } } };
+  let h = take(blind, { entityId: 'f', kind: 'hide' });
   assert.ok(h.entities.f.conditions.includes('Hidden'));
+  assert.match(h.chat.at(-1).text, /Stealth \d+/);
 });
 
 test('READY stores a real trigger and intended response', () => {
