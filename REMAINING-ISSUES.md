@@ -1,4 +1,4 @@
-# Remaining issues (v26.136)
+# Remaining issues (v26.137)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -43,6 +43,17 @@ Each has a manual path a GM can use today.
   damage the cinematic already rolled: Sneak Attack and Improved Divine
   Smite, which are added only on a hit when the attack is built, are not
   added afterwards. A reroll to a natural 20 does double the dice.
+- **Spell overlays and repeat saves (v26.137, CONTRACT 11oc).** Shield's
+  +5 AC lands when it is cast; the reaction prompt does not re-judge the
+  attack that triggered it, so the GM rules on whether that hit still lands,
+  and its "no damage from Magic Missile" is a GM step. Outside initiative
+  nothing starts a turn, so a Shield cast out of combat stays until the GM
+  ends it from the creature's effects. Haste's extra action is a label on
+  the effect for the GM to rule on. Its lethargy is the Incapacitated
+  condition with speed 0 at both tables: at a 2014 table that also takes the
+  creature's reactions, which SRD 5.1 ("can't move or take actions") does
+  not. If the caster is the hasted creature and drops concentration on its
+  own turn, the lethargy ends with that turn rather than the next.
 - **One spell slot per turn counts what the cast transaction spends.** A slot
   spent outside a cast (Divine Smite under the 2014 class data) does not
   count, and a slot spent before v26.118 on the same turn is not known.
@@ -140,16 +151,17 @@ Each has a manual path a GM can use today.
   | Produce Flame | flame stays, hurl it later | PR 6 (effects) |
   | Shocking Grasp | target takes no reactions | PR 6 (effects) |
   | Faerie Fire | sheds light | PR 8 (light and hazards) |
-  | Shield | +5 AC until your next turn | PR 6 (effects) |
+  | Shield | +5 AC until your next turn | done in v26.137 (11oc) |
   | Thunderwave | push 10 ft on a failed save | PR 7 (forced movement) |
   | Hold Person | humanoids only | done in v26.110 (11nb) |
-  | Hold Person | repeat save each turn | PR 6 (effects) |
+  | Hold Person | repeat save each turn | done in v26.137 (11oc) |
   | Moonbeam | movable beam | done in v26.110 (11nb): the GM moves it; no player door yet |
   | Moonbeam | shapechanger rule | not in its record yet (a GM call); no PR named |
   | Moonbeam | beam is a hazard with its own save | PR 8 (light and hazards) |
   | Counterspell | ability check and dispel | PR 6 (effects) |
   | Dispel Magic | ability check and dispel | PR 6 (effects) |
-  | Haste | AC, speed, DEX saves, extra action, lethargy | PR 6 (effects) |
+  | Haste | AC, speed, DEX saves, lethargy | done in v26.137 (11oc) |
+  | Haste | extra action | a GM step: shown on the effect, the GM rules on it |
   | Spirit Guardians | aura moves with the caster, exempt creatures | done in v26.110 (11nb) |
   | Spirit Guardians | hazard on entry, halved speed | PR 8 (light and hazards) |
   | Vampiric Touch | repeat the attack each turn | PR 6 (effects) |

@@ -39,6 +39,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 17. Spell scaling | Automated | Shared |
 | 17b. Roll modifiers from spells | Automated | 2014 spell records until spell coverage |
 | 18. Corrected spells | Automated | 2014 spell records until spell coverage |
+| 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
 | 19. Character progression | Automated | 2014 tables until R9 to R11 |
 | 19b. Character creation by hand | Automated | 2014 until R8 (origins) |
 | 20. Multiclassing | Automated | 2014 until R9 |
@@ -343,7 +344,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Source** | `STANDARD_SPELLS` (compiled in game-data.js from the v3 records in SPELL_LIBRARY by compileSpellV3, spell-schema.js), `migrateSpellbook` and `spellbookProblems`, `tools/validate-spells.js` |
 | **Tests** | `spell-schema`, `spell-schema-v3`, `srd-spell-coverage`, `named-spells`, `control-spells`, `remaining-spells`, `lingering-zones`, `healing-spells`, `sleep-spell` |
 | **Manual** | Spells outside the library are free text. The GM chooses which targets to drop when more are aimed at than the spell allows: the first legal ones are kept and the rest are reported. **Sleep's one-minute duration is not enforced** - see the limitation below. |
-| **Limitation** | 52 of the SRD's ~319 spells are modelled; 18 of them miss a clause, each a GM text step until the PR named in REMAINING-ISSUES (v26.107). **Sleep never expires on its own.** A slept creature stays `Unconscious` until it takes damage (`ENTITY_HP_ADJUST` clears the `magicalSleep` marker) or someone shakes it awake (`WAKE_CREATURE`, in the token menu since v25.0 - the v24.1 version of this row named the action before anything offered it, which is the overclaim the new check now catches). A superseded reducer case, deleted in v25.5, wrote an `expiresAtRound` that no reader ever consumed, so the duration was never enforced by either path; v24.1 declined to port the appearance of a duration without its enforcement and pinned the gap with tests instead, and v25.5 declined again when the case was deleted, for the same reason (CONTRACT 11ib, 11ip). |
+| **Limitation** | 52 of the SRD's ~319 spells are modelled; 16 of them miss a clause (Shield and Hold Person are complete since v26.137), each a GM text step until the PR named in REMAINING-ISSUES (v26.107). **Sleep never expires on its own.** A slept creature stays `Unconscious` until it takes damage (`ENTITY_HP_ADJUST` clears the `magicalSleep` marker) or someone shakes it awake (`WAKE_CREATURE`, in the token menu since v25.0 - the v24.1 version of this row named the action before anything offered it, which is the overclaim the new check now catches). A superseded reducer case, deleted in v25.5, wrote an `expiresAtRound` that no reader ever consumed, so the duration was never enforced by either path; v24.1 declined to port the appearance of a duration without its enforcement and pinned the gap with tests instead, and v25.5 declined again when the case was deleted, for the same reason (CONTRACT 11ib, 11ip). |
 | **GM override** | Any spell's fields are editable per cast. The DM ends Sleep early by right-clicking the sleeper and choosing **Shake awake** (`WAKE_CREATURE`), which costs a selected waker's action or is a GM ruling if none is selected. |
 
 > **Audit correction.** `tests/lingering-zones.test.js` previously asserted
@@ -355,6 +356,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 > end-of-turn zone shape it actually exercised, the spell's description text in
 > `game-data.js` has been corrected (it also claimed an end-of-turn trigger), and
 > a new test asserts the correct rule so the contradiction cannot return.
+
+## 18b. Lingering spell effects (Hold Person, Shield, Haste)
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.137 (CONTRACT 11oc). A spell condition with a repeat save (Hold Person) records the ability, the DC fixed at the cast and the phase on the target's timed effect, whichever way the first save was rolled; the turn order rolls it at that phase of the target's turn and a success ends the spell on that creature. Legendary Resistance is offered on a failure. A spell's stat overlay (`grantsBonus`) becomes a timed effect: AC (Shield +5 until the start of the caster's next turn; Haste +2), a speed multiplier (Haste x2) and advantage on named saves (Haste, DEX). Concentration ending ends the instance's records on every creature, and Haste leaves Incapacitated and speed 0 until the end of the creature's next turn. Every record carries the edition it was cast under. |
+| **Source** | `spellRepeatSaveSpec`, `spellLingeringRiders`, `TEMP_EFFECT_REPEAT_SAVE`, `fireTurnEffects`, `endTempEffectOn`, `spellOverlayRecord`, `SPELL_OVERLAY_APPLY`, `tempSpeedMultiplier`, `tempSaveAdvApplies`, `overlayAftermathRecord`, `endConcentration` |
+| **Tests** | `lingering-effects` (both rulesets), `spell-schema-v3` |
+| **Manual** | Haste's extra action (shown on the effect). Whether Shield turns the triggering hit into a miss, and its immunity to Magic Missile. |
+| **Limitation** | A Shield cast outside initiative lasts until the GM ends it. At a 2014 table Haste's lethargy also takes reactions. |
+| **GM override** | End any effect from the creature's Active effects; dropping concentration ends the instance. |
 
 ## 19. Character progression
 

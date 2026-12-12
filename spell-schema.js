@@ -80,7 +80,13 @@ function spellBonusText(b) {
   if (b.speedMultiplier) bits.push('speed x' + b.speedMultiplier);
   if (b.extraAction) bits.push('one extra ' + b.extraAction + ' action');
   if (b.saveAdv && b.saveAdv.ability) bits.push('advantage on ' + String(b.saveAdv.ability).toUpperCase() + ' saves');
-  return (b.label ? b.label + ': ' : '') + (bits.join(', ') || 'a bonus') + '. The GM applies it.';
+  // v26.137: AC, speed and save advantage are applied when cast (11oc)
+  var applied = (b.stat === 'ac' && b.value) || b.speedMultiplier || (b.saveAdv && b.saveAdv.ability);
+  var tail = applied ? ' Applied when cast' + (b.extraAction ? '; the GM rules on the extra action.' : '.') : ' The GM applies it.';
+  if (applied && b.whenEnds && typeof b.whenEnds === 'object') {
+    tail += ' When it ends: ' + [b.whenEnds.condition, b.whenEnds.speedMultiplier === 0 ? 'speed 0' : null].filter(Boolean).join(', ') + ' until the end of the creature\u2019s next turn.';
+  }
+  return (b.label ? b.label + ': ' : '') + (bits.join(', ') || 'a bonus') + '.' + tail;
 }
 function spellIsPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 // a JSON copy: undefined values go, as they do in any save
