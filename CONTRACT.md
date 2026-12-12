@@ -308,6 +308,62 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11oh. Counterspell, and Produce Flame held (v26.142)
+
+Spell plan PR 6e. Checked against SRD 5.1 and SRD 5.2.1, Spells. The library
+records are 2014 records cast as written at both tables.
+- Counterspell (5.1): a reaction "which you take when you see a creature
+  within 60 feet of you casting a spell". "If the creature is casting a
+  spell of 3rd level or lower, its spell fails and has no effect. If it is
+  casting a spell of 4th level or higher, make an ability check using your
+  spellcasting ability. The DC equals 10 + the spell's level." A higher slot
+  stops a spell of the slot's level or lower outright. (5.2.1 replaces the
+  check with a Constitution save by the caster and keeps the slot on a
+  failure; not this record.)
+- Produce Flame (5.1): the flame lasts 10 minutes. "You can also attack
+  with the flame, although doing so ends the spell. When you cast this
+  spell, or as an action on a later turn, you can hurl the flame at a
+  creature within 30 feet of you." (5.2.1 makes it a bonus action, a Magic
+  action to hurl at 60 ft that does not end it; not this record.)
+
+- **Who may counter.** `counterspellOf(entity)`: a prepared spell whose
+  record has `interrupt.kind === 'spell'`. `counterspellReactorsFor(state,
+  casterId, {exclude})`: in combat only; a creature on the caster's map,
+  hostile (`areHostile`), with its reaction (`canTakeReaction`), not
+  incapacitated, with a slot for it (`hasAnySlotFor`), within its range
+  (60 ft) and able to see the caster (`canSeeCreature`).
+- **The window.** `SPELL_CAST` parks a new cast before anything is spent
+  when such a creature exists: `pendingCounterspell` {casterId, reactorId,
+  spellName, level, castRequest, csAsked}. An `AREA_RESOLVE_SET` for that
+  caster meanwhile waits in its `then`. `COUNTERSPELL_RESOLVE {accept,
+  slotLevel, rng}`: declined, the cast resumes with the reactor in
+  `csAsked` (never asked twice) and the area follows. Accepted, the
+  counterspell is cast through `prepareSpellCast` / `commitSpellCast`
+  (reaction, slot); threshold `max(autoBelowLevel, slot)`; above it
+  `resolveCheckWithConditions` with the spellcasting ability against DC 10
+  + level. Stopped: the original plan is committed with no concentration
+  (slot and action spent, nothing resolves) and its area is dropped.
+- **Held spells.** A record with `heldAction` {label, verb, rangeFt,
+  minutes, endsOnUse, sameTurnFree} is held when cast: a tempEffect with
+  `heldSpell` and `castTurn` (`heldSpellHoldRecord`). `CAST_MODES.sustain`
+  offers its label; `castFormFor` / `heldActionForm` make the hurl a
+  one-creature cast at `rangeFt`, in the panel and on the map
+  (`targetingContextForWorkflow` reads `workflow.castMode`, sent by the
+  panel as `__castMode`). The hurl is free on the cast's turn
+  (`heldActionFree`), else the action; it removes the hold (`endsHeld`).
+  `prepareSpellCast` sets `sustain`, `sustainFree` and `endsHeld` itself and
+  drops any a request carries.
+- **Doors.** `CounterspellPrompt` (GM, beside the opportunity attack
+  prompt): slot levels, the rule that applies, "Counter it", "Let it be
+  cast". The cast panel's "Hurl the flame" mode.
+- **Players.** `pendingCounterspell` is GM-only; the caster's owner gets
+  {id, casterId, reactorId if they can see it, spellName, waiting} and a
+  status banner. No other new field.
+- **Tests.** `counterspell-flame` (13, both rulesets; in the shared 2024
+  run); 23 deliberate breaks each fail it.
+- **Not here.** Produce Flame's light (PR 8). Counterspell out of combat,
+  or by a player's creature, is the GM's call (the cast panel's override).
+
 ## 11og. Dispel Magic and Blight's plant clause (v26.141)
 
 Spell plan PR 6d. Checked against SRD 5.1 and SRD 5.2.1, Spells.

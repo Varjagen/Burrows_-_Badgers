@@ -4889,7 +4889,7 @@ var SPELL_LIBRARY = [
     "effects": [
       {
         "kind": "text",
-        "text": "Interrupts a spell being cast: one of level 3 or lower fails; a higher one needs a spellcasting check. The GM adjudicates.",
+        "text": "Interrupts a spell being cast: one of level 3 or lower (or the slot’s level) fails; a higher one fails on a spellcasting check against DC 10 + its level. In combat the GM is asked when a hostile creature casts within reach and sight.",
         "legacy": {
           "interrupt": {
             "kind": "spell",
@@ -5489,6 +5489,20 @@ var SPELL_LIBRARY = [
             "type": "Fire"
           }
         ]
+      },
+      {
+        "kind": "text",
+        "text": "It stays in the caster’s hand for 10 minutes. Hurl the flame from the cast panel at a creature within 30 ft: a ranged spell attack, which ends the spell. In the turn it is cast, hurling it is part of the casting.",
+        "legacy": {
+          "heldAction": {
+            "label": "Hurl the flame",
+            "verb": "hurls",
+            "rangeFt": 30,
+            "minutes": 10,
+            "endsOnUse": true,
+            "sameTurnFree": true
+          }
+        }
       }
     ]
   },

@@ -148,7 +148,7 @@ Each has a manual path a GM can use today.
   | Spell | Missing clause | Supplied by |
   |---|---|---|
   | Produce Flame | sheds light | PR 8 (light and hazards) |
-  | Produce Flame | flame stays, hurl it later | PR 6e (effects) |
+  | Produce Flame | flame stays, hurl it later | done in v26.142 (11oh) |
   | Shocking Grasp | target takes no reactions | done in v26.140 (11of) |
   | Shocking Grasp | advantage against metal armour | a GM step since v26.140; no PR named |
   | Faerie Fire | sheds light | PR 8 (light and hazards) |
@@ -159,7 +159,7 @@ Each has a manual path a GM can use today.
   | Moonbeam | movable beam | done in v26.110 (11nb): the GM moves it; no player door yet |
   | Moonbeam | shapechanger rule | not in its record yet (a GM call); no PR named |
   | Moonbeam | beam is a hazard with its own save | PR 8 (light and hazards) |
-  | Counterspell | interrupt a casting, ability check | PR 6e (effects): needs a reaction window during a cast |
+  | Counterspell | interrupt a casting, ability check | done in v26.142 (11oh) in combat; out of combat a GM step |
   | Dispel Magic | ability check and dispel | done in v26.141 (11og) for creatures; objects and areas are a GM step |
   | Haste | AC, speed, DEX saves, lethargy | done in v26.137 (11oc) |
   | Haste | extra action | a GM step: shown on the effect, the GM rules on it |
