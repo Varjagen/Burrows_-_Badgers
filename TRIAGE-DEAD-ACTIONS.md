@@ -1,6 +1,6 @@
 # Unreachable reducer actions
 
-0 of 239 reducer cases are never dispatched.
+0 of 241 reducer cases are never dispatched.
 
 A `case` with no dispatcher is a feature with an engine and no door. Most
 appear in app.js exactly once - as the case label - and are referenced only
@@ -43,7 +43,7 @@ Regenerate with `node tools/list-dead-actions.js`.
 
 ## Live actions no test dispatches
 
-71 of 239 reachable actions are never
+71 of 241 reachable actions are never
 dispatched by any test. They may be covered through a helper - which is how a
 reducer can silently drop a field while the suite stays green.
 

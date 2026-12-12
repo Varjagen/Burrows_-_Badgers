@@ -148,8 +148,9 @@ Each has a manual path a GM can use today.
   | Spell | Missing clause | Supplied by |
   |---|---|---|
   | Produce Flame | sheds light | PR 8 (light and hazards) |
-  | Produce Flame | flame stays, hurl it later | PR 6 (effects) |
-  | Shocking Grasp | target takes no reactions | PR 6 (effects) |
+  | Produce Flame | flame stays, hurl it later | PR 6d (effects) |
+  | Shocking Grasp | target takes no reactions | done in v26.140 (11of) |
+  | Shocking Grasp | advantage against metal armour | a GM step since v26.140; no PR named |
   | Faerie Fire | sheds light | PR 8 (light and hazards) |
   | Shield | +5 AC until your next turn | done in v26.137 (11oc) |
   | Thunderwave | push 10 ft on a failed save | PR 7 (forced movement) |
@@ -158,22 +159,22 @@ Each has a manual path a GM can use today.
   | Moonbeam | movable beam | done in v26.110 (11nb): the GM moves it; no player door yet |
   | Moonbeam | shapechanger rule | not in its record yet (a GM call); no PR named |
   | Moonbeam | beam is a hazard with its own save | PR 8 (light and hazards) |
-  | Counterspell | ability check and dispel | PR 6 (effects) |
-  | Dispel Magic | ability check and dispel | PR 6 (effects) |
+  | Counterspell | ability check and dispel | PR 6d (effects) |
+  | Dispel Magic | ability check and dispel | PR 6d (effects) |
   | Haste | AC, speed, DEX saves, lethargy | done in v26.137 (11oc) |
   | Haste | extra action | a GM step: shown on the effect, the GM rules on it |
   | Spirit Guardians | aura moves with the caster, exempt creatures | done in v26.110 (11nb) |
   | Spirit Guardians | hazard on entry, halved speed | PR 8 (light and hazards) |
-  | Vampiric Touch | repeat the attack each turn | PR 6 (effects) |
+  | Vampiric Touch | repeat the attack each turn | done in v26.140 (11of) |
   | Blight | no effect on undead or constructs | done in v26.110 (11nb) |
-  | Blight | plants: disadvantage, maximum damage | a GM step since v26.110; PR 6 (effects) |
+  | Blight | plants: disadvantage, maximum damage | a GM step since v26.110; PR 6d (effects) |
   | Wall of Fire | wall or ring | done in v26.110 (11nb) |
   | Wall of Fire | damage on one side only | PR 8 (light and hazards) |
   | Cloudkill | cloud drifts 10 ft each turn | done in v26.110 (11nb) |
   | Cloudkill | hazard on entry and turn start | PR 8 (light and hazards) |
-  | Disintegrate | dust at 0 HP | PR 6 (effects) |
+  | Disintegrate | dust at 0 HP | done in v26.140 (11of); objects are a GM step |
   | Delayed Blast Fireball | bead grows and is held | done in v26.139 (11oe) |
-  | Finger of Death | rises as a zombie | PR 6 (effects) |
+  | Finger of Death | rises as a zombie | done in v26.140 (11of) |
 
 - **`CUSTOM_RESOLVERS` stays.** Mage Armor, Aid and Sleep move to the
   effect kinds in PR 6, the teleport resolver in PR 7.

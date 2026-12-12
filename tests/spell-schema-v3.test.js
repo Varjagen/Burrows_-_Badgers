@@ -47,6 +47,11 @@ const UPGRADED_V26_110 = (rec) => {
   if (r.name === 'Haste' && r.grantsBonus && r.grantsBonus.whenEnds === undefined) {
     r.grantsBonus = { ...r.grantsBonus, whenEnds: { condition: 'Incapacitated', speedMultiplier: 0, turns: 1, label: 'Haste lethargy' } };
   }
+  // v26.140: the riders the engine now applies, and Shocking Grasp's metal
+  // armour clause as a GM step (CONTRACT 11of)
+  if (r.name === 'Shocking Grasp' && r.riders === undefined) { r.riders = [{ on: 'hit', effect: 'noReactions' }]; r.metalAdvantage = true; }
+  if (r.name === 'Disintegrate' && r.riders === undefined) r.riders = [{ on: 'zeroHp', effect: 'disintegrate' }];
+  if (r.name === 'Finger of Death' && r.riders === undefined) r.riders = [{ on: 'kill', effect: 'riseAsZombie', creatureType: 'humanoid', presetId: 'builtin:zombie' }];
   return r;
 };
 const roundTrips = (rec) => SCHEMA.spellJsonEqual(without(SCHEMA.compileSpellV3(SCHEMA.spellV3FromV2(rec)), 'schemaVersion'), without(rec, 'schemaVersion'));
@@ -150,7 +155,8 @@ describe('The built-ins are written in v3', () => {
       Web: ['effectSchedule', 'difficultTerrain', 'lightlyObscured', 'requiresAnchors', 'flammable'],
       Aid: ['hpMaxBonus'], 'Spirit Guardians': ['effectSchedule', 'halvesSpeed'],
       'Vampiric Touch': ['repeatableWhileConcentrating'], 'Delayed Blast Fireball': ['delayedBlast'],
-      Blight: ['plantRider'],
+      Blight: ['plantRider'], 'Shocking Grasp': ['riders', 'metalAdvantage'],
+      Disintegrate: ['riders'], 'Finger of Death': ['riders'],
     });
   });
 });

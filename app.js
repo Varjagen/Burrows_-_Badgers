@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.139";
+const APP_VERSION = "26.140";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -12170,6 +12170,10 @@ const CAST_MODES = {
              note: 'Takes 10 minutes longer and consumes no slot.' },
   feature: { id: 'feature', label: 'Cast without a slot', usesSlot: false,
              note: 'A feature grants this casting.' },
+  // v26.140: a spell held in concentration that lets you attack again on a
+  // later turn (Vampiric Touch): an action, no slot, no new cast (11of)
+  sustain: { id: 'sustain', label: 'Attack again (no slot)', usesSlot: false,
+             note: 'Uses your action. The spell is not cast again.' },
 };
 // How many targets a spell takes, and whether they may repeat. Derived from the
 // spell rather than assumed: `targets` may be a number, and `targetType` says
@@ -12262,6 +12266,9 @@ function castSlotSources(state, { casterId, spell, mode = 'normal' } = {}) {
 function castReview(state, { casterId, spell, castLevel, mode = 'normal', slotSourceId = null } = {}) {
   const caster = state?.entities?.[casterId];
   if (!caster || !spell) return null;
+  // v26.140: the held spell's repeat attack is reviewed as what it is: an
+  // action at the level the spell was cast at, with nothing to pay (11of)
+  if (mode === 'sustain') return sustainedAttackReview(state, caster, spell);
   const level = Number(castLevel) || spell.level;
   const scaled = scaleSpell(spell, { slotLevel: level, casterLevel: totalCharacterLevel(caster) });
   // v25.7: `spellRequirementsCheck(caster, spell, opts)` takes the CASTER, not
@@ -12385,6 +12392,25 @@ function castReview(state, { casterId, spell, castLevel, mode = 'normal', slotSo
     source,
   };
 }
+function sustainedAttackReview(state, caster, spell) {
+  const tx = heldSpellTransaction(state, caster, spell);
+  const level = Number(tx?.castLevel) || Number(spell.level) || 0;
+  const scaled = scaleSpell(spell, { slotLevel: level, casterLevel: totalCharacterLevel(caster) });
+  const chk = sustainedAttackCheck(state, caster, spell);
+  const warnings = chk.ok ? [] : [{ id: 'sustain', text: chk.explanation, detail: chk.reason, blocking: true }];
+  return {
+    name: scaled.name, level, baseLevel: spell.level, upcast: level > spell.level,
+    castingTime: { type: 'action' }, rangeFt: scaled.range ?? null,
+    components: { verbal: false, somatic: false, material: null, consumed: false, cost: null },
+    concentration: false, duration: null,
+    targeting: spellTargeting(spell, level), ritual: false, mode: 'sustain',
+    damage: scaled.dmg?.on ? formatScaledDamage(scaled.dmg) : null,
+    healing: scaled.heal?.on ? formatScaledDamage(scaled.heal) : null,
+    scalingNote: `The attack again, as cast at level ${level}.`,
+    warnings, blocking: warnings, canCast: chk.ok,
+    source: (castSlotSources(state, { casterId: caster.id, spell, mode: 'sustain' }) || [])[0] || null,
+  };
+}
 function formatScaledDamage(d) {
   const parts = d?.parts || [];
   return parts.map(p => `${p.count}d${p.sides}${p.flat ? (p.flat > 0 ? `+${p.flat}` : p.flat) : ''} ${p.type || ''}`.trim()).join(' + ') || null;
@@ -12448,7 +12474,48 @@ function castModesFor(state, { casterId, spell } = {}) {
   if (spell.ritual) out.push({ ...CAST_MODES.ritual, available: true });
   const granted = (caster.freeCasts || []).some(f => f.spellId === spell.id || f.spellName === spell.name);
   if (granted) out.push({ ...CAST_MODES.feature, available: true });
+  // v26.140: the held spell's repeat attack (11of)
+  if (sustainedSpellHeld(state, caster, spell)) {
+    const chk = sustainedAttackCheck(state, caster, spell);
+    out.push({ ...CAST_MODES.sustain, available: chk.ok, ...(chk.ok ? {} : { note: chk.explanation }) });
+  }
   return out;
+}
+// v26.140: is this caster concentrating on THIS spell, cast by a transaction
+// still on record, and does the spell let the caster act through it again?
+// (CONTRACT 11of)
+function sustainedSpellHeld(state, caster, spell) {
+  if (!caster || !spell?.repeatableWhileConcentrating) return false;
+  if (concentrationName(caster.concentratingOn) !== spell.name) return false;
+  return !!heldSpellTransaction(state, caster, spell);
+}
+// The cast transaction that holds the concentration. The host names it
+// (`concentrationInstanceId`, a GM field). A player's own view does not have
+// it (its own load stamps a placeholder, `legacyConcentrationInstances`),
+// only its caster's transactions, so it takes the latest cast of this spell;
+// the host checks the real one when the request arrives.
+function heldSpellTransaction(state, caster, spell) {
+  const txns = state?.castTransactions || {};
+  const named = caster?.concentrationInstanceId ? txns[caster.concentrationInstanceId] : null;
+  if (named && named.casterId === caster.id) return named;
+  return Object.values(txns).filter(t => t && t.casterId === caster?.id
+    && (t.spellId === spell?.id || t.spellId === spell?.name))
+    .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0] || null;
+}
+// Whether the held spell's attack can be made again now: the caster can act,
+// and in combat its action (or an Action Surge action) is unspent. It is not
+// a cast, so the casting rules (components, the bonus-action spell rule, one
+// slot per turn) do not apply.
+function sustainedAttackCheck(state, caster, spell) {
+  if (!sustainedSpellHeld(state, caster, spell)) {
+    return { ok: false, reason: 'not-sustained', explanation: `${caster?.name || 'The caster'} is not concentrating on ${spell?.name || 'that spell'}.` };
+  }
+  if (!canAct(caster)) return { ok: false, reason: 'cannot-act', explanation: 'This creature cannot act right now.' };
+  const inCombat = !!state?.initiative?.active;
+  if (inCombat && normalizeEconomy(caster.economy).action && extraActionsOf(caster) <= 0) {
+    return { ok: false, reason: 'no-action', explanation: 'Your action is already used this turn.' };
+  }
+  return { ok: true, reason: null, explanation: '' };
 }
 function hasAnySlotFor(state, casterId, minLevel) {
   return (castSlotSources(state, { casterId, spell: { level: minLevel } }) || []).some(s => s.available);
@@ -16390,7 +16457,9 @@ function canMove(entity) {
 // Reactions: available unless already used, denied by a condition, or surprised.
 function canTakeReaction(entity) {
   const econ = normalizeEconomy(entity?.economy);
-  return !econ.reaction && conditionEconomyProfile(entity).canTakeReactions && !isSurprised(entity);
+  return !econ.reaction && conditionEconomyProfile(entity).canTakeReactions && !isSurprised(entity)
+    // v26.140: a spell that forbids reactions for a while (Shocking Grasp) (11of)
+    && !(entity?.tempEffects || []).some(t => t?.noReactions);
 }
 // An opportunity attack needs a free reaction and a provoking move (a hostile
 // leaving reach with its own movement, not forced / teleport / after Disengage).
@@ -17377,6 +17446,95 @@ function fireAreaEntries(state, tokenId, from, to) {
 }
 // v8.74: process every scheduled effect that fires at a turn boundary.
 // `phase` is 'end' (the creature whose turn is ending) or 'start'.
+// ---------------------------------------------------------------------------
+// v26.140: SPELL RIDERS (CONTRACT 11of). What a spell does to a creature
+// beyond its damage, once the outcome is known: a hit, a failed save, the
+// creature left at 0 hit points, or killed. Declared on the spell record as
+// `riders: [{ on, effect, ... }]`, carried on the attack record from the cast,
+// and applied by SPELL_RIDERS_APPLY after the damage lands.
+//   noReactions   on a hit: no reactions until the start of its next turn
+//   disintegrate  at 0 hit points: dead and turned to dust
+//   riseAsZombie  on a kill (of `creatureType`, if given): it rises as the
+//                 preset `presetId` under the caster's command at the start
+//                 of the caster's next turn
+const SPELL_RIDER_EFFECTS = ['noReactions', 'disintegrate', 'riseAsZombie'];
+function spellRidersOf(spell) {
+  return (Array.isArray(spell?.riders) ? spell.riders : [])
+    .filter(r => r && typeof r === 'object' && SPELL_RIDER_EFFECTS.includes(r.effect));
+}
+// One rider on one creature. Returns { state, line } (line null when the rider
+// does not apply). Pure.
+// Did the spell land on this creature: a failed save, a hit, or neither asked.
+function spellAttackLanded(atk) {
+  if (atk?.saveResult) return !atk.saveResult.success;
+  if (atk?.toHit != null) return !!atk.hit;
+  return true;
+}
+function applySpellRider(state, rider, ctx = {}) {
+  const t = state?.entities?.[ctx.targetId];
+  const none = { state, line: null };
+  if (!t || !rider) return none;
+  const spellName = ctx.spellName || 'The spell';
+  const dead = (t.conditions || []).includes('Dead');
+  if (rider.effect === 'noReactions') {
+    if (!ctx.landed) return none;
+    if (!combatActive(state)) return { state, line: `${t.name} cannot take reactions until the start of its next turn.` };
+    const rec = { id: uid('tmp_'), name: `${spellName}: no reactions`, condition: '', overlay: true, effect: null,
+      turnsLeft: null, turnsElapsed: 0, noReactions: true, expiresAtStartOfTurnOf: t.id,
+      sourceId: ctx.casterId || null, rules: activeRules().id };
+    const kept = (t.tempEffects || []).filter(x => !(x?.noReactions && x.name === rec.name));
+    return { state: { ...state, entities: { ...state.entities, [t.id]: { ...t, tempEffects: [...kept, rec] } } },
+      line: `${t.name} cannot take reactions until the start of its next turn.` };
+  }
+  if (rider.effect === 'disintegrate') {
+    if (!(Number(ctx.dealt) > 0) || (Number(t.hp?.current) || 0) > 0 || t.type === 'Object' || t.disintegrated) return none;
+    const conditions = [...(t.conditions || []).filter(c => c !== 'Unconscious' && c !== 'Stable'), ...(dead ? [] : ['Dead'])];
+    const next = { ...t, conditions, disintegrated: { by: spellName, rules: activeRules().id },
+      ...(entityUsesDeathSaves(t) ? { deathSaves: { successes: 0, failures: 3 } } : {}) };
+    return { state: { ...state, entities: { ...state.entities, [t.id]: next } },
+      line: `${t.name} is disintegrated, leaving a pile of fine grey dust.` };
+  }
+  if (rider.effect === 'riseAsZombie') {
+    if (!(Number(ctx.dealt) > 0) || !dead || t.disintegrated) return none;
+    const want = rider.creatureType ? String(rider.creatureType).toLowerCase() : null;
+    const type = creatureTypeOf(t);
+    if (want && type !== want) {
+      return type ? none : { state, line: `If ${t.name} is a ${want}, it rises as a zombie at the start of the caster's next turn. The GM decides.` };
+    }
+    const tok = Object.values(state.tokens || {}).find(k => k.entityId === t.id && (!state.currentMapId || k.mapId === state.currentMapId))
+      || Object.values(state.tokens || {}).find(k => k.entityId === t.id);
+    const eff = { id: uid('rise_'), trigger: 'held', riseAs: rider.presetId || 'builtin:zombie',
+      raiserId: ctx.casterId || null, corpseId: t.id, mapId: tok?.mapId || state.currentMapId || null,
+      spellName: `${t.name} rises`, sourceSpell: spellName, rules: activeRules().id };
+    return { state: reducer(state, { type: 'EFFECT_SCHEDULE', effect: eff }),
+      line: `${t.name} will rise as a zombie at the start of ${state.entities?.[ctx.casterId]?.name || 'the caster'}'s next turn.` };
+  }
+  return none;
+}
+// The risen creature: the preset's stat block, named for the corpse, under the
+// caster's command, where the corpse lies. The corpse's token is hidden.
+function riseFromCorpse(state, eff) {
+  const corpse = state?.entities?.[eff?.corpseId];
+  const raiser = state?.entities?.[eff?.raiserId];
+  const preset = lookupPreset(eff?.riseAs, state?.tokenPresets);
+  const list = (state?.scheduledEffects || []).filter(e => e.id !== eff?.id);
+  if (!corpse || !preset?.entity) return { ...state, scheduledEffects: list };
+  const tok = Object.values(state.tokens || {}).find(k => k.entityId === corpse.id && (!eff.mapId || k.mapId === eff.mapId));
+  const mapId = tok?.mapId || eff.mapId || state.currentMapId;
+  const spell = { name: eff.sourceSpell || 'Finger of Death',
+    summon: { on: true, groups: [{ source: 'preset', presetId: eff.riseAs, qty: 1 }], duration: { mode: 'permanent' } } };
+  const built = buildSummons(spell, raiser || { id: eff.raiserId, name: '' }, tok ? { x: tok.x, y: tok.y } : { x: 200, y: 200 }, mapId, state.tokenPresets);
+  const name = `${corpse.name} (${preset.entity.name || preset.name || 'risen'})`;
+  const entities = built.entities.map(e => ({ ...e, name }));
+  const tokens = built.tokens.map(k => ({ ...k, x: tok ? tok.x : k.x, y: tok ? tok.y : k.y, visible: tok ? tok.visible !== false : true }));
+  let out = { ...state, scheduledEffects: list };
+  if (!entities.length) return out;
+  out = reducer(out, { type: 'SUMMON_CREATE', entities, tokens, casterId: eff.raiserId });
+  if (tok) out = { ...out, tokens: { ...out.tokens, [tok.id]: { ...out.tokens[tok.id], visible: false } } };
+  return { ...out, chat: [...(out.chat || []), { id: uid('msg_'), ts: Date.now(), senderId: 'system',
+    senderName: `\u2726 ${eff.sourceSpell || 'Spell'}`,
+    text: `${corpse.name} rises as a zombie under ${raiser?.name || 'its creator'}'s command.` }] };
+}
 function fireTurnEffects(state, entityId, phase, rng = null) {
   if (!entityId) return state;
   let out = state;
@@ -17398,6 +17556,13 @@ function fireTurnEffects(state, entityId, phase, rng = null) {
   for (const eff of (out.scheduledEffects || []).filter(e => e && e.repeatSaveAt === phase)) {
     if ((eff.targetIds || []).includes(entityId)) {
       out = reducer(out, { type: 'EFFECT_REPEAT_SAVE', effectId: eff.id, entityId });
+    }
+  }
+  // v26.140: a creature Finger of Death killed rises as its killer's turn
+  // starts (11of)
+  if (phase === 'start') {
+    for (const eff of (out.scheduledEffects || []).filter(e => e && e.riseAs && e.raiserId === entityId)) {
+      out = reducer(out, { type: 'SPELL_RISE_UNDEAD', effectId: eff.id });
     }
   }
   // v26.139: a held bead grows as its caster's turn ends (11oe)
@@ -22029,6 +22194,8 @@ function reducerCore(state, action) {
       const hp = Math.max(1, Number(action.hp) || 1);
       const { entity: revived } = applyHpTransaction({ ...e, hp: { ...e.hp, current: 0 } }, { delta: hp, resurrect: true, source: action.source || 'resurrection' });
       const cleaned = { ...revived, deathSaves: { successes: 0, failures: 0 } };
+      // v26.140: the GM's return to life also undoes Disintegrate (11of)
+      delete cleaned.disintegrated;
       return { ...state, entities: { ...state.entities, [action.id]: cleaned },
         chat: [...(state.chat || []), log(`${e.name} returns to life at ${cleaned.hp.current} HP${action.source ? ` (${action.source})` : ''}`)] };
     }
@@ -22552,6 +22719,12 @@ function reducerCore(state, action) {
       // v26.105: once per cast. A later part of the same cast (another
       // creature, the heal of a spell that also harms) is not a second
       // casting, and said so in the log. (CONTRACT 11mw)
+      // v26.140: a held spell's repeat attack says what it is (11of)
+      if (res.plan?.sustain) {
+        const who = out.entities[res.plan.casterId]?.name || 'Someone';
+        out = { ...out, chat: [...(out.chat || []),
+          log(`${who} uses an action to attack again with ${res.plan.scaledSpell?.name || 'the spell'}.`)] };
+      }
       if (!res.reused) {
         const sp = res.plan?.scaledSpell || null;
         const name = sp?.name || 'a spell';
@@ -22670,6 +22843,26 @@ function reducerCore(state, action) {
         for (const id of targets) out = reducer(out, { type: 'EFFECT_FIRE', effectId: eff.id, entityId: id });
       }
       return out;
+    }
+    // v26.140: a spell's riders, once its outcome on this creature is known (11of)
+    case 'SPELL_RIDERS_APPLY': {
+      const riders = (Array.isArray(action.riders) ? action.riders : []).filter(r => r && SPELL_RIDER_EFFECTS.includes(r.effect));
+      if (!riders.length || !state.entities?.[action.targetId]) return state;
+      let out = state;
+      const lines = [];
+      for (const r of riders) {
+        const res = applySpellRider(out, r, { targetId: action.targetId, casterId: action.casterId || null,
+          spellName: action.spellName || null, landed: !!action.landed, dealt: Number(action.dealt) || 0 });
+        out = res.state;
+        if (res.line) lines.push(res.line);
+      }
+      if (!lines.length) return out;
+      return { ...out, chat: [...(out.chat || []), ...lines.map(text => ({ id: uid('msg_'), ts: Date.now(),
+        senderId: 'system', senderName: `\u2726 ${action.spellName || 'Spell'}`, text }))] };
+    }
+    case 'SPELL_RISE_UNDEAD': {
+      const eff = (state.scheduledEffects || []).find(e => e.id === action.effectId && e.riseAs);
+      return eff ? riseFromCorpse(state, eff) : state;
     }
     case 'EFFECT_UNSCHEDULE': {
       const ids = new Set(action.ids || (action.id ? [action.id] : []));
@@ -33236,6 +33429,27 @@ function prepareSpellCast(state, req = {}) {
   // v26.43: no spells in a beast's shape until Beast Spells (CONTRACT 11kl)
   if (!req.transactionId && !wildShapeCanCast(caster)) return fail('wild-shape', `${caster.name} cannot cast spells in Wild Shape.`);
 
+  // v26.140: the held spell's repeat attack (Vampiric Touch). Checked and
+  // authorised here, then resolved as a further part of the cast that holds
+  // the concentration: no slot, no components, but the caster's action.
+  // (CONTRACT 11of)
+  if (req.mode === 'sustain') {
+    if (!req.isDM) {
+      const owned = typeof ownedByPeer === 'function' && req.actorPeerId ? ownedByPeer(state, req.actorPeerId) : null;
+      if (!owned || !owned.has(req.casterId)) return fail('not-authorized', 'You do not control that caster.');
+    }
+    // the host's own record of the held cast, never a client's guess
+    const held = (state.castTransactions || {})[caster.concentrationInstanceId];
+    if (!held) return fail('not-sustained', `${caster.name} is not concentrating on ${spell.name}.`);
+    const chk = sustainedAttackCheck(state, caster, spell);
+    if (!chk.ok && !req.override) return fail(chk.reason, chk.explanation);
+    if (!chk.ok && !sustainedSpellHeld(state, caster, spell)) return fail(chk.reason, chk.explanation);
+    const turn = (typeof currentTurnKey === 'function' && currentTurnKey(state)) || `t${Date.now()}`;
+    req = { ...req, transactionId: caster.concentrationInstanceId,
+      spellId: held.spellId,
+      part: `sustain@${turn}`, sustain: true };
+    step('sustain', req.transactionId);
+  }
   // multipart continuation: an already-authorized transaction may resolve more
   // of its parts, but never buys another cast.
   const prior = req.transactionId ? (state.castTransactions || {})[req.transactionId] : null;
@@ -33263,6 +33477,8 @@ function prepareSpellCast(state, req = {}) {
         // v26.52: a Twinned or Distant cast stays one for its later parts (11ku)
         scaledSpell: applyCasterSpellFeatures(scaleSpell(applyMetamagic(spell, prior.metamagic?.keys), { casterLevel: totalCharacterLevel(caster), slotLevel: prior.castLevel }), caster),
         spendSlot: false, spendEconomy: false,
+        // v26.140: a repeat attack spends the action a continuation does not
+        ...(req.sustain ? { sustain: true, econSlot: 'action' } : {}),
       },
       audit: { ...audit, reused: true, transactionId: req.transactionId },
     };
@@ -33644,6 +33860,8 @@ function resolveTargetedSpellCast(state, plan) {
         // v26.137: what the condition carries once it lands - its repeat
         // save, its escape, its concentration - fixed at the cast (11oc)
         lingering: spellLingeringRiders(spell, { state, sourceId: caster.id, dc }),
+        // v26.140: what the spell does once it has hit or felled (11of)
+        ...(spellRidersOf(spell).length ? { riders: spellRidersOf(spell) } : {}),
         // v24.6: a modifier spell whose target resolves through the cinematic.
         // § 11if wired only the DIRECT targets, so Bless worked and Bane,
         // Faerie Fire and Guiding Bolt still did nothing: each gates its
@@ -33844,6 +34062,13 @@ function commitSpellCast(state, plan) {
       if (surged) { ent.extraActions = extraActionsOf(ent) - 1; ent.economy = { ...ent.economy, actionTaken: 'Cast a Spell' }; }
     }
   }
+  // v26.140: a held spell's repeat attack takes the action, or the action an
+  // Action Surge banked, and is not a spell cast (11of)
+  if (plan.sustain && state.initiative?.active) {
+    const econ = normalizeEconomy(ent.economy);
+    if (!econ.action) ent.economy = { ...econ, action: true, actionTaken: 'Attack again' };
+    else if (extraActionsOf(ent) > 0) { ent.extraActions = extraActionsOf(ent) - 1; ent.economy = { ...econ, actionTaken: 'Attack again' }; }
+  }
   let out = { ...state, entities: { ...state.entities, [plan.casterId]: ent } };
   // (16) establish or replace concentration (ending any prior concentration)
   if (plan.concentration) {
@@ -33873,7 +34098,10 @@ function commitSpellCast(state, plan) {
   let outCast = { ...out, castTransactions: txns };
   // v26.52: a Subtle Spell makes no sound (CONTRACT 11ku)
   const castSpell = applyMetamagic((caster.spellbook || []).find(sp => (sp.id || sp.name) === plan.spellId), plan.metamagic?.keys);
-  if (castSpell?.components?.verbal) outCast = revealHidden(outCast, plan.casterId, `they cast ${castSpell.name} aloud`);
+  // v26.140: a held spell's repeat attack is an attack, which gives the
+  // attacker away in both rulesets, aloud or not (11of)
+  if (plan.sustain) outCast = revealHidden(outCast, plan.casterId, `they attack with ${castSpell?.name || 'a spell'}`);
+  else if (castSpell?.components?.verbal) outCast = revealHidden(outCast, plan.casterId, `they cast ${castSpell.name} aloud`);
   return outCast;
 }
 // ===== Normalized spell schema (v8.72) ======================================
@@ -45094,6 +45322,13 @@ function HazardsPanel({
                       Detonate
                     </button>
                   )}
+                  {eff.riseAs && (
+                    <button className="btn xs" title={`${eff.spellName || 'It rises'} now`}
+                      aria-label={`${eff.spellName || 'It rises'} now`}
+                      onClick={() => dispatch({ type: 'SPELL_RISE_UNDEAD', effectId: eff.id })}>
+                      Rise now
+                    </button>
+                  )}
                   <button className="btn xs" title={`End ${eff.spellName || 'this area'}`}
                     aria-label={`End ${eff.spellName || 'this area'}`}
                     /* EFFECT_UNSCHEDULE takes `id` (or `ids`); the neighbouring
@@ -47953,6 +48188,11 @@ function AttackCinematicLayer({ state, dispatch, isDM, toast, physicalDice, myPe
     } else {
       publicLog(`${atk.attackerName} hits ${atk.targetName} for ${dmg} damage${mods.length ? ` (${mods.join(', ')})` : ''}${effNote}${nonlethal ? ' (nonlethal - knocked out if downed)' : ''}.`);
       toast?.(`${atk.targetName} takes ${dmg}${effNote}`, 'success');
+    }
+    // v26.140: the spell's riders, after the damage and its log line (11of)
+    if (tgt && Array.isArray(atk.riders) && atk.riders.length) {
+      dispatch({ type: 'SPELL_RIDERS_APPLY', targetId: tgt.id, casterId: atk.attackerId || null,
+        riders: atk.riders, spellName: atk.attackName || null, landed: spellAttackLanded(atk), dealt: dmg });
     }
     dispatch({ type: 'ATTACK_CLEAR', id: atk.id });
   };

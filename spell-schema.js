@@ -66,13 +66,24 @@ var SPELL_TEXT_FIELDS = {
   flammable: function (v) { return 'Flammable: fire burns it away, and a creature that starts its turn in the fire takes '
     + (((v && v.damage) && (v.damage.count + 'd' + v.damage.sides + ' ' + (v.damage.type || '').toLowerCase())) || 'fire damage') + '. The GM applies it.'; },
   hpMaxBonus: function (v) { return 'Raises the hit point maximum by ' + ((v && v.base) || 0) + ', ' + ((v && v.perSlot) || 0) + ' more per slot level above the spell\'s.'; },
-  repeatableWhileConcentrating: function () { return 'On a later turn, while concentrating, the caster may use an action to deal the damage again. The GM applies it.'; },
+  // v26.140: the cast panel offers it as "Attack again (no slot)" (11of)
+  repeatableWhileConcentrating: function () { return 'On each later turn, while concentrating, the caster may use an action to make the attack again, with no slot: choose "Attack again" when casting it.'; },
   effectSchedule: function (v) { return 'Triggers: ' + (Array.isArray(v) ? v.map(function (x) { return x && x.trigger; }).filter(Boolean).join(', ') : '') + '.'; },
   // v26.139: the bead is held and grows on its own (CONTRACT 11oe)
   delayedBlast: function (v) { return 'The bead is held where it was aimed and grows by 1d' + ((v && v.growDie) || 6) + ' each time the caster\u2019s turn ends' + ((v && v.maxDice) ? ', to at most ' + v.maxDice + ' dice' : '') + '. It bursts when the spell ends; the GM detonates it early when a creature touches it and fails its save, or it is thrown into something.'; },
+  // v26.140: what happens to a creature the spell hits or fells (11of)
+  riders: function (v) { return (Array.isArray(v) ? v : []).map(spellRiderText).filter(Boolean).join(' '); },
+  metalAdvantage: function () { return 'The caster has advantage on the attack roll against a target wearing metal armour. The GM applies it.'; },
   plantRider: function () { return 'A plant creature has disadvantage on the save and takes the maximum damage; a nonmagical plant that is not a creature withers and dies. The GM applies it.'; },
   movableByAction: null, moveRangeFt: null, // area fields, below
 };
+function spellRiderText(r) {
+  if (!r || typeof r !== 'object') return '';
+  if (r.effect === 'noReactions') return 'On a hit, the target cannot take reactions until the start of its next turn.';
+  if (r.effect === 'disintegrate') return 'A creature this leaves at 0 hit points is disintegrated: it dies and turns to dust, and only the GM can return it.';
+  if (r.effect === 'riseAsZombie') return 'A ' + (r.creatureType || 'creature') + ' this kills rises as a zombie under the caster\u2019s command at the start of the caster\u2019s next turn.';
+  return '';
+}
 function spellBonusText(b) {
   if (!b || typeof b !== 'object') return 'Grants a bonus. The GM applies it.';
   var bits = [];

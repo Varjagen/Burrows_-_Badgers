@@ -308,6 +308,75 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11of. Repeat attacks and spell riders (v26.140)
+
+Spell plan PR 6c. Checked against SRD 5.1 and SRD 5.2.1, Spells. The library
+records are 2014 records cast as written at both tables; the two texts agree
+on every clause automated here.
+- Vampiric Touch (5.1): "Until the spell ends, you can make the attack again
+  on each of your turns as an action." (5.2.1: "as a Magic action, targeting
+  the same or a different creature".)
+- Shocking Grasp (5.1): on a hit the target "can't take reactions until the
+  start of its next turn". (5.2.1 limits it to Opportunity Attacks; the
+  2014 record is used at both tables.)
+- Disintegrate: the target is disintegrated if the damage leaves it at 0 hit
+  points; only true resurrection or wish restores it.
+- Finger of Death: a humanoid killed by it rises at the start of the caster's
+  next turn as a zombie permanently under the caster's command. The Zombie is
+  SRD 5.1's (AC 8, 22 HP, speed 20, Undead Fortitude, Slam +3 1d6+1).
+
+- **Repeat attack.** `CAST_MODES.sustain`, offered by `castModesFor` when
+  `sustainedSpellHeld` (the caster concentrates on this spell, the record has
+  `repeatableWhileConcentrating`, and the concentration's transaction is on
+  record: `heldSpellTransaction` finds it, and in a player's own view,
+  where the instance id is a placeholder, falls back to the caster's latest
+  transaction for the spell; the host accepts only its own record).
+  `sustainedAttackCheck`: the caster can act and, in combat, has its
+  action or an Action Surge action. `castReview` returns
+  `sustainedAttackReview` for the mode (the cast level, no components, no
+  concentration or slot-per-turn warning). `prepareSpellCast` checks the
+  owner and the action, then continues the held transaction with part
+  `sustain@<turn>` (so twice in one turn is refused as a repeated part as
+  well as by the action); the plan carries `sustain` and `econSlot:
+  'action'`. `commitSpellCast` spends the action (or the banked one), never
+  a slot, and reveals a hidden caster as an attacker. `SPELL_CAST` logs
+  "uses an action to attack again with X", not a cast.
+- **Riders.** A spell record's `riders: [{ on, effect, ... }]` (v3: a text
+  effect with `legacy.riders`, described by `SPELL_TEXT_FIELDS.riders`).
+  `spellRidersOf` keeps the known effects (`SPELL_RIDER_EFFECTS`). The
+  cinematic attack record carries them from the cast; the attack screen's
+  apply dispatches `SPELL_RIDERS_APPLY { targetId, casterId, riders,
+  spellName, landed, dealt }` after the damage, where `landed` is
+  `spellAttackLanded` (a failed save, a hit, or neither asked).
+  `applySpellRider` per rider:
+  `noReactions` (landed, in combat) a timed effect `noReactions: true`,
+  `expiresAtStartOfTurnOf` the target, read by `canTakeReaction`;
+  `disintegrate` (damage dealt, 0 hit points, not an object) Dead, no
+  Unconscious or Stable, three failed death saves for a creature that makes
+  them, and `entity.disintegrated { by, rules }`, which `ENTITY_RESURRECT`
+  clears; `riseAsZombie` (damage dealt, Dead, of `creatureType` when given)
+  a held scheduled effect `{ riseAs: presetId, raiserId, corpseId, mapId }`.
+  It names `raiserId`, not `casterId`, so ending some other concentration
+  does not sweep it away. A creature of unknown type is not raised; the log
+  says the GM decides.
+- **Rising.** `fireTurnEffects(..., 'start')` dispatches `SPELL_RISE_UNDEAD`
+  for the starting creature's risings; `riseFromCorpse` builds the preset
+  through `buildSummons` (permanent, bonded to the caster), names it
+  "<corpse> (Zombie)", places it on the corpse's token, creates it with
+  `SUMMON_CREATE` (the caster's player gets it) and hides the corpse's token.
+- **Doors.** The cast panel's mode stage ("Attack again (no slot)"); the
+  attack screen's apply; Active effects (the GM ends "no reactions"); the
+  Hazards panel's Rise now and End; the sheet's Return to life.
+- **Players.** `disintegrated` is player-visible (what happened is seen).
+  The rising is a scheduled effect with no `casterId`, so players do not
+  receive it; the log line announces it. No other new field.
+- **Data.** `builtin:zombie` (SRD 5.1). Shocking Grasp, Disintegrate and
+  Finger of Death gain their riders; Shocking Grasp's metal-armour advantage
+  is a GM step (`metalAdvantage`). Vampiric Touch's text names the panel.
+- **Tests.** `spell-riders` (20, both rulesets; in the shared 2024 run);
+  25 deliberate breaks each fail it. `spell-schema-v3` lists the new
+  records.
+
 ## 11oe. Delayed Blast Fireball held as a bead (v26.139)
 
 Spell plan PR 6b. Checked against SRD 5.1 and SRD 5.2.1, Spells, "Delayed
