@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.141";
+const APP_VERSION = "26.142";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -19765,7 +19765,8 @@ function castReview(state, {
     source
   };
 }
-function sustainedAttackReview(state, caster, spell) {
+function sustainedAttackReview(state, caster, spell0) {
+  const spell = heldActionForm(spell0);
   const tx = heldSpellTransaction(state, caster, spell);
   const level = Number(tx?.castLevel) || Number(spell.level) || 0;
   const scaled = scaleSpell(spell, {
@@ -19923,6 +19924,10 @@ function castModesFor(state, {
     const chk = sustainedAttackCheck(state, caster, spell);
     out.push({
       ...CAST_MODES.sustain,
+      ...(spell.heldAction?.label ? {
+        label: spell.heldAction.label,
+        note: heldActionFree(state, caster, spell) ? 'Part of this turn\u2019s casting. It ends the spell.' : 'Uses your action. It ends the spell.'
+      } : {}),
       available: chk.ok,
       ...(chk.ok ? {} : {
         note: chk.explanation
@@ -19935,9 +19940,67 @@ function castModesFor(state, {
 // still on record, and does the spell let the caster act through it again?
 // (CONTRACT 11of)
 function sustainedSpellHeld(state, caster, spell) {
-  if (!caster || !spell?.repeatableWhileConcentrating) return false;
+  if (!caster || !spell) return false;
+  if (spell.heldAction) return !!heldSpellRecord(caster, spell) && !!heldSpellTransaction(state, caster, spell);
+  if (!spell.repeatableWhileConcentrating) return false;
   if (concentrationName(caster.concentratingOn) !== spell.name) return false;
   return !!heldSpellTransaction(state, caster, spell);
+}
+// v26.142: a spell held without concentration until it is used (Produce
+// Flame's flame): a timed effect on the caster naming it. (CONTRACT 11oh)
+function heldSpellRecord(caster, spell) {
+  return (caster?.tempEffects || []).find(t => t && t.heldSpell && t.heldSpell === spell?.name) || null;
+}
+function heldSpellHoldRecord(state, {
+  casterId,
+  spell,
+  instanceId
+} = {}) {
+  const h = spell?.heldAction || {};
+  const minutes = Math.max(1, Number(h.minutes) || 10);
+  return {
+    id: uid('tmp_'),
+    name: `${spell?.name || 'Spell'} (held)`,
+    condition: '',
+    overlay: true,
+    effect: null,
+    heldSpell: spell?.name || null,
+    turnsLeft: minutes * 10,
+    turnsElapsed: 0,
+    castTurn: combatActive(state) && currentTurnKey(state) || null,
+    ...(instanceId ? {
+      instanceId
+    } : {}),
+    sourceId: casterId || null,
+    rules: activeRules().id
+  };
+}
+// The form a spell takes in a mode: a held spell's action has its own target
+// and range (Produce Flame: a creature within 30 ft).
+function heldActionForm(spell) {
+  const h = spell?.heldAction;
+  if (!h) return spell;
+  return {
+    ...spell,
+    targetType: 'creature',
+    targets: 1,
+    range: Number(h.rangeFt) || spell.range,
+    ...(spell.targeting ? {
+      targeting: {
+        ...spell.targeting,
+        kind: 'creature',
+        count: 1
+      }
+    } : {})
+  };
+}
+function castFormFor(spell, mode) {
+  return mode === 'sustain' ? heldActionForm(spell) : spell;
+}
+// a held spell used on the turn it was cast is part of that casting
+function heldActionFree(state, caster, spell) {
+  const rec = spell?.heldAction?.sameTurnFree ? heldSpellRecord(caster, spell) : null;
+  return !!(rec && rec.castTurn && combatActive(state) && rec.castTurn === currentTurnKey(state));
 }
 // The cast transaction that holds the concentration. The host names it
 // (`concentrationInstanceId`, a GM field). A player's own view does not have
@@ -19946,7 +20009,8 @@ function sustainedSpellHeld(state, caster, spell) {
 // the host checks the real one when the request arrives.
 function heldSpellTransaction(state, caster, spell) {
   const txns = state?.castTransactions || {};
-  const named = caster?.concentrationInstanceId ? txns[caster.concentrationInstanceId] : null;
+  const instId = spell?.heldAction ? heldSpellRecord(caster, spell)?.instanceId : caster?.concentrationInstanceId;
+  const named = instId ? txns[instId] : null;
   if (named && named.casterId === caster.id) return named;
   return Object.values(txns).filter(t => t && t.casterId === caster?.id && (t.spellId === spell?.id || t.spellId === spell?.name)).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0] || null;
 }
@@ -19959,7 +20023,7 @@ function sustainedAttackCheck(state, caster, spell) {
     return {
       ok: false,
       reason: 'not-sustained',
-      explanation: `${caster?.name || 'The caster'} is not concentrating on ${spell?.name || 'that spell'}.`
+      explanation: spell?.heldAction ? `${caster?.name || 'The caster'} is not holding ${spell?.name || 'that spell'}.` : `${caster?.name || 'The caster'} is not concentrating on ${spell?.name || 'that spell'}.`
     };
   }
   if (!canAct(caster)) return {
@@ -19968,7 +20032,7 @@ function sustainedAttackCheck(state, caster, spell) {
     explanation: 'This creature cannot act right now.'
   };
   const inCombat = !!state?.initiative?.active;
-  if (inCombat && normalizeEconomy(caster.economy).action && extraActionsOf(caster) <= 0) {
+  if (inCombat && !heldActionFree(state, caster, spell) && normalizeEconomy(caster.economy).action && extraActionsOf(caster) <= 0) {
     return {
       ok: false,
       reason: 'no-action',
@@ -20366,7 +20430,7 @@ function targetingContextForWorkflow(state, workflow, {
         if (!spell) return null;
         return withSel(targetingContextForSpell(state, {
           casterId: actorId,
-          spell: applyMetamagic(spell, workflow.metamagic),
+          spell: castFormFor(applyMetamagic(spell, workflow.metamagic), workflow.castMode),
           castLevel: workflow.castLevel ?? spell.level
         }));
       }
@@ -25361,6 +25425,51 @@ function opportunityProvokersFor(state, moverId, from, to, opts = {}) {
     if (wasIn && nowOut) out.push(t.entityId);
   }
   return out;
+}
+// ---------------------------------------------------------------------------
+// v26.142: COUNTERSPELL. SRD 5.1, Spells, "Counterspell": a reaction "when you
+// see a creature within 60 feet of you casting a spell"; a spell of 3rd level
+// or lower fails; for a higher one the counterspeller makes a spellcasting
+// ability check against DC 10 + its level; a higher slot stops a spell of
+// the slot's level or lower outright. The record is the 2014 one and is
+// cast as written at both tables. (CONTRACT 11oh)
+//
+// The spell a creature counters with: one it has prepared whose record
+// interrupts a casting (`interrupt.kind: 'spell'`).
+function counterspellOf(entity) {
+  return (entity?.spellbook || []).find(s => s && s.interrupt && s.interrupt.kind === 'spell' && s.prepared !== false) || null;
+}
+// Who could counter this caster now: in combat, a hostile creature on the
+// map with its reaction, able to act, holding a counterspell and a slot for
+// it, within its range, that can see the caster. The GM is asked in turn.
+function counterspellReactorsFor(state, casterId, opts = {}) {
+  if (!combatActive(state)) return [];
+  const caster = state.entities?.[casterId];
+  const cTok = Object.values(state.tokens || {}).find(t => t.entityId === casterId && (!state.currentMapId || t.mapId === state.currentMapId));
+  if (!caster || !cTok) return [];
+  const exclude = new Set(opts.exclude || []);
+  const out = [];
+  for (const t of Object.values(state.tokens || {})) {
+    if (t.mapId !== cTok.mapId || t.entityId === casterId || exclude.has(t.entityId)) continue;
+    const oe = state.entities?.[t.entityId];
+    if (!oe || !areHostile(oe, caster) || !canTakeReaction(oe) || isIncapacitated(oe)) continue;
+    const cs = counterspellOf(oe);
+    if (!cs || !hasAnySlotFor(state, oe.id, Number(cs.level) || 3)) continue;
+    const rangeFt = Number(cs.range) || 60;
+    if (Math.hypot(t.x - cTok.x, t.y - cTok.y) / PX_PER_FOOT > rangeFt) continue;
+    if (!canSeeCreature(state, oe.id, casterId).canSee) continue;
+    out.push(oe.id);
+  }
+  return out;
+}
+// The slot levels the counterspeller can pay with, lowest first.
+function counterspellSlotLevels(state, reactorId) {
+  const cs = counterspellOf(state?.entities?.[reactorId]);
+  if (!cs) return [];
+  return (castSlotSources(state, {
+    casterId: reactorId,
+    spell: cs
+  }) || []).filter(x => x.available).map(x => x.level).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
 }
 function pendingOpportunityFor(state, moverId, from, to, opts = {}) {
   const [reactorId] = opportunityProvokersFor(state, moverId, from, to, opts);
@@ -32926,6 +33035,84 @@ function reducerCore(state, action) {
     // handed, so a record created through it had no move to resume - and the
     // v9.91 comment in OPPORTUNITY_RESOLVE already describes defending against
     // exactly that. (CONTRACT 11in)
+    // v26.142: the GM's answer to a casting that could be countered (11oh)
+    case 'COUNTERSPELL_RESOLVE':
+      {
+        const pend = state.pendingCounterspell;
+        if (!pend) return state;
+        let out = {
+          ...state,
+          pendingCounterspell: null
+        };
+        const log = text => ({
+          id: uid('msg_'),
+          ts: Date.now(),
+          senderId: 'system',
+          senderName: '\u2726 Counterspell',
+          text
+        });
+        const resume = o => {
+          let r = reducer(o, {
+            type: 'SPELL_CAST',
+            request: pend.castRequest,
+            csAsked: pend.csAsked,
+            ...(typeof action.rng === 'function' ? {
+              rng: action.rng
+            } : {})
+          });
+          // what waited on the casting (its area), unless another counter holds it again
+          for (const a of pend.then || []) r = reducer(r, a);
+          return r;
+        };
+        const reactor = out.entities[pend.reactorId];
+        const caster = out.entities[pend.casterId];
+        const cs = counterspellOf(reactor);
+        if (!action.accept || !reactor || !caster || !cs) return resume(out);
+        const slot = Number(action.slotLevel) || counterspellSlotLevels(out, reactor.id)[0] || Number(cs.level) || 3;
+        const prep = prepareSpellCast(out, {
+          casterId: reactor.id,
+          spellId: cs.id || cs.name,
+          isDM: true,
+          trigger: `${caster.name} casting ${pend.spellName}`,
+          castAtLevel: slot,
+          targetIds: []
+        });
+        if (!prep.ok) return resume({
+          ...out,
+          chat: [...(out.chat || []), log(`${reactor.name} cannot counter: ${prep.explanation}`)]
+        });
+        out = commitSpellCast(out, prep.plan);
+        const it = cs.interrupt || {};
+        const auto = Math.max(Number(it.autoBelowLevel) || 3, it.scalesWithSlot === false ? 0 : slot);
+        let stopped = pend.level <= auto;
+        let how = `${reactor.name} casts Counterspell at level ${slot}`;
+        if (!stopped) {
+          const ability = spellcastingAbilityOf(reactor);
+          const roll = resolveCheckWithConditions(out, reactor.id, {
+            ability,
+            dc: 10 + pend.level,
+            ...(typeof action.rng === 'function' ? {
+              rng: action.rng
+            } : {})
+          });
+          stopped = !!roll.success;
+          how += `: ${String(ability).toUpperCase()} check ${roll.total} against DC ${10 + pend.level}`;
+        }
+        if (!stopped) return resume({
+          ...out,
+          chat: [...(out.chat || []), log(`${how}, and ${caster.name}'s ${pend.spellName} goes on.`)]
+        });
+        // the spell fails and has no effect; what it cost is spent (SRD 5.1)
+        const lost = prepareSpellCast(out, pend.castRequest);
+        if (lost.ok) out = commitSpellCast(out, {
+          ...lost.plan,
+          concentration: null
+        });
+        return {
+          ...out,
+          chat: [...(out.chat || []), log(`${how}. ${caster.name}'s ${pend.spellName} fails and has no effect.`)]
+        };
+      }
     case 'OPPORTUNITY_RESOLVE':
       {
         const pend = state.pendingOpportunity;
@@ -38077,6 +38264,20 @@ function reducerCore(state, action) {
         rangeHighlight: null
       };
     case 'AREA_RESOLVE_SET':
+      // v26.142: a casting held for a Counterspell resolves its area only if
+      // it goes ahead (CONTRACT 11oh)
+      if (state.pendingCounterspell && action.pending?.casterId && action.pending.casterId === state.pendingCounterspell.casterId) {
+        return {
+          ...state,
+          pendingCounterspell: {
+            ...state.pendingCounterspell,
+            then: [...(state.pendingCounterspell.then || []), {
+              type: 'AREA_RESOLVE_SET',
+              pending: action.pending
+            }]
+          }
+        };
+      }
       return {
         ...state,
         pendingAreaResolve: action.pending || null
@@ -38296,6 +38497,29 @@ function reducerCore(state, action) {
             }]
           };
         }
+        // v26.142: a hostile creature that can counter this casting is asked
+        // first; the cast waits, spending nothing, for the GM's answer. A later
+        // part of a cast already made is not a new casting. (CONTRACT 11oh)
+        if (!res.reused) {
+          const asked = Array.isArray(action.csAsked) ? action.csAsked : [];
+          const [reactorId] = counterspellReactorsFor(state, res.plan.casterId, {
+            exclude: asked
+          });
+          if (reactorId) {
+            return {
+              ...state,
+              pendingCounterspell: {
+                id: uid('cs_'),
+                casterId: res.plan.casterId,
+                reactorId,
+                spellName: res.plan.scaledSpell?.name || 'a spell',
+                level: Number(res.plan.castLevel) || 0,
+                castRequest: action.request,
+                csAsked: [...asked, reactorId]
+              }
+            };
+          }
+        }
         // the slot, action and materials are spent ONCE, here
         let out = commitSpellCast(state, res.plan);
         // v26.53: Heightened and Careful Spell act on the save against THIS
@@ -38344,9 +38568,10 @@ function reducerCore(state, action) {
         // v26.140: a held spell's repeat attack says what it is (11of)
         if (res.plan?.sustain) {
           const who = out.entities[res.plan.casterId]?.name || 'Someone';
+          const held = res.plan.scaledSpell?.heldAction;
           out = {
             ...out,
-            chat: [...(out.chat || []), log(`${who} uses an action to attack again with ${res.plan.scaledSpell?.name || 'the spell'}.`)]
+            chat: [...(out.chat || []), log(held ? `${who} ${res.plan.sustainFree ? '' : 'uses an action and '}${String(held.verb || 'uses')} ${res.plan.scaledSpell?.name || 'the spell'}.` : `${who} uses an action to attack again with ${res.plan.scaledSpell?.name || 'the spell'}.`)]
           };
         }
         if (!res.reused) {
@@ -38477,6 +38702,38 @@ function reducerCore(state, action) {
               chat: [...(done.state.chat || []), ...(done.notes || [])]
             };
           }
+        }
+        // v26.142: a spell held until used (Produce Flame) is held now; a new
+        // casting replaces the one held (11oh)
+        const holdSpell = res.plan?.scaledSpell;
+        if (!res.reused && holdSpell?.heldAction) {
+          const cid = res.plan.casterId;
+          const me = out.entities[cid];
+          const rec = heldSpellHoldRecord(out, {
+            casterId: cid,
+            spell: holdSpell,
+            instanceId: res.plan.transactionId
+          });
+          out = {
+            ...out,
+            entities: {
+              ...out.entities,
+              [cid]: {
+                ...me,
+                tempEffects: [...(me.tempEffects || []).filter(t => t?.heldSpell !== holdSpell.name), rec]
+              }
+            },
+            chat: [...(out.chat || []), log(`${me.name} holds ${holdSpell.name}. ${holdSpell.heldAction.label || 'Use it'} from the cast panel${holdSpell.heldAction.sameTurnFree ? ', this turn as part of the casting' : ''}.`)]
+          };
+          return {
+            ...out,
+            lastCastResult: {
+              ok: true,
+              plan: res.plan,
+              audit: res.audit,
+              reused: false
+            }
+          };
         }
         if (targetIds.length) {
           const resolved = resolveTargetedSpellCast(out, {
@@ -41604,6 +41861,19 @@ const PLAYER_SNAPSHOT_RULES = {
   // MOVER's business: its owner is told it is waiting, and by whom if they
   // can see the reactor. It was emptied for everyone, so a player whose move
   // was held saw nothing and took the move for broken. (CONTRACT 11md)
+  // v26.142: a cast held for a Counterspell: its caster's owner is told it
+  // waits, and by whom if they can see the reactor (11oh)
+  pendingCounterspell: (st, c) => {
+    const p = st.pendingCounterspell;
+    if (!p || !c.ownedIds.has(p.casterId)) return null;
+    return {
+      id: p.id || null,
+      casterId: p.casterId,
+      reactorId: c.sentIds.has(p.reactorId) ? p.reactorId : null,
+      spellName: p.spellName,
+      waiting: true
+    };
+  },
   pendingOpportunity: (st, c) => {
     const p = st.pendingOpportunity;
     if (!p || !c.ownedIds.has(p.moverId)) return null;
@@ -53812,6 +54082,13 @@ function prepareSpellCast(state, req = {}) {
   // v26.43: no spells in a beast's shape until Beast Spells (CONTRACT 11kl)
   if (!req.transactionId && !wildShapeCanCast(caster)) return fail('wild-shape', `${caster.name} cannot cast spells in Wild Shape.`);
 
+  // v26.142: only the host sets these, below (11oh)
+  req = {
+    ...req,
+    sustain: false,
+    sustainFree: false,
+    endsHeld: null
+  };
   // v26.140: the held spell's repeat attack (Vampiric Touch). Checked and
   // authorised here, then resolved as a further part of the cast that holds
   // the concentration: no slot, no components, but the caster's action.
@@ -53822,18 +54099,25 @@ function prepareSpellCast(state, req = {}) {
       if (!owned || !owned.has(req.casterId)) return fail('not-authorized', 'You do not control that caster.');
     }
     // the host's own record of the held cast, never a client's guess
-    const held = (state.castTransactions || {})[caster.concentrationInstanceId];
-    if (!held) return fail('not-sustained', `${caster.name} is not concentrating on ${spell.name}.`);
+    const holdRec = spell.heldAction ? heldSpellRecord(caster, spell) : null;
+    const instId = spell.heldAction ? holdRec?.instanceId : caster.concentrationInstanceId;
+    const held = instId ? (state.castTransactions || {})[instId] : null;
+    if (!held) return fail('not-sustained', spell.heldAction ? `${caster.name} is not holding ${spell.name}.` : `${caster.name} is not concentrating on ${spell.name}.`);
     const chk = sustainedAttackCheck(state, caster, spell);
     if (!chk.ok && !req.override) return fail(chk.reason, chk.explanation);
     if (!chk.ok && !sustainedSpellHeld(state, caster, spell)) return fail(chk.reason, chk.explanation);
     const turn = typeof currentTurnKey === 'function' && currentTurnKey(state) || `t${Date.now()}`;
+    const free = heldActionFree(state, caster, spell);
+    // v26.142: a held spell's action takes its own form (11oh)
+    spell = heldActionForm(spell);
     req = {
       ...req,
-      transactionId: caster.concentrationInstanceId,
+      transactionId: instId,
       spellId: held.spellId,
       part: `sustain@${turn}`,
-      sustain: true
+      sustain: true,
+      sustainFree: free,
+      endsHeld: holdRec?.heldSpell && spell.heldAction?.endsOnUse !== false ? holdRec.id : null
     };
     step('sustain', req.transactionId);
   }
@@ -53880,7 +54164,13 @@ function prepareSpellCast(state, req = {}) {
         // v26.140: a repeat attack spends the action a continuation does not
         ...(req.sustain ? {
           sustain: true,
-          econSlot: 'action'
+          econSlot: req.sustainFree ? null : 'action',
+          ...(req.sustainFree ? {
+            sustainFree: true
+          } : {}),
+          ...(req.endsHeld ? {
+            endsHeld: req.endsHeld
+          } : {})
         } : {})
       },
       audit: {
@@ -54755,7 +55045,9 @@ function commitSpellCast(state, plan) {
   }
   // v26.140: a held spell's repeat attack takes the action, or the action an
   // Action Surge banked, and is not a spell cast (11of)
-  if (plan.sustain && state.initiative?.active) {
+  // v26.142: a held flame used up; hurled in the turn it was cast, free (11oh)
+  if (plan.endsHeld) ent.tempEffects = (ent.tempEffects || []).filter(t => t.id !== plan.endsHeld);
+  if (plan.sustain && !plan.sustainFree && state.initiative?.active) {
     const econ = normalizeEconomy(ent.economy);
     if (!econ.action) ent.economy = {
       ...econ,
@@ -75950,6 +76242,64 @@ function OpportunityAttackPrompt({
     onClick: () => resolve(false)
   }, "Let them go"))));
 }
+// v26.142: the GM's decision on a casting a hostile creature could counter.
+// Nothing of the cast is spent while it is open. (CONTRACT 11oh)
+function CounterspellPrompt({
+  state,
+  dispatch,
+  toast
+}) {
+  const pend = state.pendingCounterspell;
+  const levels = pend ? counterspellSlotLevels(state, pend.reactorId) : [];
+  const [slot, setSlot] = useState(null);
+  if (!pend) return null;
+  const reactor = state.entities?.[pend.reactorId];
+  const caster = state.entities?.[pend.casterId];
+  const chosen = levels.includes(slot) ? slot : levels[0] ?? null;
+  const resolve = accept => {
+    dispatch({
+      type: 'COUNTERSPELL_RESOLVE',
+      accept,
+      ...(accept && chosen != null ? {
+        slotLevel: chosen
+      } : {})
+    });
+    toast?.(accept ? `${reactor?.name || 'The creature'} casts Counterspell` : `${caster?.name || 'The caster'}'s spell goes ahead`, accept ? 'success' : 'info');
+  };
+  const auto = chosen != null && pend.level <= Math.max(3, chosen);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "oa-prompt-scrim"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "oa-prompt",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": "Counterspell"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "oa-prompt-title"
+  }, "Counterspell"), /*#__PURE__*/React.createElement("p", {
+    className: "oa-prompt-body"
+  }, /*#__PURE__*/React.createElement("b", null, caster?.name || 'A creature'), " is casting ", /*#__PURE__*/React.createElement("b", null, pend.spellName), pend.level > 0 ? ` (level ${pend.level})` : ' (a cantrip)', ".", ' ', /*#__PURE__*/React.createElement("b", null, reactor?.name || 'A creature'), " can see it and may counter it."), levels.length > 1 && /*#__PURE__*/React.createElement("div", {
+    className: "oa-prompt-acts",
+    role: "group",
+    "aria-label": "Counterspell slot level"
+  }, levels.map(l => /*#__PURE__*/React.createElement("button", {
+    key: l,
+    className: `btn xs ${l === chosen ? 'primary' : ''}`,
+    "aria-pressed": l === chosen,
+    onClick: () => setSlot(l)
+  }, "Level ", l))), /*#__PURE__*/React.createElement("p", {
+    className: "oa-prompt-note"
+  }, chosen == null ? `${reactor?.name || 'It'} has no slot left for it.` : auto ? `At level ${chosen} the spell fails outright.` : `At level ${chosen}: a spellcasting check against DC ${10 + pend.level}.`, ' ', "It uses ", reactor ? `${reactor.name}'s` : 'their', " reaction and the slot."), /*#__PURE__*/React.createElement("div", {
+    className: "oa-prompt-acts"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    disabled: chosen == null,
+    onClick: () => resolve(true)
+  }, "Counter it"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => resolve(false)
+  }, "Let it be cast"))));
+}
 // v26.4: the DM's Legendary Resistance ruling for a save that resolved outside
 // the attack cinematic. One record at a time, oldest first; nothing about the
 // failure has been applied while it is open. (CONTRACT 11iy)
@@ -80090,6 +80440,10 @@ function DMInterface({
     state: state,
     dispatch: dispatch,
     toast: toast
+  }), /*#__PURE__*/React.createElement(CounterspellPrompt, {
+    state: state,
+    dispatch: dispatch,
+    toast: toast
   }), /*#__PURE__*/React.createElement(LegendaryResistancePrompt, {
     state: state,
     dispatch: dispatch
@@ -83101,16 +83455,19 @@ function CastFlow({
   // spell as it changes it (CONTRACT 11ku)
   const [mmChoice, setMmChoice] = useState(null);
   const mm = mmChoice?.key || null;
-  const spell = applyMetamagic(baseSpell, mm ? [mm] : []);
+  // v26.142: the mode decides the spell's form: a held flame is hurled at a
+  // creature, though casting it targets only the caster (CONTRACT 11oh)
+  const [mode, setMode] = useState('normal');
+  const castSpell = applyMetamagic(baseSpell, mm ? [mm] : []);
+  const spell = castFormFor(castSpell, mode);
   const modes = castModesFor(state, {
     casterId,
-    spell
+    spell: castSpell
   });
   const stages = castStagesFor(spell, {
     hasModes: modes.length > 1
   });
   const [stage, setStage] = useState(stages[stages.indexOf('pickSpell') + 1] || 'review');
-  const [mode, setMode] = useState('normal');
   const [slotId, setSlotId] = useState(null);
   const [ctx, setCtx] = useState(() => targetingContextForSpell(state, {
     casterId,
@@ -83128,6 +83485,18 @@ function CastFlow({
       castLevel: castLevelRef.current
     }));
   }, [slotId, mode]);
+  // v26.142: and the workflow's, when the mode changes the form (11oh)
+  const modeFirst = useRef(true);
+  useEffect(() => {
+    if (modeFirst.current) {
+      modeFirst.current = false;
+      return;
+    }
+    if (targetingCtx) onSubmit?.({
+      kind: '__castMode',
+      mode
+    });
+  }, [mode]);
   // v26.52: Metamagic changes the range (Distant) or the target count
   // (Twinned). The host rebuilds the workflow's context, so the map and this
   // panel keep editing one selection; with no workflow, the local one is
@@ -86050,6 +86419,33 @@ function PlayerInterface({
     }
     // v26.52: a Metamagic choice rebuilds the cast's shared targeting context
     // for the altered spell, keeping the targets that still fit (11ku)
+    // v26.142: the cast mode changes the spell's form (a held flame hurled) (11oh)
+    if (payload.kind === '__castMode') {
+      const wf = ui.workflow || null;
+      const castMode = typeof payload.mode === 'string' ? payload.mode : 'normal';
+      uiDispatch({
+        type: 'UI_WORKFLOW_PATCH',
+        patch: {
+          castMode
+        }
+      });
+      if (wf) {
+        const ctx = targetingContextForWorkflow(state, {
+          ...wf,
+          castMode
+        }, {
+          actorId: claimedEntity.id
+        });
+        if (ctx) uiDispatch({
+          type: 'UI_WORKFLOW_TARGETING',
+          ctx: {
+            ...ctx,
+            selected: []
+          }
+        });
+      }
+      return;
+    }
     if (payload.kind === '__metamagic') {
       const wf = ui.workflow || null;
       const metamagic = normalizeMetamagic(payload.metamagic);
@@ -86789,7 +87185,12 @@ function PlayerInterface({
     role: "status"
   }, /*#__PURE__*/React.createElement("div", {
     className: "forced-view-banner"
-  }, `${state.entities?.[state.pendingOpportunity.moverId]?.name || 'Your character'} is leaving ` + `${state.entities?.[state.pendingOpportunity.reactorId]?.name || 'an enemy'}'s reach. ` + 'The move finishes once the GM decides on the opportunity attack.')), syncStatus !== 'live' && /*#__PURE__*/React.createElement("div", {
+  }, `${state.entities?.[state.pendingOpportunity.moverId]?.name || 'Your character'} is leaving ` + `${state.entities?.[state.pendingOpportunity.reactorId]?.name || 'an enemy'}'s reach. ` + 'The move finishes once the GM decides on the opportunity attack.')), syncStatus === 'live' && state.pendingCounterspell?.waiting && ownedEntityIds.has(state.pendingCounterspell.casterId) && /*#__PURE__*/React.createElement("div", {
+    className: "canvas-overlay bottom-center",
+    role: "status"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "forced-view-banner"
+  }, `${state.entities?.[state.pendingCounterspell.casterId]?.name || 'Your character'} is casting ` + `${state.pendingCounterspell.spellName || 'a spell'}, and ` + `${state.entities?.[state.pendingCounterspell.reactorId]?.name || 'an enemy'} may counter it. ` + 'The spell goes ahead once the GM decides.')), syncStatus !== 'live' && /*#__PURE__*/React.createElement("div", {
     className: "canvas-overlay bottom-center"
   }, /*#__PURE__*/React.createElement("div", {
     className: `forced-view-banner${syncStatus === 'error' && sync?.lastError ? ' join-fail' : ''}`,

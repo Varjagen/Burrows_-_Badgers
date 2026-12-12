@@ -42,6 +42,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 18c. Delayed Blast Fireball | Automated | Shared (v26.139) |
 | 18d. Repeat attacks and spell riders | Automated | Shared (v26.140): 2014 spell records cast as written at both tables |
 | 18e. Dispel Magic and Blight's plants | Automated | Shared (v26.141): 2014 spell records cast as written at both tables |
+| 18f. Counterspell and Produce Flame held | Automated | Shared (v26.142): 2014 spell records cast as written at both tables |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
 | 19. Character progression | Automated | 2014 tables until R9 to R11 |
 | 19b. Character creation by hand | Automated | 2014 until R8 (origins) |
@@ -403,6 +404,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Manual** | Dispel Magic on an object or a magical effect (a zone, a wall). A spell whose level is unknown (the log says so). Blight against a nonmagical plant. |
 | **Limitation** | Spells recorded only as free text on a creature are not seen. |
 | **GM override** | End any effect from Active effects; the GM's override on the cast. |
+
+## 18f. Counterspell and Produce Flame held
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.142 (CONTRACT 11oh). In combat, a spell cast within 60 ft and sight of a hostile creature that has Counterspell prepared, its reaction and a slot waits for the GM. Countered, a spell of 3rd level or lower (or the slot's level or lower) fails; a higher one fails on a spellcasting ability check (through the d20 service) against DC 10 + its level. A failed spell still costs its slot and action; the counterspeller's reaction and slot are spent. Produce Flame is held for 10 minutes when cast; hurling it at a creature within 30 ft is a ranged spell attack that ends the spell, part of the casting on its turn and an action later. |
+| **Source** | `counterspellOf`, `counterspellReactorsFor`, `counterspellSlotLevels`, `SPELL_CAST`, `COUNTERSPELL_RESOLVE`, `CounterspellPrompt`, `heldSpellHoldRecord`, `heldActionForm`, `castFormFor`, `heldActionFree`, `castModesFor`, `prepareSpellCast`, `commitSpellCast` |
+| **Tests** | `counterspell-flame` (both rulesets), `spell-schema-v3` |
+| **Manual** | Counterspell out of combat, or cast by a player's creature (the GM casts it with the override). Countering a Counterspell. Produce Flame's light. |
+| **Limitation** | One counterspeller is asked at a time, in token order. |
+| **GM override** | "Let it be cast"; the cast panel's override. |
 
 ## 19. Character progression
 

@@ -3,7 +3,25 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
-## v26.141 - Dispel Magic, and Blight against plants
+## v26.142 - Counterspell, and Produce Flame held
+
+Spell plan PR 6e (effects). Detail in CONTRACT 11oh.
+
+### Added
+- **Counterspell in combat.** When a creature casts a spell and a hostile
+  creature that can see it, within 60 ft, with its reaction and a slot, has
+  Counterspell prepared, the casting waits and the GM is asked: pick the
+  slot, then "Counter it" or "Let it be cast". A spell of 3rd level or lower
+  (or the slot's level or lower) fails; a higher one fails on a spellcasting
+  check against DC 10 + its level, shown in the log. A countered spell still
+  costs its caster the slot and the action. The caster's player sees that
+  the spell waits on the GM.
+- **Produce Flame stays in your hand.** Casting it holds the flame for 10
+  minutes. "Hurl the flame" in the cast panel makes the ranged spell attack
+  at a creature within 30 ft and ends the spell: part of the casting on the
+  turn it was cast, your action on a later turn.
+
+, and Blight against plants
 
 Spell plan PR 6d (effects). Detail in CONTRACT 11og.
 

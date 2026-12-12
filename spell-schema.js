@@ -57,7 +57,7 @@ var SPELL_TEXT_FIELDS = {
   requiresAnchors: function (v) { return 'Needs ' + v + ' anchor points. The GM places them.'; },
   grantsBonus: function (v) { return spellBonusText(v); },
   interrupt: function (v) { return (v && v.kind === 'spell')
-    ? 'Interrupts a spell being cast: one of level ' + ((v && v.autoBelowLevel) || 3) + ' or lower fails; a higher one needs a spellcasting check. The GM adjudicates.'
+    ? 'Interrupts a spell being cast: one of level ' + ((v && v.autoBelowLevel) || 3) + ' or lower (or the slot\u2019s level) fails; a higher one fails on a spellcasting check against DC 10 + its level. In combat the GM is asked when a hostile creature casts within reach and sight.'
     : 'Ends spells on a creature: each of level ' + ((v && v.autoBelowLevel) || 3) + ' or lower (or the slot\u2019s level) ends; a higher one ends on a spellcasting check against DC 10 + its level. Applied when cast; a spell on an object or an effect is the GM\u2019s.'; },
   concentrationRule: function (v) { return String(v); },
   lightlyObscured: function () { return 'The area is lightly obscured. The GM applies it.'; },
@@ -73,6 +73,8 @@ var SPELL_TEXT_FIELDS = {
   delayedBlast: function (v) { return 'The bead is held where it was aimed and grows by 1d' + ((v && v.growDie) || 6) + ' each time the caster\u2019s turn ends' + ((v && v.maxDice) ? ', to at most ' + v.maxDice + ' dice' : '') + '. It bursts when the spell ends; the GM detonates it early when a creature touches it and fails its save, or it is thrown into something.'; },
   // v26.140: what happens to a creature the spell hits or fells (11of)
   riders: function (v) { return (Array.isArray(v) ? v : []).map(spellRiderText).filter(Boolean).join(' '); },
+  // v26.142: a spell held until used, from the cast panel (11oh)
+  heldAction: function (v) { return 'It stays in the caster\u2019s hand for ' + ((v && v.minutes) || 10) + ' minutes. ' + ((v && v.label) || 'Use it') + ' from the cast panel at a creature within ' + ((v && v.rangeFt) || 30) + ' ft: a ranged spell attack, which ends the spell.' + ((v && v.sameTurnFree) ? ' In the turn it is cast, hurling it is part of the casting.' : ''); },
   metalAdvantage: function () { return 'The caster has advantage on the attack roll against a target wearing metal armour. The GM applies it.'; },
   // v26.141: the plant creature clause is applied when cast (11og)
   plantRider: function () { return 'A plant creature has disadvantage on the save and takes the maximum damage, applied when cast. A nonmagical plant that is not a creature withers and dies; the GM applies that.'; },
