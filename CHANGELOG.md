@@ -3,6 +3,27 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.130 - species data, and the builder applies it
+
+Sheet redesign, step 5a. Detail in CONTRACT 11nv.
+
+### Fixed
+- **A new character got nothing from their species or class.** A level 1
+  Elf Druid from the builder had darkvision 0, no languages and no saving
+  throws, and a Halfling was Medium. The builder now sets the species'
+  size, darkvision, creature type, languages (added to any the player
+  picked), skill training (an Elf's Perception, a Half-Orc's
+  Intimidation) and damage resistance (a Dwarf's poison, a Tiefling's
+  fire), and the class's saving throws. Hit points and hit dice are still
+  the rolled or typed ones. A homebrew species keeps the speed the player
+  typed.
+
+### Changed
+- **Species records hold their rules as data**: creature type, darkvision,
+  languages, skills, resistances, and each trait with a stable id, for
+  the nine SRD 5.1 species. They keep their edition and source, and are
+  read by the table's edition, so the 2024 species can sit beside them.
+
 ## v26.129 - stat block totals and reach: worked out and marked
 
 Sheet redesign, step 4b. Detail in CONTRACT 11nu.

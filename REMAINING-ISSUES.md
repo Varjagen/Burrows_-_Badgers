@@ -1,4 +1,4 @@
-# Remaining issues (v26.129)
+# Remaining issues (v26.130)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -321,6 +321,15 @@ Each has a manual path a GM can use today.
    and the item bonus from thieves' tools, but not proficiency with them;
    the roll list's Tool checks row does count it. *To fix:* have the lock
    check call `toolCheckMod`. Found in v26.124 (CONTRACT 11np).
+6e. **Class weapon and armour training are read from 2024 prose.**
+   `CLASS_INFO` describes the classes as the 2024 rules do (a Rogue's
+   "Martial weapons with Finesse or Light", a Druid with light armour and
+   shields only), and `inferWeaponProfsFromClass` /
+   `inferArmorProfsFromClass` read that prose when an old save has no
+   training. A 2014 Rogue gets martial weapons; a 2014 Druid loses medium
+   armour. The class defaults (CONTRACT 11nv) do not offer training for
+   this reason. *To fix:* give each class record structured training for
+   its edition, as the species records now have. Found in v26.130.
 7. **Spacing tokens are adopted for new rules only.** Most padding and margin
    values in `styles.css` are still literal pixels. Radii and type are fully
    converted.

@@ -70,7 +70,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | --- | --- | --- |
 | Classes | 12, SRD 5.1 | none yet (R9, R10) |
 | Subclasses | 12 SRD 5.1; 12 not in either SRD, copied into each character that uses one | none yet (R11) |
-| Species | 9, SRD 5.1 | none yet (R8) |
+| Species | 9, SRD 5.1, with type, senses, languages, skills, resistances and traits as data (v26.130) | none yet (R8) |
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | none yet (R8) |
 | Feats | 5, none in SRD 5.1, copied | none yet (R8) |
 | Spells | 52, SRD 5.1 | none yet (spell coverage); the 2014 ones list, labelled, and cast as written |
@@ -371,7 +371,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 
 | | |
 | --- | --- |
-| **Implemented** | A new character can be rolled (the host's 4d6 pool, background boost, hit-die HP band) or entered by hand. By hand, the player types the final scores, HP, level, class, race and the rest; only ranges are checked (scores 1 to 30, level 1 to 20, HP 1 to 999). The GM approves a new character first, then reviews the whole hand-entered sheet before it is created; the character is marked hand-entered (CONTRACT 11mn). |
+| **Implemented** | A new character can be rolled (the host's 4d6 pool, background boost, hit-die HP band) or entered by hand. By hand, the player types the final scores, HP, level, class, race and the rest; only ranges are checked (scores 1 to 30, level 1 to 20, HP 1 to 999). The GM approves a new character first, then reviews the whole hand-entered sheet before it is created; the character is marked hand-entered (CONTRACT 11mn). Since v26.130 both routes apply the species' size, darkvision, type, languages, skills and resistances and the class's saving throws (CONTRACT 11nv). |
 | **Source** | `manualCharacterProblems`, `newCharacterEntityFrom`, `manualCharacterSubmission`, `characterReviewApproveActions`, `NewCharacterBuilder` |
 | **Tests** | `manual-character` (40), `character-creation` |
 | **Manual** | Whether the typed numbers are fair is the GM's call in the review. |
