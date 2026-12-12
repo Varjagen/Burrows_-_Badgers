@@ -4952,7 +4952,7 @@ var SPELL_LIBRARY = [
     "effects": [
       {
         "kind": "text",
-        "text": "Ends spells on a target: each of level 3 or lower ends; a higher one needs a spellcasting check. The GM adjudicates.",
+        "text": "Ends spells on a creature: each of level 3 or lower (or the slot’s level) ends; a higher one ends on a spellcasting check against DC 10 + its level. Applied when cast; a spell on an object or an effect is the GM’s.",
         "legacy": {
           "interrupt": {
             "kind": "ongoing",
@@ -7452,7 +7452,7 @@ var SPELL_LIBRARY = [
       },
       {
         "kind": "text",
-        "text": "A plant creature has disadvantage on the save and takes the maximum damage; a nonmagical plant that is not a creature withers and dies. The GM applies it.",
+        "text": "A plant creature has disadvantage on the save and takes the maximum damage, applied when cast. A nonmagical plant that is not a creature withers and dies; the GM applies that.",
         "legacy": {
           "plantRider": true
         }

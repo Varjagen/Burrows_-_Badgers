@@ -3,6 +3,20 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.141 - Dispel Magic, and Blight against plants
+
+Spell plan PR 6d (effects). Detail in CONTRACT 11og.
+
+### Added
+- **Dispel Magic works on a creature.** Each spell on it of 3rd level or
+  lower (or the slot's level or lower) ends; for a higher one the caster
+  rolls a spellcasting check against DC 10 + its level, and the log shows
+  each result. It covers conditions, stat changes and roll modifiers from
+  spells, Mage Armor and Aid. A spell ends on that creature only; when
+  nothing of it is left, its caster stops concentrating.
+- **Blight against a plant creature** deals maximum damage, and the save
+  has disadvantage. The attack screen says why.
+
 ## v26.140 - Vampiric Touch again, and what spells leave behind
 
 Spell plan PR 6c (effects). Detail in CONTRACT 11of.
