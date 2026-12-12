@@ -3,6 +3,26 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.140 - Vampiric Touch again, and what spells leave behind
+
+Spell plan PR 6c (effects). Detail in CONTRACT 11of.
+
+### Added
+- **Vampiric Touch, again.** While concentrating on it, casting it offers
+  "Attack again (no slot)": the attack once more for your action, at the
+  level you cast it, with no slot spent and the concentration kept.
+- **Shocking Grasp** takes the target's reaction until the start of its
+  next turn on a hit (shown in its Active effects).
+- **Disintegrate** turns a creature it leaves at 0 hit points to dust: it
+  is dead, with no death saves. The GM's Return to life still works.
+- **Finger of Death** raises a humanoid it kills as a zombie under the
+  caster's command at the start of the caster's next turn, where the body
+  lay. The Hazards panel shows it with Rise now and End.
+- **Zombie** (SRD 5.1) among the built-in creatures.
+
+### Changed
+- Shocking Grasp's advantage against metal armour is shown as a GM step.
+
 ## v26.139 - Delayed Blast Fireball waits
 
 Spell plan PR 6b (effects). Detail in CONTRACT 11oe.

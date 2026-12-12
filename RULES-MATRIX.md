@@ -40,6 +40,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 17b. Roll modifiers from spells | Automated | 2014 spell records until spell coverage |
 | 18. Corrected spells | Automated | 2014 spell records until spell coverage |
 | 18c. Delayed Blast Fireball | Automated | Shared (v26.139) |
+| 18d. Repeat attacks and spell riders | Automated | Shared (v26.140): 2014 spell records cast as written at both tables |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
 | 19. Character progression | Automated | 2014 tables until R9 to R11 |
 | 19b. Character creation by hand | Automated | 2014 until R8 (origins) |
@@ -379,6 +380,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Manual** | A creature touching the bead (its save; the GM detonates on a failure) and throwing it. |
 | **Limitation** | The bead is not drawn on the map and cannot be moved. The spell's minute is not timed. |
 | **GM override** | Grow, Detonate or End from the Hazards panel. |
+
+## 18d. Repeat attacks and spell riders (Vampiric Touch, Shocking Grasp, Disintegrate, Finger of Death)
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.140 (CONTRACT 11of). While concentrating on Vampiric Touch the cast panel offers "Attack again (no slot)": the caster's action (or an Action Surge action), no slot, no components, the level the spell was cast at, the caster still drinking half. A spell's riders apply once its outcome is known: Shocking Grasp's hit leaves no reactions until the start of the target's next turn; Disintegrate kills a creature it leaves at 0 hit points and turns it to dust; a humanoid Finger of Death kills rises as an SRD 5.1 Zombie under the caster's command at the start of the caster's next turn, where the corpse lay. |
+| **Source** | `CAST_MODES.sustain`, `sustainedSpellHeld`, `sustainedAttackCheck`, `sustainedAttackReview`, `prepareSpellCast`, `commitSpellCast`, `spellRidersOf`, `applySpellRider`, `SPELL_RIDERS_APPLY`, `riseFromCorpse`, `SPELL_RISE_UNDEAD`, `fireTurnEffects`, `canTakeReaction` |
+| **Tests** | `spell-riders` (both rulesets), `spell-schema-v3` |
+| **Manual** | Shocking Grasp's advantage against metal armour. Disintegrate against an object or a wall of force. Adding the risen zombie to the initiative order. |
+| **Limitation** | A creature of no recorded type is not raised (the log tells the GM). Only the GM's "Return to life" undoes Disintegrate. |
+| **GM override** | End the "no reactions" effect from Active effects; "Rise now" or End in the Hazards panel; "Return to life" on the sheet. |
 
 ## 19. Character progression
 

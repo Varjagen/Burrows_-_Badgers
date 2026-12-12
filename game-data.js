@@ -2414,6 +2414,18 @@ var BUILTIN_TOKEN_PRESETS = [
               stats: { str: 10, dex: 14, con: 15, int: 6, wis: 8, cha: 5 },
               cr: '1/4', passivePerception: 9,
               playerDescription: 'Yellowed bones bound together by a foul animating will.' } },
+  // v26.140: the SRD 5.1 Zombie, for Finger of Death (CONTRACT 11of)
+  { id: 'builtin:zombie',   name: 'Zombie',     builtin: true,
+    entity: { type: 'Monster', name: 'Zombie', color: '#7d8a6a', creatureType: 'undead',
+              hp: { current: 22, max: 22 }, ac: 8, speed: 20, speeds: { walk: 20 }, size: 'Medium', initBonus: -2,
+              stats: { str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5 },
+              cr: '1/4', passivePerception: 8, darkvision: 60,
+              immune: ['poison'], conditionImmunities: ['Poisoned'], proficiencyBonus: 2,
+              abilities: 'Speed: Walk 20 ft.\n\nUndead Fortitude: if damage reduces the zombie to 0 hit points, it makes a Constitution saving throw with a DC of 5 + the damage taken, unless the damage is radiant or from a critical hit. On a success, it drops to 1 hit point instead.',
+              weapons: [{ id: 'wpn_zombie', name: 'Slam', equipped: true, hands: 0,
+                attacks: [{ id: 'atk_zombie', name: 'Slam', toHit: 3, range: 5, mode: 'toHit',
+                  damage: [{ count: 1, sides: 6, modifier: 1, type: 'Bludgeoning' }] }] }],
+              playerDescription: 'A shambling corpse, slack-jawed and grey.' } },
   { id: 'builtin:chest',    name: 'Chest',      builtin: true,
     entity: { type: 'Object', name: 'Chest', color: '#8b6540',
               hp: { current: 0, max: 0 }, ac: 12, speed: 0, initBonus: 0,
@@ -5143,6 +5155,25 @@ var SPELL_LIBRARY = [
             "type": "Lightning"
           }
         ]
+      },
+      {
+        "kind": "text",
+        "text": "On a hit, the target cannot take reactions until the start of its next turn.",
+        "legacy": {
+          "riders": [
+            {
+              "on": "hit",
+              "effect": "noReactions"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "text",
+        "text": "The caster has advantage on the attack roll against a target wearing metal armour. The GM applies it.",
+        "legacy": {
+          "metalAdvantage": true
+        }
       }
     ]
   },
@@ -7112,7 +7143,7 @@ var SPELL_LIBRARY = [
       },
       {
         "kind": "text",
-        "text": "On a later turn, while concentrating, the caster may use an action to deal the damage again. The GM applies it.",
+        "text": "On each later turn, while concentrating, the caster may use an action to make the attack again, with no slot: choose \"Attack again\" when casting it.",
         "legacy": {
           "repeatableWhileConcentrating": true
         }
@@ -7857,6 +7888,18 @@ var SPELL_LIBRARY = [
           "count": 3,
           "sides": 6
         }
+      },
+      {
+        "kind": "text",
+        "text": "A creature this leaves at 0 hit points is disintegrated: it dies and turns to dust, and only the GM can return it.",
+        "legacy": {
+          "riders": [
+            {
+              "on": "zeroHp",
+              "effect": "disintegrate"
+            }
+          ]
+        }
       }
     ]
   },
@@ -7922,6 +7965,20 @@ var SPELL_LIBRARY = [
             "type": "Necrotic"
           }
         ]
+      },
+      {
+        "kind": "text",
+        "text": "A humanoid this kills rises as a zombie under the caster’s command at the start of the caster’s next turn.",
+        "legacy": {
+          "riders": [
+            {
+              "on": "kill",
+              "effect": "riseAsZombie",
+              "creatureType": "humanoid",
+              "presetId": "builtin:zombie"
+            }
+          ]
+        }
       }
     ],
     "upcast": {
