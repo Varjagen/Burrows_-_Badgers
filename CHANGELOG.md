@@ -3,6 +3,27 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.138 - locks on the sheet, Request change, and locks per character
+
+Sheet redesign, step 10. Detail in CONTRACT 11od.
+
+### Added
+- **Lock tags on the sheet.** Each section whose fields the GM has locked
+  says so ("Locked by the GM: Senses and light"), and its fields are read
+  only on the player's sheet.
+- **Request change.** In edit mode a locked section has a Request change
+  button. Pressing it opens those fields; what the player changes there
+  goes to the GM for approval when they submit. Cancel request closes them
+  again.
+- **Locks for one character.** The GM tab of a character's sheet lists
+  every group with "Table", "Locked" or "Unlocked", for that character
+  only. A player sees their own character's locks.
+
+### Fixed
+- Adding a spell while Spells known is locked, or preparing one while
+  Prepared spells is locked, now becomes a request on the player's sheet,
+  not a refusal in chat.
+
 ## v26.136 - sheet locks
 
 Sheet redesign, step 9. Detail in CONTRACT 11ob.

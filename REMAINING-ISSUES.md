@@ -1,4 +1,4 @@
-# Remaining issues (v26.136)
+# Remaining issues (v26.138)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -343,13 +343,6 @@ Each has a manual path a GM can use today.
    has none, so type-limited spells leave it to the GM. *To fix:* add
    `creatureType` to the SRD presets in game-data.js. Noted in v26.134
    (CONTRACT 11nz).
-6h. **The client does not split a spellbook change by group.** The host
-   refuses a spellbook patch whose change falls in a locked spell group
-   (spells known, or prepared spells), but the player's sheet treats the
-   whole spellbook as writable while either group is unlocked, so the
-   refusal arrives as a chat note instead of a request. *To fix:* in
-   step 10, stage such a change as a request on the client, as other
-   locked fields are. Noted in v26.136 (CONTRACT 11ob).
 6i. **The old gate let a player write `class`, hit dice and feats freely.**
    Only `classes`, `subclass` and `level` were gated before v26.136, so the
    GM's notice names Class and subclass and Level whenever a save had

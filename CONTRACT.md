@@ -308,6 +308,55 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11od. Locks on the sheet, Request change, per-character locks (v26.138)
+
+Sheet redesign step 10. Builds on 11ob. (11oc is v26.137, rulesets.)
+
+- **Per character.** `entity.lockOverrides { [groupId]: 'allow' | 'deny' }`,
+  a DM field. `sheetLockOverrideOf(entity, id)` reads one (anything else is
+  ignored); `sheetLockLocked(state, id, entity)` takes it over the table's.
+  The host already passes `entity` to `filterPlayerPatch`. `migrateState`
+  keeps only known groups and values (`cleanLockOverrides`) and drops an
+  empty object. `sanitizeEntityForPlayer` sends it to the owner only.
+- **Read only until requested.** The sheet's `writable()` now counts a
+  `submit_request` verdict as writable only while the field's group is in
+  the sheet's `requesting` set (spellbook: either spell group). The set is
+  local state, cleared on leaving edit mode or changing character. The
+  rule "a control is read only exactly when the host refuses" now reads
+  `ok` with nothing requested (`sheet-readonly-rule`).
+- **SheetLockBar** `{ groups, entity, state, viewerIsDM, canEdit,
+  sheetMode, requesting, onToggle }`: nothing when no listed group is
+  locked. Player: "Locked by the GM: <labels>" and, in edit mode with sheet
+  editing on, a Request change toggle (`aria-pressed`; "Cancel request")
+  over those groups; play mode: "Switch to Edit Build to ask for a
+  change." GM: "Locked for the player: <labels>", no control. Placed on
+  Combat (size, speeds, maximum HP, damage defences, senses), Identity
+  (class, levelling, species, creature type, XP, appearance, identity),
+  Abilities (ability scores, proficiencies), Features (languages, the
+  species group), Spells (both spell groups) and Inventory (currency,
+  inventory). The overrides group has no bar: those are the GM's controls
+  only.
+- **SheetLockOverrides** on the GM tab of a PC: one select per group,
+  "Table (Locked|Unlocked)", "Locked", "Unlocked"; writes `lockOverrides`
+  (or `null` when every group follows the table).
+- **Spellbook on the client.** `partitionDraft` makes a spellbook change in
+  a locked spell group a request (play mode: denied), as the host refuses
+  it directly. `SpellManager` takes `spellsWritable` and `spellGroupOpen`
+  and refuses locally, with a toast, an add or a prepare whose group is
+  locked and not requested. Closes REMAINING-ISSUES 6h.
+- **Species defaults.** A default offered after a species change may be
+  ticked when its field is locked; it travels as a request with the
+  species.
+- **Fixed on the way.** The player's sheet planned a submit with no
+  `entity` (`EditMySheetModal`'s `ctx`), so a character's own locks and
+  11ob's spellbook split were not seen there; the host had them. It now
+  passes `entity`.
+- **Tests.** `sheet-lock-requests` (17). On v26.136 all fail but three,
+  which check what must not change: a player cannot write their own locks,
+  a play-mode spellbook change is not sent, an unlocked field is editable.
+  `sheet-readonly-rule`, `sheet-apply-defaults` and `send-failures` are
+  updated.
+
 ## 11ob. Sheet locks (v26.136)
 
 Sheet redesign step 9. Replaces the five permission areas and their three

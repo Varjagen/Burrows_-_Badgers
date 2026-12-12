@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="icon" type="image/svg+xml" href="assets/brand/favicon.svg?v=26.136" />
+<link rel="icon" type="image/svg+xml" href="assets/brand/favicon.svg?v=26.138" />
 
 <script>
   // No-FOUC theme boot. Runs before any paint so the UI opens in the
@@ -34,19 +34,19 @@
      attribute a compromised CDN could run arbitrary code in a page holding
      campaign data and an open WebRTC channel. Verified byte-identical to the
      published 18.2.0 UMD builds. (CONTRACT 11fh) -->
-<script src="vendor/react-18.2.0.min.js?v=26.136"></script>
-<script src="vendor/react-dom-18.2.0.min.js?v=26.136"></script>
+<script src="vendor/react-18.2.0.min.js?v=26.138"></script>
+<script src="vendor/react-dom-18.2.0.min.js?v=26.138"></script>
 <!-- v7 bonus: in-browser Babel removed. We now ship app.compiled.js,
      a precompiled JSX→JS bundle. Run ./build.sh after editing app.js
      to refresh app.compiled.js. -->
-<script src="vendor/peerjs-1.5.4.min.js?v=26.136"></script>
+<script src="vendor/peerjs-1.5.4.min.js?v=26.138"></script>
 
 <!-- v9.85: cache-busted by build version. GitHub Pages serves these static
      files with a long cache life, so a browser that has loaded the site before
      will happily keep an OLD styles.css or app.compiled.js after a deploy - which looks exactly like "the fix didn't work". The ?v= is bumped with
      APP_VERSION (tools/check-asset-versions.js keeps them in step), so every
      deploy is a new URL and no player can be left on a stale build. -->
-<link rel="stylesheet" href="styles.css?v=26.136">
+<link rel="stylesheet" href="styles.css?v=26.138">
 </head>
 <body>
 <!-- v8.16: SVG filters for the paper/sketch themes. Kept off-screen; referenced
@@ -102,10 +102,10 @@
   </defs>
 </svg>
 <div id="root"></div>
-<script src="rulesets.js?v=26.136"></script>
-<script src="spell-schema.js?v=26.136"></script>
-<script src="game-data.js?v=26.136"></script>
-<script src="app.compiled.js?v=26.136"></script>
+<script src="rulesets.js?v=26.138"></script>
+<script src="spell-schema.js?v=26.138"></script>
+<script src="game-data.js?v=26.138"></script>
+<script src="app.compiled.js?v=26.138"></script>
 <script>
 /* v8.23: deploy diagnostic. If the app hasn't mounted shortly after load, the
    most common cause on a static host (GitHub Pages) is that one of the split

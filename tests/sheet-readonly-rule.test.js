@@ -45,10 +45,9 @@ function insideDisabledFieldset(n) {
   for (let p = n.parent; p; p = p.parent) if (p.type === 'fieldset' && p.props.disabled) return true;
   return false;
 }
-const gateSays = (fields, ctx) => fields.every(f => {
-  const v = get('canPlayerWriteField')(f, ctx);
-  return v.ok || v.action === 'submit_request';
-});
+// v26.138: a locked field (submit_request) is read only until the player
+// presses its Request change, so with nothing requested the rule is `ok` (11od)
+const gateSays = (fields, ctx) => fields.every(f => get('canPlayerWriteField')(f, ctx).ok);
 
 // v26.125: a character's Overview is Combat and Identity; Level & background
 // is part of Identity; the GM tab is the GM's only (11nq)
