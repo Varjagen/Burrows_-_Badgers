@@ -1,4 +1,4 @@
-# Remaining issues (v26.139)
+# Remaining issues (v26.143)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -8,11 +8,28 @@ Each has a manual path a GM can use today.
 - **2024 is partial.** A GM can choose it since v26.111 (CONTRACT 11nc).
   Since v26.116 exhaustion, surprise, long-rest recovery, the conditions and
   the concentration DC follow SRD 5.2.1 (11nh), and since v26.118 Heroic
-  Inspiration and one spell slot per turn (11nj); grapple, hiding and weapon
-  mastery still follow 2014, and no 2024 class, species, background, feat,
+  Inspiration and one spell slot per turn (11nj), and since v26.143 the
+  actions: grapple and shove, hiding, Search, Study, Influence, Help, Magic
+  and Utilize (11oi). Weapon mastery still follows 2014, and no 2024 class, species, background, feat,
   spell, item or monster is built in yet, so every picker lists the 2014
   records, labelled. R6 onwards bring each one.
   New tables stay on 2014 until R13.
+- **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
+  check with the creature's attitude and DC; whether the creature is willing,
+  unwilling or hesitant (so whether the check counts) is the GM's, as the
+  rule says. A hider's noise "louder than a whisper" is not modelled. A
+  spell of a minute or more needs the Magic action each turn; the engine
+  does not track a casting over several turns. When the defender of a 2024
+  grapple or shove names no save, the better of its two is used. Monster stat-block grapples (escape DC printed)
+  are the GM's.
+- **The sheet's quick action row skips the rules (found in v26.143).** On a
+  player's own creature, the Dodge, Disengage and Hide buttons in the
+  turn-resources row toggle the condition directly (`ActionEconomyBar`,
+  `doStandardAction`, `patch_own_entity` toggle_condition), at both
+  rulesets: Hide there rolls no Stealth, and under 2024 sets no DC and no
+  Invisible. The Actions tab's drawer is the rules path (`STANDARD_ACTION`).
+  The row should send the drawer's intent; until then the GM can remove a
+  condition set this way.
 - **A 2024 long rest is not interrupted automatically.** The engine has no
   rest in progress: a long rest is one action. The GM's party-rest prompt
   says what interrupts a 2024 rest (initiative, a spell other than a cantrip,

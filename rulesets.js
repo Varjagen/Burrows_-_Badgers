@@ -332,11 +332,40 @@ var RULESET_2014 = {
     // v26.111: the procedures the 2024 rules change that no engine code reads
     // through a module yet. Each is the 2014 rule, described; the release
     // that brings its 2024 version moves the engine onto it (CONTRACT 11nc).
+    // SRD 5.1, Combat, "Grappling" and "Shoving a Creature": a contest
+    // (v26.143, R6: read by CONTEST_RESOLVE and GRAPPLE_ESCAPE, CONTRACT 11oi)
     grapple: {
       summary: 'Grapple and shove replace one attack: a Strength (Athletics) check contested by the target\'s Athletics or Acrobatics.',
+      // 'contest': Athletics against the target's Athletics or Acrobatics
+      resolution: 'contest',
+      // the escape: the grappled creature's check contested by the grappler's Athletics
+      escape: 'contest',
+      dc: function () { return null; },
     },
+    // SRD 5.1, Using Ability Scores, "Hiding": Stealth contested by Perception
     hiding: {
       summary: 'Hide is a Dexterity (Stealth) check contested by the searcher\'s Wisdom (Perception).',
+      // no fixed DC: the check is the number observers must meet
+      dc: null,
+      // what lets a creature try: unseen, or heavily obscured
+      needsCover: false,
+      // hidden also gives the Invisible condition
+      invisible: false,
+      // spotted by one observer: hidden from that one only
+      foundByOne: false,
+    },
+    // The standard actions (SRD 5.1, Combat, "Actions in Combat"). Not a
+    // module the GM can take from the other ruleset. (v26.143, CONTRACT 11oi)
+    actions: {
+      summary: 'Attack, Cast a Spell, Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.',
+      labels: { castAction: 'Cast a Spell', useObject: 'Use an Object' },
+      // the actions this ruleset adds to the drawer
+      extra: [],
+      searchSkills: ['Perception', 'Investigation'],
+      // Help with a check: any task (2014) or one of the helper's skill proficiencies (2024)
+      helpCheck: 'any',
+      // the drawer's descriptions that differ from the 2014 ones (none here)
+      descs: {},
     },
     // SRD 5.1, Character Details, "Inspiration": the GM awards it; you have it
     // or you don't; spend it on an attack roll, saving throw or ability check
@@ -395,7 +424,7 @@ var RULESET_2024 = {
   label: '2024 rules (SRD 5.2.1)',
   srd: 'SRD 5.2.1',
   selectable: true,
-  pending: ['grapple', 'hiding', 'weaponMastery'],
+  pending: ['weaponMastery'],
   modules: Object.assign({}, RULESET_2014.modules, {
     // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
     // against the SRD 5.2.1 text; the section is named beside it.
@@ -471,6 +500,54 @@ var RULESET_2024 = {
       summary: 'On a turn, a creature can expend only one spell slot to cast a spell. Cantrips, rituals and casts that use no slot are not limited.',
       bonusActionRule: false,
       oneSlotPerTurn: true,
+    },
+    // ---- v26.143, R6: actions (CONTRACT 11oi) ----
+    // SRD 5.2.1, Rules Glossary, "Unarmed Strike": Grapple and Shove are
+    // options of an Unarmed Strike. "The target must succeed on a Strength or
+    // Dexterity saving throw (it chooses which)"; "The DC for the saving
+    // throw and any escape attempts equals 8 plus your Strength modifier and
+    // Proficiency Bonus." "Grappling", "Ending a Grapple": the grappled
+    // creature uses its action for a Strength (Athletics) or Dexterity
+    // (Acrobatics) check against the grapple's escape DC.
+    grapple: {
+      summary: 'Grapple and shove are Unarmed Strike options: the target makes a Strength or Dexterity save (its choice) against 8 + your Strength modifier + Proficiency Bonus; the escape is a check against the same DC.',
+      resolution: 'save',
+      escape: 'dc',
+      dc: function (entity) { return unarmedStrikeDc(entity); },
+    },
+    // SRD 5.2.1, Rules Glossary, "Hide [Action]": a DC 15 Dexterity (Stealth)
+    // check while Heavily Obscured or behind Three-Quarters Cover or Total
+    // Cover, out of any enemy's line of sight. On a success you have the
+    // Invisible condition while hidden; the check's total is the DC to find
+    // you with a Wisdom (Perception) check. You stop being hidden when "an
+    // enemy finds you", you attack, or cast a spell with a Verbal component.
+    hiding: {
+      summary: 'Hide: a DC 15 Dexterity (Stealth) check while heavily obscured or behind three-quarters or total cover, out of every enemy\'s sight. Hidden, you are Invisible; the check is the DC to find you.',
+      dc: 15,
+      needsCover: true,
+      invisible: true,
+      foundByOne: true,
+    },
+    // SRD 5.2.1, Playing the Game, "Actions", and the Rules Glossary entries
+    // "Influence", "Magic", "Search", "Study", "Utilize" and "Help [Action]".
+    actions: {
+      summary: 'Attack, Dash, Disengage, Dodge, Help, Hide, Influence, Magic, Ready, Search, Study, Utilize.',
+      labels: { castAction: 'Magic', useObject: 'Utilize' },
+      extra: ['study', 'influence'],
+      // "Search [Action]", the Search table
+      searchSkills: ['Insight', 'Medicine', 'Perception', 'Survival'],
+      // "Help [Action]", Assist an Ability Check: "Choose one of your skill or
+      // tool proficiencies"
+      helpCheck: 'proficientSkill',
+      descs: {
+        castAction: 'Cast a spell with a casting time of an action, or use a feature or magic item that needs the Magic action.',
+        useObject: 'Use an object that needs an action.',
+        grapple: 'Unarmed Strike: the target makes a Strength or Dexterity save or is Grappled.',
+        shove: 'Unarmed Strike: the target makes a Strength or Dexterity save or is pushed 5 feet or knocked Prone.',
+        hide: 'A DC 15 Dexterity (Stealth) check while heavily obscured or behind three-quarters cover, out of every enemy\'s sight.',
+        search: 'A Wisdom check to discern something that is not obvious: Insight, Medicine, Perception or Survival.',
+        help: 'Give an ally advantage on a check with one of your proficiencies, or on an attack against an enemy within 5 feet of you.',
+      },
     },
     // A spell written for 2014 is not refused at a 2024 table: the record
     // carries its own rules, and its row is flagged (design, decision 1).

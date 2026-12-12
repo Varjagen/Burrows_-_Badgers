@@ -308,6 +308,92 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11oi. The 2024 actions (v26.143)
+
+Ruleset plan R6. Each rule is checked against SRD 5.2.1, Rules Glossary
+(text from the SRD 5.2.1 as published; the entry is named). Nothing changes
+at a 2014 table: every new branch reads a module whose 2014 value is the old
+behaviour.
+- "Unarmed Strike": Grapple: "The target must succeed on a Strength or
+  Dexterity saving throw (it chooses which), or it has the Grappled
+  condition. The DC for the saving throw and any escape attempts equals 8
+  plus your Strength modifier and Proficiency Bonus." Shove: the same save,
+  or "you either push it 5 feet away or cause it to have the Prone
+  condition". Size and free-hand limits as in 2014.
+- "Grappling", "Ending a Grapple": "A Grappled creature can use its action
+  to make a Strength (Athletics) or Dexterity (Acrobatics) check against the
+  grapple's escape DC".
+- "Hide [Action]": "a DC 15 Dexterity (Stealth) check while you're Heavily
+  Obscured or behind Three-Quarters Cover or Total Cover, and you must be out
+  of any enemy's line of sight"; "On a successful check, you have the
+  Invisible condition while hidden. Make note of your check's total, which
+  is the DC for a creature to find you with a Wisdom (Perception) check."
+  Hidden ends when "an enemy finds you", you attack, or cast a spell with a
+  Verbal component.
+- "Search [Action]": a Wisdom check; the Search table (Insight, Medicine,
+  Perception, Survival). "Study [Action]": an Intelligence check; Areas of
+  Knowledge (Arcana, History, Investigation, Nature, Religion).
+- "Influence [Action]": the GM determines willing, unwilling or hesitant; a
+  hesitant monster needs a check "affected by the monster's attitude", DC
+  "15 or the monster's Intelligence score, whichever is higher"; on a
+  failure, wait 24 hours. "Attitude", "Friendly", "Hostile", "Indifferent":
+  advantage on a Friendly creature, disadvantage on a Hostile one;
+  Indifferent is the default.
+- "Help [Action]": "Choose one of your skill or tool proficiencies"; the
+  ally "has Advantage on the next ability check they make with the chosen
+  skill or tool". Assisting an attack is unchanged.
+- "Magic [Action]", "Utilize [Action]": the 2024 names of casting a spell
+  (or using a feature or magic item that needs it) and of using an object
+  that needs an action.
+
+- **Modules.** `grapple` {resolution 'contest' | 'save', escape 'contest' |
+  'dc', dc(entity)}; `hiding` {dc, needsCover, invisible, foundByOne};
+  `actions` (new, not overridable) {labels, extra, searchSkills, helpCheck,
+  descs}. The 2024 ruleset's `pending` is now ['weaponMastery'].
+- **Grapple and shove.** `unarmedStrikeDc`, `grappleSaveAbility` (the
+  defender's Athletics or Acrobatics names Strength or Dexterity; none, the
+  better save), `grappleSave` through `resolveSaveWithConditions`,
+  `grappleEscapeCheck` through `resolveCheckWithConditions` (meets or beats
+  the DC). `CONTEST_RESOLVE` and `GRAPPLE_ESCAPE` read the module; a 2024
+  grapple stores `grappleEscapeDc` on the target (player-visible: the
+  player's own escape DC), cleared when it ends. `contestPreview` gives
+  `resolution`, `dc` and `saves`; `ContestFlow` shows them;
+  `grappleEscapeTitle` labels the sheet's escape buttons.
+- **Hide.** `hideRequirementProblem`: no awake hostile can see the hider
+  past less than three-quarters cover (`hideCoverFrom`, through
+  `coverForTargets`); checked in `validateStandardAction`. Below the DC the
+  hide fails; at or above it the creature also gets Invisible with
+  `conditionSources.Invisible = 'hide'`. `withoutHideInvisibility` lets
+  `spotCheck` and Search look past that invisibility (not a spell's);
+  `revealHidden` removes it. `updateHiddenFor` ends the hide when one
+  observer has found it (`foundByOne`).
+- **Actions.** `BASE_ACTIONS` gains Study and Influence (`rulesetExtra`,
+  shown when `actions.extra` names them); `validateStandardAction` refuses
+  them elsewhere. `STANDARD_ACTION_DEFS` detail options and visibility may
+  be functions (`detailOptions`, `detailShown`): Search's skills, Help's
+  proficiency (`showIf` the 2024 rule). `STANDARD_ACTION` rolls Study and
+  Influence (`attitudeOf`, `influenceDc`); Help's modifier carries `skill`,
+  and `modifierApplies` and `rollOptionsFor` match it. `standardActionKeys()`
+  lists the table's actions; `STANDARD_ACTION_KEYS` stays the 2014 eight.
+- **Doors.** The action drawer (Magic, Utilize, Study, Influence, Help's
+  proficiency, Search's skills); the contest flow's preview; the sheet's
+  escape buttons and, for the GM, a non-PC creature's Attitude select.
+- **Players.** `attitude` is GM-only (stripped in `sanitizeEntityForPlayer`).
+  The Influence log names advantage or disadvantage "from its attitude", not
+  the attitude. `grappleEscapeDc` and the hide's Invisible source are
+  player-visible.
+- **Tests.** `actions-2024` (18; both rulesets, in the shared 2024 run); 33
+  deliberate breaks of the code, 32 fail it; the other (Study's ability) is
+  equivalent, every Study skill being an Intelligence skill.
+- **Found.** The turn-resources row's Hide (and Dodge, Disengage) toggles
+  the condition for a player's own creature, skipping `STANDARD_ACTION` at
+  both rulesets (REMAINING-ISSUES). Its Use Object button reads Utilize at
+  a 2024 table.
+- **Not here.** Willing, unwilling or hesitant stays the GM's; a hider's
+  noise; the Magic action on each turn of a long casting; printed monster
+  grapples. Unarmed Strike damage (1 + Strength modifier, Strength +
+  Proficiency Bonus to hit) is the same in both editions and unchanged.
+
 ## 11oh. Counterspell, and Produce Flame held (v26.142)
 
 Spell plan PR 6e. Checked against SRD 5.1 and SRD 5.2.1, Spells. The library

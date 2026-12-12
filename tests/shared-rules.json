@@ -53,7 +53,8 @@
     "delayed-blast",
     "spell-riders",
     "dispel-blight",
-    "counterspell-flame"
+    "counterspell-flame",
+    "actions-2024"
   ],
   "only2014": [
     {
@@ -75,6 +76,11 @@
       "file": "stabilize-nonlethal",
       "test": "and so is a surprised one - the gate the hand-rolled spend never had",
       "why": "a surprised creature loses no turn under 2024; tested in core-procedures-2024 (11nh)"
+    },
+    {
+      "file": "dash-disengage-cunning",
+      "test": "Disengage and Hide work the same way",
+      "why": "it hides with an unseeded Stealth roll; under 2024 a roll below DC 15 fails. The 2024 Hide is tested in actions-2024 (v26.143, CONTRACT 11oi)"
     }
   ]
 }

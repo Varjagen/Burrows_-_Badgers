@@ -67,8 +67,9 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     const r = RULESETS['2024'];
     assert.equal(get('rulesetIsPartial')(r), true);
     // v26.116 (R4) brought exhaustion, surprise and rest; v26.118 (R5)
-    // Heroic Inspiration and one spell slot per turn
-    assert.deepEqual([...r.pending], ['grapple', 'hiding', 'weaponMastery']);
+    // Heroic Inspiration and one spell slot per turn; v26.143 (R6) grapple
+    // and hiding
+    assert.deepEqual([...r.pending], ['weaponMastery']);
     for (const k of r.pending) assert.ok(RULESETS['2014'].modules[k].summary, `${k} says what the 2014 rule is`);
   });
   test('the GM\'s Settings: both buttons work, 2024 carries a Partial badge, and the pending list shows', () => {
@@ -78,7 +79,7 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     assert.match(html, /2024 rules \(SRD 5\.2\.1\)<span class="ruleset-partial">Partial<\/span>/);
     assert.match(html, /New tables start on the 2014 rules/);
     const at24 = H.renderToString(Section, { table: { rulesVersion: 'dnd5e-2024' }, onRulesetChange: () => {}, rulesState: world('dnd5e-2024'), onRuleModuleChange: () => {} });
-    assert.match(at24, /Still on the 2014 rules: Grapple and shove, Hiding, Weapon mastery\./);
+    assert.match(at24, /Still on the 2014 rules: Weapon mastery\./);   // v26.143 (R6)
   });
   test('a player sees the ruleset, the badge and each procedure, with no control', () => {
     const html = H.renderToString(get('RulesetSection'), { table: { rulesVersion: 'dnd5e-2024', ruleModules: { rest: '2014' } } });
@@ -122,15 +123,17 @@ describe('the switch report', () => {
     const s = migrateState(world('dnd5e-2014', { p: pc({ exhaustion: 2 }) }));
     const r = report(s, '2024');
     // v26.116 (R4): exhaustion, surprise, rest, conditions and concentration;
-    // v26.118 (R5): Heroic Inspiration and one spell slot per turn
-    assert.deepEqual(J(r.changed.map(c => c.module)), ['exhaustion', 'surprise', 'inspiration', 'slotPerTurn', 'rest', 'conditions', 'concentration']);
+    // v26.118 (R5): Heroic Inspiration and one spell slot per turn;
+    // v26.143 (R6): grapple and hiding
+    assert.deepEqual(J(r.changed.map(c => c.module)), ['exhaustion', 'surprise', 'grapple', 'hiding', 'inspiration', 'slotPerTurn', 'rest', 'conditions', 'concentration']);
     assert.deepEqual(J(r.creatures), [{ id: 'p', name: 'Wren', level: 2,
       before: 'Disadvantage on ability checks; Speed halved', after: '-4 to D20 Tests, Speed -10 ft' }]);
-    assert.ok(!r.changed.some(c => c.module === 'grapple'));
-    with2024Module('grapple', { summary: 'A save, not a contest.' }, () => {
+    // v26.143: grapple has landed, so the pending example is now weapon mastery
+    assert.ok(!r.changed.some(c => c.module === 'weaponMastery'));
+    with2024Module('weaponMastery', { summary: 'Mastery properties.' }, () => {
       const r2 = report(s, '2024');
-      assert.ok(r2.changed.some(c => c.module === 'grapple' && c.after === 'A save, not a contest.'));
-      assert.ok(!r2.pending.includes('Grapple and shove'));
+      assert.ok(r2.changed.some(c => c.module === 'weaponMastery' && c.after === 'Mastery properties.'));
+      assert.ok(!r2.pending.includes('Weapon mastery'));
     });
   });
   test('features that depend on a procedure the switch changes are listed for the GM to adjudicate', () => {
@@ -139,10 +142,11 @@ describe('the switch report', () => {
     const grappler = { name: 'Wrestler', desc: 'You have advantage when you grapple.' };
     const s = migrateState(world('dnd5e-2014', { p: pc({ features: [feat, bard, grappler] }) }));
     assert.deepEqual(J(report(s, '2014').characters[0].features), [], 'nothing changes staying on 2014');
-    // v26.116 (R4): exhaustion and the conditions table now change at the switch
+    // v26.116 (R4): exhaustion and the conditions table now change at the
+    // switch; v26.143 (R6): grapple too
     const f = report(s, '2024').characters[0].features;
     assert.deepEqual(J(f), [{ name: 'Tireless March', from: 'sheet', procedures: ['exhaustion'] },
-      { name: 'Wrestler', from: 'sheet', procedures: ['conditions'] }]);
+      { name: 'Wrestler', from: 'sheet', procedures: ['grapple', 'conditions'] }]);
     // the keyword table: each procedure, and Bardic Inspiration is not the Inspiration rule
     const dep = (desc, procs) => J(get('proceduresDependentFeatures')(pc({ features: [{ name: 'X', desc }] }), procs).map(x => x.procedures.join()));
     assert.deepEqual(dep('Give a Bardic Inspiration die.', ['inspiration']), []);
@@ -165,7 +169,7 @@ describe('the switch report', () => {
     const fresh = out.chat.slice(s.chat.length);
     const pub = fresh.filter(m => !m.whisperTo);
     assert.equal(pub.length, 1);
-    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Grapple and shove/);
+    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Weapon mastery/);
     const w1 = fresh.filter(m => m.whisperTo === 'p1'), w2 = fresh.filter(m => m.whisperTo === 'p2');
     assert.equal(w1.length, 1); assert.equal(w2.length, 1);
     assert.match(w1[0].text, /^Wren stays a 2014 rules character\./);
@@ -227,12 +231,13 @@ describe('the eight procedure overrides', () => {
     });
   });
   test('an override of a procedure the other ruleset has not brought yet changes nothing, and says so', () => {
-    // v26.116: exhaustion has landed, so the pending example is now grapple
-    const t14 = world('dnd5e-2014', undefined, { ruleModules: { grapple: '2024' } });
-    assert.equal(get('withTableRules')(t14, () => get('activeRules')()).modules.grapple, RULESETS['2014'].modules.grapple);
-    assert.equal(get('procedureEditions')(t14).grapple, '2014');
+    // v26.116: exhaustion has landed, and v26.143 grapple, so the pending
+    // example is now weapon mastery
+    const t14 = world('dnd5e-2014', undefined, { ruleModules: { weaponMastery: '2024' } });
+    assert.equal(get('withTableRules')(t14, () => get('activeRules')()).modules.weaponMastery, RULESETS['2014'].modules.weaponMastery);
+    assert.equal(get('procedureEditions')(t14).weaponMastery, '2014');
     const html = H.renderToString(get('RulesetSection'), { table: t14.table });
-    assert.match(html, /Grapple and shove<\/span><span class="rule-module-edition">2014 rules \(2024 chosen, not ready yet\)/);
+    assert.match(html, /Weapon mastery<\/span><span class="rule-module-edition">2014 rules \(2024 chosen, not ready yet\)/);
   });
   test('with no override, the ruleset is the base object itself', () => {
     assert.equal(get('composeRuleset')('2024', {}), RULESETS['2024']);
