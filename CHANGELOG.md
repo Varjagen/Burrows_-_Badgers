@@ -28,6 +28,8 @@ Spell plan PR 6a (effects). Detail in CONTRACT 11oc.
 - **Concentration ending left a spell's condition on its target** when the
   condition was applied through the attack card, and left its timed record
   behind, so Hold Person outlasted the concentration that held it.
+- **A player could not cast Haste on themselves.** The target list left
+  the caster out; it now lists them for a spell that is not harmful.
 - **Ending Hold Person from the effect list left the creature
   Paralyzed.** The GM's End now lifts the condition with the effect,
   unless something else still holds it.
@@ -36,6 +38,30 @@ Spell plan PR 6a (effects). Detail in CONTRACT 11oc.
   anything the last creature's end of turn or the first creature's start of
   turn changed (a repeat save, a scheduled effect's damage, an expiry) was
   lost.
+
+## v26.136 - sheet locks
+
+Sheet redesign, step 9. Detail in CONTRACT 11ob.
+
+### Added
+- **Sheet locks.** Settings has a list of 19 groups of sheet fields (size,
+  senses, speeds, ability scores, maximum hit points, levelling, class,
+  species and background, proficiencies, damage defences, XP, currency,
+  inventory, spells known, prepared spells, name and biography, and more).
+  Each is Locked or Unlocked. Unlocked: the player changes it on their own
+  character. Locked: only the GM does, and the player can still ask for a
+  change in edit mode.
+- **A one-time notice for old campaigns.** A campaign saved before this
+  release keeps every choice it made and gets the new defaults for the
+  rest; XP stays unlocked. If that locks something a player could change
+  before, the GM sees which groups once, with a button to the settings.
+  Nothing on any character changes.
+
+### Changed
+- The three modes per area (Allow, Ask, Locked) are now two: Ask and
+  Locked are both Locked, and a locked change is sent to the GM.
+- A player's maximum hit points, when unlocked, go through the same HP
+  path as the GM's edit.
 
 ## v26.135 - Inspiration passes between characters
 

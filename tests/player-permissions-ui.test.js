@@ -21,12 +21,13 @@ const get = H.get;
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const CSS = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 const reducer = get('reducer');
-// `const` declarations are not on the render sandbox's global, so the label map
-// is read from source. Asserting the parse found something first: an empty map
-// would make the "a row for every area" test pass vacuously.
+// v26.136: the areas are the sheet lock groups (CONTRACT 11ob). `const`
+// declarations are not on the render sandbox's global, so the group list is
+// read from source. Asserting the parse found something first: an empty list
+// would make the "a row for every group" test pass vacuously.
 const PERM_LABELS = (() => {
-  const block = SRC.match(/const PLAYER_PERM_LABELS = \{([\s\S]*?)\n\};/)[1];
-  return [...block.matchAll(/^\s*(\w+): '([^']+)'/gm)].map(m => ({ key: m[1], label: m[2] }));
+  const block = SRC.match(/const SHEET_LOCK_GROUPS = \[([\s\S]*?)\n\];/)[1];
+  return [...block.matchAll(/\{ id: '(\w+)', label: '([^']+)'/g)].map(m => ({ key: m[1], label: m[2] }));
 })();
 const can = get('canPlayerWriteField');
 
@@ -36,22 +37,24 @@ const base = () => ({ entities: {}, chat: [] });
 
 // ============================================================================
 describe('The setting changes what a player may do', () => {
-  test('by default ability scores need approval', () => {
+  test('by default ability scores are locked, and the change can be asked for', () => {
     const v = can('stats', player(base()));
     assert.equal(v.ok, false);
     assert.equal(v.action, 'submit_request');
   });
 
-  test('set to Free, the player just edits them', () => {
+  test('unlocked, the player just edits them', () => {
     const st = set(base(), { abilityScores: 'allow' });
     assert.equal(can('stats', player(st)).ok, true);
   });
 
-  test('set to Locked, the change is refused rather than requested', () => {
-    const st = set(base(), { abilityScores: 'deny' });
-    const v = can('stats', player(st));
-    assert.equal(v.ok, false);
-    assert.equal(v.action, null, 'a locked field should not offer to ask');
+  // v26.136: Ask and Locked are one state; a locked change can be asked for
+  test('locked (old Ask or Locked), the change is refused and can be requested', () => {
+    for (const mode of ['deny', 'request']) {
+      const v = can('stats', player(set(base(), { abilityScores: mode })));
+      assert.equal(v.ok, false, mode);
+      assert.equal(v.action, 'submit_request', mode);
+    }
   });
 
   test('each area is independent', () => {
@@ -82,7 +85,7 @@ describe('The setting changes what a player may do', () => {
 
   test('the change is announced, because it changes what everyone may do', () => {
     const st = set(base(), { abilityScores: 'allow' });
-    assert.match(st.chat.map(c => c.text).join(' '), /Ability scores: allow/);
+    assert.match(st.chat.map(c => c.text).join(' '), /Ability scores: unlocked/);
   });
 
   test('an empty patch says nothing', () => {
@@ -109,7 +112,7 @@ describe('The control exists, for the GM only', () => {
     const tabs = () => tree.root.findAll(n => n.type === 'button'
       && String(n.props?.className || '').includes('settings-tab'), { deep: true });
     const modes = () => tree.root.findAll(n => n.type === 'button'
-      && /(^|\s)perm-mode(\s|$)/.test(String(n.props?.className || '')), { deep: true });
+      && /(^|\s)lock-toggle(\s|$)/.test(String(n.props?.className || '')), { deep: true });
     const html = () => JSON.stringify(tree.toJSON() ?? '');
     return { tree, tabs, modes, html, changed, done: () => tree.unmount() };
   };
@@ -120,24 +123,25 @@ describe('The control exists, for the GM only', () => {
     return m;
   };
 
-  test('the GM sees a sheet-edit section', () => {
+  test('the GM sees a sheet-edit section and the sheet locks', () => {
     const m = gameplay();
     assert.match(m.html(), /Player sheet edits/);
+    assert.match(m.html(), /Sheet locks/);
     m.done();
   });
 
-  test('with a row for every build area', () => {
+  test('with a row for every lock group', () => {
     const m = gameplay();
-    assert.ok(PERM_LABELS.length >= 4, 'the label map did not parse');
+    assert.ok(PERM_LABELS.length >= 19, 'the group list did not parse');
     for (const { label } of PERM_LABELS) {
       assert.ok(m.html().includes(label), `${label} has no control`);
     }
     m.done();
   });
 
-  test('three modes per area', () => {
+  test('one Locked or Unlocked toggle per group', () => {
     const m = gameplay();
-    assert.equal(m.modes().length, PERM_LABELS.length * 3);
+    assert.equal(m.modes().length, PERM_LABELS.length);
     m.done();
   });
 
@@ -145,7 +149,8 @@ describe('The control exists, for the GM only', () => {
     const m = gameplay();
     H.act(() => { m.modes()[0].props.onClick(); });
     assert.equal(m.changed.length, 1);
-    assert.equal(Object.keys(m.changed[0]).length, 1, 'a click should set one area');
+    assert.equal(Object.keys(m.changed[0]).length, 1, 'a click should set one group');
+    assert.deepEqual(JSON.parse(JSON.stringify(m.changed[0])), { [PERM_LABELS[0].key]: 'allow' }, 'size is locked by default; the click unlocks it');
     m.done();
   });
 
@@ -156,9 +161,9 @@ describe('The control exists, for the GM only', () => {
     m.done();
   });
 
-  test('turning sheet editing off hides the per-area rows', () => {
+  test('the master switch and the locks are separate controls', () => {
     const m = gameplay({ perms: { ...get('playerPermissions')(base()), buildEditing: false } });
-    assert.equal(m.modes().length, 0, 'the rows contradict the master switch');
+    assert.equal(m.modes().length, PERM_LABELS.length, 'the locks stay settable');
     m.done();
   });
 
@@ -168,7 +173,7 @@ describe('The control exists, for the GM only', () => {
   });
 
   test('the grid is styled', () => {
-    for (const cls of ['.perm-grid', '.perm-row', '.perm-mode']) {
+    for (const cls of ['.lock-grid', '.lock-row', '.lock-toggle']) {
       assert.ok(CSS.includes(`${cls} {`), `${cls} has no rule`);
     }
   });

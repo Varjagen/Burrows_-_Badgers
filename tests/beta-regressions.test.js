@@ -82,9 +82,14 @@ describe('BUG 2: a player could not add spells, items or training', () => {
   });
   test('and ALLOWED in edit mode', () => {
     const r = filterPlayerPatch(
-      { spellbook: [{ name: 'X' }], items: [{ name: 'Y' }], skillProfs: { Arcana: true } },
+      { spellbook: [{ name: 'X' }], items: [{ name: 'Y' }] },
       { owns: true, sheetMode: 'edit' });
     isEmpty(r.refused, `still refused: ${r.refused.map(x => x.field).join(', ')}`);
+  });
+  test('v26.136: training is a locked group by default, so it travels as a request', () => {
+    const r = filterPlayerPatch({ skillProfs: { Arcana: true } }, { owns: true, sheetMode: 'edit' });
+    assert.equal(r.refused[0].field, 'skillProfs');
+    assert.match(r.refused[0].reason, /the GM has locked/);
   });
   test('the client SENDS `sheetMode` - it never used to', () => {
     // the host defaults it to 'play', so a patch without it refused every

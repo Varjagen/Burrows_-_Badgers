@@ -3890,23 +3890,29 @@
   /* ===== Left sidebar tabs and the inventory glance (v11.4) ================
      Deliberately the same shape as `.dock-tab` on the right, so the two
      sidebars read as siblings rather than as two different ideas. */
-  /* ===== Player permission grid (v11.6) ================================== */
-  .perm-grid { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 6px; }
-  .perm-row { display: flex; align-items: center; gap: 8px; }
-  .perm-label { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--ink-dim); }
-  .perm-modes { display: flex; gap: 2px; flex: 0 0 auto; }
-  .perm-mode {
-    padding: 3px 9px; border-radius: var(--radius-sm); font-size: var(--fs-xs); font-family: inherit;
-    border: 1px solid var(--border-soft); background: var(--bg-0);
-    color: var(--ink-mute); cursor: pointer; transition: all 0.12s;
+  /* ===== Sheet locks (v26.136, 11ob): one row per group, Locked or Unlocked */
+  .lock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
+  .lock-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .lock-label { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--ink-dim); }
+  .lock-row.is-locked .lock-label { color: var(--ink); }
+  .lock-toggle {
+    display: inline-flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; min-width: 7.5em; min-height: 28px;
+    padding: 2px var(--space-2); border-radius: var(--radius-sm); font-size: var(--fs-xs); font-family: inherit;
+    border: 1px solid var(--border-soft); background: var(--bg-0); color: var(--ink-mute); cursor: pointer;
   }
-  .perm-mode:hover { border-color: var(--gold-dim); color: var(--ink); }
-  .perm-mode.active { background: var(--gold); color: var(--on-accent); border-color: var(--gold-bright); font-weight: 700; }
-  .perm-mode:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
-  @media (max-width: 480px) {
-    .perm-row { flex-direction: column; align-items: stretch; gap: 3px; }
-    .perm-mode { flex: 1; }
+  .lock-toggle:hover { border-color: var(--gold-dim); color: var(--ink); }
+  .lock-toggle.locked { background: var(--gold); color: var(--on-accent); border-color: var(--gold-bright); font-weight: 700; }
+  .lock-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  @media (max-width: 640px) { .lock-toggle { min-height: 32px; } }
+  /* the GM's one-time notice after an old save loads */
+  .sheet-lock-notice {
+    position: fixed; left: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: 900;
+    width: min(640px, calc(100vw - 2 * var(--space-3))); display: grid; gap: var(--space-2);
+    padding: var(--space-3); border: 1px solid var(--warning); border-radius: var(--radius-md);
+    background: var(--bg-1); color: var(--ink); box-shadow: var(--shadow-modal); font-size: var(--fs-sm);
   }
+  .sheet-lock-notice-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 640px) { .sheet-lock-notice-actions .btn { min-height: 32px; } }
 
   /* v11.5: coin steppers */
   .coin-steps { display: flex; gap: 2px; margin-top: 3px; }
