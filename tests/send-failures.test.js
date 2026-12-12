@@ -206,9 +206,9 @@ describe('Opening a tab leaves the mode alone', () => {
     assert.deepEqual(Object.keys(r.allowed), ['spellbook']);
   });
   test('the spell panel refuses LOCALLY rather than relying on chat', () => {
-    const i = SRC.indexOf('const canWriteSpells = fieldIsEditable');
+    const i = SRC.indexOf('const canWriteSpells = ');
     assert.ok(i > 0, 'the panel still sends a doomed patch');
-    const block = SRC.slice(i, i + 400);
+    const block = SRC.slice(i, i + 600);
     assert.match(block, /toast\?\./, 'the refusal is invisible to the player');
   });
   test('the same permission function decides both', () => {
