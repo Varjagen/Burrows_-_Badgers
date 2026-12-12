@@ -308,6 +308,46 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nz. Creature type, every sense, passives and carry weight (v26.134)
+
+Sheet redesign step 7; findings 3, 4, 6 and 7 of the sheet review.
+
+- **Creature type.** `CreatureTypeSelect` writes `creatureType` (the 14
+  types of `SPELL_CREATURE_TYPES`, or `null`); its blank option names what
+  `creatureTypeOf` falls back to. A typed value outside the list is kept
+  as an option. On Identity for a character-layout creature and in the
+  stat block (not an object). `creatureType` is a DM field since 11ny.
+- **Senses.** `SensesBlock` on Combat for a character-layout creature and
+  a familiar (which has no stat block editor; it had darkvision only).
+  Each box writes the sense's own field; `senseRowsOf` adds the total from
+  `resolveSense` and each operation from `senseOpsOf` by source name.
+  Darkvision is marked when it differs from `speciesNamed(race)`'s, with
+  "Use N". The walking speed is marked the same way. No new override
+  field: the own range is already the explicit value, and items stack on
+  it as vision resolves them.
+- **Passives.** `passivePerceptionOf(e, { skill })` counts the printed
+  value and an item's `pp` bonus only for Perception. `passiveScoreOf(e,
+  skill)` returns `{ score, worked, swing, overridden, sources }` for
+  `PASSIVE_SKILLS`; the summary and `PassiveScoresBlock` (Abilities) read
+  it, so Observant and the advantage swing reach Insight and Investigation.
+  Passive Perception's override (`passivePerception`, 11nt) moved from the
+  Combat row to Abilities; an NPC's printed box moved with it.
+- **Carrying.** `carryingCapacityOf` returns `carryCapacityOverride` when
+  the GM set one (a new DM field, player-visible), else
+  `carryingCapacityBaseOf` (STR x 15 x size). `encumbranceOf` scales the
+  variant steps by `override / 15` when overridden, and returns
+  `thresholds`. `carryCapacity` and `pushDragLiftCapacity` delegate to the
+  one capacity (they ignored size). `CarryingBlock` on Inventory: carried
+  against capacity as a meter, the status, the thresholds and push, drag
+  or lift, and the capacity as a `DerivedOverride`. InventoryManager's own
+  weight sum is gone.
+- **Not changed.** Coins still weigh nothing (REMAINING-ISSUES 6f); the
+  built-in bestiary has no creature types (6g).
+- **Tests.** `sheet-senses-carry` (21; 20 fail on v26.133, the one that
+  passes checks that `creatureTypeOf` reads the field).
+  `sheet-derived-override` and `sheet-tab-split` follow the passive to
+  Abilities and pin the new blocks to one tab each.
+
 ## 11ny. Size is one field, and tokens follow it (v26.133)
 
 Sheet redesign step 6; finding 1 of the sheet review.

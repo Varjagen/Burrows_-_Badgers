@@ -58,7 +58,8 @@ describe('a cleared AC override is no override', () => {
 describe('the GM sees each value, its sources, and an override box', () => {
   for (const f of ['ac', 'initiative', 'passivePerception', 'proficiencyBonus']) {
     test(`${f}: a box, empty until overridden, with the worked-out value as its hint`, () => {
-      const m = sheet(PC());
+      // v26.134: passive Perception is on Abilities with the other passives (11nz)
+      const m = sheet(PC(), f === 'passivePerception' ? { initialTab: 'abilities' } : {});
       const i = m.input(f);
       assert.ok(i, `no override box for ${f}`);
       assert.equal(i.props.value, '');
@@ -106,7 +107,7 @@ describe('passive Perception is one number', () => {
   test('a Poisoned character: the box shows the summary\'s number, with disadvantage', () => {
     const e = PC({ conditions: ['Poisoned'] });
     const want = A.passivePerceptionOf(e, { state: { entities: { pc: e } } }).score;
-    const m = sheet(e, { isDM: false });
+    const m = sheet(e, { isDM: false, initialTab: 'abilities' });
     const shown = textOf(m.box('passivePerception').findAll(n => n.type === 'span' && String(n.props.className).includes('csheet-combatval'), { deep: true })[0]).trim();
     assert.equal(shown, String(want));
     assert.match(m.summaryText(), new RegExp(`Passive Perception ${want}`));
@@ -115,7 +116,7 @@ describe('passive Perception is one number', () => {
   });
   test('a GM override typed while Poisoned is the number shown', () => {
     const e = PC({ conditions: ['Poisoned'] });
-    const m = sheet(e);
+    const m = sheet(e, { initialTab: 'abilities' });
     m.commit('passivePerception', '14');
     const written = m.calls.at(-1).passivePerception;
     m.done();
@@ -131,6 +132,11 @@ describe('a player sees the value and the mark, and cannot change it', () => {
     assert.equal(m.all(n => n.type === 'button' && /^Clear the/.test(String(n.props['aria-label'] || ''))).length, 0);
     assert.match(textOf(m.box('ac')), /GM override/);
     m.done();
+    const a = sheet(PC({ passivePerception: 16 }), { isDM: false, initialTab: 'abilities' });
+    assert.ok(a.box('passivePerception'), 'the passive is shown on Abilities');
+    assert.equal(a.input('passivePerception'), undefined);
+    assert.match(textOf(a.box('passivePerception')), /GM override/);
+    a.done();
   });
   test('the host refuses a player\'s write to any of the four', () => {
     const ctx = { isDM: false, owns: true, sheetMode: 'edit' };
