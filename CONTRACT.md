@@ -308,6 +308,75 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11oc. Lingering spell effects: repeat saves and stat overlays (v26.137)
+
+Spell plan PR 6a (effects, branches and timing; 6b and 6c follow). Rules
+checked against SRD 5.1 and SRD 5.2.1, Spells, "Hold Person", "Shield" and
+"Haste"; the three read the same in both editions apart from Haste's
+aftermath (below).
+
+- **Repeat saves.** `spellRepeatSaveSpec(spell, opts)` fixes a spell's
+  `repeatSave` at the cast: `{ ability, dc, at: 'end'|'start', sourceId,
+  spellName }`, the DC the spell's own, else the cast's, else the caster's.
+  `spellLingeringRiders` adds it, the escape (11ls) and `concentration` to
+  the condition's timed effect on both landing paths: `spellConditionActions`
+  (direct) and the cinematic's apply step, which reads `atk.lingering` that
+  `resolveTargetedSpellCast` puts on the attack record. Before, the
+  cinematic path carried neither the escape nor anything else.
+  `fireTurnEffects(state, id, phase, rng)` dispatches the new
+  `TEMP_EFFECT_REPEAT_SAVE { entityId, effectId, rng?, d20?, lrResume? }`
+  for each held record at that phase; it rolls through
+  `resolveSaveWithConditions` (a save against magic), parks a failure on
+  Legendary Resistance like `EFFECT_REPEAT_SAVE`, and on a success ends the
+  effect on that creature. `INIT_ADVANCE` passes its `rng`.
+- **One way to end a timed effect.** `endTempEffectOn(state, id, effectId)`
+  removes the record, its condition unless another record still holds it,
+  and the creature from the spell's `activeSpellEffects` entry. The escape
+  check (11ls) now uses it.
+- **Stat overlays.** `spellOverlayRecord(spell, opts)` turns `grantsBonus`
+  into a timed effect: `effect.ac` (read by `itemAcDelta`),
+  `speedMultiplier` (multiplied into `conditionSpeedProfile` by
+  `tempSpeedMultiplier`), `saveAdv` with `saveAdvAbilities` (read by
+  `tempSaveAdvApplies` in the save engine and `entitySaveAdvMode`; a record
+  without the list covers every save, as before), `extraAction` as a label,
+  `whenEnds`, and its expiry: `expiresAtStartOfTurnOf` the caster
+  (`startOfNextTurn`), `concentration`, or `turns`. A dice bonus (Guidance)
+  makes no overlay. New `SPELL_OVERLAY_APPLY { casterId, spell, targetIds,
+  instanceId }`, dispatched by `SPELL_CAST` for a spell with `grantsBonus`:
+  on the caster when self-only or aimed at nobody, else on the targets. The
+  same spell's overlay replaces, never stacks. `INIT_ADVANCE` ends records
+  that expire at the start of the creature now starting its turn.
+- **Concentration.** `endConcentration` ends the creature records of the
+  instance it held (`concentration` and the instance id, or the caster for
+  a record with no id), and an ended overlay with `whenEnds` leaves
+  `overlayAftermathRecord`. Haste's record gains `whenEnds: { condition:
+  'Incapacitated', speedMultiplier: 0, turns: 1, label: 'Haste lethargy' }`.
+  SRD 5.2.1 says Incapacitated and speed 0 until the end of its next turn;
+  SRD 5.1 says it cannot move or take actions until after its next turn,
+  which the same record approximates (it also takes reactions; noted in
+  REMAINING-ISSUES).
+- **Door.** The creature's Active effects (the sheet's existing block)
+  shows each record's working parts (`tempEffectDetail`: the overlay, the
+  repeat save, the extra action) and its duration (`effectDurationLabel`
+  now reads `turnsLeft`, "to next turn" and "concentration"). The GM's End
+  (`EFFECT_REMOVE`) now goes through `endTempEffectOn`, so ending Hold
+  Person there lifts the paralysis too; before, it left the creature
+  Paralyzed with nothing to end it.
+- **Edition stamp.** `statusEffectRecord`, overlays and aftermaths carry
+  `rules: activeRules().id`, the edition the effect was imposed under.
+  DM-side state like the rest of `tempEffects`.
+- **Text.** `spellBonusText` says "Applied when cast" for AC, speed and save
+  advantage, names the extra action as the GM's, and states `whenEnds`. The
+  stored Shield and Haste texts follow.
+- **Fixed on the way.** At the top of each round `INIT_ADVANCE` rebuilt
+  `entities` from the copy taken before the boundary (for the summon
+  countdown), so everything `fireTurnEffects` and the start-of-turn expiry
+  had just changed was undone whenever the last creature in the order ended
+  its turn. It now builds from the state so far.
+- **Tests.** `lingering-effects` (17, each under both rulesets; also in the
+  shared 2024 run). 16 deliberate breaks of the new code each fail it.
+  `spell-schema-v3` lists Haste's `whenEnds` as a deliberate library change.
+
 ## 11oa. Inspiration passes between characters (v26.135)
 
 Sheet redesign step 8; finding 5 of the sheet review. Extends R5 (11nj).
