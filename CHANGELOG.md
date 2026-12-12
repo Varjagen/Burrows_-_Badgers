@@ -3,6 +3,26 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.139 - Delayed Blast Fireball waits
+
+Spell plan PR 6b (effects). Detail in CONTRACT 11oe.
+
+### Added
+- **Delayed Blast Fireball is held.** The cast leaves a bead of fire at the
+  aimed point and rolls nothing. Each time the caster's turn ends it grows
+  by 1d6. When the caster stops concentrating it bursts: one damage roll,
+  a DEX save for half, for every creature inside its 20 ft sphere at that
+  moment. A 9th-level slot starts it at 14d6.
+- **Detonate.** The Hazards panel lists the bead with Grow, Detonate and
+  End, and the caster's effect list shows it with Detonate for the GM. Detonate is for a creature that touches it and fails its save, or a
+  bead thrown into something; it ends the caster's concentration.
+
+### Fixed
+- **Its growth had a cap of 24 dice** that neither SRD has. Removed; a
+  homebrew spell may still name one.
+- **A bead's burst rolled damage separately for each creature.** One roll
+  now, as for any area spell.
+
 ## v26.138 - locks on the sheet, Request change, and locks per character
 
 Sheet redesign, step 10. Detail in CONTRACT 11od.

@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.138";
+const APP_VERSION = "26.139";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -13896,7 +13896,7 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
             //    client's `clientAffected` list only reports a correction; it
             //    never decides who is hit.
             // v26.75: unless the spell is only a zone, with nothing to roll (11lr)
-            ...(spellIsZoneOnly(spellById(state, intent.actorId, o.spellId)) ? [] : [{
+            ...(spellIsZoneOnly(spellById(state, intent.actorId, o.spellId)) || spellResolvesLater(spellById(state, intent.actorId, o.spellId)) ? [] : [{
               type: 'AREA_RESOLVE_SET',
               pending: {
                 casterId: intent.actorId,
@@ -26060,21 +26060,93 @@ function vampiricTouchHealing(damageDealt, spell) {
 }
 // Delayed Blast Fireball: the stored bead grows by 1d6 at the end of each of the
 // caster's turns until it detonates or the spell ends.
+// v26.139: no cap unless the record names one. SRD 5.1 and SRD 5.2.1 set
+// none (a minute's growth is ten dice); the 24 here was invented. (11oe)
 function delayedBlastGrow(stored, spell, opts = {}) {
   const cur = {
     count: Math.max(0, Number(stored?.count) || 0),
     sides: Number(stored?.sides) || 6
   };
-  const max = Math.max(cur.count, Number(spell?.delayedBlast?.maxDice) || 24);
+  const cap = Number(spell?.delayedBlast?.maxDice) > 0 ? Math.max(cur.count, Number(spell.delayedBlast.maxDice)) : Infinity;
   const step = Math.max(0, Number(spell?.delayedBlast?.growPerTurn) || 1);
-  const next = Math.min(max, cur.count + step);
+  const next = Math.min(cap, cur.count + step);
   return {
     count: next,
     sides: cur.sides,
     grew: next - cur.count,
-    atMax: next >= max,
-    max
+    atMax: next >= cap,
+    max: Number.isFinite(cap) ? cap : null
   };
+}
+// v26.139: a spell that resolves later, from a record it leaves on the map,
+// rather than at the cast: Delayed Blast Fireball's bead. Neither cast path
+// opens the area resolver for it. (CONTRACT 11oe)
+function spellResolvesLater(spell) {
+  return spell?.customResolution === 'delayed-blast-fireball';
+}
+// The bead a Delayed Blast Fireball cast leaves: a scheduled effect that
+// fires on nothing by itself ('held'), grows at the end of its caster's
+// turns, and detonates when the spell ends. Pure.
+function delayedBlastBead(state, {
+  casterId,
+  spell,
+  origin,
+  mapId,
+  instanceId = null
+}) {
+  const caster = state?.entities?.[casterId];
+  const part = (spell?.dmg?.parts || [])[0] || spell?.dmg || {};
+  const count = Math.max(0, Number(part.count) || 12);
+  const dc = Number(spell?.save?.dc) > 0 ? Number(spell.save.dc) : caster ? spellSaveDcOf(caster) : 10;
+  return {
+    id: uid('bead_'),
+    casterId,
+    spellName: spell?.name || 'Delayed Blast Fireball',
+    mapId: mapId || state?.currentMapId || null,
+    trigger: 'held',
+    oncePerTurn: false,
+    customResolution: 'delayed-blast-fireball',
+    origin: {
+      x: Number(origin.x),
+      y: Number(origin.y)
+    },
+    radiusFt: Number(spell?.area?.size) || 20,
+    damage: {
+      count,
+      sides: Number(part.sides) || 6,
+      flat: 0,
+      type: part.type || 'Fire'
+    },
+    save: {
+      ability: 'dex',
+      dc,
+      half: true
+    },
+    ...(Number(spell?.delayedBlast?.maxDice) > 0 ? {
+      delayedBlast: {
+        maxDice: Number(spell.delayedBlast.maxDice)
+      }
+    } : {}),
+    targetIds: [],
+    concentration: true,
+    ...(instanceId ? {
+      instanceId
+    } : {}),
+    rules: activeRules().id
+  };
+}
+// The creatures inside a bead's sphere, where it sits now.
+function delayedBlastCaught(state, bead) {
+  if (!bead?.origin) return [];
+  const onMap = {
+    ...state,
+    currentMapId: bead.mapId || state.currentMapId
+  };
+  return tokensInArea(onMap, {
+    shape: 'sphere',
+    sizeFt: Number(bead.radiusFt) || 20,
+    origin: bead.origin
+  }).map(t => t.entityId).filter((id, i, a) => id && a.indexOf(id) === i && state.entities?.[id]);
 }
 function baseEconomy() {
   return {
@@ -28748,6 +28820,15 @@ function fireTurnEffects(state, entityId, phase, rng = null) {
       });
     }
   }
+  // v26.139: a held bead grows as its caster's turn ends (11oe)
+  if (phase === 'end') {
+    for (const eff of (out.scheduledEffects || []).filter(e => e && e.customResolution === 'delayed-blast-fireball' && e.casterId === entityId)) {
+      out = reducer(out, {
+        type: 'SPELL_DELAYED_BLAST_GROW',
+        effectId: eff.id
+      });
+    }
+  }
   // v26.137: and a spell condition's own repeat save, recorded on the
   // creature's timed effect (Hold Person) (CONTRACT 11oc)
   const me = out.entities?.[entityId];
@@ -28834,7 +28915,7 @@ function hazardDamageLabel(d) {
 // Scheduled effects fire on declared triggers. An effect is:
 //   { id, casterId, spellName, mapId, zoneId, trigger, oncePerTurn, damage,
 //     save, concentration, condition, targetIds }
-const EFFECT_TRIGGERS = ['onCast', 'onAppear', 'enterArea', 'startTurnInArea', 'endTurnInArea', 'casterStartTurn', 'casterEndTurn', 'repeatSave', 'escapeAction'];
+const EFFECT_TRIGGERS = ['onCast', 'onAppear', 'enterArea', 'startTurnInArea', 'endTurnInArea', 'casterStartTurn', 'casterEndTurn', 'repeatSave', 'escapeAction', 'held']; // v26.139: fires only when something releases it (a bead) (11oe)
 // A stable key identifying one firing of an effect against one creature during
 // one turn. Entry triggers dedupe on this, so moving through many cells of the
 // same zone in a single turn fires exactly once.
@@ -30391,6 +30472,16 @@ function endConcentration(state, casterId) {
   // v26.106: the instance this caster holds, if the cast recorded one (11mx)
   const inst = state.entities?.[casterId]?.concentrationInstanceId || null;
   const ofInstance = r => !!(inst && r && r.instanceId === inst);
+  // v26.139: the spell ends, so a held bead detonates, before the caster's
+  // other scheduled effects are dropped (CONTRACT 11oe)
+  for (const bead of (state.scheduledEffects || []).filter(e => e?.customResolution === 'delayed-blast-fireball' && (ofInstance(e) || e.casterId === casterId))) {
+    state = reducer(state, {
+      type: 'SPELL_DELAYED_BLAST_DETONATE',
+      effectId: bead.id,
+      reason: 'the spell ends',
+      fromConcentration: true
+    });
+  }
   // v8.70: scheduled effects owned by this caster stop firing
   if ((state.scheduledEffects || []).some(e => ofInstance(e) || e.casterId === casterId)) {
     state = {
@@ -33252,7 +33343,7 @@ function reducerCore(state, action) {
       {
         const eff = (state.scheduledEffects || []).find(e => e.id === action.effectId);
         if (!eff) return state;
-        const spell = action.spell || {};
+        const spell = action.spell || eff; // v26.139: the bead's own record (11oe)
         const grown = delayedBlastGrow(eff.damage, spell);
         const log = text => ({
           id: uid('msg_'),
@@ -33286,16 +33377,47 @@ function reducerCore(state, action) {
           senderName: '✦ Delayed Blast',
           text
         });
-        let out = {
-          ...state,
-          chat: [...(state.chat || []), log(`The bead detonates for ${eff.damage.count}d${eff.damage.sides}${action.reason ? ` (${action.reason})` : ''}`)]
+        // v26.139: ONE damage roll for every creature caught, as for any area
+        // spell, and the creatures inside the sphere where the bead is now
+        // (CONTRACT 11oe)
+        const total = rollEffectDamage(eff.damage, {
+          average: useAverageDamage(state, {
+            average: action.average
+          }),
+          rng: action.rng
+        });
+        const caught = action.targetIds || (eff.origin ? delayedBlastCaught(state, eff) : eff.targetIds || []);
+        const fired = {
+          ...eff,
+          damage: {
+            count: 0,
+            sides: eff.damage.sides,
+            flat: total,
+            type: eff.damage.type
+          }
         };
-        for (const id of action.targetIds || eff.targetIds || []) {
+        // a burst ends the spell: its caster stops concentrating on it BEFORE
+        // the fire lands, so a caster caught in it makes no concentration save
+        // for a spell that is already over
+        let base = {
+          ...state,
+          scheduledEffects: (state.scheduledEffects || []).filter(e => e.id !== eff.id)
+        };
+        const holder = base.entities?.[eff.casterId];
+        if (!action.fromConcentration && holder?.concentratingOn && (!eff.instanceId || !holder.concentrationInstanceId || holder.concentrationInstanceId === eff.instanceId)) {
+          base = endConcentration(base, eff.casterId);
+        }
+        let out = {
+          ...base,
+          scheduledEffects: [...(base.scheduledEffects || []), fired],
+          chat: [...(base.chat || []), log(`The bead detonates for ${eff.damage.count}d${eff.damage.sides}: ${total} ${eff.damage.type || 'Fire'}${action.reason ? ` (${action.reason})` : ''}${caught.length ? '' : '. No creature is caught.'}`)]
+        };
+        for (const id of caught) {
           if (out.entities[id]) out = reducer(out, {
             type: 'EFFECT_FIRE',
             effectId: eff.id,
             entityId: id,
-            average: action.average,
+            average: false,
             rng: action.rng,
             d20: action.d20
           });
@@ -38008,7 +38130,10 @@ function reducerCore(state, action) {
             // requirement, whether it moves the caster or the target - was being
             // handed only ids, so there was nowhere to put one. (CONTRACT 11iq)
             spell: res.plan?.scaledSpell || res.plan?.spell || null,
-            point: action.request?.point || null
+            // v26.139: an area spell's aimed point is `origin` (11oe)
+            point: action.request?.point || action.request?.origin || null,
+            mapId: action.request?.mapId || null,
+            instanceId: res.plan?.transactionId || null
           });
           if (done) {
             // v25.5: the same `lastCastResult` shape as the generic branch below.
@@ -54314,6 +54439,34 @@ const SPELL_TARGET_TYPES = ['creature', 'object', 'point', 'self', 'area', 'none
 // lines. Returning nothing means "the generic path already handled it", which is
 // the right answer for the spells § 11hm found cleanly superseded.
 const CUSTOM_RESOLVERS = {
+  // v26.139: Delayed Blast Fireball. The bead is placed at the aimed point
+  // and held; nothing is rolled now. SRD 5.1 and SRD 5.2.1, "Delayed Blast
+  // Fireball". (CONTRACT 11oe)
+  'delayed-blast-fireball': (state, {
+    casterId,
+    spell,
+    point,
+    mapId,
+    instanceId,
+    log
+  }) => {
+    if (!point || !Number.isFinite(Number(point.x)) || !Number.isFinite(Number(point.y))) return null;
+    const bead = delayedBlastBead(state, {
+      casterId,
+      spell,
+      origin: point,
+      mapId,
+      instanceId
+    });
+    const out = reducer(state, {
+      type: 'EFFECT_SCHEDULE',
+      effect: bead
+    });
+    return {
+      state: out,
+      notes: [log(`A bead of fire waits where ${state.entities?.[casterId]?.name || 'the caster'} aimed it: ${bead.damage.count}d${bead.damage.sides} ${bead.damage.type}, ${bead.radiusFt} ft radius, DEX save DC ${bead.save.dc}. It grows by 1d6 each time the caster's turn ends, and bursts when the spell ends.`)]
+    };
+  },
   'mage-armor': (state, {
     casterId,
     targetIds,
@@ -55726,7 +55879,7 @@ function dmAreaCastPlan(state, {
       }
     }],
     // v26.75: no resolver for a zone with nothing to roll (CONTRACT 11lr)
-    preset: spellIsZoneOnly(chk.plan?.scaledSpell) ? null : {
+    preset: spellIsZoneOnly(chk.plan?.scaledSpell) || spellResolvesLater(chk.plan?.scaledSpell) ? null : {
       casterId,
       spellId,
       center,
@@ -67993,6 +68146,21 @@ function activeEffectRows(entity, state = null) {
   // been able to free one; nothing could call it, because no surface read
   // `scheduledEffects`. A creature stuck in a Web had no way out.
   // (CONTRACT 11gx)
+  // v26.139: a bead this creature is holding, with the GM's Detonate (11oe)
+  for (const eff of state?.scheduledEffects || []) {
+    if (eff?.customResolution !== 'delayed-blast-fireball' || eff.casterId !== entity?.id) continue;
+    rows.push({
+      key: `bead:${eff.id}`,
+      id: eff.id,
+      kind: 'bead',
+      verb: 'Detonate',
+      name: `${eff.spellName || 'Delayed Blast Fireball'} bead`,
+      detail: `${eff.damage?.count || 0}d${eff.damage?.sides || 6} ${eff.damage?.type || 'Fire'}, grows each turn`,
+      source: {
+        concentration: true
+      }
+    });
+  }
   for (const eff of state?.scheduledEffects || []) {
     if (!(eff?.targetIds || []).includes(entity?.id)) continue;
     rows.push({
@@ -69118,8 +69286,8 @@ function CharacterSheet({
     className: "tfx-dur mono"
   }, effectDurationLabel(r.source)), onRemoveEffect && /*#__PURE__*/React.createElement("button", {
     className: "btn xs",
-    title: r.verb === 'Escape' ? `Attempt a ${r.skill} check to escape ${r.name}` : `End ${r.name}`,
-    "aria-label": r.verb === 'Escape' ? `Escape ${r.name} with a ${r.skill} check` : `End ${r.name}`,
+    title: r.verb === 'Escape' ? `Attempt a ${r.skill} check to escape ${r.name}` : r.verb === 'Detonate' ? `Detonate the ${r.name} now` : `End ${r.name}`,
+    "aria-label": r.verb === 'Escape' ? `Escape ${r.name} with a ${r.skill} check` : r.verb === 'Detonate' ? `Detonate the ${r.name} now` : `End ${r.name}`,
     onClick: () => onRemoveEffect(r.id, r.kind, r.skill, r.ids)
   }, r.verb || 'End'))))));
   // v26.122: every sheet but a map label has the summary (11nn)
@@ -71094,7 +71262,12 @@ function DMSheetModal({
       type: 'HP_MAX_BONUS_REMOVE',
       id: entity.id,
       sourceKey: effectId
-    } : kind === 'scheduled' ? {
+    } : kind === 'bead' ? {
+      type: 'SPELL_DELAYED_BLAST_DETONATE',
+      effectId,
+      reason: 'detonated by the GM'
+    } // v26.139 (11oe)
+    : kind === 'scheduled' ? {
       type: 'EFFECT_ESCAPE',
       effectId,
       entityId: entity.id,
@@ -72600,7 +72773,16 @@ function HazardsPanel({
       type: 'SPELL_DELAYED_BLAST_GROW',
       effectId: eff.id
     })
-  }, "Grow"), /*#__PURE__*/React.createElement("button", {
+  }, "Grow"), eff.customResolution === 'delayed-blast-fireball' && /*#__PURE__*/React.createElement("button", {
+    className: "btn xs",
+    title: `Detonate ${eff.spellName || 'the bead'} now`,
+    "aria-label": `Detonate ${eff.spellName || 'the bead'} now`,
+    onClick: () => dispatch({
+      type: 'SPELL_DELAYED_BLAST_DETONATE',
+      effectId: eff.id,
+      reason: 'detonated by the GM'
+    })
+  }, "Detonate"), /*#__PURE__*/React.createElement("button", {
     className: "btn xs",
     title: `End ${eff.spellName || 'this area'}`,
     "aria-label": `End ${eff.spellName || 'this area'}`
@@ -89045,6 +89227,27 @@ function Session({
           }
           // v26.95: the aimed dimensions, clamped to this spell's shape (11mm)
           const areaDims = action.payload?.areaDims ? sanitizeAreaDims(spell.area.shape, action.payload.areaDims, areaDimsOf(spell.area)) : null;
+          // v26.139: a bead is placed by the cast itself, never by the
+          // resolver, which would burst it at once (CONTRACT 11oe)
+          if (spellResolvesLater(spell)) {
+            dispatch({
+              type: 'SPELL_CAST',
+              request: {
+                casterId,
+                spellId: spell.id || spell.name,
+                actorPeerId: peerId,
+                isDM: false,
+                castAtLevel: action.payload?.castAtLevel,
+                origin: {
+                  x: center.x,
+                  y: center.y
+                },
+                mapId
+              }
+            });
+            pushSoon();
+            return;
+          }
           dispatch({
             type: 'AREA_RESOLVE_SET',
             pending: {

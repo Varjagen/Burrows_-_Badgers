@@ -8002,12 +8002,11 @@ var SPELL_LIBRARY = [
       },
       {
         "kind": "text",
-        "text": "The bead grows by 1d6 each turn, to at most 24 dice, until it detonates. The GM applies it.",
+        "text": "The bead is held where it was aimed and grows by 1d6 each time the caster\u2019s turn ends. It bursts when the spell ends; the GM detonates it early when a creature touches it and fails its save, or it is thrown into something.",
         "legacy": {
           "delayedBlast": {
             "growPerTurn": 1,
             "growDie": 6,
-            "maxDice": 24,
             "earlyDetonation": true,
             "beadTouchable": true
           }

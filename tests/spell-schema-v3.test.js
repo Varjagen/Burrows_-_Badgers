@@ -39,6 +39,10 @@ const UPGRADED_V26_110 = (rec) => {
   if (r.name === 'Wall of Fire' && r.area?.shape === 'line' && r.area.size === 60) r.area.alternatives = [{ shape: 'ring', size: 10, width: 1, height: 20 }];
   if (r.name === 'Blight' && r.targetExcludeTypes === undefined) r.targetExcludeTypes = ['undead', 'construct'];
   if (r.name === 'Blight' && r.plantRider === undefined) r.plantRider = true;
+  // v26.139: Delayed Blast Fireball has no growth cap in either SRD (11oe)
+  if (r.name === 'Delayed Blast Fireball' && r.delayedBlast && r.delayedBlast.maxDice === 24) {
+    r.delayedBlast = { ...r.delayedBlast }; delete r.delayedBlast.maxDice;
+  }
   // v26.137: Haste's lethargy, which its overlay now leaves behind (CONTRACT 11oc)
   if (r.name === 'Haste' && r.grantsBonus && r.grantsBonus.whenEnds === undefined) {
     r.grantsBonus = { ...r.grantsBonus, whenEnds: { condition: 'Incapacitated', speedMultiplier: 0, turns: 1, label: 'Haste lethargy' } };

@@ -114,7 +114,9 @@ const dead = cases.filter(c => !dispatched.has(c));
 // v26.89: 1. STAND_UP and SPELL_MAGIC_MISSILE deleted as superseded,
 //   EXHAUSTION_SET's unused label removed, and the orphan checker taught the
 //   ternary dispatch the sheet's attune toggle uses (11mf).
-const KNOWN_DEAD = 1;
+// v26.139: 0. SPELL_DELAYED_BLAST_DETONATE is the Hazards panel's Detonate and
+//   what ending concentration on a held bead does (11oe).
+const KNOWN_DEAD = 0;
 
 describe('No new reducer action loses its dispatcher', () => {
   test('the scan found the reducer', () => {
@@ -173,8 +175,13 @@ describe('The orphan tool reports it', () => {
     } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); }
   };
 
+  // v26.139: the tool prints only sections with something in them, and the
+  // count is 0, so the section is checked where it is declared, and in the
+  // output whenever there is anything to report (11oe)
   test('it has a section for undispatched actions', () => {
-    assert.match(run(), /Reducer actions nobody dispatches/);
+    assert.match(fs.readFileSync(path.join(ROOT, 'tools/check-orphans.js'), 'utf8'),
+      /section\('Reducer actions nobody dispatches', deadActions/);
+    if (dead.length) assert.match(run(), /Reducer actions nobody dispatches/);
   });
 
   test('and every opt-out carries a reason', () => {
@@ -251,6 +258,9 @@ describe('The evidence comes from code, not comments', () => {
       "dispatch({ type: 'FX_ADJUST', delta: 1 });",
     ].join('\n'));
     fs.writeFileSync(path.join(dir, 'tests', 'x.test.js'), "// names FX_NOTED in a comment only\n");
+    // v26.139: and one test that dispatches a dead action, now that the live
+    // table has none to credit (11oe)
+    fs.writeFileSync(path.join(dir, 'tests', 'y.test.js'), "reducer(s, { type: 'FX_LONE_A' });\n");
     // the tool exits non-zero here because its BUCKET verdicts name real
     // actions the fixture lacks; the table is written before that check
     require('child_process').spawnSync('node', [path.join(ROOT, 'tools/list-dead-actions.js')],
@@ -320,7 +330,12 @@ describe('The evidence comes from code, not comments', () => {
         }
       }
     }
-    assert.ok(credited > 0, 'no dead action is dispatched by any test, so this proves nothing today');
+    // v26.139: the live table is empty, so the rule is proved on the fixture
+    // as well: the dispatching test is credited, the comment is not (11oe)
+    const fx = fixtureTable();
+    assert.match(fx.rowFor('FX_LONE_A').tests, /y\.test\.js/, 'the dispatching test is credited');
+    assert.doesNotMatch(fx.rowFor('FX_NOTED').tests, /x\.test\.js/, 'a comment is not');
+    void credited;
   });
 
   test('3. a fall-through label with a live sibling is SHARED, not dead', () => {

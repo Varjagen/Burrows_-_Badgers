@@ -1,4 +1,4 @@
-# Remaining issues (v26.138)
+# Remaining issues (v26.139)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -101,14 +101,14 @@ Each has a manual path a GM can use today.
 
 ## Gameplay
 
-1. **Delayed Blast Fireball resolves at once.** No cast schedules the bead, so
-   it never grows and cannot be held. `SPELL_DELAYED_BLAST_GROW` and
-   `SPELL_DELAYED_BLAST_DETONATE` and the Hazards panel's Grow button are
-   built and wait on that bead. *To build:* on cast, schedule a bead with
-   `customResolution: 'delayed-blast-fireball'`, grow it at the end of the
-   caster's turn while concentration holds, detonate on concentration end,
-   touch or expiry, and add a Detonate button beside Grow. *Today:* the GM
-   delays the cast and applies the damage by hand.
+1. **Delayed Blast Fireball: what is the GM's (v26.139, CONTRACT 11oe).**
+   The cast holds the bead at the aimed point, it grows at the end of the
+   caster's turns, and it bursts when concentration ends or the GM presses
+   Detonate. A creature touching the bead (its DEX save, the 40 ft throw)
+   is the GM's call: they Detonate on a failure, and move nothing on a
+   success, since the bead has no position control. The bead is listed in
+   the Hazards panel, not drawn on the map. Nothing ends the spell when its
+   minute runs out, since concentration has no timer.
 2. **An uneven Magic Missile split has no picker.** The engine resolves a
    repeated target id (two darts at one creature, one at another), but the
    target picker cannot choose one creature twice, so darts are dealt
@@ -172,7 +172,7 @@ Each has a manual path a GM can use today.
   | Cloudkill | cloud drifts 10 ft each turn | done in v26.110 (11nb) |
   | Cloudkill | hazard on entry and turn start | PR 8 (light and hazards) |
   | Disintegrate | dust at 0 HP | PR 6 (effects) |
-  | Delayed Blast Fireball | bead grows and is held | PR 6 (effects) |
+  | Delayed Blast Fireball | bead grows and is held | done in v26.139 (11oe) |
   | Finger of Death | rises as a zombie | PR 6 (effects) |
 
 - **`CUSTOM_RESOLVERS` stays.** Mage Armor, Aid and Sleep move to the
