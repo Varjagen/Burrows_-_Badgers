@@ -3,6 +3,25 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.131 - the dead built-in relay is removed; one-PC joins explained
+
+A Chrome WebRTC dump from the GM's laptop (2026-12-09) showed why two
+browsers on one PC could not link: neither could resolve the other's local
+mDNS name, the only other route (out through the router to its own public
+address) got no answer, and the built-in relay's host name no longer
+resolves. A phone on the same Wi-Fi joined fine. Detail in CONTRACT 11nw.
+
+### Removed
+- **The built-in shared-secret relay** (v26.113). Its host is gone; it only
+  added errors and a misleading "even through your relay". A table saved on
+  it reads as "No relay". A table's own relay is unchanged. (11nw)
+
+### Changed
+- **A failed link names the one-computer cause:** when the player's browser
+  offered a local address, the message adds that on one computer or Wi-Fi,
+  Windows Firewall's "mDNS-In" rule for Chrome or Edge may be blocked, and
+  the README says how to turn it on. (11nw)
+
 ## v26.130 - species data, and the builder applies it
 
 Sheet redesign, step 5a. Detail in CONTRACT 11nv.

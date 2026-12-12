@@ -308,6 +308,32 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nw. The dead built-in relay is removed; one-PC joins explained (v26.131)
+
+**Evidence.** Varge's `chrome://webrtc-internals` dump (Chrome 158, Windows,
+2026-12-09), GM and player on one laptop: each side gathered a host candidate
+(an mDNS `.local` name) and a srflx candidate (the same public address). The
+only candidate pair formed was host to the other side's srflx: 217 checks,
+0 responses (the router does not hairpin). No host-to-host pair was formed:
+neither browser resolved the other's `.local` name, the mark of mDNS blocked
+on Windows. Every STUN and TURN request to `staticauth.openrelay.metered.ca`
+failed with 701, "host lookup received error": the 11ne relay's host name no
+longer resolves. A phone on the same Wi-Fi joined. The code that makes links
+is unchanged from v26.89 apart from 11nd and 11ne; v26.87 and v26.96 failed
+the same way on that laptop.
+
+**Change.** `RELAY_MODES` is `['none', 'server', 'provider']`; the default
+and any stored `'public'` read as `'none'`. `PUBLIC_RELAY`, `publicRelayUrls`,
+`sharedSecretCredential` and the SHA-1/HMAC helpers are removed. Settings,
+Connection has no built-in option. `linkDiagnosis` adds, when the player's
+browser offered a host candidate, that on one computer or one Wi-Fi Windows
+Firewall's "mDNS-In" rule for Chrome or Edge may be blocked (README).
+
+**Tests.** `tests/relay-server.test.js`: no built-in relay (default, stored
+`'public'`, no dead host in the code, own relay unchanged) and the mDNS line
+in the diagnosis; 4 fail on v26.119. `tools/e2e-relay.js` back to its
+v26.112 scenarios (GM own relay, both relayed, bad credential), all PASS.
+
 ## 11nv. Species data and one defaults helper (v26.130)
 
 Sheet redesign step 5a; finding 8 of the sheet review.

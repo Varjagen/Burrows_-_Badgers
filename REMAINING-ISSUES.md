@@ -66,15 +66,19 @@ Each has a manual path a GM can use today.
 - **Homebrew creature presets name no edition until edited.** They list at
   every table (homebrew always does); the stat block editor sets one.
 
-## Connection (v26.112)
+## Connection (v26.131)
 
-- **The built-in relay is a shared free service** (Open Relay Project's
-  shared-secret relay, CONTRACT 11ne). It needs no account, but it is
-  unverified from here and can be slow or switched off without notice. Test
-  connection says whether it works; a table's own relay (11nd) replaces it.
+- **No relay is built in.** The shared-secret relay of v26.113 stopped
+  resolving and was removed in v26.131 (CONTRACT 11nw). A player whose
+  network blocks a direct link needs the table's own relay (11nd), which
+  needs a free account or a self-hosted server. No free, no-account relay
+  meant for apps is known.
+- **Two browsers on one Windows PC fail when Windows Firewall blocks mDNS.**
+  The app cannot change that; the failure message names it and the README
+  gives the firewall rules. Players on other devices are not affected.
 - **Checked only in headless Chromium with local servers.** The relay path is
   proven by `npm run e2e:relay` (a local PeerJS broker and a local TURN
-  server, relay forced; PUBLIC=1 for the built-in relay's login scheme). It has not been checked against Metered's service, on
+  server, relay forced). It has not been checked against Metered's service, on
   the live GitHub Pages site, on Safari or Firefox, or on a real mobile
   network.
 - **Relay details are stored in plain text** in that browser's local storage.
