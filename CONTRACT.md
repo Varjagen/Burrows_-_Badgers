@@ -308,6 +308,50 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11oe. Delayed Blast Fireball held as a bead (v26.139)
+
+Spell plan PR 6b. Checked against SRD 5.1 and SRD 5.2.1, Spells, "Delayed
+Blast Fireball": the two agree. Base 12d6 Fire (+1d6 per slot above 7th),
+20 ft radius, DEX half; concentration up to 1 minute; +1d6 whenever the
+caster's turn ends and the spell has not ended; the bead explodes when the
+spell ends; neither caps the growth.
+
+- **Cast.** `CUSTOM_RESOLVERS['delayed-blast-fireball']` (the router
+  `SPELL_CAST` already had) schedules `delayedBlastBead(...)`: a
+  `scheduledEffects` record with the new trigger `'held'` (fires only when
+  released), `origin`, `radiusFt`, `damage`, `save { dex, dc, half }`,
+  `customResolution`, `concentration`, the cast's `instanceId` and `rules`.
+  The router now passes `point` (a teleport's) or `origin` (an area's),
+  `mapId` and `instanceId`. `spellResolvesLater(spell)` keeps the area
+  resolver closed for it on the player's area intent, `dmAreaCastPlan` and
+  the host's legacy `cast_area` (which now casts through `SPELL_CAST`).
+- **Growth.** `fireTurnEffects(..., 'end')` dispatches
+  `SPELL_DELAYED_BLAST_GROW` for the beads of the creature whose turn ended.
+  `delayedBlastGrow` caps only when the record names `maxDice` (the library's
+  invented 24 is removed). The grow case reads the bead's own record.
+- **Burst.** `SPELL_DELAYED_BLAST_DETONATE` rolls once
+  (`rollEffectDamage`, honouring average damage), fires `EFFECT_FIRE` with
+  that total at each creature `delayedBlastCaught` finds in the sphere now
+  (or `action.targetIds`), so the save, cover from the bead, Evasion,
+  mitigation and Legendary Resistance all apply as before. Unless the burst
+  came from concentration ending (`fromConcentration`), it ends the caster's
+  concentration FIRST, so a caster caught in its own burst makes no
+  concentration save for a spell that is over. `endConcentration` bursts
+  the instance's beads first.
+- **Door.** The Hazards panel's spell-area list (11hs) gains Detonate
+  beside Grow. The caster's Active effects lists the bead (`kind: 'bead'`,
+  its dice) with the GM's Detonate. Ending concentration (the sheet) bursts
+  it too.
+- **No action without a door.** `SPELL_DELAYED_BLAST_DETONATE` was the last
+  reducer action nothing dispatched; `KNOWN_DEAD` is 0. The reachability
+  tests that needed a live dead action now prove their rule on the fixture.
+- **Players.** The bead is a scheduled effect and goes through the existing
+  `scheduledEffects` filter (the caster's owner, or a visible caster's on
+  that map). No new field is DM-only.
+- **Tests.** `delayed-blast` (12, both rulesets; in the shared 2024 run);
+  9 deliberate breaks each fail it. `remaining-spells` updated for the cap
+  and the logged total; `spell-schema-v3` lists the cap's removal.
+
 ## 11oc. Lingering spell effects: repeat saves and stat overlays (v26.137)
 
 Spell plan PR 6a (effects, branches and timing; 6b and 6c follow). Rules

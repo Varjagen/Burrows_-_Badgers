@@ -39,6 +39,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 17. Spell scaling | Automated | Shared |
 | 17b. Roll modifiers from spells | Automated | 2014 spell records until spell coverage |
 | 18. Corrected spells | Automated | 2014 spell records until spell coverage |
+| 18c. Delayed Blast Fireball | Automated | Shared (v26.139) |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
 | 19. Character progression | Automated | 2014 tables until R9 to R11 |
 | 19b. Character creation by hand | Automated | 2014 until R8 (origins) |
@@ -367,6 +368,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Manual** | Haste's extra action (shown on the effect). Whether Shield turns the triggering hit into a miss, and its immunity to Magic Missile. |
 | **Limitation** | A Shield cast outside initiative lasts until the GM ends it. At a 2014 table Haste's lethargy also takes reactions. |
 | **GM override** | End any effect from the creature's Active effects; dropping concentration ends the instance. |
+
+## 18c. Delayed Blast Fireball
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.139 (CONTRACT 11oe). The cast holds a bead at the aimed point; +1d6 at the end of each of the caster's turns, uncapped; it bursts when concentration ends or the GM detonates it, with one damage roll and a DEX save for half for every creature in the 20 ft sphere at that moment. |
+| **Source** | `delayedBlastBead`, `CUSTOM_RESOLVERS['delayed-blast-fireball']`, `spellResolvesLater`, `fireTurnEffects`, `SPELL_DELAYED_BLAST_GROW`, `SPELL_DELAYED_BLAST_DETONATE`, `delayedBlastCaught`, `endConcentration` |
+| **Tests** | `delayed-blast` (both rulesets), `remaining-spells` |
+| **Manual** | A creature touching the bead (its save; the GM detonates on a failure) and throwing it. |
+| **Limitation** | The bead is not drawn on the map and cannot be moved. The spell's minute is not timed. |
+| **GM override** | Grow, Detonate or End from the Hazards panel. |
 
 ## 19. Character progression
 

@@ -131,20 +131,25 @@ test('DELAYED BLAST FIREBALL: correct base damage, save and area', () => {
   assert.equal(spellDamageLabel(scaleSpell(dbf, { slotLevel: 9 }).dmg), '14d6 Fire', '+1d6 per slot');
 });
 
-test('DELAYED BLAST FIREBALL: the stored damage grows by 1d6 each turn, up to its limit', () => {
+// v26.139: SRD 5.1 and SRD 5.2.1 set no cap on the growth; the library's
+// 24 was invented and is gone. A homebrew record may still name one.
+test('DELAYED BLAST FIREBALL: the stored damage grows by 1d6 each turn, with no cap unless the record names one', () => {
   const dbf = lib('Delayed Blast Fireball');
   assert.equal(dbf.delayedBlast.growPerTurn, 1);
-  assert.equal(dbf.delayedBlast.maxDice, 24);
+  assert.equal(dbf.delayedBlast.maxDice, undefined, 'no cap in either SRD');
   let stored = { count: 12, sides: 6 };
   stored = delayedBlastGrow(stored, dbf);
   assert.equal(stored.count, 13);
   assert.equal(stored.grew, 1);
   assert.equal(stored.atMax, false);
-  // grow to the limit and stop there
   for (let i = 0; i < 20; i++) stored = delayedBlastGrow(stored, dbf);
-  assert.equal(stored.count, 24, 'capped at its limit');
-  assert.equal(stored.atMax, true);
-  assert.equal(delayedBlastGrow(stored, dbf).grew, 0, 'no further growth');
+  assert.equal(stored.count, 33, 'still growing');
+  const capped = { ...dbf, delayedBlast: { ...dbf.delayedBlast, maxDice: 24 } };
+  let c = { count: 12, sides: 6 };
+  for (let i = 0; i < 20; i++) c = delayedBlastGrow(c, capped);
+  assert.equal(c.count, 24, 'a homebrew limit holds');
+  assert.equal(c.atMax, true);
+  assert.equal(delayedBlastGrow(c, capped).grew, 0, 'no further growth');
 });
 
 test('DELAYED BLAST FIREBALL: the bead grows through the reducer and logs it', () => {
@@ -169,7 +174,7 @@ test('DELAYED BLAST FIREBALL: it can be detonated early', () => {
   const before = s.entities.a.hp.current;
   s = reducer(s, { type: 'SPELL_DELAYED_BLAST_DETONATE', effectId: 'bead', targetIds: ['a'], average: true, reason: 'a creature touched the bead' });
   assert.ok(s.entities.a.hp.current < before, 'the detonation damaged the target');
-  assert.match(texts(s), /detonates for 12d6 \(a creature touched the bead\)/);
+  assert.match(texts(s), /detonates for 12d6: \d+ Fire \(a creature touched the bead\)/);
   assert.equal(s.scheduledEffects.length, 0, 'the bead is spent');
 });
 

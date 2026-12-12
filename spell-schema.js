@@ -68,7 +68,8 @@ var SPELL_TEXT_FIELDS = {
   hpMaxBonus: function (v) { return 'Raises the hit point maximum by ' + ((v && v.base) || 0) + ', ' + ((v && v.perSlot) || 0) + ' more per slot level above the spell\'s.'; },
   repeatableWhileConcentrating: function () { return 'On a later turn, while concentrating, the caster may use an action to deal the damage again. The GM applies it.'; },
   effectSchedule: function (v) { return 'Triggers: ' + (Array.isArray(v) ? v.map(function (x) { return x && x.trigger; }).filter(Boolean).join(', ') : '') + '.'; },
-  delayedBlast: function (v) { return 'The bead grows by 1d' + ((v && v.growDie) || 6) + ' each turn, to at most ' + ((v && v.maxDice) || 24) + ' dice, until it detonates. The GM applies it.'; },
+  // v26.139: the bead is held and grows on its own (CONTRACT 11oe)
+  delayedBlast: function (v) { return 'The bead is held where it was aimed and grows by 1d' + ((v && v.growDie) || 6) + ' each time the caster\u2019s turn ends' + ((v && v.maxDice) ? ', to at most ' + v.maxDice + ' dice' : '') + '. It bursts when the spell ends; the GM detonates it early when a creature touches it and fails its save, or it is thrown into something.'; },
   plantRider: function () { return 'A plant creature has disadvantage on the save and takes the maximum damage; a nonmagical plant that is not a creature withers and dies. The GM applies it.'; },
   movableByAction: null, moveRangeFt: null, // area fields, below
 };
