@@ -308,6 +308,37 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11oa. Inspiration passes between characters (v26.135)
+
+Sheet redesign step 8; finding 5 of the sheet review. Extends R5 (11nj).
+
+- **Module.** `modules.inspiration.pass`: `'give'` at 2014 (SRD 5.1,
+  "Passing Inspiration": the holder may give it to another player
+  character), `'onGain'` at 2024 (SRD 5.2.1, "Heroic Inspiration": one
+  gained while held is lost unless given to a player character who lacks
+  it). `inspirationPass()` reads it.
+- **Engine.** `inspirationGiveTargets(state, fromId)`: the other PCs, in
+  table order, that lack it. `giveInspiration(state, from, to)` (2014
+  only). `awardInspiration(state, id, passTo)`: a creature without it gets
+  it; a holder keeps one, and `passTo` (a valid target) gets the new one.
+- **Actions.** `ENTITY_SET_INSPIRATION` takes an optional `passTo` when
+  `on`. New `INSPIRATION_GIVE { fromId, toId }` and `INSPIRATION_SPEND
+  { entityId }`; each refuses (state unchanged) what the rules do not
+  allow. Host: `patch_own_entity` ops `inspiration_give` and
+  `inspiration_spend`, after the usual owner check.
+- **Sheet.** `InspirationToggle` in the summary: the GM's award button as
+  before and, at an `'onGain'` table when the character has it, "Award
+  another ... to" with the targets. The owner (`onSpendInspiration`,
+  `onGiveInspiration`, wired in `EditMySheetModal` for a PC) gets "Mark
+  spent" and, at a `'give'` table, "Give your ... to". No new field:
+  `inspiration` stays a DM field the owner changes only through these ops.
+- **Fixed on the way.** The GM's sheet passed no `campaignState` to the
+  summary (DMSheetModal gives `castState`), so the summary's passives and
+  any list of other creatures read nothing. The summary now gets
+  `campaignState || castState`.
+- **Tests.** `sheet-inspiration-pass` (11; 9 fail on v26.134, the two that
+  pass check that unknown or invalid moves change nothing).
+
 ## 11nz. Creature type, every sense, passives and carry weight (v26.134)
 
 Sheet redesign step 7; findings 3, 4, 6 and 7 of the sheet review.

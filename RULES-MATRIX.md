@@ -55,7 +55,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | Surprise | Automated | Automated (v26.116): disadvantage on initiative, no lost turn | Settings, Procedures |
 | Grapple and shove | Automated | 2014 rule until R6 | Settings, Procedures |
 | Hiding | Manual (GM) | 2014 rule until R6 | Settings, Procedures |
-| Inspiration / Heroic Inspiration | Automated (v26.118): the GM awards it on the sheet; spent for advantage on an attack, save or check, offered on the roll surface, the attack flow and the attack card's save | Automated (v26.118): spent after a roll to reroll the lower d20 (attack, the target's save, the roll surface) or the lowest damage die; a Human regains it on a long rest from R8 | Settings, Procedures |
+| Inspiration / Heroic Inspiration | Automated (v26.118): the GM awards it on the sheet; spent for advantage on an attack, save or check, offered on the roll surface, the attack flow and the attack card's save. Since v26.135 the holder gives it to another player character from their sheet, and can mark it spent on a roll made at the table (CONTRACT 11oa) | Automated (v26.118): spent after a roll to reroll the lower d20 (attack, the target's save, the roll surface) or the lowest damage die; a Human regains it on a long rest from R8. Since v26.135 a second one awarded to a holder goes to the player character the GM picks, else it is lost (CONTRACT 11oa) | Settings, Procedures |
 | Weapon mastery | none in 2014 | not yet (R7) | Settings, Procedures |
 | One spell slot per turn | Automated (bonus-action rule) | Automated (v26.118) | Settings, Procedures |
 | Long-rest recovery | Automated | Automated (v26.116) | Settings, Procedures |
