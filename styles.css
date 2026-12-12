@@ -4991,6 +4991,7 @@
   .tfx-row { display: flex; align-items: center; gap: 8px; }
   .tfx-name { flex: 1; font-size: var(--fs-sm); color: var(--ink); }
   .tfx-dur { font-size: var(--fs-xs); color: var(--ink-mute); }
+  .tfx-detail { display: block; font-size: var(--fs-xs); color: var(--ink-mute); }
 
   /* v18.9: a read-only note beside a group of disabled controls. Reuses the
      env-note look so one gate governing a group reads the same everywhere. */

@@ -24,6 +24,42 @@ Sheet redesign, step 10. Detail in CONTRACT 11od.
   Prepared spells is locked, now becomes a request on the player's sheet,
   not a refusal in chat.
 
+## v26.137 - Hold Person's repeat save, Shield and Haste
+
+Spell plan PR 6a (effects). Detail in CONTRACT 11oc.
+
+### Added
+- **Hold Person ends on a save.** A held creature repeats the Wisdom save
+  at the end of each of its turns, against the DC fixed when the spell was
+  cast; on a success the paralysis ends on it. A creature with Legendary
+  Resistance is asked first, as for any other failed save. Any spell whose
+  record has a repeat save gets the same, whichever way its save was rolled.
+- **Shield raises AC.** +5 AC on the caster until the start of its next
+  turn.
+- **Haste works.** +2 AC, double speed and advantage on Dexterity saves
+  while the caster concentrates. When it ends the creature is Incapacitated
+  with speed 0 until the end of its next turn. The extra action is shown on
+  the effect for the GM to rule on.
+- **Each effect records the edition it was cast under.**
+- **Active effects say what they do.** A creature's effect list shows an
+  overlay's numbers, a repeat save's ability and DC, and how long each
+  lasts.
+
+### Fixed
+- **Concentration ending left a spell's condition on its target** when the
+  condition was applied through the attack card, and left its timed record
+  behind, so Hold Person outlasted the concentration that held it.
+- **A player could not cast Haste on themselves.** The target list left
+  the caster out; it now lists them for a spell that is not harmful.
+- **Ending Hold Person from the effect list left the creature
+  Paralyzed.** The GM's End now lifts the condition with the effect,
+  unless something else still holds it.
+- **The top of each round undid the last creature's end of turn.** Turn
+  order rebuilt every creature from a copy taken before the turn ended, so
+  anything the last creature's end of turn or the first creature's start of
+  turn changed (a repeat save, a scheduled effect's damage, an expiry) was
+  lost.
+
 ## v26.136 - sheet locks
 
 Sheet redesign, step 9. Detail in CONTRACT 11ob.

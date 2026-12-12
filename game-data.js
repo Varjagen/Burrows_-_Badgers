@@ -4629,7 +4629,7 @@ var SPELL_LIBRARY = [
     "effects": [
       {
         "kind": "text",
-        "text": "Shield: +5 AC. The GM applies it.",
+        "text": "Shield: +5 AC. Applied when cast.",
         "legacy": {
           "grantsBonus": {
             "stat": "ac",
@@ -4806,7 +4806,7 @@ var SPELL_LIBRARY = [
     "effects": [
       {
         "kind": "text",
-        "text": "Haste: +2 AC, speed x2, one extra limited action, advantage on DEX saves. The GM applies it.",
+        "text": "Haste: +2 AC, speed x2, one extra limited action, advantage on DEX saves. Applied when cast; the GM rules on the extra action. When it ends: Incapacitated, speed 0 until the end of the creature\u2019s next turn.",
         "legacy": {
           "grantsBonus": {
             "stat": "ac",
@@ -4819,7 +4819,13 @@ var SPELL_LIBRARY = [
               "ability": "dex",
               "mode": "adv"
             },
-            "label": "Haste"
+            "label": "Haste",
+            "whenEnds": {
+              "condition": "Incapacitated",
+              "speedMultiplier": 0,
+              "turns": 1,
+              "label": "Haste lethargy"
+            }
           }
         }
       }

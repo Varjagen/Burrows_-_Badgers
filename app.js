@@ -1858,7 +1858,9 @@ function conditionSpeedProfile(entity) {
   const p = conditionProfile(entity);
   return {
     speedOverride: p.movement.speed,                 // null | 0
-    speedMultiplier: p.movement.speedMultiplier,     // 1 | 0.5 (exhaustion 2)
+    // v26.137: times a spell overlay's multiplier (Haste doubles, its
+    // lethargy zeroes) (CONTRACT 11oc)
+    speedMultiplier: p.movement.speedMultiplier * tempSpeedMultiplier(entity),
     speedPenaltyFt: p.movement.speedPenaltyFt,       // flat ft lost (heavy armour)
     speedBonusFt: p.movement.speedBonusFt,           // flat ft gained (class features)
     exhaustion: p.exhaustion,
@@ -2114,6 +2116,7 @@ function conditionRollContext(state, ctx = {}) {
       // v26.69: and a timed effect's advantage / disadvantage on saves (11ll)
       for (const t of (actor.tempEffects || [])) {
         if (t?.saveAdv !== 'adv' && t?.saveAdv !== 'disadv') continue;
+        if (!tempSaveAdvApplies(t, ab)) continue;   // v26.137: Haste is DEX only (11oc)
         const mode = t.saveAdv === 'adv' ? 'advantage' : 'disadvantage';
         modes.push(mode); out.reasons.push(`${t.name || 'Effect'}: ${mode} on saves`);
         out.modifiers.push(conditionModifier(t.name || 'Effect', ctx.actorId, mode, `temp-save-${t.id || ''}`));
@@ -17338,7 +17341,7 @@ function fireAreaEntries(state, tokenId, from, to) {
 }
 // v8.74: process every scheduled effect that fires at a turn boundary.
 // `phase` is 'end' (the creature whose turn is ending) or 'start'.
-function fireTurnEffects(state, entityId, phase) {
+function fireTurnEffects(state, entityId, phase, rng = null) {
   if (!entityId) return state;
   let out = state;
   const tok = Object.values(out.tokens || {}).find(t => t.entityId === entityId && t.mapId === out.currentMapId);
@@ -17360,6 +17363,13 @@ function fireTurnEffects(state, entityId, phase) {
     if ((eff.targetIds || []).includes(entityId)) {
       out = reducer(out, { type: 'EFFECT_REPEAT_SAVE', effectId: eff.id, entityId });
     }
+  }
+  // v26.137: and a spell condition's own repeat save, recorded on the
+  // creature's timed effect (Hold Person) (CONTRACT 11oc)
+  const me = out.entities?.[entityId];
+  for (const t of (me?.tempEffects || []).filter(x => x?.repeatSave && (x.repeatSave.at || 'end') === phase)) {
+    if (t.condition && !(me.conditions || []).includes(t.condition)) continue;
+    out = reducer(out, { type: 'TEMP_EFFECT_REPEAT_SAVE', entityId, effectId: t.id, ...(rng ? { rng } : {}) });
   }
   return out;
 }
@@ -18594,6 +18604,25 @@ function endConcentration(state, casterId) {
   }
   if (changed) hazards = nextHz;
   let out = { ...state, entities, hazards, activeSpellEffects: (state.activeSpellEffects || []).filter(e => !fxEnds(e)) };
+  // v26.137: the timed effects concentration holds on creatures (Hold
+  // Person's paralysis, Haste's overlay) end with it, and an overlay that
+  // leaves something behind (Haste's lethargy) leaves it now. A record of an
+  // instance that does not need concentration outlasts it. (CONTRACT 11oc)
+  const tempEnds = (t) => !!t?.concentration && (inst ? t.instanceId === inst : (!t.instanceId && t.sourceId === casterId));
+  for (const ent of Object.values(out.entities || {})) {
+    for (const t of (ent?.tempEffects || []).filter(tempEnds)) {
+      out = endTempEffectOn(out, ent.id, t.id);
+      const after = overlayAftermathRecord(t);
+      if (after) {
+        const me = out.entities[ent.id];
+        let next = { ...me, tempEffects: [...(me.tempEffects || []), after] };
+        if (after.condition && !(next.conditions || []).includes(after.condition)) next = { ...next, conditions: [...(next.conditions || []), after.condition] };
+        out = { ...out, entities: { ...out.entities, [ent.id]: next },
+          chat: [...(out.chat || []), { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '\u2727 Effect',
+            text: `${me.name}: ${t.name} ends. ${after.name}${after.condition ? `, ${after.condition}` : ''}${after.speedMultiplier === 0 ? ', speed 0' : ''} until the end of its next turn.` }] };
+      }
+    }
+  }
   // v8.54: dismiss summons owned exclusively by this concentration effect
   // (creatures + their tokens go away when the caster stops concentrating).
   const summonIds = Object.values(out.entities).filter(e => e && e.summon && e.summon.casterId === casterId && e.summon.concentration).map(e => e.id);
@@ -19921,8 +19950,10 @@ function reducerCore(state, action) {
       const list = e.tempEffects || [];
       const gone = list.find(t => t && t.id === action.effectId);
       if (!gone) return state;
-      const after = { ...e, tempEffects: list.filter(t => t && t.id !== action.effectId) };
-      return { ...state, entities: { ...state.entities, [action.id]: after },
+      // v26.137: and its condition, unless something else still holds it
+      // (ending Hold Person from the list left the creature paralysed) (11oc)
+      const out = endTempEffectOn(state, action.id, action.effectId);
+      return { ...out,
         chat: [...(state.chat || []), { id: uid('msg_'), ts: Date.now(), senderId: 'system',
           senderName: '\u2728 Effect', text: `${e.name}: ${gone.name || 'an effect'} ends.` }] };
     }
@@ -20664,20 +20695,35 @@ function reducerCore(state, action) {
       outState = { ...outState, actionTokens: {} }; // v8.76: dedupe keys are per-turn
       outState = tickRollModifiers(outState, initiative.round); // v8.81
       outState = migrateLegacyOngoingEffects(outState);
-      if (prevId) outState = fireTurnEffects(outState, prevId, 'end');
+      if (prevId) outState = fireTurnEffects(outState, prevId, 'end', action.rng || null);
       outState = expireScheduledEffects(outState, initiative.round);
       const startingId = initiative.entries?.[initiative.turn]?.entityId;
       // v26.9: modifiers that last "until the start of your next turn" end now
       if (startingId && (outState.rollModifiers || []).some(m => m.expiresAtStartOfTurnOf === startingId)) {
         outState = { ...outState, rollModifiers: outState.rollModifiers.filter(m => m.expiresAtStartOfTurnOf !== startingId) };
       }
-      if (startingId) outState = fireTurnEffects(outState, startingId, 'start');
+      // v26.137: and so does a stat overlay that lasts that long (Shield),
+      // on whichever creature it is on (CONTRACT 11oc)
+      if (startingId) {
+        for (const ent of Object.values(outState.entities || {})) {
+          for (const t of (ent?.tempEffects || []).filter(x => x?.expiresAtStartOfTurnOf === startingId)) {
+            outState = endTempEffectOn(outState, ent.id, t.id);
+          }
+        }
+      }
+      if (startingId) outState = fireTurnEffects(outState, startingId, 'start', action.rng || null);
       // v26.110: the caster's drifting zones move as its turn starts (11nb)
       if (startingId) outState = driftAreas(outState, startingId);
       if (nextTurn === 0) {
         const expired = [];
-        const ticked = { ...entities };
-        for (const [id, e] of Object.entries(entities)) {
+        // v26.137: from the state the turn boundary has already changed, not
+        // the copy taken before it. This read the earlier copy, so at the top
+        // of every round it undid whatever the last creature's end of turn
+        // and the first creature's start of turn had done to anyone: a repeat
+        // save that ended Hold Person, a scheduled effect's damage, a Shield
+        // that had run out. (CONTRACT 11oc)
+        const ticked = { ...outState.entities };
+        for (const [id, e] of Object.entries(outState.entities)) {
           const sm = e?.summon;
           if (!sm || sm.mode !== 'turns' || sm.turnsLeft == null) continue;
           const left = sm.turnsLeft - 1;
@@ -21313,16 +21359,7 @@ function reducerCore(state, action) {
           rng: action.rng, reason: `Break free of ${t.name}` });
         const ok = !r.conditionAutoFail && Number(r.total) >= esc.dc;
         turnNote = ` ${escapeCheckLabel(esc)} DC ${esc.dc}: ${r.total}${r.nat != null ? ` (d20 ${r.nat})` : ''}. ${ok ? `${e.name} breaks free.` : `${e.name} is still ${String(t.condition).toLowerCase()}.`}`;
-        if (ok) {
-          const me = out.entities[entityId];
-          const left = (me.tempEffects || []).filter(x => x.id !== t.id);
-          const stillHeld = left.some(x => x.condition === t.condition && (Number(x.turnsLeft) > 0 || x.escape));
-          let next = { ...me, tempEffects: left };
-          if (!stillHeld) next = clearConditionSource({ ...next, conditions: (next.conditions || []).filter(c => c !== t.condition) }, t.condition);
-          out = { ...out, entities: { ...out.entities, [entityId]: next },
-            activeSpellEffects: (out.activeSpellEffects || []).map(fx => (fx.name === t.name && (!esc.sourceId || fx.casterId === esc.sourceId) && (fx.affectedEntityIds || []).includes(entityId))
-              ? { ...fx, affectedEntityIds: fx.affectedEntityIds.filter(id => id !== entityId) } : fx) };
-        }
+        if (ok) out = endTempEffectOn(out, entityId, t.id);   // v26.137: shared (11oc)
       }
       // v26.67: the Mage Armor resolver every cast of the spell uses (11lj)
       if (actionId === 'armorOfShadows') {
@@ -22546,6 +22583,14 @@ function reducerCore(state, action) {
           only: SPELL_PARTS.includes(action.request?.only) ? action.request.only : null });   // v26.105 (11mw)
         out = resolved.state;
       }
+      // v26.137: a spell's stat overlay (Shield, Haste), on the caster when
+      // the spell is self-only or was aimed at nobody (CONTRACT 11oc)
+      const overlaySpell = res.plan?.scaledSpell || res.plan?.spell;
+      if (overlaySpell?.grantsBonus) {
+        const casterId = res.plan?.casterId || action.request?.casterId;
+        const onIds = (overlaySpell.grantsBonus.selfOnly || !targetIds.length) ? [casterId] : targetIds;
+        out = reducer(out, { type: 'SPELL_OVERLAY_APPLY', casterId, spell: overlaySpell, targetIds: onIds, instanceId: res.plan?.transactionId || null });
+      }
       return { ...out, lastCastResult: { ok: true, plan: res.plan, audit: res.audit, reused: !!res.reused } };
     }
     // v8.70: schedule a spell effect on a trigger.
@@ -22661,6 +22706,58 @@ function reducerCore(state, action) {
       return { ...out, chat: [...(out.chat || []), log(`${eff.spellName || 'Effect'} triggers on ${target.name}${saved ? ' (saved)' : ''}`)] };
     }
     // v8.70: a repeated saving throw to end an effect (typically at end of turn).
+    // v26.137: a creature repeats its save against a spell's lingering
+    // condition (Hold Person). On a success that effect ends on it; a
+    // Legendary Resistance ruling parks it like any other save. (CONTRACT 11oc)
+    case 'TEMP_EFFECT_REPEAT_SAVE': {
+      const target = state.entities?.[action.entityId];
+      const t = (target?.tempEffects || []).find(x => x && x.id === action.effectId);
+      const rs = t?.repeatSave;
+      if (!target || !t || !rs) return state;
+      const what = t.name || rs.spellName || 'the effect';
+      const r = action.lrResume ? { success: !!action.lrResume.saved }
+        : resolveSaveWithConditions(state, action.entityId, { actor: target, ability: rs.ability, dc: rs.dc, d20a: action.d20, rng: action.rng,
+          spellName: rs.spellName || undefined, reason: `${what} repeat save` });
+      const log = (text) => ({ id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '\u2727 Effect', text });
+      if (!action.lrResume && legendaryResistanceOffer(state, action.entityId, r)) {
+        const back = (savedAs) => ({ type: 'TEMP_EFFECT_REPEAT_SAVE', effectId: t.id, entityId: action.entityId, lrResume: { saved: savedAs } });
+        return parkLegendaryResistance(state, { entityId: action.entityId, ability: rs.ability, dc: rs.dc,
+          source: what, failedAs: failedSaveSummary(r, rs.dc),
+          onUse: [back(true)], onDecline: [back(false)] });
+      }
+      const ab = rs.ability.toUpperCase();
+      const rolled = Number.isFinite(Number(r.total)) ? `: ${r.total}${r.nat != null ? ` (d20 ${r.nat})` : ''}` : '';
+      if (!r.success) {
+        return { ...state, chat: [...(state.chat || []), log(`${target.name} fails to shake off ${what} (${ab} save DC ${rs.dc}${rolled}).`)] };
+      }
+      const out = endTempEffectOn(state, action.entityId, t.id);
+      return { ...out, chat: [...(out.chat || []), log(`${target.name} shakes off ${what} (${ab} save DC ${rs.dc}${rolled}).`)] };
+    }
+    // v26.137: a spell's stat overlay lands (Shield, Haste). A second cast of
+    // the same spell on the same creature replaces the first rather than
+    // stacking. (CONTRACT 11oc)
+    case 'SPELL_OVERLAY_APPLY': {
+      const spell = action.spell;
+      let out = state;
+      const notes = [];
+      for (const id of (action.targetIds || [])) {
+        const ent = out.entities?.[id];
+        const rec = ent ? spellOverlayRecord(spell, { casterId: action.casterId || null, instanceId: action.instanceId || null }) : null;
+        if (!rec) continue;
+        const kept = (ent.tempEffects || []).filter(x => !(x?.overlay && x.name === rec.name));
+        const next = { ...ent, tempEffects: [...kept, rec] };
+        out = { ...out, entities: { ...out.entities, [id]: next } };
+        const bits = [rec.effect?.ac ? `+${rec.effect.ac} AC (AC ${resolveArmorClass(next).ac})` : null,
+          rec.speedMultiplier ? `speed x${rec.speedMultiplier}` : null,
+          rec.saveAdvAbilities ? `${rec.saveAdv === 'adv' ? 'advantage' : 'disadvantage'} on ${rec.saveAdvAbilities.map(a => a.toUpperCase()).join(', ')} saves` : null,
+          rec.extraAction ? `one extra ${rec.extraAction} action (the GM rules on it)` : null].filter(Boolean);
+        const until = rec.expiresAtStartOfTurnOf ? 'until the start of its caster\u2019s next turn'
+          : rec.concentration ? 'while concentration lasts' : `for ${rec.turnsLeft} turn${rec.turnsLeft === 1 ? '' : 's'}`;
+        notes.push({ id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '\u2726 Cast',
+          text: `${ent.name}: ${rec.name}, ${bits.join(', ')}, ${until}.` });
+      }
+      return notes.length ? { ...out, chat: [...(out.chat || []), ...notes] } : out;
+    }
     case 'EFFECT_REPEAT_SAVE': {
       const eff = (state.scheduledEffects || []).find(e => e.id === action.effectId);
       const target = state.entities[action.entityId];
@@ -33479,6 +33576,9 @@ function resolveTargetedSpellCast(state, plan) {
         // v26.59: which cast this is, so Empowered Spell spent on one target
         // covers the same cast's others (CONTRACT 11lb)
         castTx: plan.transactionId || null,
+        // v26.137: what the condition carries once it lands - its repeat
+        // save, its escape, its concentration - fixed at the cast (11oc)
+        lingering: spellLingeringRiders(spell, { state, sourceId: caster.id, dc }),
         // v24.6: a modifier spell whose target resolves through the cinematic.
         // § 11if wired only the DIRECT targets, so Bless worked and Bane,
         // Faerie Fire and Guiding Bolt still did nothing: each gates its
@@ -35070,8 +35170,9 @@ function spellConditionActions(spell, targetEntity, condition, opts = {}) {
   // on the effect, with the DC fixed at the cast, so the restrained creature
   // has something to do with its action. Nothing read `spell.escape`; the
   // creature waited out the minute or asked the GM. (CONTRACT 11ls)
-  const esc = rec ? spellEscapeSpec(spell, opts) : null;
-  if (rec) out.push({ type: 'TEMP_EFFECT_ADD', id: targetEntity.id, record: esc ? { ...rec, escape: esc } : rec });
+  // v26.137: and the repeat save, the concentration that holds it, and its
+  // caster (CONTRACT 11oc)
+  if (rec) out.push({ type: 'TEMP_EFFECT_ADD', id: targetEntity.id, record: { ...rec, ...spellLingeringRiders(spell, opts) } });
   return out;
 }
 // The check that ends a spell's condition early, or null: the ability (and a
@@ -36599,7 +36700,128 @@ function statusEffectRecord(source, status) {
     speedDelta, turnsElapsed: 0,
     ...(attackAdv ? { attackAdv } : {}), ...(saveAdv ? { saveAdv } : {}),
     ...(status.instanceId ? { instanceId: status.instanceId } : {}),   // v26.106 (11mx)
+    rules: activeRules().id,   // v26.137: the edition it was imposed under (11oc)
   };
+}
+// ===== Lingering spell effects (v26.137, Spell 6a, CONTRACT 11oc) ==========
+// A timed effect's advantage or disadvantage on saves may name the abilities
+// it covers (Haste: Dexterity only). With no list it covers every save, as
+// every record written before did.
+function tempSaveAdvApplies(t, ability) {
+  if (!t || !t.saveAdv) return false;
+  const list = Array.isArray(t.saveAdvAbilities) ? t.saveAdvAbilities : null;
+  if (!list || !list.length) return true;
+  return !!ability && list.includes(String(ability).toLowerCase());
+}
+// The product of the speed multipliers a creature's timed effects carry:
+// Haste doubles, its lethargy makes it 0. One with none leaves speed alone.
+function tempSpeedMultiplier(entity) {
+  let m = 1;
+  for (const t of (entity?.tempEffects || [])) {
+    if (!t || t.speedMultiplier == null) continue;
+    const x = Number(t.speedMultiplier);
+    if (Number.isFinite(x) && x >= 0) m *= x;
+  }
+  return m;
+}
+// The save a creature repeats against a spell's lingering condition (Hold
+// Person: WIS at the end of each of its turns), fixed at the cast as the
+// escape check is: the ability, the DC (the spell's own when it prints one,
+// else the caster's spell save DC), the phase of the target's turn it is
+// rolled at, and who cast it. Null when the spell has none.
+function spellRepeatSaveSpec(spell, opts = {}) {
+  const r = spell?.repeatSave;
+  if (!r || typeof r !== 'object') return null;
+  const ability = String(r.ability || spell.effect?.ability || spell.effect?.save?.ability || '').toLowerCase();
+  if (!ABILITY_KEYS.includes(ability)) return null;
+  const caster = opts.state?.entities?.[opts.sourceId] || null;
+  const dc = Number(r.dc) > 0 ? Number(r.dc)
+    : Number(opts.dc) > 0 ? Number(opts.dc)
+    : Number(spell.effect?.dc) > 0 ? Number(spell.effect.dc)
+    : caster ? spellSaveDcOf(caster) : 0;
+  if (!(dc > 0)) return null;
+  return { ability, dc, at: r.at === 'start' ? 'start' : 'end', sourceId: opts.sourceId || null, spellName: spell.name || null };
+}
+// What a spell's lingering condition carries beyond the condition and its
+// timer, for both landing paths (the direct one and the cinematic one): the
+// repeat save, the escape check, and whether concentration holds it.
+function spellLingeringRiders(spell, opts = {}) {
+  if (!spell) return {};
+  const repeatSave = spellRepeatSaveSpec(spell, opts);
+  const escape = spellEscapeSpec(spell, opts);
+  return {
+    ...(repeatSave ? { repeatSave } : {}),
+    ...(escape ? { escape } : {}),
+    ...(spell.concentration ? { concentration: true } : {}),
+    ...(opts.sourceId ? { sourceId: opts.sourceId } : {}),
+  };
+}
+// The stat overlay a spell's `grantsBonus` puts on a creature (Shield +5 AC
+// until the start of the caster's next turn; Haste +2 AC, double speed and
+// advantage on DEX saves while concentration lasts), as a timed effect every
+// reader already honours: `effect.ac` through `itemAcDelta`, the speed
+// multiplier through the movement profile, the save advantage through the
+// save engine. A dice bonus (Guidance) is a roll modifier, not an overlay,
+// and an extra action is the GM's to rule: it is carried as a label only.
+// Null when there is nothing to overlay or nothing would ever end it.
+function spellOverlayRecord(spell, opts = {}) {
+  const b = spell?.grantsBonus;
+  if (!b || typeof b !== 'object') return null;
+  const ac = b.stat === 'ac' ? (Number(b.value) || 0) : 0;
+  const mult = Number(b.speedMultiplier) > 0 ? Number(b.speedMultiplier) : 0;
+  const saveAb = b.saveAdv?.ability && ABILITY_KEYS.includes(String(b.saveAdv.ability).toLowerCase())
+    ? String(b.saveAdv.ability).toLowerCase() : null;
+  if (!ac && !mult && !saveAb) return null;
+  const startOfNext = b.duration === 'startOfNextTurn';
+  const conc = !startOfNext && (b.duration === 'concentration' || !!spell.concentration);
+  const turns = Number(b.turns) > 0 ? Number(b.turns) : null;
+  if (!startOfNext && !conc && !turns) return null;
+  return {
+    id: uid('tmp_'), name: b.label || spell.name || 'Spell', condition: '', overlay: true,
+    effect: ac ? { ac } : null, turnsLeft: turns, turnsElapsed: 0,
+    ...(mult ? { speedMultiplier: mult } : {}),
+    ...(saveAb ? { saveAdv: b.saveAdv.mode === 'disadv' ? 'disadv' : 'adv', saveAdvAbilities: [saveAb] } : {}),
+    ...(b.extraAction ? { extraAction: String(b.extraAction) } : {}),
+    ...(startOfNext && opts.casterId ? { expiresAtStartOfTurnOf: opts.casterId } : {}),
+    ...(conc ? { concentration: true } : {}),
+    ...(b.whenEnds && typeof b.whenEnds === 'object' ? { whenEnds: b.whenEnds } : {}),
+    ...(opts.instanceId ? { instanceId: opts.instanceId } : {}),
+    sourceId: opts.casterId || null,
+    rules: activeRules().id,
+  };
+}
+// What an ended overlay leaves behind (Haste's lethargy: Incapacitated and
+// speed 0 until the end of the creature's next turn), or null.
+function overlayAftermathRecord(t) {
+  const w = t?.whenEnds;
+  if (!w || typeof w !== 'object') return null;
+  const turns = Number(w.turns) > 0 ? Number(w.turns) : 1;
+  return {
+    id: uid('tmp_'), name: w.label || `${t.name || 'Spell'} ends`, condition: w.condition || '',
+    effect: null, turnsLeft: turns, turnsElapsed: 0,
+    ...(w.speedMultiplier != null ? { speedMultiplier: Number(w.speedMultiplier) || 0 } : {}),
+    ...(t.instanceId ? { afterInstanceId: t.instanceId } : {}),
+    rules: activeRules().id,
+  };
+}
+// One timed effect ends on one creature: the record goes, and so does its
+// condition unless something else still holds it, and so does the spell's
+// hold on that creature in the ongoing-effects list. Shared by the escape
+// check, the repeat save and concentration ending. Pure.
+function endTempEffectOn(state, entityId, effectId) {
+  const me = state?.entities?.[entityId];
+  const t = (me?.tempEffects || []).find(x => x && x.id === effectId);
+  if (!me || !t) return state;
+  const left = (me.tempEffects || []).filter(x => x.id !== t.id);
+  let next = { ...me, tempEffects: left };
+  if (t.condition) {
+    const stillHeld = left.some(x => x.condition === t.condition && (Number(x.turnsLeft) > 0 || x.escape || x.repeatSave || x.concentration));
+    if (!stillHeld) next = clearConditionSource({ ...next, conditions: (next.conditions || []).filter(c => c !== t.condition) }, t.condition);
+  }
+  const by = t.escape?.sourceId || t.repeatSave?.sourceId || t.sourceId || null;
+  return { ...state, entities: { ...state.entities, [entityId]: next },
+    activeSpellEffects: (state.activeSpellEffects || []).map(fx => (fx.name === t.name && (!by || fx.casterId === by) && (fx.affectedEntityIds || []).includes(entityId))
+      ? { ...fx, affectedEntityIds: fx.affectedEntityIds.filter(id => id !== entityId) } : fx) };
 }
 // v8.41: net advantage state a creature has on its own attack (to-hit) rolls or
 // its saves, from active spell effects. A source of advantage and one of
@@ -36639,7 +36861,7 @@ function entityAttackAdvMode(entity) {
 // roll - and the cinematic's save resolution does not apply it.
 // (CONTRACT 11is)
 function entitySaveAdvMode(entity, ability = null) {
-  const modes = (entity?.tempEffects || []).map(t => t?.saveAdv).filter(Boolean);
+  const modes = (entity?.tempEffects || []).filter(t => tempSaveAdvApplies(t, ability)).map(t => t?.saveAdv).filter(Boolean);
   if (ability && entity) {
     const ctx = conditionRollContext(null, { kind: 'save', actor: entity, ability: String(ability).toLowerCase() });
     for (const m of (ctx?.modifiers || [])) {
@@ -41951,6 +42173,8 @@ function SheetSummary({ entity, obfuscateHp = false, canEdit = true, hpDelta = 0
 function activeEffectRows(entity, state = null) {
   const rows = (entity?.tempEffects || []).map(t => ({
     key: `temp:${t.id}`, id: t.id, kind: 'temp', name: t.name || 'Effect', source: t,
+    // v26.137: what it does and when it can end, in words (CONTRACT 11oc)
+    ...(tempEffectDetail(t) ? { detail: tempEffectDetail(t) } : {}),
   }));
   // v21.1: the spell areas HOLDING this creature. `EFFECT_ESCAPE` has always
   // been able to free one; nothing could call it, because no surface read
@@ -42018,11 +42242,28 @@ function rollModifierLabel(m) {
   const sd = Math.max(1, Number(e.dice?.sides) || 4);
   return `${e.type === 'negDie' ? '-' : '+'}${c}d${sd} to ${kind}`;
 }
+// v26.137: a timed effect's working parts, for its row: the overlay, the
+// repeat save, and the extra action the GM rules on (CONTRACT 11oc)
+function tempEffectDetail(t) {
+  if (!t) return '';
+  const ab = (a) => String(a || '').toUpperCase();
+  const bits = [];
+  if (Number(t.effect?.ac)) bits.push(`${Number(t.effect.ac) > 0 ? '+' : ''}${Number(t.effect.ac)} AC`);
+  if (t.speedMultiplier != null && Number(t.speedMultiplier) !== 1) bits.push(Number(t.speedMultiplier) === 0 ? 'speed 0' : `speed x${Number(t.speedMultiplier)}`);
+  if (t.saveAdv && Array.isArray(t.saveAdvAbilities) && t.saveAdvAbilities.length) {
+    bits.push(`${t.saveAdv === 'adv' ? 'advantage' : 'disadvantage'} on ${t.saveAdvAbilities.map(ab).join(', ')} saves`);
+  }
+  if (t.extraAction) bits.push(`one extra ${t.extraAction} action (GM rules)`);
+  if (t.repeatSave) bits.push(`${ab(t.repeatSave.ability)} save DC ${t.repeatSave.dc} at the ${t.repeatSave.at === 'start' ? 'start' : 'end'} of each turn`);
+  return bits.join(', ');
+}
 function effectDurationLabel(t) {
   const h = Number(t?.durationHours) || 0;
-  const turns = Number(t?.durationTurns) || 0;
+  const turns = Number(t?.durationTurns) || Number(t?.turnsLeft) || 0;   // v26.137: a timed effect counts turnsLeft (11oc)
   if (h > 0) return `${h}h`;
   if (turns > 0) return `${turns} turn${turns === 1 ? '' : 's'}`;
+  if (t?.expiresAtStartOfTurnOf) return 'to next turn';
+  if (t?.concentration) return 'concentration';
   // v24.5: a roll modifier expires on a ROUND number, not a remaining count.
   // Without this every modifier row read "until removed", including the ones
   // that end on their own.
@@ -42645,7 +42886,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                 <div className="tfx-list">
                   {activeEffectRows(entity, campaignState).map(r => (
                     <div key={r.key} className="tfx-row">
-                      <span className="tfx-name">{r.name}</span>
+                      <span className="tfx-name">{r.name}{r.detail && <span className="tfx-detail">{r.detail}</span>}</span>
                       <span className="tfx-dur mono">{effectDurationLabel(r.source)}</span>
                       {onRemoveEffect && (
                         <button className="btn xs"
@@ -47566,7 +47807,10 @@ function AttackCinematicLayer({ state, dispatch, isDM, toast, physicalDice, myPe
       }
       // v8.25/32: a timed status (poison, a speed buff/nerf, etc.) becomes a
       // tempEffect that ticks down each of the target's turns.
-      const rec = statusEffectRecord(atk.attackName || atk.weaponName, { ...(condBlocked ? { ...atk.effect, condition: null } : atk.effect), instanceId: atk.castTx || null });
+      const rec0 = statusEffectRecord(atk.attackName || atk.weaponName, { ...(condBlocked ? { ...atk.effect, condition: null } : atk.effect), instanceId: atk.castTx || null });
+      // v26.137: a spell's repeat save, escape and concentration ride along
+      // (they did only on the direct path) (CONTRACT 11oc)
+      const rec = rec0 && atk.lingering ? { ...rec0, ...atk.lingering } : rec0;
       if (rec) {
         dispatch({ type: 'ENTITY_PATCH', id: tgt.id, patch: { tempEffects: [...(tgt.tempEffects || []), rec] } });
         const dmgNote = rec.tickDamage > 0 ? `, ${rec.tickDamage} ${rec.tickType}/turn${rec.decay ? ' (fading)' : ''}` : '';
@@ -51395,7 +51639,10 @@ function TargetList({ state, ctx, onRemove, onAdd = null, showCandidates = false
   const list = selectedTargetList(state, ctx);
   const status = targetingStatus(state, ctx);
   const candidates = showCandidates && ctx
-    ? evaluateAllTargets(state, ctx).filter(t => t.entityId !== ctx.actorId)
+    // v26.137: the caster too, for a helpful spell it may aim at itself
+    // (Haste on yourself had no way in: this list left you out, and a click
+    // on your own token is the move gesture) (CONTRACT 11oc)
+    ? evaluateAllTargets(state, ctx).filter(t => t.entityId !== ctx.actorId || (ctx.allowSelf && !ctx.harmful && ctx.sourceKind === 'spell'))
     : [];
 
   const candidateList = candidates.length > 0 && (
