@@ -3904,6 +3904,13 @@
   .lock-toggle.locked { background: var(--gold); color: var(--on-accent); border-color: var(--gold-bright); font-weight: 700; }
   .lock-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
   @media (max-width: 640px) { .lock-toggle { min-height: 32px; } }
+  /* v26.138: a section's lock on the sheet, and the GM's per-character locks (11od) */
+  .sheet-lock-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 var(--space-2); }
+  .sheet-lock-tag { font-size: var(--fs-sm); color: var(--ink-dim); border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: 2px var(--space-2); min-width: 0; }
+  .sheet-lock-bar.requesting .sheet-lock-tag { border-color: var(--gold-dim); color: var(--ink); }
+  .sheet-lock-hint { font-size: var(--fs-sm); color: var(--ink-dim); }
+  .lock-select { min-height: 28px; font-size: var(--fs-sm); width: auto; flex: 0 0 auto; max-width: 60%; }
+  @media (max-width: 640px) { .sheet-lock-request, .lock-select { min-height: 32px; } }
   /* the GM's one-time notice after an old save loads */
   .sheet-lock-notice {
     position: fixed; left: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: 900;

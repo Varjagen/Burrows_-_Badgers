@@ -12134,6 +12134,8 @@ const DM_FIELDS = new Set([
 'faction', 'role', 'passiveHiding', 'nimbleEscape', 'rollsInitiative', 'abilities', 'sickness', 'type',
 // v26.118: the GM awards Inspiration; a player spends it through a roll (11nj)
 'inspiration',
+// v26.138: this character's own sheet locks, over the table's (11od)
+'lockOverrides',
 // v26.108: the ruleset a character is built under is the GM's (CONTRACT 11mz)
 'ruleset',
 // v26.109: the edition a homebrew stat block is written for, and the copies
@@ -12331,12 +12333,27 @@ function playerPermissions(state) {
     ...(state?.playerPermissions || {})
   };
 }
-// Is this group locked at this table? (A per-character override joins in
-// the next step; `entity` is accepted now so callers pass it.)
+// v26.138: a character's own lock for a group, 'allow' or 'deny', or null
+// when it follows the table. Anything else in `lockOverrides` is ignored. (11od)
+function sheetLockOverrideOf(entity, groupId) {
+  const v = entity && entity.lockOverrides && typeof entity.lockOverrides === 'object' ? entity.lockOverrides[groupId] : null;
+  return v === 'allow' || v === 'deny' ? v : null;
+}
+// Is this group locked for this character? Its own lock wins over the table's.
 function sheetLockLocked(state, groupId, entity = null) {
   const g = SHEET_LOCK_BY_ID[groupId];
   if (!g) return true;
+  const own = sheetLockOverrideOf(entity, g.id);
+  if (own) return own !== 'allow';
   return playerPermissions(state)[g.id] !== 'allow';
+}
+// v26.138: a stored `lockOverrides` with only known groups and values, or
+// null when nothing is left (11od)
+function cleanLockOverrides(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) if (SHEET_LOCK_BY_ID[k] && (v === 'allow' || v === 'deny')) out[k] = v;
+  return Object.keys(out).length ? out : null;
 }
 // v26.136: an old save's permissions with the lock groups filled in. A value
 // the save has stays; a group split from an old area takes that area's
@@ -12752,7 +12769,21 @@ function partitionDraft(draft, ctx = {}) {
     denied = [];
   for (const [field, value] of Object.entries(draft?.changes || {})) {
     const v = canPlayerWriteField(field, ctx);
-    if (v.ok) direct[field] = value;else if (v.action === 'submit_request') {
+    // v26.138: a spellbook change in a locked spell group is a request, as
+    // the host would refuse it directly (11od)
+    const g = v.ok && field === 'spellbook' && !ctx.isDM && ctx.entity ? spellbookGroupVerdict(ctx, spellbookChangeKinds(ctx.entity.spellbook, value)) : null;
+    if (g) {
+      if (ctx.sheetMode === 'edit' && playerPermissions(ctx.state).buildEditing !== false) requests.push({
+        field,
+        value,
+        reason: `the GM has locked ${g.label.toLowerCase()}`
+      });else denied.push({
+        field,
+        value,
+        reason: `the GM has locked ${g.label.toLowerCase()}`,
+        action: null
+      });
+    } else if (v.ok) direct[field] = value;else if (v.action === 'submit_request') {
       requests.push({
         field,
         value,
@@ -30071,6 +30102,20 @@ function migrateStateCore(raw) {
     entities[id] = migrateInitiativeBonus(entities[id]); // v26.91 (11mi)
     entities[id] = migrateDefaultPassive(entities[id]); // v26.128 (11nt)
     entities[id] = migrateSizeFields(entities[id]); // v26.133 (11ny)
+    if ('lockOverrides' in entities[id]) {
+      // v26.138 (11od)
+      const lo = cleanLockOverrides(entities[id].lockOverrides);
+      if (lo) entities[id] = {
+        ...entities[id],
+        lockOverrides: lo
+      };else {
+        const {
+          lockOverrides: _lo,
+          ...rest
+        } = entities[id];
+        entities[id] = rest;
+      }
+    }
     entities[id] = migrateSpellZones(entities[id]); // v26.75 (11lr)
     entities[id] = migrateSpellAreas(entities[id]); // v26.95 (11mm)
     entities[id] = migrateSpellAreaOptions(entities[id]); // v26.110 (11nb)
@@ -40196,6 +40241,7 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     faction: _fa,
     role: _ro,
     concentrationInstanceId: _ci,
+    lockOverrides: _lo,
     ...rest
   } = e; // v26.106: the GM's (11mx)
   const kept = isOwned ? bakeNoteRules(e) : null;
@@ -40226,6 +40272,10 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     }),
     ...(isOwned && e.nimbleEscape !== undefined && {
       nimbleEscape: e.nimbleEscape
+    }),
+    // v26.138: a character's own locks go to its owner only, whose sheet shows them (11od)
+    ...(isOwned && e.lockOverrides !== undefined && {
+      lockOverrides: e.lockOverrides
     }),
     ...(pulse && {
       hpPulse: pulse
@@ -62035,7 +62085,11 @@ function SpellManager({
     isDM: true,
     owns: true,
     sheetMode: 'edit'
-  }
+  },
+  // v26.138: the sheet's answer (a locked group being requested counts), and
+  // whether each spell group is open to this viewer now (11od)
+  spellsWritable = null,
+  spellGroupOpen = null
 }) {
   const spells = Array.isArray(entity?.spellbook) ? entity.spellbook : [];
   const used = entity?.spellSlotsUsed || {};
@@ -62051,7 +62105,7 @@ function SpellManager({
   // v9.60: refuse LOCALLY with a visible reason. The host refuses a build field
   // in play mode and replies with a CHAT message, which a player on this tab
   // never sees - so Add appeared to do nothing.
-  const canWriteSpells = fieldIsEditable('spellbook', writeCtx);
+  const canWriteSpells = spellsWritable != null ? !!spellsWritable : fieldIsEditable('spellbook', writeCtx);
   // v26.90: the same learning check the host applies to the spellbook of a player
   // (`filterPlayerPatch`), asked here first so the refusal is seen. The GM is
   // warned and goes ahead. Returns whether the write was made. (CONTRACT 11mh)
@@ -62059,6 +62113,15 @@ function SpellManager({
     if (!canWriteSpells) {
       toast?.(fieldReadOnlyReason('spellbook', writeCtx), 'warn', 4000);
       return false;
+    }
+    // v26.138: adding a spell and preparing one are two locks (11od)
+    if (spellGroupOpen && !writeCtx?.isDM) {
+      const kinds = spellbookChangeKinds(spells, next);
+      const shut = kinds.known && !spellGroupOpen('spellsKnown') ? 'spellsKnown' : kinds.prepared && !spellGroupOpen('spellPreparation') ? 'spellPreparation' : null;
+      if (shut) {
+        toast?.(`The GM has locked ${SHEET_LOCK_BY_ID[shut].label.toLowerCase()}. Press Request change to ask.`, 'warn', 5000);
+        return false;
+      }
     }
     const lim = spellbookLimitCheck(entity, next);
     if (!lim.ok) {
@@ -68810,6 +68873,110 @@ function CarryingBlock({
 // v26.136: the GM's one-time notice after an old save loads: which groups
 // players could change before and are locked now, with the way to the
 // settings. Dismissing it, or opening the settings, ends it. (CONTRACT 11ob)
+// v26.138: a section's lock, on the sheet (CONTRACT 11od). For a player: a
+// lock tag naming what the GM has locked here and, in edit mode, Request
+// change, which opens those fields; what is staged then goes to the GM on
+// submit. For the GM: the same tag, saying the player cannot change it.
+function SheetLockBar({
+  groups = [],
+  entity,
+  state = null,
+  viewerIsDM = false,
+  canEdit = false,
+  sheetMode = 'play',
+  requesting = new Set(),
+  onToggle
+}) {
+  const locked = groups.map(id => SHEET_LOCK_BY_ID[id]).filter(g => g && sheetLockLocked(state, g.id, entity));
+  if (!locked.length || !canEdit) return null;
+  const ids = locked.map(g => g.id);
+  const names = locked.map(g => g.label).join(', ');
+  const own = locked.some(g => sheetLockOverrideOf(entity, g.id));
+  if (viewerIsDM) {
+    return /*#__PURE__*/React.createElement("div", {
+      className: "sheet-lock-bar",
+      "data-lock-bar": ids.join(',')
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "sheet-lock-tag",
+      title: names
+    }, /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true"
+    }, '\u{1F512}'), " Locked for the player", own ? ' (this character)' : '', ": ", names));
+  }
+  const perms = playerPermissions(state);
+  const on = ids.every(id => requesting.has(id));
+  const canAsk = sheetMode === 'edit' && perms.buildEditing !== false;
+  return /*#__PURE__*/React.createElement("div", {
+    className: `sheet-lock-bar ${on ? 'requesting' : ''}`,
+    "data-lock-bar": ids.join(',')
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "sheet-lock-tag"
+  }, /*#__PURE__*/React.createElement("span", {
+    "aria-hidden": "true"
+  }, '\u{1F512}'), " Locked by the GM: ", names), canAsk ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `btn sm sheet-lock-request ${on ? 'primary' : ''}`,
+    "aria-pressed": on,
+    onClick: () => onToggle?.(ids, !on)
+  }, on ? 'Cancel request' : 'Request change') : perms.buildEditing !== false && /*#__PURE__*/React.createElement("span", {
+    className: "sheet-lock-hint"
+  }, "Switch to Edit Build to ask for a change."), on && /*#__PURE__*/React.createElement("span", {
+    className: "sheet-lock-hint",
+    role: "status"
+  }, "Change it here; it goes to the GM when you submit."));
+}
+// v26.138: the GM's per-character locks, on the GM tab. Each group follows
+// the table or is locked or unlocked for this character only. (11od)
+function SheetLockOverrides({
+  entity,
+  state = null,
+  onField
+}) {
+  const own = entity?.lockOverrides || {};
+  const perms = playerPermissions(state);
+  const set = (id, v) => {
+    const next = cleanLockOverrides({
+      ...own,
+      [id]: v || undefined
+    });
+    onField({
+      lockOverrides: next
+    });
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block",
+    "data-lock-overrides": "true"
+  }, /*#__PURE__*/React.createElement("label", null, "Sheet locks for this character ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, "- over the table's, for this character only")), /*#__PURE__*/React.createElement("div", {
+    className: "lock-grid",
+    role: "group",
+    "aria-label": "Sheet locks for this character"
+  }, SHEET_LOCK_GROUPS.map(g => {
+    const table = perms[g.id] === 'allow' ? 'Unlocked' : 'Locked';
+    const v = sheetLockOverrideOf(entity, g.id) || '';
+    return /*#__PURE__*/React.createElement("div", {
+      key: g.id,
+      className: `lock-row ${sheetLockLocked(state, g.id, entity) ? 'is-locked' : ''}`,
+      "data-lock-group": g.id
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "lock-label",
+      id: `lo-${entity.id}-${g.id}-label`
+    }, g.label), /*#__PURE__*/React.createElement("select", {
+      id: `lo-${entity.id}-${g.id}`,
+      className: "lock-select",
+      "aria-labelledby": `lo-${entity.id}-${g.id}-label`,
+      value: v,
+      onChange: e => set(g.id, e.target.value)
+    }, /*#__PURE__*/React.createElement("option", {
+      value: ""
+    }, `Table (${table})`), /*#__PURE__*/React.createElement("option", {
+      value: "deny"
+    }, "Locked"), /*#__PURE__*/React.createElement("option", {
+      value: "allow"
+    }, "Unlocked")));
+  })));
+}
 function SheetLockNotice({
   notice,
   onOpen,
@@ -69004,8 +69171,38 @@ function CharacterSheet({
     isDM: viewerIsDM,
     owns: canEdit,
     sheetMode,
-    state: campaignState || null
+    state: campaignState || null,
+    entity
   };
+  // v26.138: the lock groups a player has asked to change. A locked field is
+  // read only until its group's Request change is pressed; what is staged
+  // then goes to the GM on submit, as before. (CONTRACT 11od)
+  const [requesting, setRequesting] = useState(() => new Set());
+  useEffect(() => {
+    if (sheetMode !== 'edit') setRequesting(new Set());
+  }, [sheetMode, entity?.id]);
+  const toggleRequesting = (ids, on) => setRequesting(prev => {
+    const next = new Set(prev);
+    for (const id of ids) {
+      if (on) next.add(id);else next.delete(id);
+    }
+    return next;
+  });
+  const isRequesting = f => {
+    if (f === 'spellbook') return requesting.has('spellsKnown') || requesting.has('spellPreparation');
+    const g = sheetLockGroupOf(f);
+    return !!g && requesting.has(g.id);
+  };
+  const lockBar = ids => /*#__PURE__*/React.createElement(SheetLockBar, {
+    groups: ids,
+    entity: entity,
+    state: campaignState || castState || null,
+    viewerIsDM: viewerIsDM,
+    canEdit: canEdit,
+    sheetMode: sheetMode,
+    requesting: requesting,
+    onToggle: toggleRequesting
+  });
   // v9.71: what the player is editing, including everything staged so far.
   const workingEntity = draftProjectedEntity(entity, draft, sheetMode);
   const money = workingEntity.money || {
@@ -69024,7 +69221,8 @@ function CharacterSheet({
   // writes as host and is not gated here.
   const writable = (...fields) => canEdit && (viewerIsDM || fields.every(f => {
     const v = canPlayerWriteField(f, writeCtx);
-    return v.ok || v.action === 'submit_request';
+    // v26.138: a locked field opens only once its group is being requested (11od)
+    return v.ok || v.action === 'submit_request' && isRequesting(f);
   }));
   const ro = (...fields) => !writable(...fields);
   const df = (...fields) => fields.join(',');
@@ -69192,7 +69390,7 @@ function CharacterSheet({
     role: "note"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-hand-entered-tag"
-  }, "✎ Hand-entered"), /*#__PURE__*/React.createElement("span", null, "The player typed in these ability scores and hit points; they were not rolled here.")), secIdentity && /*#__PURE__*/React.createElement("div", {
+  }, "✎ Hand-entered"), /*#__PURE__*/React.createElement("span", null, "The player typed in these ability scores and hit points; they were not rolled here.")), secIdentity && isPC && lockBar(['multiclass', 'levelUp', 'species', 'creatureType', 'xp', 'appearance', 'identity']), secIdentity && /*#__PURE__*/React.createElement("div", {
     className: "csheet-identity"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-portrait",
@@ -69331,8 +69529,10 @@ function CharacterSheet({
     "data-field": df('race')
   }))), defaultsOffer && /*#__PURE__*/React.createElement(ApplyDefaultsOffer, {
     key: `${defaultsOffer.kind}:${defaultsOffer.name}:${defaultsOffer.rows.map(r => r.id).join(',')}`,
-    offer: defaultsOffer,
-    canWrite: row => Object.keys(row.patch).filter(k => k !== 'speciesEdition').every(k => writable(k)),
+    offer: defaultsOffer
+    /* v26.138: a default follows the species change the player
+       made, so a locked row travels as a request with it (11od) */,
+    canWrite: row => Object.keys(row.patch).filter(k => k !== 'speciesEdition').every(k => writable(k) || !viewerIsDM && canEdit && canPlayerWriteField(k, writeCtx).action === 'submit_request'),
     onApply: patch => {
       const out = {
         ...patch
@@ -69623,7 +69823,7 @@ function CharacterSheet({
     step: st,
     readOnly: ro(f),
     "data-field": df(f)
-  })))), secCombat && !isLabel && /*#__PURE__*/React.createElement(SizeTokenBlock, {
+  })))), secCombat && !isLabel && (isPC || entity.type === 'Familiar') && lockBar(['size']), secCombat && !isLabel && /*#__PURE__*/React.createElement(SizeTokenBlock, {
     entity: workingEntity,
     showSize: isPC || entity.type === 'Familiar',
     canSize: writable('sizeCategory', 'size'),
@@ -69632,7 +69832,7 @@ function CharacterSheet({
     onField: onField
   }), secCombat && isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Movement speeds (ft)"), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("label", null, "Movement speeds (ft)"), lockBar(['speeds']), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatbox"
@@ -69747,7 +69947,7 @@ function CharacterSheet({
     "data-field": df('speeds')
   })))), secCombat && !isLabel && !obfuscateHp && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Hit point maximum"), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("label", null, "Hit point maximum"), lockBar(['maxHp']), /*#__PURE__*/React.createElement("div", {
     className: "csheet-hp"
   }, /*#__PURE__*/React.createElement("div", {
     className: "csheet-field"
@@ -69782,7 +69982,7 @@ function CharacterSheet({
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Damage Defenses ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
-  }, " - tap a type: none → resist → immune → weak")), /*#__PURE__*/React.createElement("div", {
+  }, " - tap a type: none → resist → immune → weak")), lockBar(['defences']), /*#__PURE__*/React.createElement("div", {
     className: "csheet-dmgmods"
   }, DAMAGE_TYPES.map(t => {
     const low = t.toLowerCase();
@@ -69892,7 +70092,7 @@ function CharacterSheet({
     onChange: v => onField({
       languages: v
     })
-  }))), secCombat && isCreature && (!isStatblock || entity.type === 'Familiar') && /*#__PURE__*/React.createElement(SensesBlock, {
+  }))), secCombat && isCreature && (!isStatblock || entity.type === 'Familiar') && lockBar(['senses']), secCombat && isCreature && (!isStatblock || entity.type === 'Familiar') && /*#__PURE__*/React.createElement(SensesBlock, {
     entity: workingEntity,
     species: sheetSpecies,
     canWrite: f => writable(f),
@@ -69942,6 +70142,10 @@ function CharacterSheet({
       isDM: !!isDM,
       owns: true
     })
+  }), secGm && showGmBlock && isPC && /*#__PURE__*/React.createElement(SheetLockOverrides, {
+    entity: entity,
+    state: campaignState || castState || null,
+    onField: onField
   }), secGm && showGmBlock && /*#__PURE__*/React.createElement(SheetGmOnlyBlock, {
     entity: entity,
     onField: onField,
@@ -70083,11 +70287,13 @@ function CharacterSheet({
       "aria-label": "Book text",
       placeholder: "The full text. It flows across pages automatically; readers can flip through."
     }));
-  })(), tab === 'spells' && canCast && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SpellManager, {
+  })(), tab === 'spells' && canCast && /*#__PURE__*/React.createElement(React.Fragment, null, isPC && lockBar(['spellsKnown', 'spellPreparation']), /*#__PURE__*/React.createElement(SpellManager, {
     entity: workingEntity,
     canEdit: canEdit,
     onField: onField,
     writeCtx: writeCtx,
+    spellsWritable: writable('spellbook'),
+    spellGroupOpen: id => viewerIsDM || !sheetLockLocked(campaignState || null, id, entity) || requesting.has(id),
     onSpendSlot: onSpendSlot,
     onRestoreSlot: onRestoreSlot,
     onLongRest: onLongRest,
@@ -70121,7 +70327,7 @@ function CharacterSheet({
     reclaimPending: spellReclaimPending
   }), textBlock('Spellcasting notes', 'spells', 'Spellcasting ability, save DC, attack bonus, notes…', 'free text - anything the structured list above does not cover')), tab === 'inventory' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Money"), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("label", null, "Money"), isPC && lockBar(['currency']), /*#__PURE__*/React.createElement("div", {
     className: "csheet-coins"
   }, [['PP', 'pp'], ['GP', 'gp'], ['EP', 'ep'], ['SP', 'sp'], ['CP', 'cp']].map(([lbl, k]) => /*#__PURE__*/React.createElement("div", {
     key: k,
@@ -70149,7 +70355,7 @@ function CharacterSheet({
   }, lbl2))))))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-fieldgroup",
     "data-field": df('armor', 'shield')
-  }, /*#__PURE__*/React.createElement(ArmorManager, {
+  }, isPC && lockBar(['inventory']), /*#__PURE__*/React.createElement(ArmorManager, {
     entity: workingEntity,
     canEdit: writable('armor', 'shield'),
     onField: onField,
@@ -70247,7 +70453,7 @@ function CharacterSheet({
         }
       })
     }, "+"))));
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), isPC && lockBar(['abilityScores']), /*#__PURE__*/React.createElement("div", {
     className: "csheet-fieldgroup",
     "data-field": df('stats')
   }, /*#__PURE__*/React.createElement(AbilityScoreBlock, {
@@ -70259,7 +70465,7 @@ function CharacterSheet({
     state: campaignState,
     canOverride: viewerIsDM && canEdit && writable('passivePerception'),
     onField: onField
-  }), /*#__PURE__*/React.createElement("div", {
+  }), isPC && lockBar(['proficiencies']), /*#__PURE__*/React.createElement("div", {
     className: "csheet-fieldgroup",
     "data-field": df('saveProfs', 'skillProfs')
   }, /*#__PURE__*/React.createElement(ProficiencyManager, {
@@ -70270,7 +70476,7 @@ function CharacterSheet({
     /* v18.9: the same verdict the write path uses, so the chip's
        disabled state and its explanation cannot drift */,
     writeVerdict: canPlayerWriteField('saveProfs', {
-      sheetMode,
+      ...writeCtx,
       isDM: !!isDM,
       owns: true
     })
@@ -70278,7 +70484,7 @@ function CharacterSheet({
     entity: entity
   }), isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Languages"), /*#__PURE__*/React.createElement("fieldset", {
+  }, /*#__PURE__*/React.createElement("label", null, "Languages"), lockBar(['species']), /*#__PURE__*/React.createElement("fieldset", {
     className: "csheet-lock",
     disabled: ro('languages'),
     "data-field": df('languages')
@@ -70336,11 +70542,14 @@ function EditMySheetModal({
   // a control the host would refuse in Play renders read-only, so the refusal
   // v9.60 worked around cannot happen; the switch above is the one way in.
   const onTabChange = null;
+  // v26.138: with the character, so its own locks and the spellbook split
+  // decide what goes as a request, as on the host (11od)
   const ctx = {
     isDM: false,
     owns: true,
     sheetMode,
-    state
+    state,
+    entity
   };
 
   // v9.58: edits are STAGED. Sending every keystroke meant a name change was

@@ -97,6 +97,8 @@ describe('A player sees only what they may write as tickable', () => {
     const e = blank({ race: '' });
     const ctx = { isDM: false, owns: true, sheetMode: 'edit', state: A.migrateState(A.makeDefaultState()) };
     const s = sheet(e, { isDM: false, sheetMode: 'edit' });
+    // v26.138: species is locked at a default table; the player asks first (11od)
+    H.act(() => s.button(/^Request change$/).props.onClick());
     const raceSelect = s.all(n => n.type === 'select' && n.props['aria-label'] === 'Race or kin')[0];
     assert.ok(!raceSelect.props.disabled, 'a player in edit mode may pick a species at a default table');
     s.pick('Race or kin', 'Elf');
