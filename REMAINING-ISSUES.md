@@ -1,4 +1,4 @@
-# Remaining issues (v26.133)
+# Remaining issues (v26.134)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -334,6 +334,15 @@ Each has a manual path a GM can use today.
    armour. The class defaults (CONTRACT 11nv) do not offer training for
    this reason. *To fix:* give each class record structured training for
    its edition, as the species records now have. Found in v26.130.
+6f. **Coins weigh nothing.** The SRD has fifty coins to the pound;
+   `carriedWeightOf` counts items only, so a dragon's hoard is carried
+   free. *To fix:* add the purse's weight in `carriedWeightOf`, behind the
+   variant rule if the GM prefers. Noted in v26.134 (CONTRACT 11nz).
+6g. **The built-in bestiary has no creature types.** The sheet and the
+   stat block can set one since v26.134, but a placed Goblin or Skeleton
+   has none, so type-limited spells leave it to the GM. *To fix:* add
+   `creatureType` to the SRD presets in game-data.js. Noted in v26.134
+   (CONTRACT 11nz).
 7. **Spacing tokens are adopted for new rules only.** Most padding and margin
    values in `styles.css` are still literal pixels. Radii and type are fully
    converted.

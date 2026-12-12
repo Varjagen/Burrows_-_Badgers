@@ -3,6 +3,39 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.134 - creature type, every sense, passives and carry weight
+
+Sheet redesign, step 7. Detail in CONTRACT 11nz.
+
+### Added
+- **Creature type** on a character's Identity tab and in a monster's stat
+  block. Blank leaves it to the rules (a character is a humanoid); the
+  select writes the field spells such as Hold Person read.
+- **Every sense on a character's sheet.** Combat has darkvision,
+  blindsight, tremorsense, truesight and light radius. Each box is the
+  creature's own range; what items and effects add is shown under it by
+  name ("now 60 ft: Goggles of Night: at least 60 ft"). A darkvision or
+  walking speed that differs from the species' is marked, with a button
+  to use the species' value. A familiar gets all four senses, not
+  darkvision only.
+- **Passive scores on Abilities**: Perception, Insight and Investigation,
+  each with its sources. Perception's GM override moved here from Combat.
+- **Carrying on Inventory**: weight carried against capacity, push, drag
+  or lift, and, with the variant rule on, the encumbrance step and its
+  thresholds. The GM can override the capacity; the variant steps move
+  with it.
+
+### Fixed
+- **Passive Insight and Investigation left out feats and advantage.**
+  Observant's +5 to passive Investigation was not counted, nor the +/-5
+  for advantage or disadvantage.
+- **Two carrying-capacity formulas.** The grapple helpers ignored size;
+  they now read the one capacity.
+- **A familiar's sheet had darkvision only**, though it has no stat block
+  editor to hold the other senses.
+- **An equipment item's name box had no accessible name.** It is named
+  "Name of" the item now.
+
 ## v26.133 - size is one field, and tokens follow it
 
 Sheet redesign, step 6. Detail in CONTRACT 11ny.

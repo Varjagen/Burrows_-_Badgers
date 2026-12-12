@@ -80,7 +80,12 @@ describe('each part of the old Overview has one tab', () => {
     ['the walk speed', (m) => m.all(n => n.type === 'input' && n.props['aria-label'] === 'Walk speed').length, 'combat'],
     ['the hit point maximum', (m) => m.all(n => n.type === 'input' && n.props['aria-label'] === 'Maximum hit points').length, 'combat'],
     ['the damage defences', (m) => m.all(n => n.type === 'button' && cls(n, 'dmgmod-chip') && n.props['aria-label'].startsWith('Fire')).length, 'combat'],
-    ['darkvision', (m) => m.all(n => n.type === 'input' && n.props['aria-label'] === 'Darkvision in feet').length, 'combat'],
+    ['darkvision', (m) => m.all(n => n.type === 'input' && n.props['data-field'] === 'darkvision').length, 'combat'],
+    // v26.134 (11nz)
+    ['every sense', (m) => m.all(n => n.props?.['data-senses-block']).length, 'combat'],
+    ['the creature type', (m) => m.all(n => n.type === 'select' && n.props['aria-label'] === 'Creature type').length, 'identity'],
+    ['the passive scores', (m) => m.all(n => n.props?.['data-passives-block']).length, 'abilities'],
+    ['carry weight', (m) => m.all(n => n.props?.['data-carrying-block']).length, 'inventory'],
     ['the languages', (m) => m.all(n => n.type === 'fieldset' && n.props['data-field'] === 'languages').length, 'features'],
     ['the STR score', (m) => m.all(n => n.type === 'input' && n.props['aria-label'] === 'STR score').length, 'abilities'],
     ['the type', (m) => m.all(n => n.type === 'select' && n.props.id === 'csheet-type-pc').length, 'gm'],

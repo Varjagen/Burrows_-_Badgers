@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.133";
+const APP_VERSION = "26.134";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -2152,11 +2152,13 @@ function mountMovesOnRiderTurn(mount) {
 // Dragging / carrying (2014 variant): carrying capacity = STR x 15 lbs; you can
 // push, drag, or lift up to STR x 30 lbs (at half speed when over capacity). You
 // can carry/drag a creature roughly your own size or smaller.
+// v26.134: these read the one capacity, size and the GM's override included;
+// they were a second formula that ignored both (11nz)
 function carryCapacity(entity) {
-  return (Number(entity?.stats?.str) || 10) * 15;
+  return carryingCapacityOf(entity);
 }
 function pushDragLiftCapacity(entity) {
-  return (Number(entity?.stats?.str) || 10) * 30;
+  return pushDragLiftOf(entity);
 }
 function canCarry(carrier, target, targetWeight) {
   const w = Number(targetWeight) || 0;
@@ -9895,11 +9897,15 @@ function visionActionChangesSight(action) {
 // 10 + Wisdom modifier + proficiency (or expertise, or half proficiency),
 // +5 if the creature has advantage on the check, -5 if it has disadvantage.
 // A stat block's printed value still wins.
+// v26.134: `opts.skill` gives the same score for Insight or Investigation;
+// the printed value and an item's passive Perception bonus count only for
+// Perception (11nz)
 function passivePerceptionOf(entity, opts = {}) {
-  const printed = Number(entity?.passivePerception);
-  const state = opts.state || null;
   const skill = opts.skill || 'Perception';
-  let base = 10 + skillCheckMod(entity, skill) + d20TestPenalty(entity) + featPassiveBonus(entity, skill) + itemPpBonus(entity);
+  const isPerception = skill === 'Perception';
+  const printed = isPerception ? Number(entity?.passivePerception) : NaN;
+  const state = opts.state || null;
+  let base = 10 + skillCheckMod(entity, skill) + d20TestPenalty(entity) + featPassiveBonus(entity, skill) + (isPerception ? itemPpBonus(entity) : 0);
   if (Number.isFinite(printed) && printed > 0 && !opts.ignorePrinted) base = printed;
   // advantage and disadvantage on the check are worth +/-5 to a passive score
   const modes = [];
@@ -9922,6 +9928,37 @@ function passivePerceptionOf(entity, opts = {}) {
     advMode: combined,
     reasons: cond.reasons,
     printed: Number.isFinite(printed) && printed > 0 ? printed : null
+  };
+}
+// v26.134: the three passive scores a sheet shows, each with where it comes
+// from: 10, the skill's modifier, a feat's bonus, an item's, and advantage
+// or disadvantage on the check (11nz)
+const PASSIVE_SKILLS = ['Perception', 'Insight', 'Investigation'];
+function passiveScoreOf(entity, skill, opts = {}) {
+  const now = passivePerceptionOf(entity, {
+    ...opts,
+    skill
+  });
+  const worked = passivePerceptionOf(entity, {
+    ...opts,
+    skill,
+    ignorePrinted: true
+  });
+  const parts = [`10 + ${skill} ${fmtMod(skillCheckMod(entity, skill) + d20TestPenalty(entity))}`];
+  const feat = featPassiveBonus(entity, skill);
+  if (feat) parts.push(`feats ${fmtMod(feat)}`);
+  const item = skill === 'Perception' ? itemPpBonus(entity) : 0;
+  if (item) parts.push(`items ${fmtMod(item)}`);
+  if (now.swing) parts.push(now.swing > 0 ? 'advantage +5' : 'disadvantage -5');
+  return {
+    skill,
+    score: now.score,
+    worked: worked.base + worked.swing,
+    swing: now.swing,
+    printed: now.printed,
+    overridden: now.printed != null,
+    sources: parts.join(', '),
+    reasons: now.reasons
   };
 }
 // A creature stays unnoticed while its Stealth beats the observer's passive score.
@@ -9989,8 +10026,18 @@ function sizeCarryFactor(entity) {
   if (rank < medium) return sizeCategoryOf(entity) === 'Tiny' ? 0.5 : 1;
   return Math.pow(2, rank - medium);
 }
-function carryingCapacityOf(entity) {
+// v26.134: the GM may set a creature's capacity outright
+// (`carryCapacityOverride`); the variant encumbrance steps scale with it (11nz)
+function carryingCapacityBaseOf(entity) {
   return Math.floor(effectiveStat(entity, 'str') * 15 * sizeCarryFactor(entity));
+}
+function carryCapacityOverrideOf(entity) {
+  const v = Number(entity?.carryCapacityOverride);
+  return entity?.carryCapacityOverride != null && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null;
+}
+function carryingCapacityOf(entity) {
+  const over = carryCapacityOverrideOf(entity);
+  return over != null ? over : carryingCapacityBaseOf(entity);
 }
 function pushDragLiftOf(entity) {
   return carryingCapacityOf(entity) * 2;
@@ -10028,6 +10075,10 @@ const ENCUMBRANCE_TIERS = [{
 function encumbranceOf(entity, state = null) {
   const carried = carriedWeightOf(entity);
   const capacity = carryingCapacityOf(entity);
+  // the variant steps are multiples of Strength (times the size factor); a
+  // GM's capacity override moves them with it (11nz)
+  const over = carryCapacityOverrideOf(entity);
+  const unit = over != null ? over / 15 : effectiveStat(entity, 'str') * sizeCarryFactor(entity);
   const base = {
     carried,
     capacity,
@@ -10036,13 +10087,19 @@ function encumbranceOf(entity, state = null) {
     tier: null,
     label: 'Unencumbered',
     speedPenaltyFt: 0,
-    variant: false
+    variant: false,
+    // where the variant rule's two steps begin, lightest first
+    thresholds: [...ENCUMBRANCE_TIERS].reverse().map(t => ({
+      id: t.id,
+      label: t.label,
+      speedPenaltyFt: t.speedPenaltyFt,
+      overLb: Math.floor(unit * t.multiplier)
+    }))
   };
   if (state && campaignRules(state).encumbrance !== 'variant') return base;
   if (!state) return base; // no campaign: no variant rule
-  const str = effectiveStat(entity, 'str') * sizeCarryFactor(entity);
   for (const t of ENCUMBRANCE_TIERS) {
-    if (carried > str * t.multiplier) {
+    if (carried > unit * t.multiplier) {
       return {
         ...base,
         tier: t.id,
@@ -12097,7 +12154,9 @@ const DM_FIELDS = new Set([
 // v26.133: the token's drawn scale and the creature type are the GM's too,
 // and the species edition a sheet records (11ny); none was a recognised
 // field, so every write of them was refused, the GM's included
-'tokenScale', 'creatureType', 'speciesEdition']);
+'tokenScale', 'creatureType', 'speciesEdition',
+// v26.134: the GM's carrying capacity override (11nz)
+'carryCapacityOverride']);
 // --- DERIVED: computed, writable by nobody -----------------------------------
 // A control that writes one of these cannot round-trip: the value is
 // recomputed from its inputs and the write is silently lost. Such controls must
@@ -45610,6 +45669,19 @@ function StatblockEditor({
     className: "sb-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sb-cap"
+  }, "Creature type"), /*#__PURE__*/React.createElement("div", {
+    className: "sb-row"
+  }, /*#__PURE__*/React.createElement(CreatureTypeSelect, {
+    className: "sb-input",
+    entity: entity,
+    disabled: !canEdit,
+    onChange: v => set({
+      creatureType: v
+    })
+  }))), !thing && /*#__PURE__*/React.createElement("div", {
+    className: "sb-group"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sb-cap"
   }, "Saving throws ", /*#__PURE__*/React.createElement("i", null, "blank uses the worked-out total; a printed total replaces it")), /*#__PURE__*/React.createElement("div", {
     className: "sb-grid"
   }, ABILITIES.map(ab => {
@@ -51318,7 +51390,8 @@ function LiveTextInput({
   onCommit,
   className,
   placeholder,
-  style
+  style,
+  'aria-label': ariaLabel
 }) {
   const [draft, setDraft] = useState(value ?? '');
   const [focused, setFocused] = useState(false);
@@ -51333,6 +51406,7 @@ function LiveTextInput({
     className: className,
     style: style,
     placeholder: placeholder,
+    "aria-label": ariaLabel,
     value: draft,
     onFocus: () => setFocused(true),
     onBlur: () => {
@@ -63499,7 +63573,6 @@ function InventoryManager({
     }
     onField(p);
   };
-  const carriedWeight = items.reduce((s, i) => s + (Number(i.weight) || 0) * (Number(i.qty) || 1), 0);
   const toggleDmg = (id, kind, type) => {
     const e = itemEffectOf(items.find(i => i.id === id));
     const arr = new Set(e[kind] || []);
@@ -63546,9 +63619,7 @@ function InventoryManager({
   };
   return /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Items & equipment", carriedWeight > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "csheet-hint"
-  }, " - carrying ", carriedWeight.toFixed(2).replace(/\.?0+$/, ''), " lb")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("label", null, "Items & equipment"), /*#__PURE__*/React.createElement("div", {
     className: `attune-bar ${attCount >= attLimit ? 'full' : ''}`
   }, /*#__PURE__*/React.createElement("span", {
     className: "attune-cap"
@@ -63595,6 +63666,7 @@ function InventoryManager({
     className: "inv-name",
     value: i.name,
     placeholder: "Name this item…",
+    "aria-label": `Name of ${i.name || "this item"}`,
     onCommit: v => patch(i.id, {
       name: v
     })
@@ -67084,9 +67156,13 @@ function SheetSummary({
     className: "mono"
   }, pp.score)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Passive Insight"), /*#__PURE__*/React.createElement("dd", {
     className: "mono"
-  }, passiveCheckOf(entity, 'Insight'))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Passive Investigation"), /*#__PURE__*/React.createElement("dd", {
+  }, passiveScoreOf(entity, 'Insight', {
+    state: campaignState
+  }).score)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Passive Investigation"), /*#__PURE__*/React.createElement("dd", {
     className: "mono"
-  }, passiveCheckOf(entity, 'Investigation'))))));
+  }, passiveScoreOf(entity, 'Investigation', {
+    state: campaignState
+  }).score)))));
 }
 // v19.8: how long a temporary effect has left. "Until removed" is the honest
 // answer for one with neither duration - the hour expiry skips it and the turn
@@ -67537,6 +67613,270 @@ function SizeTokenBlock({
     className: "size-token-cap"
   }, `${size} · ${squares * 5} ft space · drawn ${Math.round(draw * 100) / 100} sq`))));
 }
+// v26.134: the creature's type, which spells such as Hold Person read
+// (creatureTypeOf). Blank leaves it to the rules: a character is a humanoid,
+// and anything else is the GM's call. A typed type outside the book's list
+// stays as typed. (CONTRACT 11nz)
+function CreatureTypeSelect({
+  entity,
+  id,
+  disabled = false,
+  onChange,
+  className = 'class-select'
+}) {
+  const own = String(entity?.creatureType || '').trim();
+  const known = own && SPELL_CREATURE_TYPES.includes(own.toLowerCase());
+  const fallback = creatureTypeOf({
+    ...entity,
+    creatureType: ''
+  });
+  return /*#__PURE__*/React.createElement("select", {
+    id: id,
+    className: className,
+    "aria-label": "Creature type",
+    "data-field": "creatureType",
+    disabled: disabled,
+    value: known ? own.toLowerCase() : own,
+    onChange: e => onChange?.(e.target.value || null)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, fallback ? `Not set (rules use ${fallback})` : 'Not set'), SPELL_CREATURE_TYPES.map(t => /*#__PURE__*/React.createElement("option", {
+    key: t,
+    value: t
+  }, t[0].toUpperCase() + t.slice(1))), own && !known && /*#__PURE__*/React.createElement("option", {
+    value: own
+  }, own));
+}
+// v26.134: every sense on a character's sheet. The box is the creature's own
+// range, the field the rules and the species defaults write. What items and
+// effects add is shown under it, by name, from the same resolver vision
+// uses (senseOpsOf). A darkvision that differs from the species' is marked
+// and can go back to it. (CONTRACT 11nz)
+const SENSE_LABELS = {
+  darkvision: 'Darkvision',
+  blindsight: 'Blindsight',
+  tremorsense: 'Tremorsense',
+  truesight: 'Truesight'
+};
+function senseRowsOf(entity, species = null) {
+  const ops = senseOpsOf(entity);
+  return SENSE_KEYS.map(k => {
+    const own = Math.max(0, Number(entity?.[k]) || 0);
+    const total = resolveSense(entity?.[k], ops[k]);
+    // one line per source: a catalogue item can reach the resolver twice
+    // (its own effect and the magic-item table), with the same operation
+    const sources = [...new Set(ops[k].map(o => `${o.from}: ${o.op === 'min' ? 'at least' : o.op === 'set' ? 'set to' : o.op === 'cap' ? 'at most' : o.ft >= 0 ? '+' : ''}${o.op === 'add' ? o.ft : ` ${o.ft}`} ft`))];
+    const speciesFt = k === 'darkvision' && species ? Math.max(0, Number(species.darkvision) || 0) : null;
+    return {
+      sense: k,
+      label: SENSE_LABELS[k],
+      own,
+      total,
+      sources,
+      speciesFt,
+      marked: speciesFt != null && own !== speciesFt
+    };
+  });
+}
+function SensesBlock({
+  entity,
+  species = null,
+  canWrite = () => false,
+  onField
+}) {
+  if (!entity) return null;
+  const rows = senseRowsOf(entity, species);
+  const speciesName = species?.name || entity.race || 'species';
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block senses-block",
+    "data-senses-block": "true"
+  }, /*#__PURE__*/React.createElement("label", null, "Senses and light ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, "- feet")), /*#__PURE__*/React.createElement("div", {
+    className: "senses-grid"
+  }, rows.map(r => /*#__PURE__*/React.createElement("div", {
+    key: r.sense,
+    className: `csheet-field sense-field derived-cell ${r.marked ? 'is-override' : ''}`,
+    "data-derived": r.sense,
+    "data-overridden": r.marked ? 'true' : 'false'
+  }, /*#__PURE__*/React.createElement("label", {
+    htmlFor: `sense-${r.sense}-${entity.id}`
+  }, r.label), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    id: `sense-${r.sense}-${entity.id}`,
+    className: "mono",
+    value: r.own,
+    min: 0,
+    max: 600,
+    step: 5,
+    "aria-label": `${r.label} in feet, the creature's own${r.total !== r.own ? `; ${r.total} ft with items and effects` : ''}`,
+    readOnly: !canWrite(r.sense),
+    "data-field": r.sense,
+    onCommit: v => onField({
+      [r.sense]: Math.max(0, Number(v) || 0)
+    })
+  }), r.total !== r.own || r.sources.length ? /*#__PURE__*/React.createElement("span", {
+    className: "derived-src",
+    title: r.sources.join('; ')
+  }, `now ${r.total} ft: ${r.sources.join('; ')}`) : r.marked ? /*#__PURE__*/React.createElement("span", {
+    className: "derived-src"
+  }, `typed (${speciesName} gives ${r.speciesFt || 'none'})`) : r.speciesFt != null ? /*#__PURE__*/React.createElement("span", {
+    className: "derived-src"
+  }, `from ${speciesName}`) : null, r.marked && canWrite(r.sense) && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn xs derived-clear",
+    onClick: () => onField({
+      [r.sense]: r.speciesFt
+    }),
+    "aria-label": `Use the ${speciesName} ${r.label.toLowerCase()} of ${r.speciesFt} ft`
+  }, "Use ", r.speciesFt))), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field sense-field"
+  }, /*#__PURE__*/React.createElement("label", {
+    htmlFor: `sense-light-${entity.id}`
+  }, "Light radius"), /*#__PURE__*/React.createElement(LiveNumberInput, {
+    id: `sense-light-${entity.id}`,
+    className: "mono",
+    value: entity.lightRadius || 0,
+    min: 0,
+    max: 600,
+    step: 5,
+    "aria-label": "Light radius in feet",
+    readOnly: !canWrite('lightRadius'),
+    "data-field": "lightRadius",
+    onCommit: v => onField({
+      lightRadius: Math.max(0, Number(v) || 0)
+    })
+  }))));
+}
+// v26.134: passive Perception, Insight and Investigation, each with where it
+// comes from. Perception keeps its GM override (`passivePerception`, 11nt);
+// the other two are worked out only. (CONTRACT 11nz)
+function PassiveScoresBlock({
+  entity,
+  state = null,
+  canOverride = false,
+  onField
+}) {
+  if (!entity) return null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block",
+    "data-passives-block": "true"
+  }, /*#__PURE__*/React.createElement("label", null, "Passive scores"), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-combatrow",
+    "data-derived-row": "true"
+  }, PASSIVE_SKILLS.map(skill => {
+    const p = passiveScoreOf(entity, skill, {
+      state
+    });
+    return skill === 'Perception' ? /*#__PURE__*/React.createElement(DerivedOverride, {
+      key: skill,
+      label: skill,
+      name: "Passive Perception",
+      field: "passivePerception",
+      writes: "passivePerception",
+      value: p.score,
+      derived: p.worked,
+      overridden: p.overridden,
+      sources: p.sources,
+      canOverride: canOverride,
+      min: 0,
+      max: 40,
+      onSet: v => onField({
+        passivePerception: v - p.swing
+      }),
+      onClear: () => onField({
+        passivePerception: null
+      })
+    }) : /*#__PURE__*/React.createElement(DerivedOverride, {
+      key: skill,
+      label: skill,
+      name: `Passive ${skill}`,
+      field: `passive${skill}`,
+      writes: `passive${skill}`,
+      value: p.score,
+      derived: p.worked,
+      overridden: false,
+      sources: p.sources,
+      canOverride: false
+    });
+  })));
+}
+// v26.134: what a creature carries against what it can, on Inventory. The
+// capacity is worked out from Strength and size (carryingCapacityOf); the GM
+// may override it (`carryCapacityOverride`). With the variant rule on, the
+// two encumbrance steps and the current one are shown. (CONTRACT 11nz)
+function fmtLb(n) {
+  return `${(Math.round((Number(n) || 0) * 100) / 100).toString()} lb`;
+}
+function CarryingBlock({
+  entity,
+  state = null,
+  canOverride = false,
+  onField
+}) {
+  if (!entity) return null;
+  const rulesState = state || (entity.__campaignRules ? {
+    campaignRules: entity.__campaignRules
+  } : null);
+  const enc = encumbranceOf(entity, rulesState);
+  const base = carryingCapacityBaseOf(entity);
+  const over = carryCapacityOverrideOf(entity);
+  const factor = sizeCarryFactor(entity);
+  const sources = `STR ${effectiveStat(entity, 'str')} × 15${factor !== 1 ? `, ${sizeCategoryOf(entity)} ×${factor}` : ''}`;
+  const pct = enc.capacity > 0 ? Math.min(100, enc.carried / enc.capacity * 100) : enc.carried > 0 ? 100 : 0;
+  const status = enc.variant ? enc.tier ? `${enc.label}: speed -${enc.speedPenaltyFt} ft${enc.tier === 'heavy' ? ', disadvantage on STR, DEX and CON checks, saves and attacks' : ''}` : 'Unencumbered' : enc.overCapacity ? 'Over capacity' : 'Within capacity';
+  const tone = enc.tier === 'heavy' || !enc.variant && enc.overCapacity ? 'bad' : enc.tier ? 'warn' : 'ok';
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block carrying-block",
+    "data-carrying-block": "true"
+  }, /*#__PURE__*/React.createElement("label", null, "Carrying"), /*#__PURE__*/React.createElement("div", {
+    className: "carrying-grid"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "carrying-load"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "carrying-line"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "mono carrying-now"
+  }, fmtLb(enc.carried)), " of ", /*#__PURE__*/React.createElement("span", {
+    className: "mono"
+  }, fmtLb(enc.capacity))), /*#__PURE__*/React.createElement("div", {
+    className: `carrying-bar tone-${tone}`,
+    role: "meter",
+    "aria-label": "Weight carried",
+    "aria-valuemin": 0,
+    "aria-valuemax": enc.capacity,
+    "aria-valuenow": Math.round(enc.carried * 100) / 100,
+    "aria-valuetext": `${fmtLb(enc.carried)} of ${fmtLb(enc.capacity)}`
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "carrying-fill",
+    style: {
+      '--fill': `${pct}%`
+    }
+  })), /*#__PURE__*/React.createElement("div", {
+    className: `carrying-status tone-${tone}`,
+    "data-encumbrance": enc.tier || (enc.overCapacity ? 'over' : 'none')
+  }, status), /*#__PURE__*/React.createElement("div", {
+    className: "carrying-note"
+  }, enc.variant ? `Variant rule on: encumbered over ${fmtLb(enc.thresholds[0].overLb)}, heavily over ${fmtLb(enc.thresholds[1].overLb)}.` : 'Variant encumbrance is off for this table.', ` Push, drag or lift up to ${fmtLb(enc.pushDragLift)}.`)), /*#__PURE__*/React.createElement(DerivedOverride, {
+    label: "Capacity",
+    name: "Carrying capacity",
+    field: "carryCapacity",
+    writes: "carryCapacityOverride",
+    value: enc.capacity,
+    derived: base,
+    overridden: over != null,
+    sources: sources,
+    canOverride: canOverride,
+    min: 0,
+    max: 100000,
+    fmt: v => `${v}`,
+    onSet: v => onField({
+      carryCapacityOverride: v === base ? null : v
+    }),
+    onClear: () => onField({
+      carryCapacityOverride: null
+    })
+  })));
+}
 function CharacterSheet({
   entity,
   canEdit = true,
@@ -67669,6 +68009,15 @@ function CharacterSheet({
   const isLabel = entity.type === 'Label';
   const isCreature = !isObject && !isLabel;
   const isStatblock = usesStatblockLayout(entity);
+  // v26.134: the species record this sheet's marks compare against (11nz)
+  const sheetSpecies = (() => {
+    const rec = isCreature && !isStatblock ? speciesNamed(entity.race, rulesetIdOfState(campaignState || castState)) : null;
+    return rec ? {
+      name: rec.name,
+      ...speciesDefaultValues(rec)
+    } : null;
+  })();
+  const walkMarked = !!sheetSpecies && walkSpeedOf(entity) !== sheetSpecies.speed;
   // v9.56: eight sections with one subject each. The old five mixed them -
   // proficiencies and level progression lived under Gear, weapons appeared in
   // both Combat and Spells, and Core held both derived values and the build.
@@ -68052,6 +68401,17 @@ function CharacterSheet({
     "aria-label": "Alignment",
     readOnly: ro('alignment'),
     "data-field": df('alignment')
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "csheet-field grow"
+  }, /*#__PURE__*/React.createElement("label", {
+    htmlFor: `ctype-${entity.id}`
+  }, "Creature type"), /*#__PURE__*/React.createElement(CreatureTypeSelect, {
+    id: `ctype-${entity.id}`,
+    entity: workingEntity,
+    disabled: ro('creatureType'),
+    onChange: v => onField({
+      creatureType: v
+    })
   }))), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, /*#__PURE__*/React.createElement("div", {
@@ -68188,13 +68548,6 @@ function CharacterSheet({
       ...entity,
       initiativeOverride: null
     });
-    const ppNow = passivePerceptionOf(entity, {
-      state: campaignState
-    });
-    const ppBase = passivePerceptionOf(entity, {
-      state: campaignState,
-      ignorePrinted: true
-    });
     // the stored bonus is also a cache the level-up path writes and
     // spell DCs read, so it is an override only when it differs
     // from the level's, and clearing writes the level's (11nt)
@@ -68206,7 +68559,6 @@ function CharacterSheet({
     const pbOver = Number.isFinite(pbExplicit) && pbExplicit > 0 && pbExplicit !== pbBase;
     const gm = viewerIsDM && canEdit;
     const partsText = parts => (parts || []).map(p => `${p.label} ${p.value >= 0 ? '+' : ''}${p.value}`).join(', ');
-    const swingText = ppNow.swing ? `, ${ppNow.swing > 0 ? 'advantage +5' : 'disadvantage -5'}` : '';
     return /*#__PURE__*/React.createElement("div", {
       className: "csheet-combatrow",
       "data-derived-row": "true"
@@ -68248,24 +68600,6 @@ function CharacterSheet({
         initiativeOverride: null
       })
     }), /*#__PURE__*/React.createElement(DerivedOverride, {
-      label: "Passive",
-      name: "Passive Perception",
-      field: "passivePerception",
-      writes: "passivePerception",
-      value: ppNow.score,
-      derived: ppBase.base + ppNow.swing,
-      overridden: ppNow.printed != null,
-      sources: `10 + Perception ${fmtMod(ppBase.base - 10)}${swingText}`,
-      canOverride: gm,
-      min: 0,
-      max: 40,
-      onSet: v => onField({
-        passivePerception: v - ppNow.swing
-      }),
-      onClear: () => onField({
-        passivePerception: null
-      })
-    }), /*#__PURE__*/React.createElement(DerivedOverride, {
       label: "Prof",
       name: "Proficiency bonus",
       field: "proficiencyBonus",
@@ -68287,7 +68621,7 @@ function CharacterSheet({
     }));
   })(), secCombat && !isLabel && !isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
-  }, (isObject ? [['AC', 'ac', 0, 40, 1]] : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1], ['Passive', 'passivePerception', 0, 40, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => /*#__PURE__*/React.createElement("div", {
+  }, (isObject ? [['AC', 'ac', 0, 40, 1]] : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => /*#__PURE__*/React.createElement("div", {
     key: f,
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
@@ -68342,7 +68676,7 @@ function CharacterSheet({
     className: "csheet-combatlbl"
   }, "🥾 Walk"), /*#__PURE__*/React.createElement(LiveNumberInput, {
     className: "mono",
-    "aria-label": "Walk speed",
+    "aria-label": `Walk speed${walkMarked ? `, ${sheetSpecies.name} gives ${sheetSpecies.speed}` : ''}`,
     value: walkSpeedOf(entity),
     onCommit: v => onField({
       speed: v,
@@ -68356,7 +68690,22 @@ function CharacterSheet({
     step: 5,
     readOnly: ro('speed', 'speeds'),
     "data-field": df('speed', 'speeds')
-  })), /*#__PURE__*/React.createElement("div", {
+  }), walkMarked && /*#__PURE__*/React.createElement("span", {
+    className: "derived-src walk-mark",
+    "data-derived": "walk",
+    "data-overridden": "true"
+  }, `typed (${sheetSpecies.name} gives ${sheetSpecies.speed})`), walkMarked && !ro('speed', 'speeds') && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn xs derived-clear",
+    onClick: () => onField({
+      speed: sheetSpecies.speed,
+      speeds: {
+        ...(entity.speeds || {}),
+        walk: sheetSpecies.speed
+      }
+    }),
+    "aria-label": `Use the ${sheetSpecies.name} walking speed of ${sheetSpecies.speed} ft`
+  }, "Use ", sheetSpecies.speed)), /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatbox"
   }, /*#__PURE__*/React.createElement("span", {
     className: "csheet-combatlbl"
@@ -68579,39 +68928,12 @@ function CharacterSheet({
     onChange: v => onField({
       languages: v
     })
-  }))), secCombat && ['PC', 'Familiar'].includes(entity.type) && /*#__PURE__*/React.createElement("div", {
-    className: "csheet-block"
-  }, /*#__PURE__*/React.createElement("label", null, "Vision ", /*#__PURE__*/React.createElement("span", {
-    className: "csheet-hint"
-  }, "- feet")), /*#__PURE__*/React.createElement("div", {
-    className: "csheet-row"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "csheet-field grow"
-  }, /*#__PURE__*/React.createElement("label", null, "Darkvision"), /*#__PURE__*/React.createElement(LiveNumberInput, {
-    value: entity.darkvision || 0,
-    onCommit: v => onField({
-      darkvision: v
-    }),
-    min: 0,
-    max: 600,
-    step: 5,
-    "aria-label": "Darkvision in feet",
-    readOnly: ro('darkvision'),
-    "data-field": df('darkvision')
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "csheet-field grow"
-  }, /*#__PURE__*/React.createElement("label", null, "Light Radius"), /*#__PURE__*/React.createElement(LiveNumberInput, {
-    value: entity.lightRadius || 0,
-    onCommit: v => onField({
-      lightRadius: v
-    }),
-    min: 0,
-    max: 600,
-    step: 5,
-    "aria-label": "Light radius in feet",
-    readOnly: ro('lightRadius'),
-    "data-field": df('lightRadius')
-  })))), secGm && showGmBlock && isCreature && /*#__PURE__*/React.createElement("div", {
+  }))), secCombat && isCreature && (!isStatblock || entity.type === 'Familiar') && /*#__PURE__*/React.createElement(SensesBlock, {
+    entity: workingEntity,
+    species: sheetSpecies,
+    canWrite: f => writable(f),
+    onField: onField
+  }), secGm && showGmBlock && isCreature && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Sickness ", /*#__PURE__*/React.createElement("span", {
     className: "csheet-hint"
@@ -68895,7 +69217,12 @@ function CharacterSheet({
     onToggleCondition: onToggleCondition,
     onActivateItem: onActivateItem,
     onAttuneItem: onAttuneItem
-  }))), tab === 'abilities' && /*#__PURE__*/React.createElement(React.Fragment, null, !isObject && !isPC && /*#__PURE__*/React.createElement(WeaponAttackSection, {
+  })), isCreature && /*#__PURE__*/React.createElement(CarryingBlock, {
+    entity: workingEntity,
+    state: campaignState,
+    canOverride: viewerIsDM && canEdit && writable('carryCapacityOverride'),
+    onField: onField
+  })), tab === 'abilities' && /*#__PURE__*/React.createElement(React.Fragment, null, !isObject && !isPC && /*#__PURE__*/React.createElement(WeaponAttackSection, {
     entity: entity,
     state: campaignState,
     onUse: onUseWeapon,
@@ -68963,7 +69290,12 @@ function CharacterSheet({
     entity: workingEntity,
     canEdit: writable('stats'),
     onField: onField
-  })), /*#__PURE__*/React.createElement("div", {
+  })), isCreature && !isStatblock && /*#__PURE__*/React.createElement(PassiveScoresBlock, {
+    entity: workingEntity,
+    state: campaignState,
+    canOverride: viewerIsDM && canEdit && writable('passivePerception'),
+    onField: onField
+  }), /*#__PURE__*/React.createElement("div", {
     className: "csheet-fieldgroup",
     "data-field": df('saveProfs', 'skillProfs')
   }, /*#__PURE__*/React.createElement(ProficiencyManager, {
