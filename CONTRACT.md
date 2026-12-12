@@ -308,6 +308,35 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11nx. The sheet offers a class's or species' defaults (v26.132)
+
+Sheet redesign step 5b; the door for 11nv on the sheet.
+
+- **Flow.** The sheet's `ClassSelect` and `RaceSelect` (Identity, a PC
+  only) compute `characterDefaultsFor(workingEntity, { cls } | { race },
+  rulesetIdOfState(campaignState || castState))` from the entity *before*
+  the change, write only `{ class }` or `{ race }`, and keep the rows in
+  `defaultsOffer` (CharacterSheet state). `ApplyDefaultsOffer` lists them;
+  "Apply N changes" calls `onField(patchFromDefaultRows(ticked))` once and
+  closes; "Not now" closes. A pick with no rows offers nothing.
+- **Ticks.** A row starts ticked unless `typed` or not writable.
+  Writable is the sheet's own `writable(...)` (CONTRACT 11nk) over every
+  key of the row's patch except `speciesEdition`; that key is dropped from
+  a player's patch when they cannot write it. So a player sees creature
+  type, resistances, size and the hit point maximum as the GM's, with "The
+  GM sets this; ask them to apply it."
+- **Words.** Each checkbox is named "Label: from to to" ("Darkvision: none
+  to 60 ft"); a typed row adds "You typed 90 ft; left as is unless you
+  tick it." A polite live region reads the count.
+- **Not here.** Backgrounds are read live from `BACKGROUND_DEFS` and copy
+  nothing. A monster or NPC sheet offers nothing (a stat block has no
+  class or species).
+- **Phone.** At 640px and below the list's buttons, the sheet's draft
+  bar (Discard, Submit changes) and the new-entity header (Discard,
+  Create) are at least 32px tall; the last two were 25px before.
+- **Tests.** `sheet-apply-defaults` (7; 6 fail on v26.130, the one that
+  passes is "nothing to change offers nothing").
+
 ## 11nw. The dead built-in relay is removed; one-PC joins explained (v26.131)
 
 **Evidence.** Varge's `chrome://webrtc-internals` dump (Chrome 158, Windows,
