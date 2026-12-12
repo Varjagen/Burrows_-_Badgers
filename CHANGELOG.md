@@ -3,6 +3,28 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.132 - choosing a class or species on the sheet offers its defaults
+
+Sheet redesign, step 5b. Detail in CONTRACT 11nx.
+
+### Changed
+- **Choosing a class or species on a character's sheet** writes the name
+  and then lists what the choice sets, each as "from, to" with a tick:
+  size, speed, darkvision, creature type, languages, species skills and
+  resistances for a species; hit dice, the level 1 hit point maximum and
+  saving throws for a class. "Apply N changes" writes the ticked rows;
+  "Not now" leaves the sheet as it was.
+  - A value typed by hand is unticked and says "You typed 90 ft; left as
+    is unless you tick it".
+  - On a player's sheet a row the host would refuse (resistances, creature
+    type, hit points) is shown but cannot be ticked, and says the GM sets
+    it.
+
+### Fixed
+- **"+ New" then a class and species applied nothing** (finding 8 of the
+  sheet review). The GM's route now offers the same defaults the builder
+  applies, from the same helper.
+
 ## v26.130 - species data, and the builder applies it
 
 Sheet redesign, step 5a. Detail in CONTRACT 11nv.

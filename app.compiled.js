@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.130";
+const APP_VERSION = "26.132";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -67351,6 +67351,86 @@ function SheetGmOnlyBlock({
     })
   })));
 }
+// v26.132: the defaults a class or species just picked on the sheet would
+// set, as a ticked list: each row reads "from, to". A value typed by hand is
+// unticked and says so; a row the viewer may not write is shown but cannot be
+// ticked. Nothing changes until "Apply N changes". (CONTRACT 11nx)
+function defaultValueText(id, v) {
+  if (v == null || v === '' || Array.isArray(v) && !v.length) return 'none';
+  if (id === 'hitDice') return v.map(p => `${p.max}d${p.sides}`).join(' + ') || 'none';
+  if (id === 'saveProfs') return Object.keys(v).filter(k => v[k]).map(k => k.toUpperCase()).join(', ') || 'none';
+  if (id === 'darkvision' && !Number(v)) return 'none';
+  if (id === 'speed' || id === 'darkvision') return `${v} ft`;
+  if (Array.isArray(v)) return v.join(', ');
+  return String(v);
+}
+function ApplyDefaultsOffer({
+  offer,
+  canWrite = () => true,
+  onApply,
+  onDismiss
+}) {
+  const rows = offer?.rows || [];
+  const [keep, setKeep] = useState(() => new Set(rows.filter(r => !r.typed && canWrite(r)).map(r => r.id)));
+  const ticked = rows.filter(r => keep.has(r.id) && canWrite(r));
+  const toggle = id => setKeep(prev => {
+    const n = new Set(prev);
+    if (n.has(id)) n.delete(id);else n.add(id);
+    return n;
+  });
+  const what = offer?.kind === 'class' ? 'class' : 'species';
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block defaults-offer",
+    role: "group",
+    "aria-label": `What ${offer?.name} sets`,
+    "data-defaults-offer": offer?.kind
+  }, /*#__PURE__*/React.createElement("label", null, offer?.name, " sets"), /*#__PURE__*/React.createElement("div", {
+    className: "defaults-hint"
+  }, "Tick what to apply. Nothing else on the sheet changes."), /*#__PURE__*/React.createElement("ul", {
+    className: "defaults-rows"
+  }, rows.map(r => {
+    const ok = canWrite(r);
+    const from = defaultValueText(r.id, r.from),
+      to = defaultValueText(r.id, r.to);
+    return /*#__PURE__*/React.createElement("li", {
+      key: r.id,
+      className: `defaults-row ${r.typed ? 'typed' : ''}`,
+      "data-default-row": r.id
+    }, /*#__PURE__*/React.createElement("label", {
+      className: "defaults-check"
+    }, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      checked: ok && keep.has(r.id),
+      disabled: !ok,
+      onChange: () => toggle(r.id),
+      "aria-label": `${r.label}: ${from} to ${to}`
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "defaults-label"
+    }, r.label), /*#__PURE__*/React.createElement("span", {
+      className: "defaults-change mono"
+    }, from, " ", /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true"
+    }, '\u2192'), " ", to)), r.typed && /*#__PURE__*/React.createElement("span", {
+      className: "defaults-note"
+    }, `You typed ${from}; left as is unless you tick it.`), !ok && /*#__PURE__*/React.createElement("span", {
+      className: "defaults-note"
+    }, `The GM sets this; ask them to apply it.`));
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "defaults-actions"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm primary",
+    disabled: !ticked.length,
+    onClick: () => onApply(patchFromDefaultRows(ticked, new Set(ticked.map(r => r.id))))
+  }, `Apply ${ticked.length} ${ticked.length === 1 ? 'change' : 'changes'}`), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm ghost",
+    onClick: onDismiss
+  }, "Not now")), /*#__PURE__*/React.createElement("span", {
+    className: "sr-only",
+    "aria-live": "polite"
+  }, `${rows.length} defaults from this ${what}, ${ticked.length} ticked`));
+}
 function CharacterSheet({
   entity,
   canEdit = true,
@@ -67427,6 +67507,8 @@ function CharacterSheet({
   const [hpDelta, setHpDelta] = useState(0);
   // v26.122: the condition picker opens from the summary's "+ Add" (11nn)
   const [condOpen, setCondOpen] = useState(false);
+  // v26.132: what a class or species just picked on the sheet offers (11nx)
+  const [defaultsOffer, setDefaultsOffer] = useState(null);
   // v7.6: when opened to a specific section from the HUD, follow the
   // requested tab (and updates to it) even if the sheet is already open.
   useEffect(() => {
@@ -67792,9 +67874,19 @@ function CharacterSheet({
     className: "csheet-field grow"
   }, /*#__PURE__*/React.createElement("label", null, "Class"), /*#__PURE__*/React.createElement(ClassSelect, {
     value: entity.class || '',
-    onCommit: v => onField({
-      class: v
-    }),
+    onCommit: v => {
+      const rows = isPC ? characterDefaultsFor(workingEntity, {
+        cls: v
+      }, rulesetIdOfState(campaignState || castState)) : [];
+      onField({
+        class: v
+      });
+      setDefaultsOffer(rows.length ? {
+        kind: 'class',
+        name: v,
+        rows
+      } : null);
+    },
     "aria-label": "Class",
     disabled: ro('class'),
     "data-field": df('class')
@@ -67802,13 +67894,36 @@ function CharacterSheet({
     className: "csheet-field grow"
   }, /*#__PURE__*/React.createElement("label", null, "Race / Kin"), /*#__PURE__*/React.createElement(RaceSelect, {
     value: workingEntity.race || '',
-    onCommit: v => onField({
-      race: v
-    }),
+    onCommit: v => {
+      const rows = isPC ? characterDefaultsFor(workingEntity, {
+        race: v
+      }, rulesetIdOfState(campaignState || castState)) : [];
+      onField({
+        race: v
+      });
+      setDefaultsOffer(rows.length ? {
+        kind: 'species',
+        name: v,
+        rows
+      } : null);
+    },
     "aria-label": "Race or kin",
     disabled: ro('race'),
     "data-field": df('race')
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), defaultsOffer && /*#__PURE__*/React.createElement(ApplyDefaultsOffer, {
+    key: `${defaultsOffer.kind}:${defaultsOffer.name}:${defaultsOffer.rows.map(r => r.id).join(',')}`,
+    offer: defaultsOffer,
+    canWrite: row => Object.keys(row.patch).filter(k => k !== 'speciesEdition').every(k => writable(k)),
+    onApply: patch => {
+      const out = {
+        ...patch
+      };
+      if ('speciesEdition' in out && !writable('speciesEdition')) delete out.speciesEdition;
+      onField(out);
+      setDefaultsOffer(null);
+    },
+    onDismiss: () => setDefaultsOffer(null)
+  }), /*#__PURE__*/React.createElement("div", {
     className: "csheet-row"
   }, !(isPC && canEdit) && /*#__PURE__*/React.createElement("div", {
     className: "csheet-field grow"

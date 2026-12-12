@@ -371,7 +371,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 
 | | |
 | --- | --- |
-| **Implemented** | A new character can be rolled (the host's 4d6 pool, background boost, hit-die HP band) or entered by hand. By hand, the player types the final scores, HP, level, class, race and the rest; only ranges are checked (scores 1 to 30, level 1 to 20, HP 1 to 999). The GM approves a new character first, then reviews the whole hand-entered sheet before it is created; the character is marked hand-entered (CONTRACT 11mn). Since v26.130 both routes apply the species' size, darkvision, type, languages, skills and resistances and the class's saving throws (CONTRACT 11nv). |
+| **Implemented** | A new character can be rolled (the host's 4d6 pool, background boost, hit-die HP band) or entered by hand. By hand, the player types the final scores, HP, level, class, race and the rest; only ranges are checked (scores 1 to 30, level 1 to 20, HP 1 to 999). The GM approves a new character first, then reviews the whole hand-entered sheet before it is created; the character is marked hand-entered (CONTRACT 11mn). Since v26.130 both routes apply the species' size, darkvision, type, languages, skills and resistances and the class's saving throws (CONTRACT 11nv); since v26.132 choosing a class or species on the sheet offers the same rows as a ticked list (CONTRACT 11nx). |
 | **Source** | `manualCharacterProblems`, `newCharacterEntityFrom`, `manualCharacterSubmission`, `characterReviewApproveActions`, `NewCharacterBuilder` |
 | **Tests** | `manual-character` (40), `character-creation` |
 | **Manual** | Whether the typed numbers are fair is the GM's call in the review. |
