@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.143";
+const APP_VERSION = "26.144";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -20800,6 +20800,16 @@ function reducerCore(state, action) {
     // It also matched the id against `casterId`, so given a creature's id it
     // cleared everything that creature had cast, not one source. (CONTRACT 11lg)
     case 'ACTION_TAKE': {
+      // v26.144: Hide is taken through STANDARD_ACTION, which rolls Stealth
+      // and applies the table's hiding rules. Here commitAction would only
+      // add Hidden: the turn-resources row and a player's take_action hid a
+      // creature with no roll. (CONTRACT 11oj)
+      if (action.request?.kind === 'hide') {
+        const r = action.request;
+        return reducer(state, { type: 'STANDARD_ACTION', entityId: r.entityId, actionId: 'hide', details: {},
+          isDM: r.isDM !== false, actorPeerId: r.actorPeerId || null, via: r.via || null,
+          ...(typeof action.rng === 'function' ? { rng: action.rng } : {}) });
+      }
       const res = prepareAction(state, action.request || {});
       const log = (text) => ({ id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '⚔ Action', text });
       if (!res.ok) return { ...state, lastActionResult: res, chat: [...(state.chat || []), log(res.explanation)] };
@@ -30482,7 +30492,7 @@ function ActionEconomyBar({ entity, canEdit, onToggleSlot, onStandardAction, sta
           {STANDARD_ACTIONS.map(a => {
             const active = a.cond && conds.includes(a.cond);
             return (
-              <button key={a.key} className={`econ-act ${active ? 'on' : ''}`} onClick={() => onStandardAction(a)} title={a.cond ? `${a.label} (toggles ${a.cond})` : a.label}>
+              <button key={a.key} className={`econ-act ${active ? 'on' : ''}`} onClick={() => onStandardAction(a)} title={a.cond ? `${a.label} (gives ${a.cond})` : a.label}>
                 {/* v26.143: the 2024 name (11oi) */}
                 {a.key === 'useobj' && activeRules().modules.actions.labels.useObject !== 'Use an Object' ? activeRules().modules.actions.labels.useObject : a.label}
               </button>
@@ -31350,13 +31360,14 @@ function TokenDetailPanel({ state, token, entity, mode, dispatch, onClose, claim
       if (a.dash) dispatch({ type: 'MOVEMENT_MODE', entityId: entity.id, mode: 'dash' });
       return;
     }
-    if (!(entity.economy?.action)) toggleEconomy('action');
-    if (a.dash) {
-      if (isOwnPC && playerActionSender) playerActionSender({ type: 'movement_mode', entityId: entity.id, mode: 'dash' });
-    }
-    if (a.cond) {
-      if (isOwnPC && playerActionSender) playerActionSender({ type: 'patch_own_entity', payload: { op: 'toggle_condition', condition: a.cond } });
-    }
+    // v26.144: the player's row asks the host's action service, as the
+    // GM's does. It toggled the action slot and then the condition itself,
+    // so Hide made a creature Hidden with no Stealth roll and Dodge gave
+    // Dodging without checking the action was free. (CONTRACT 11oj)
+    if (!(isOwnPC && playerActionSender)) return;
+    playerActionSender({ type: 'take_action', payload: { entityId: entity.id, kind,
+      dedupeKey: `${entity.id}:${kind}:${state?.initiative?.round || 0}:${state?.initiative?.turn || 0}` } });
+    if (a.dash) playerActionSender({ type: 'movement_mode', entityId: entity.id, mode: 'dash' });
   };
 
   // v6 fix #3: Label entities get a dedicated minimal panel - no HP

@@ -3,6 +3,18 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.144 - The quick action row follows the rules
+
+Detail in CONTRACT 11oj. Both rulesets.
+
+### Fixed
+- **Hide from the turn-resources row rolls Stealth.** A player's Dodge,
+  Disengage, Hide and the rest in that row now ask the host, which checks
+  and spends the action, instead of marking the slot and the condition
+  themselves. Hide, from that row or the GM's, goes through the same Hide
+  action as the drawer: a Stealth roll, and at a 2024 table the DC 15 and
+  Invisible. It used to hide a creature with no roll.
+
 ## v26.143 - The 2024 actions
 
 Ruleset plan R6. Detail in CONTRACT 11oi. Nothing changes at a 2014 table.

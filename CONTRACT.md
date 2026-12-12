@@ -308,6 +308,31 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11oj. The quick action row follows the rules (v26.144)
+
+Found in R6 (11oi). The turn-resources row (`ActionEconomyBar`) has its own
+buttons for the standard actions. On a player's own creature
+`doStandardAction` toggled the action slot (`set_economy`) and then the
+condition (`patch_own_entity` toggle_condition), so Hide gave Hidden with no
+Stealth roll and Dodge gave Dodging whether or not the action was free. The
+GM's row, and a player's `take_action`, went through `ACTION_TAKE`, whose
+`commitAction` adds Hidden for the kind 'hide': hidden, again, with no roll.
+
+- **ACTION_TAKE** sends kind 'hide' to `STANDARD_ACTION` (actionId 'hide',
+  with its `isDM`, `actorPeerId`, `via` and `rng`), so every route to Hide
+  rolls Stealth and applies the table's hiding module (2014: observers'
+  passive Perception; 2024: DC 15, Invisible).
+- **The player's row** sends `take_action` {entityId, kind, dedupeKey} (the
+  host checks ownership and the economy through `prepareAction`), and
+  `movement_mode` for Dash. It writes no slot and no condition itself.
+- The row's button titles say "gives Dodging" rather than "toggles".
+- **Players.** No new field.
+- **Tests.** `quick-actions` (5; both rulesets); 3 deliberate breaks each
+  fail it. `action-service`'s Hide test now blinds the foe: it asserted
+  that Hide gave Hidden in plain sight, which was the fault.
+- **Not here.** The Status list still lets a player set any condition on
+  their own creature by hand (REMAINING-ISSUES).
+
 ## 11oi. The 2024 actions (v26.143)
 
 Ruleset plan R6. Each rule is checked against SRD 5.2.1, Rules Glossary

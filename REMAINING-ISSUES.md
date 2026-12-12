@@ -1,4 +1,4 @@
-# Remaining issues (v26.143)
+# Remaining issues (v26.144)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -22,14 +22,12 @@ Each has a manual path a GM can use today.
   does not track a casting over several turns. When the defender of a 2024
   grapple or shove names no save, the better of its two is used. Monster stat-block grapples (escape DC printed)
   are the GM's.
-- **The sheet's quick action row skips the rules (found in v26.143).** On a
-  player's own creature, the Dodge, Disengage and Hide buttons in the
-  turn-resources row toggle the condition directly (`ActionEconomyBar`,
-  `doStandardAction`, `patch_own_entity` toggle_condition), at both
-  rulesets: Hide there rolls no Stealth, and under 2024 sets no DC and no
-  Invisible. The Actions tab's drawer is the rules path (`STANDARD_ACTION`).
-  The row should send the drawer's intent; until then the GM can remove a
-  condition set this way.
+- **A player can still set any condition on their own creature by hand.**
+  The quick action row goes through the rules since v26.144 (11oj), but the
+  Status list (`patch_own_entity` toggle_condition) lets a player add or
+  remove any condition on their own creature, Hidden and Invisible
+  included. It is a sheet control, not an action; the GM sees the change
+  and can undo it. Limiting it to conditions a player may set is open.
 - **A 2024 long rest is not interrupted automatically.** The engine has no
   rest in progress: a long rest is one action. The GM's party-rest prompt
   says what interrupts a 2024 rest (initiative, a spell other than a cantrip,
