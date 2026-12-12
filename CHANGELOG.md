@@ -3,6 +3,30 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.136 - sheet locks
+
+Sheet redesign, step 9. Detail in CONTRACT 11ob.
+
+### Added
+- **Sheet locks.** Settings has a list of 19 groups of sheet fields (size,
+  senses, speeds, ability scores, maximum hit points, levelling, class,
+  species and background, proficiencies, damage defences, XP, currency,
+  inventory, spells known, prepared spells, name and biography, and more).
+  Each is Locked or Unlocked. Unlocked: the player changes it on their own
+  character. Locked: only the GM does, and the player can still ask for a
+  change in edit mode.
+- **A one-time notice for old campaigns.** A campaign saved before this
+  release keeps every choice it made and gets the new defaults for the
+  rest; XP stays unlocked. If that locks something a player could change
+  before, the GM sees which groups once, with a button to the settings.
+  Nothing on any character changes.
+
+### Changed
+- The three modes per area (Allow, Ask, Locked) are now two: Ask and
+  Locked are both Locked, and a locked change is sent to the GM.
+- A player's maximum hit points, when unlocked, go through the same HP
+  path as the GM's edit.
+
 ## v26.135 - Inspiration passes between characters
 
 Sheet redesign, step 8. Detail in CONTRACT 11oa.

@@ -37,7 +37,11 @@ const world = (rulesVersion, ents = { p: pc() }) => ({
   entities: ents, tokens: {}, maps: { m: { id: 'm' } }, currentMapId: 'm', chat: [],
   claims: { p1: { pc: 'p' } }, table: { rulesVersion },
 });
-const playerCtx = (s, entity = s.entities.p) => ({ isDM: false, owns: true, sheetMode: 'edit', state: s, entity });
+// v26.136 (11ob): sheet locks default to locked for most groups; these tests
+// are about the ruleset gate, so every lock is opened first.
+const UNLOCKED = Object.fromEntries(get('SHEET_LOCK_GROUPS').map(g => [g.id, 'allow']));
+const playerCtx = (s, entity = s.entities.p) => ({ isDM: false, owns: true, sheetMode: 'edit',
+  state: { ...s, playerPermissions: { ...(s.playerPermissions || {}), ...UNLOCKED } }, entity });
 // Run `fn` with a record added to a built-in table, and take it out after.
 function withRecord(table, key, rec, fn) {
   const had = Object.prototype.hasOwnProperty.call(table, key);

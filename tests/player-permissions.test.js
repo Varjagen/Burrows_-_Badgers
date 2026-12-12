@@ -164,13 +164,15 @@ describe('LIVE fields: dedicated transactions only', () => {
 
 // ============================================================================
 describe('BUILD fields: edit mode and campaign permission', () => {
+  // v26.136: an unlocked group's build field (inventory); proficiencies are
+  // locked by default now (CONTRACT 11ob)
   test('a build field is not writable in play mode', () => {
-    const v = canPlayerWriteField('skillProfs', PLAY());
+    const v = canPlayerWriteField('items', PLAY());
     assert.equal(v.ok, false);
     assert.match(v.reason, /edit mode/);
   });
   test('and is writable in edit mode', () => {
-    assert.equal(canPlayerWriteField('skillProfs', EDIT()).ok, true);
+    assert.equal(canPlayerWriteField('items', EDIT()).ok, true);
   });
   test('every listed build example is categorised as BUILD', () => {
     for (const f of ['classes', 'subclass', 'stats', 'saveProfs', 'skillProfs', 'expertise',
@@ -181,25 +183,27 @@ describe('BUILD fields: edit mode and campaign permission', () => {
   });
   test('a campaign can lock builds entirely', () => {
     const locked = EDIT(S(PC(), { playerPermissions: { buildEditing: false } }));
-    const v = canPlayerWriteField('skillProfs', locked);
+    const v = canPlayerWriteField('items', locked);
     assert.equal(v.ok, false);
     assert.match(v.reason, /locks character builds/);
   });
-  test('ability scores default to needing approval, and say so', () => {
+  test('ability scores are locked by default, and say so; the change can be asked for', () => {
     const v = canPlayerWriteField('stats', EDIT());
     assert.equal(v.ok, false);
-    assert.match(v.reason, /GM approval/);
+    assert.match(v.reason, /the GM has locked ability scores/);
     assert.equal(v.action, 'submit_request');
   });
   test('a campaign may allow ability scores outright', () => {
     const open = EDIT(S(PC(), { playerPermissions: { abilityScores: 'allow' } }));
     assert.equal(canPlayerWriteField('stats', open).ok, true);
   });
-  test('or forbid them entirely', () => {
+  // v26.136: Locked and the old Ask are one state (11ob)
+  test('or lock them, which still lets the player ask', () => {
     const closed = EDIT(S(PC(), { playerPermissions: { abilityScores: 'deny' } }));
     const v = canPlayerWriteField('stats', closed);
     assert.equal(v.ok, false);
-    assert.match(v.reason, /not permitted/);
+    assert.match(v.reason, /locked/);
+    assert.equal(v.action, 'submit_request');
   });
   test('multiclassing and levelling have their own policies', () => {
     assert.equal(canPlayerWriteField('classes', EDIT()).action, 'submit_request');
@@ -226,9 +230,14 @@ describe('DM fields: DM-only unless delegated', () => {
   });
   test('a player cannot write one, even in edit mode', () => {
     for (const ctx of [PLAY(), EDIT()]) {
-      const v = canPlayerWriteField('immune', ctx);
+      const v = canPlayerWriteField('dmNotes', ctx);
       assert.equal(v.ok, false);
       assert.match(v.reason, /set by the GM/);
+      // v26.136: damage defences are a lock group, locked by default (11ob)
+      const d = canPlayerWriteField('immune', ctx);
+      assert.equal(d.ok, false);
+      assert.match(d.reason, ctx.sheetMode === 'edit' ? /the GM has locked damage defences/ : /edit mode to ask the GM/);
+      assert.equal(d.action, ctx.sheetMode === 'edit' ? 'submit_request' : null);
     }
   });
   test('the DM can', () => {
@@ -322,7 +331,8 @@ describe('Malicious client writes', () => {
   test('granting yourself damage immunity is refused', () => {
     const r = attack({ immune: 'fire, cold, lightning, poison, psychic' });
     assert.equal('immune' in r.allowed, false);
-    assert.match(r.refused[0].reason, /set by the GM/);
+    assert.match(r.refused[0].reason, /ask the GM to change immune/);  // v26.136 (11ob)
+    assert.match(attack({ immune: 'fire' }, EDIT()).refused[0].reason, /the GM has locked damage defences/);
   });
   test('and the sheet value would not have worked anyway - but the refusal is the point', () => {
     const cheat = PC({ immune: 'fire' });

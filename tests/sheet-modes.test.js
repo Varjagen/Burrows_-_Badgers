@@ -93,8 +93,15 @@ describe('PLAY mode', () => {
 // ============================================================================
 describe('EDIT BUILD mode', () => {
   test('allowed build fields become editable', () => {
-    for (const f of ['spellbook', 'items', 'skillProfs', 'playerDescription', 'name']) {
+    for (const f of ['spellbook', 'items', 'playerDescription', 'name']) {
       assert.equal(fieldIsEditable(f, ctx('edit')), true, `${f} is still read-only`);
+    }
+  });
+  test('v26.136: a locked group is a request in edit mode (11ob)', () => {
+    for (const f of ['skillProfs', 'darkvision', 'creatureType']) {
+      const v = canPlayerWriteField(f, ctx('edit'));
+      assert.equal(v.action, 'submit_request', f);
+      assert.match(v.reason, /the GM has locked/, f);
     }
   });
   test('request-only fields are NOT directly editable', () => {
@@ -162,7 +169,7 @@ describe('A draft is partitioned by what the HOST will do', () => {
     const p = partitionDraft(draftWith({ subclass: 'Evocation' }), ctx('edit'));
     assert.equal(p.requests.length, 1);
     assert.equal(p.requests[0].field, 'subclass');
-    assert.match(p.requests[0].reason, /approval/);
+    assert.match(p.requests[0].reason, /the GM has locked class and subclass/);
   });
   test('denied fields are neither, and are reported', () => {
     const p = partitionDraft(draftWith({ hp: { current: 99, max: 99 } }), ctx('edit'));
