@@ -3,6 +3,26 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.145 - Forced movement
+
+Spell plan PR 7. Detail in CONTRACT 11ok. Both rulesets.
+
+### Added
+- **Thunderwave pushes.** A creature that fails its save is pushed 10 ft
+  away from the caster, applied after the damage, and the log says how far.
+  It was a GM step.
+- **One forced-movement plan** moves a creature straight away from, or
+  toward, a point in 5-ft steps. It stops before a wall or a hostile
+  creature, passes through an ally's space without ending in it, costs the
+  creature no movement and provokes no opportunity attack. Spells can carry
+  it as a `push` rider (with `direction: 'toward'` for a pull).
+
+### Fixed
+- **A shove no longer pushes a creature through a wall.** The push checked
+  creatures in the way, but not walls; the push picker agrees now too.
+- **Repelling Blast pushes up to 10 ft.** It used to refuse the whole push
+  when the 10-ft square was blocked; now it goes as far as the way is clear.
+
 ## v26.144 - The quick action row follows the rules
 
 Detail in CONTRACT 11oj. Both rulesets.

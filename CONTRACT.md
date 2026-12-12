@@ -308,6 +308,49 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ok. Forced movement (v26.145)
+
+Spell plan PR 7, which weapon mastery's Push (R7) needs. Checked against
+SRD 5.1 and SRD 5.2.1 (the quotes are in `tests/forced-movement.test.js`):
+Thunderwave ("pushed 10 feet away from you" on a failed save, both SRDs);
+Repelling Blast ("up to 10 feet away from you in a straight line", SRD 5.1);
+the shove ("push it 5 feet away", both); opportunity attacks (none "when you
+are moved without using your movement", both); and moving through spaces
+(SRD 5.1 "Moving Around Other Creatures", SRD 5.2.1 "Moving around Other
+Creatures").
+
+- **`forcedMovePlan(state, { targetId, sourceId | from, distanceFt,
+  direction })`** is pure. It steps 5 ft at a time in a straight line away
+  from the source (`'toward'` pulls, and stops next to it). Each step asks
+  `forcedLandingProblem`: a wall (a block zone crossing the line) or a
+  hostile creature it may not pass stops it; a space it may pass but not
+  end in (`collision.sharedWith`) is passed. Returns `{ ok, tokenId, from,
+  to, movedFt, wantedFt, stoppedBy, reason }`.
+- **`applyForcedMove`** carries a plan out as `MOVE_TOKEN` kind 'forced':
+  no movement spent, no opportunity attack (prepareMove's existing rule).
+  **`forcedMoveLine`** words it ("Orc is pushed 5 ft (a wall stops it).").
+- **Callers.** `shovePushDestination` is now the plan from the attacker;
+  `CONTEST_RESOLVE`'s push and Repelling Blast apply it; `contestPushOptions`
+  asks `forcedLandingProblem`, so the picker also sees walls.
+- **Spell rider `push`** (`SPELL_RIDER_EFFECTS`): `{ on, effect: 'push',
+  distanceFt, direction? }`, applied by `SPELL_RIDERS_APPLY` when the spell
+  landed (a failed save or a hit), from the caster's token. Thunderwave
+  carries `{ on: 'fail', effect: 'push', distanceFt: 10 }` in a `text`
+  effect's `legacy`, as the other riders do; `spellRiderText` describes it.
+  `resolveSpell` now puts a spell's riders on each record it builds, so an
+  area cast carries them as a targeted cast already did; until now no area
+  spell had a rider, so nothing read them on that path.
+- **Behaviour changes.** A shove into a wall now fails to push ("a wall is
+  in the way"); before, it pushed through. Repelling Blast moves as far as
+  the way is clear, up to 10 ft, instead of not at all.
+- **Players.** No new field. The push line is public, like the damage.
+- **Tests.** `forced-movement` (14; both rulesets); 14 deliberate breaks,
+  each caught (the area-record one found by the browser check). `spell-schema-v3` lists Thunderwave's rider.
+- **Not here.** Thunderwave's unsecured objects (the GM's). The size limit
+  for weapon mastery's Push comes with R7. Teleport stays on
+  `CUSTOM_RESOLVERS.teleport`; moving it to the effect kind changes no
+  behaviour and waits for the editor (PR 9).
+
 ## 11oj. The quick action row follows the rules (v26.144)
 
 Found in R6 (11oi). The turn-resources row (`ActionEconomyBar`) has its own

@@ -52,6 +52,8 @@ const UPGRADED_V26_110 = (rec) => {
   if (r.name === 'Shocking Grasp' && r.riders === undefined) { r.riders = [{ on: 'hit', effect: 'noReactions' }]; r.metalAdvantage = true; }
   if (r.name === 'Disintegrate' && r.riders === undefined) r.riders = [{ on: 'zeroHp', effect: 'disintegrate' }];
   if (r.name === 'Finger of Death' && r.riders === undefined) r.riders = [{ on: 'kill', effect: 'riseAsZombie', creatureType: 'humanoid', presetId: 'builtin:zombie' }];
+  // v26.145: Thunderwave's push (CONTRACT 11ok)
+  if (r.name === 'Thunderwave' && r.riders === undefined) r.riders = [{ on: 'fail', effect: 'push', distanceFt: 10 }];
   // v26.142: Produce Flame is held until hurled (CONTRACT 11oh)
   if (r.name === 'Produce Flame' && r.heldAction === undefined) r.heldAction = { label: 'Hurl the flame', verb: 'hurls', rangeFt: 30, minutes: 10, endsOnUse: true, sameTurnFree: true };
   return r;
@@ -159,6 +161,7 @@ describe('The built-ins are written in v3', () => {
       'Vampiric Touch': ['repeatableWhileConcentrating'], 'Delayed Blast Fireball': ['delayedBlast'],
       Blight: ['plantRider'], 'Shocking Grasp': ['riders', 'metalAdvantage'],
       Disintegrate: ['riders'], 'Finger of Death': ['riders'], 'Produce Flame': ['heldAction'],
+      Thunderwave: ['riders'],
     });
   });
 });

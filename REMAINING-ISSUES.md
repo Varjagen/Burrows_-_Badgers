@@ -168,7 +168,7 @@ Each has a manual path a GM can use today.
   | Shocking Grasp | advantage against metal armour | a GM step since v26.140; no PR named |
   | Faerie Fire | sheds light | PR 8 (light and hazards) |
   | Shield | +5 AC until your next turn | done in v26.137 (11oc) |
-  | Thunderwave | push 10 ft on a failed save | PR 7 (forced movement) |
+  | Thunderwave | push 10 ft on a failed save | done in v26.145 (11ok); unsecured objects are a GM step |
   | Hold Person | humanoids only | done in v26.110 (11nb) |
   | Hold Person | repeat save each turn | done in v26.137 (11oc) |
   | Moonbeam | movable beam | done in v26.110 (11nb): the GM moves it; no player door yet |
@@ -192,7 +192,8 @@ Each has a manual path a GM can use today.
   | Finger of Death | rises as a zombie | done in v26.140 (11of) |
 
 - **`CUSTOM_RESOLVERS` stays.** Mage Armor, Aid and Sleep move to the
-  effect kinds in PR 6, the teleport resolver in PR 7.
+  effect kinds in PR 6; the teleport resolver waits for the editor (PR 9),
+  since moving it changes no behaviour (v26.145, 11ok).
 - **The spell form edits the compiled fields.** Saving a spell from the
   form rebuilds its v3 blocks from those fields on the next load, which is
   exact; the form edits the blocks directly in PR 9.

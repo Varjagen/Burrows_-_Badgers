@@ -84,6 +84,10 @@ function spellRiderText(r) {
   if (!r || typeof r !== 'object') return '';
   if (r.effect === 'noReactions') return 'On a hit, the target cannot take reactions until the start of its next turn.';
   if (r.effect === 'disintegrate') return 'A creature this leaves at 0 hit points is disintegrated: it dies and turns to dust, and only the GM can return it.';
+  // v26.145: forced movement (CONTRACT 11ok)
+  if (r.effect === 'push') return (r.on === 'hit' ? 'A creature it hits' : 'A creature that fails its save') + ' is '
+    + (r.direction === 'toward' ? 'pulled ' : 'pushed ') + (Number(r.distanceFt) || 10) + ' ft '
+    + (r.direction === 'toward' ? 'toward' : 'away from') + ' the caster, stopping at a wall or a creature.';
   if (r.effect === 'riseAsZombie') return 'A ' + (r.creatureType || 'creature') + ' this kills rises as a zombie under the caster\u2019s command at the start of the caster\u2019s next turn.';
   return '';
 }
