@@ -308,6 +308,50 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11og. Dispel Magic and Blight's plant clause (v26.141)
+
+Spell plan PR 6d. Checked against SRD 5.1 and SRD 5.2.1, Spells.
+- Dispel Magic: the two agree. "Any spell of 3rd level or lower on the
+  target ends. For each spell of 4th level or higher on the target, make an
+  ability check using your spellcasting ability. The DC equals 10 + the
+  spell's level. On a successful check, the spell ends." A higher slot ends
+  a spell of the slot's level or lower outright.
+- Blight (5.1): a plant creature "makes the saving throw with disadvantage,
+  and the spell deals maximum damage to it". (5.2.1 has it fail the save;
+  the 2014 record is used at both tables.)
+
+- **Resolver from data.** `spellResolverKey(spell)`: the record's
+  `customResolution`, else `'end-spells'` for `interrupt.kind ===
+  'ongoing'` (Dispel Magic's data). `SPELL_CAST`'s router uses it and now
+  passes the host's `action.rng` to a resolver.
+- **Spells on a creature.** `spellsOnCreature(state, id)`: one entry per
+  cast instance with a record on the creature (a timed effect, or a roll
+  modifier targeting it, carrying `instanceId`), plus `mageArmor` (level 1)
+  and the Aid hit point bonus (level from its amount). Level:
+  `spellInstanceLevel`, the transaction's `castLevel`, else the caster's
+  copy of the spell, else null (logged as the GM's).
+- **Ending one.** `endSpellOnCreature` removes the instance's timed effects
+  on the creature through `endSpellEffectOn` (extracted from
+  `endConcentration`, so an overlay's aftermath such as Haste's lethargy is
+  left), and its roll modifiers on the creature. If no record of the
+  instance is left anywhere (creatures, modifiers, scheduled effects,
+  hazards), the creature holding its concentration stops.
+- **Dispel.** `dispelSpellsOn`: threshold `max(autoBelowLevel, slot level)`
+  (`scalesWithSlot`); above it `resolveCheckWithConditions` with the
+  caster's spellcasting ability and DC 10 + level. One log line per spell.
+- **Blight.** `buildSpellTargetAttack`: with `plantRider` and a target whose
+  `creatureTypeOf` is plant, every damage die is at its maximum and the
+  save carries `advMode: 'disadvantage'` and an `advReason`.
+  `withImposedSaveMode` combines it with the roller's choice (one of each
+  cancels) in `cinematicSaveResult`; `cinematicSaveRules` shows the reason.
+- **Doors.** The cast panel (Dispel Magic targets one creature); the attack
+  screen (Blight).
+- **Players.** No new field.
+- **Tests.** `dispel-blight` (10, both rulesets; in the shared 2024 run);
+  18 deliberate breaks each fail it.
+- **Not here.** Counterspell needs a reaction window while a spell is being
+  cast; it moves to 6e with Produce Flame.
+
 ## 11of. Repeat attacks and spell riders (v26.140)
 
 Spell plan PR 6c. Checked against SRD 5.1 and SRD 5.2.1, Spells. The library

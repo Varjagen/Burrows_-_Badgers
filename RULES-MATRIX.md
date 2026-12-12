@@ -41,6 +41,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 18. Corrected spells | Automated | 2014 spell records until spell coverage |
 | 18c. Delayed Blast Fireball | Automated | Shared (v26.139) |
 | 18d. Repeat attacks and spell riders | Automated | Shared (v26.140): 2014 spell records cast as written at both tables |
+| 18e. Dispel Magic and Blight's plants | Automated | Shared (v26.141): 2014 spell records cast as written at both tables |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
 | 19. Character progression | Automated | 2014 tables until R9 to R11 |
 | 19b. Character creation by hand | Automated | 2014 until R8 (origins) |
@@ -391,6 +392,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Manual** | Shocking Grasp's advantage against metal armour. Disintegrate against an object or a wall of force. Adding the risen zombie to the initiative order. |
 | **Limitation** | A creature of no recorded type is not raised (the log tells the GM). Only the GM's "Return to life" undoes Disintegrate. |
 | **GM override** | End the "no reactions" effect from Active effects; "Rise now" or End in the Hazards panel; "Return to life" on the sheet. |
+
+## 18e. Dispel Magic and Blight against plants
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.141 (CONTRACT 11og). Dispel Magic on a creature ends each spell on it of 3rd level or lower, or of the slot's level or lower; for each higher one the caster makes a spellcasting ability check (through the d20 service) against DC 10 + its level. The spells on a creature are its timed effects and roll modifiers from a cast (Hold Person, Haste, Bless, Bane, Faerie Fire), Mage Armor and Aid, each at the level it was cast at. A spell ends on the target only; when nothing of it is left its caster stops concentrating, and Haste leaves its lethargy. Blight against a plant creature deals maximum damage and its save has disadvantage. |
+| **Source** | `spellsOnCreature`, `spellInstanceLevel`, `endSpellOnCreature`, `dispelSpellsOn`, `spellResolverKey`, `CUSTOM_RESOLVERS['end-spells']`, `endSpellEffectOn`, `buildSpellTargetAttack`, `withImposedSaveMode`, `cinematicSaveResult`, `cinematicSaveRules` |
+| **Tests** | `dispel-blight` (both rulesets) |
+| **Manual** | Dispel Magic on an object or a magical effect (a zone, a wall). A spell whose level is unknown (the log says so). Blight against a nonmagical plant. |
+| **Limitation** | Spells recorded only as free text on a creature are not seen. |
+| **GM override** | End any effect from Active effects; the GM's override on the cast. |
 
 ## 19. Character progression
 

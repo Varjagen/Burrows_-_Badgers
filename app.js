@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.140";
+const APP_VERSION = "26.141";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -18823,18 +18823,7 @@ function endConcentration(state, casterId) {
   // instance that does not need concentration outlasts it. (CONTRACT 11oc)
   const tempEnds = (t) => !!t?.concentration && (inst ? t.instanceId === inst : (!t.instanceId && t.sourceId === casterId));
   for (const ent of Object.values(out.entities || {})) {
-    for (const t of (ent?.tempEffects || []).filter(tempEnds)) {
-      out = endTempEffectOn(out, ent.id, t.id);
-      const after = overlayAftermathRecord(t);
-      if (after) {
-        const me = out.entities[ent.id];
-        let next = { ...me, tempEffects: [...(me.tempEffects || []), after] };
-        if (after.condition && !(next.conditions || []).includes(after.condition)) next = { ...next, conditions: [...(next.conditions || []), after.condition] };
-        out = { ...out, entities: { ...out.entities, [ent.id]: next },
-          chat: [...(out.chat || []), { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '\u2727 Effect',
-            text: `${me.name}: ${t.name} ends. ${after.name}${after.condition ? `, ${after.condition}` : ''}${after.speedMultiplier === 0 ? ', speed 0' : ''} until the end of its next turn.` }] };
-      }
-    }
+    for (const t of (ent?.tempEffects || []).filter(tempEnds)) out = endSpellEffectOn(out, ent.id, t);
   }
   // v8.54: dismiss summons owned exclusively by this concentration effect
   // (creatures + their tokens go away when the caster stops concentrating).
@@ -22781,7 +22770,7 @@ function reducerCore(state, action) {
       // (CONTRACT 11hn)
       // the plan carries the SCALED spell, not `spell` - a wrong key here is a
       // silent fall-through to the generic path, which is the very bug this fixes
-      const custom = CUSTOM_RESOLVERS[res.plan?.scaledSpell?.customResolution];
+      const custom = CUSTOM_RESOLVERS[spellResolverKey(res.plan?.scaledSpell)];
       if (custom) {
         // v25.5: the dice as well as the total. `rollSleepPool` returns the
         // count and the die size it used and this discarded both, leaving the
@@ -22802,7 +22791,8 @@ function reducerCore(state, action) {
           spell: res.plan?.scaledSpell || res.plan?.spell || null,
           // v26.139: an area spell's aimed point is `origin` (11oe)
           point: action.request?.point || action.request?.origin || null,
-          mapId: action.request?.mapId || null, instanceId: res.plan?.transactionId || null });
+          mapId: action.request?.mapId || null, instanceId: res.plan?.transactionId || null,
+          ...(typeof action.rng === 'function' ? { rng: action.rng } : {}) });
         if (done) {
           // v25.5: the same `lastCastResult` shape as the generic branch below.
           // This returned a bare `{ ok: true }`, so a cast that went through a
@@ -34124,7 +34114,117 @@ const SPELL_TARGET_TYPES = ['creature', 'object', 'point', 'self', 'area', 'none
 // A resolver takes (state, ctx) and returns { state, notes } - `notes` are chat
 // lines. Returning nothing means "the generic path already handled it", which is
 // the right answer for the spells § 11hm found cleanly superseded.
+// ---------------------------------------------------------------------------
+// v26.141: ENDING SPELLS ON A CREATURE (Dispel Magic). SRD 5.1 and SRD 5.2.1,
+// Spells, "Dispel Magic": every spell of 3rd level or lower on the target
+// ends; for each higher one the caster makes a spellcasting ability check
+// against DC 10 + its level, ending it on a success; a higher slot ends
+// outright any spell of the slot's level or lower. Driven by the record's
+// `interrupt: { kind: 'ongoing', autoBelowLevel, scalesWithSlot }`.
+// (CONTRACT 11og)
+//
+// The spells on a creature: each spell instance with a record on it (a timed
+// effect or a roll modifier carrying the cast's `instanceId`), Mage Armor and
+// Aid. Each with its level: the level it was cast at, else its caster's copy
+// of the spell, else null (the GM decides).
+function spellInstanceLevel(state, instanceId, name, casterId) {
+  const tx = (state?.castTransactions || {})[instanceId];
+  if (tx && Number.isFinite(Number(tx.castLevel))) return Number(tx.castLevel);
+  const caster = state?.entities?.[tx?.casterId || casterId];
+  const sp = (caster?.spellbook || []).find(x => x && (x.id === tx?.spellId || x.name === tx?.spellId || x.name === name));
+  return sp && Number.isFinite(Number(sp.level)) ? Number(sp.level) : null;
+}
+function spellNameOfInstance(state, instanceId, fallback) {
+  const tx = (state?.castTransactions || {})[instanceId];
+  const caster = state?.entities?.[tx?.casterId];
+  const sp = (caster?.spellbook || []).find(x => x && (x.id === tx?.spellId || x.name === tx?.spellId));
+  return sp?.name || fallback || 'a spell';
+}
+function spellsOnCreature(state, targetId) {
+  const t = state?.entities?.[targetId];
+  if (!t) return [];
+  const byInst = new Map();
+  const add = (instanceId, name, casterId) => {
+    if (!instanceId || byInst.has(instanceId)) return;
+    const tx = (state.castTransactions || {})[instanceId];
+    byInst.set(instanceId, { key: `inst:${instanceId}`, instanceId, casterId: tx?.casterId || casterId || null,
+      name: spellNameOfInstance(state, instanceId, name), level: spellInstanceLevel(state, instanceId, name, casterId) });
+  };
+  for (const x of (t.tempEffects || [])) if (x?.instanceId) add(x.instanceId, x.name, x.sourceId);
+  for (const m of (state.rollModifiers || [])) if (m?.instanceId && m.targetId === targetId) add(m.instanceId, m.sourceName, m.casterId);
+  const out = [...byInst.values()];
+  if (t.mageArmor) out.push({ key: 'mage-armor', instanceId: null, casterId: t.mageArmor.casterId || null, name: 'Mage Armor', level: 1 });
+  const aid = (t.hpMaxBonuses || []).find(b => b?.sourceKey === 'spell:aid');
+  // Aid raises the maximum by 5 for each slot level above 1st
+  if (aid) out.push({ key: 'aid', instanceId: null, casterId: aid.casterId || null, name: 'Aid', level: Math.max(2, Math.round((Number(aid.amount) || 5) / 5) + 1) });
+  return out;
+}
+// One spell ends on one creature. If nothing of a concentration spell is
+// left anywhere, its caster stops concentrating on it. Pure.
+function endSpellOnCreature(state, targetId, spell) {
+  const t = state?.entities?.[targetId];
+  if (!t || !spell) return state;
+  if (spell.key === 'mage-armor') {
+    const { mageArmor: _m, ...rest } = t;
+    return { ...state, entities: { ...state.entities, [targetId]: rest } };
+  }
+  if (spell.key === 'aid') {
+    return { ...state, entities: { ...state.entities, [targetId]: removeHpMaxBonus(t, 'spell:aid').entity || t } };
+  }
+  const inst = spell.instanceId;
+  let out = state;
+  for (const x of (t.tempEffects || []).filter(r => r?.instanceId === inst)) out = endSpellEffectOn(out, targetId, x);
+  out = { ...out, rollModifiers: (out.rollModifiers || []).filter(m => !(m?.instanceId === inst && m.targetId === targetId)) };
+  const left = Object.values(out.entities || {}).some(e => (e?.tempEffects || []).some(r => r?.instanceId === inst))
+    || (out.rollModifiers || []).some(m => m?.instanceId === inst)
+    || (out.scheduledEffects || []).some(e => e?.instanceId === inst)
+    || Object.values(out.hazards || {}).some(list => (list || []).some(h => h?.instanceId === inst));
+  const holder = Object.values(out.entities || {}).find(e => e?.concentrationInstanceId === inst);
+  return (!left && holder) ? endConcentration(out, holder.id) : out;
+}
+// Dispel one creature. Returns { state, lines }.
+function dispelSpellsOn(state, { casterId, targetId, slotLevel, interrupt, rng } = {}) {
+  const caster = state?.entities?.[casterId];
+  const t = state?.entities?.[targetId];
+  if (!t) return { state, lines: [] };
+  const auto = Math.max(Number(interrupt?.autoBelowLevel) || 3, interrupt?.scalesWithSlot === false ? 0 : (Number(slotLevel) || 0));
+  const spells = spellsOnCreature(state, targetId);
+  if (!spells.length) return { state, lines: [`No spell on ${t.name} to end.`] };
+  let out = state;
+  const lines = [];
+  for (const sp of spells) {
+    if (sp.level == null) { lines.push(`${sp.name} on ${t.name}: its level is unknown. The GM decides.`); continue; }
+    if (sp.level <= auto) {
+      out = endSpellOnCreature(out, targetId, sp);
+      lines.push(`${sp.name} (level ${sp.level}) on ${t.name} ends.`);
+      continue;
+    }
+    const dc = 10 + sp.level;
+    const ability = spellcastingAbilityOf(caster);
+    const roll = resolveCheckWithConditions(out, casterId, { ability, dc, ...(rng ? { rng } : {}) });
+    if (roll.success) out = endSpellOnCreature(out, targetId, sp);
+    lines.push(`${sp.name} (level ${sp.level}) on ${t.name}: ${caster?.name || 'the caster'}'s ${String(ability).toUpperCase()} check ${roll.total} against DC ${dc}, ${roll.success ? 'it ends' : 'it holds'}.`);
+  }
+  return { state: out, lines };
+}
+// Which resolver a spell's record asks for: its own, or one its data names.
+function spellResolverKey(spell) {
+  if (spell?.customResolution) return spell.customResolution;
+  if (spell?.interrupt && spell.interrupt.kind === 'ongoing') return 'end-spells';
+  return null;
+}
 const CUSTOM_RESOLVERS = {
+  // v26.141: Dispel Magic, from its `interrupt` data (11og)
+  'end-spells': (state, { casterId, targetIds, castLevel, spell, rng, log }) => {
+    let out = state;
+    const notes = [];
+    for (const id of (targetIds || [])) {
+      const r = dispelSpellsOn(out, { casterId, targetId: id, slotLevel: castLevel, interrupt: spell?.interrupt, rng });
+      out = r.state;
+      notes.push(...r.lines.map(log));
+    }
+    return notes.length ? { state: out, notes } : null;
+  },
   // v26.139: Delayed Blast Fireball. The bead is placed at the aimed point
   // and held; nothing is rolled now. SRD 5.1 and SRD 5.2.1, "Delayed Blast
   // Fireball". (CONTRACT 11oe)
@@ -37094,6 +37194,20 @@ function spellOverlayRecord(spell, opts = {}) {
 }
 // What an ended overlay leaves behind (Haste's lethargy: Incapacitated and
 // speed 0 until the end of the creature's next turn), or null.
+// v26.141: one spell's timed effect ends on one creature, and an overlay that
+// leaves something behind (Haste's lethargy) leaves it now. Shared by
+// concentration ending and Dispel Magic. (CONTRACT 11oc, 11og)
+function endSpellEffectOn(state, entityId, t) {
+  let out = endTempEffectOn(state, entityId, t.id);
+  const after = overlayAftermathRecord(t);
+  if (!after || !out.entities?.[entityId]) return out;
+  const me = out.entities[entityId];
+  let next = { ...me, tempEffects: [...(me.tempEffects || []), after] };
+  if (after.condition && !(next.conditions || []).includes(after.condition)) next = { ...next, conditions: [...(next.conditions || []), after.condition] };
+  return { ...out, entities: { ...out.entities, [entityId]: next },
+    chat: [...(out.chat || []), { id: uid('msg_'), ts: Date.now(), senderId: 'system', senderName: '\u2727 Effect',
+      text: `${me.name}: ${t.name} ends. ${after.name}${after.condition ? `, ${after.condition}` : ''}${after.speedMultiplier === 0 ? ', speed 0' : ''} until the end of its next turn.` }] };
+}
 function overlayAftermathRecord(t) {
   const w = t?.whenEnds;
   if (!w || typeof w !== 'object') return null;
@@ -37804,10 +37918,14 @@ function buildSpellTargetAttack(spell, caster, target, spellSaveDc, opts = {}) {
         saveAdv: spell.effect?.on ? (spell.effect.saveAdv || 'none') : 'none' }
     : null;
 
+  // v26.141: Blight against a plant creature: disadvantage on the save and
+  // the maximum damage (SRD 5.1, Spells, "Blight") (CONTRACT 11og)
+  const plantHit = !!spell.plantRider && creatureTypeOf(target) === 'plant';
+  if (plantHit && effect?.save) effect.save = { ...effect.save, advMode: 'disadvantage', advReason: `${target.name} is a plant: disadvantage on the save` };
   if (spell.dmg?.on) {
     const components = spellDamageParts(spell.dmg).map(p => {
       const dice = [];
-      for (let i = 0; i < (Number(p.count) || 0); i++) dice.push({ sides: p.sides, result: 1 + Math.floor(rng() * p.sides) });
+      for (let i = 0; i < (Number(p.count) || 0); i++) dice.push({ sides: p.sides, result: plantHit ? Number(p.sides) : 1 + Math.floor(rng() * p.sides) });
       return { dice, diceSum: dice.reduce((x, d) => x + (d.result || 0), 0), modifier: 0, flat: Number(p.flat) || 0, type: p.type };
     });
     const d20a = needToHit ? 1 + Math.floor(rng() * 20) : null;
@@ -47420,6 +47538,13 @@ function hostSaveResultFor(state, atk, sent) {
 // save uses up are reported for consumption. Returns null for anything that is
 // not a save this applies to, so the caller leaves the record as it was.
 // (CONTRACT 11iv)
+// v26.141: a save the spell itself makes harder or easier (Blight against a
+// plant), combined with the roller's own choice: one of each cancels. (11og)
+function withImposedSaveMode(situational, save) {
+  const imposed = save?.advMode === 'advantage' || save?.advMode === 'disadvantage' ? save.advMode : null;
+  if (!imposed || situational === imposed) return imposed || situational || 'normal';
+  return situational === 'normal' ? imposed : 'normal';
+}
 function cinematicSaveResult(state, atk, sent) {
   const save = atk?.effect?.save;
   if (!save || atk.effect.contest || !atk.targetId || !state?.entities?.[atk.targetId]) return null;
@@ -47433,7 +47558,7 @@ function cinematicSaveResult(state, atk, sent) {
   const ability = String(save.ability || '').toLowerCase();
   const dc = Number(save.dc) || 10;
   const r = resolveSaveWithConditions(state, atk.targetId, {
-    ability, dc, advMode: situational,
+    ability, dc, advMode: withImposedSaveMode(situational, save),
     ...(a != null ? { d20a: a, d20b: b } : {}),
     magical: !!atk.isSpell, spellName: atk.isSpell ? (atk.attackName || atk.weaponName || null) : undefined,
     againstId: atk.attackerId || null,
@@ -47463,13 +47588,13 @@ function cinematicSaveRules(state, atk) {
   if (!save || atk.effect.contest || !state?.entities?.[atk.targetId]) return null;
   const r = resolveSaveWithConditions(state, atk.targetId, {
     ability: String(save.ability || '').toLowerCase(), dc: Number(save.dc) || 10,
-    d20a: 10, d20b: 10, rng: () => 0,
+    d20a: 10, d20b: 10, rng: () => 0, advMode: withImposedSaveMode('normal', save),
     magical: !!atk.isSpell, spellName: atk.isSpell ? (atk.attackName || null) : undefined,
     againstId: atk.attackerId || null,
   });
   const mods = (r.modifierIds || []).map(id => (state.rollModifiers || []).find(m => m.id === id))
     .filter(Boolean).map(m => m.sourceName || 'an effect');
-  return { advMode: r.advMode, reasons: r.conditionReasons || [], itemBonus: r.itemSaveBonus || 0,
+  return { advMode: r.advMode, reasons: [...(save.advReason ? [save.advReason] : []), ...(r.conditionReasons || [])], itemBonus: r.itemSaveBonus || 0,
     auraBonus: r.auraBonus || 0, auraFrom: r.auraFrom || null,
     modifiers: [...new Set(mods)], autoFail: !!r.conditionAutoFail };
 }

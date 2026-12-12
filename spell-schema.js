@@ -58,7 +58,7 @@ var SPELL_TEXT_FIELDS = {
   grantsBonus: function (v) { return spellBonusText(v); },
   interrupt: function (v) { return (v && v.kind === 'spell')
     ? 'Interrupts a spell being cast: one of level ' + ((v && v.autoBelowLevel) || 3) + ' or lower fails; a higher one needs a spellcasting check. The GM adjudicates.'
-    : 'Ends spells on a target: each of level ' + ((v && v.autoBelowLevel) || 3) + ' or lower ends; a higher one needs a spellcasting check. The GM adjudicates.'; },
+    : 'Ends spells on a creature: each of level ' + ((v && v.autoBelowLevel) || 3) + ' or lower (or the slot\u2019s level) ends; a higher one ends on a spellcasting check against DC 10 + its level. Applied when cast; a spell on an object or an effect is the GM\u2019s.'; },
   concentrationRule: function (v) { return String(v); },
   lightlyObscured: function () { return 'The area is lightly obscured. The GM applies it.'; },
   difficultTerrain: function () { return 'The area is difficult terrain. The GM applies it.'; },
@@ -74,7 +74,8 @@ var SPELL_TEXT_FIELDS = {
   // v26.140: what happens to a creature the spell hits or fells (11of)
   riders: function (v) { return (Array.isArray(v) ? v : []).map(spellRiderText).filter(Boolean).join(' '); },
   metalAdvantage: function () { return 'The caster has advantage on the attack roll against a target wearing metal armour. The GM applies it.'; },
-  plantRider: function () { return 'A plant creature has disadvantage on the save and takes the maximum damage; a nonmagical plant that is not a creature withers and dies. The GM applies it.'; },
+  // v26.141: the plant creature clause is applied when cast (11og)
+  plantRider: function () { return 'A plant creature has disadvantage on the save and takes the maximum damage, applied when cast. A nonmagical plant that is not a creature withers and dies; the GM applies that.'; },
   movableByAction: null, moveRangeFt: null, // area fields, below
 };
 function spellRiderText(r) {
