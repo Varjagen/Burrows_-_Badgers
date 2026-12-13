@@ -6487,6 +6487,18 @@
   .dmgmod-chip.resist { background: #1e3a2e; border-color: #2f6b4f; color: #7fd4a5; }
   .dmgmod-chip.immune { background: #2a2350; border-color: #4a3f9e; color: #b3a9f0; }
   .dmgmod-chip.weak   { background: #4a1e1e; border-color: #9e3f3f; color: #f0a9a9; }
+  /* v26.146: the Weapon Mastery choice (CONTRACT 11ol) */
+  .wmastery-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .wmastery-chip {
+    font-size: var(--fs-xs); font-weight: 600; padding: 4px 9px; border-radius: var(--radius-pill); cursor: pointer;
+    border: 1px solid var(--border); background: var(--bg-2); color: var(--ink-dim);
+  }
+  .wmastery-chip.on { border-color: var(--gold); color: var(--gold); }
+  .wmastery-chip:disabled { cursor: default; opacity: 0.6; }
+  .wmastery-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .wmastery-prop { font-weight: 400; color: var(--ink-dim); margin-left: 4px; }
+  .wmastery-count { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .wmastery-count .wf-input { width: 72px; }
   .csheet-hpbonus { margin-left: 6px; font-size: var(--fs-xs); color: var(--gold-dim); font-weight: 600; }
   /* v8.36 - weapon-attack list + expandable spell/attack descriptions + range ring */
   .watk-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }

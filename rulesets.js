@@ -381,6 +381,11 @@ var RULESET_2014 = {
     },
     weaponMastery: {
       summary: 'No weapon mastery properties.',
+      // v26.146: read by the mastery engine (CONTRACT 11ol); none at 2014
+      enabled: false,
+      slots: function () { return 0; },
+      swapOnRest: function () { return 0; },
+      allows: function () { return false; },
     },
     // SRD 5.1, Spellcasting, "Bonus Action": after a bonus-action spell, the
     // only other spell that turn is a cantrip with a casting time of 1 action.
@@ -424,7 +429,11 @@ var RULESET_2024 = {
   label: '2024 rules (SRD 5.2.1)',
   srd: 'SRD 5.2.1',
   selectable: true,
-  pending: ['weaponMastery'],
+  // v26.146: every procedure module is 2024 now (CONTRACT 11ol)
+  pending: [],
+  // and the content still read as 2014, listed until the release that brings
+  // it: origins (R8), classes (R9 to R11), monsters and items (R12)
+  contentPending: ['origins', 'classes', 'monstersItems'],
   modules: Object.assign({}, RULESET_2014.modules, {
     // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
     // against the SRD 5.2.1 text; the section is named beside it.
@@ -501,6 +510,28 @@ var RULESET_2024 = {
       bonusActionRule: false,
       oneSlotPerTurn: true,
     },
+    // ---- v26.146, R7: weapon mastery (CONTRACT 11ol) ----
+    // SRD 5.2.1, Equipment, Weapons, "Mastery Properties": "Each weapon has a
+    // mastery property, which is usable only by a character who has a
+    // feature, such as Weapon Mastery, that unlocks the property for the
+    // character." Classes, Level 1: Weapon Mastery: the Barbarian ("two kinds
+    // of Simple or Martial Melee weapons"), the Fighter ("three kinds of
+    // Simple or Martial weapons") and the Paladin, Ranger and Rogue ("two
+    // kinds of weapons ... with which you have proficiency"). The Barbarian
+    // and Fighter tables raise the count (Barbarian 3 at 4, 4 at 10; Fighter
+    // 4 at 4, 5 at 10, 6 at 16). On a Long Rest a Barbarian or Fighter can
+    // "change one of those weapon choices"; a Paladin, Ranger or Rogue "can
+    // change the kinds of weapons you chose".
+    weaponMastery: {
+      summary: 'Barbarians, Fighters, Paladins, Rangers and Rogues choose weapon kinds whose mastery property they use (Cleave, Graze, Nick, Push, Sap, Slow, Topple, Vex), and change them after a long rest.',
+      enabled: true,
+      // the count for one creature: the best of its classes, or the GM's number
+      slots: function (entity) { return weaponMasterySlots2024(entity); },
+      // how many choices a long rest lets it change
+      swapOnRest: function (entity) { return weaponMasterySwaps2024(entity); },
+      // may it choose this kind of weapon? (`info`: { category, melee, proficient })
+      allows: function (entity, info) { return weaponMasteryAllows2024(entity, info); },
+    },
     // ---- v26.143, R6: actions (CONTRACT 11oi) ----
     // SRD 5.2.1, Rules Glossary, "Unarmed Strike": Grapple and Shove are
     // options of an Unarmed Strike. "The target must succeed on a Strength or
@@ -570,7 +601,55 @@ var SRD_ADAPTATION_NOTE = 'Adapted for Burrows & Badgers; rules text may be shor
 
 function rulesetById(id) { return RULESETS[normalizeRulesetId(id) || defaultRulesetId()]; }
 // A ruleset is partial while some of its procedures still follow another's.
-function rulesetIsPartial(r) { return !!(r && r.pending && r.pending.length); }
+function rulesetIsPartial(r) { return !!(r && ((r.pending && r.pending.length) || (r.contentPending && r.contentPending.length))); }
+// v26.146: what a ruleset still takes from 2014: its pending procedures, then
+// its pending content (CONTRACT 11ol)
+function rulesetStillOn2014(r) { return [].concat((r && r.pending) || [], (r && r.contentPending) || []); }
+
+// ---- v26.146: Weapon Mastery under the 2024 rules (CONTRACT 11ol) -----------
+// Each class's Weapon Mastery column, from its features table in SRD 5.2.1:
+// [level from which, count].
+var WEAPON_MASTERY_2024 = {
+  Barbarian: { table: [[1, 2], [4, 3], [10, 4]], swap: 'one', meleeOnly: true },
+  Fighter: { table: [[1, 3], [4, 4], [10, 5], [16, 6]], swap: 'one' },
+  Paladin: { table: [[1, 2]], swap: 'all', proficientOnly: true },
+  Ranger: { table: [[1, 2]], swap: 'all', proficientOnly: true },
+  Rogue: { table: [[1, 2]], swap: 'all', proficientOnly: true },
+};
+function weaponMasteryClasses2024(entity) {
+  var list = Array.isArray(entity && entity.classes) && entity.classes.length ? entity.classes
+    : (entity && entity.class ? [{ class: entity.class, level: entity.level }] : []);
+  return list.map(function (c) {
+    var spec = WEAPON_MASTERY_2024[c && c['class']];
+    if (!spec) return null;
+    var lvl = Number(c.level) || 1, n = 0;
+    spec.table.forEach(function (row) { if (lvl >= row[0]) n = row[1]; });
+    return { name: c['class'], spec: spec, count: n };
+  }).filter(Boolean);
+}
+function weaponMasterySlots2024(entity) {
+  if (entity && Number.isFinite(Number(entity.weaponMasteryCount)) && entity.weaponMasteryCount !== null && entity.weaponMasteryCount !== '') {
+    return Math.max(0, Math.floor(Number(entity.weaponMasteryCount)));
+  }
+  return weaponMasteryClasses2024(entity).reduce(function (m, c) { return Math.max(m, c.count); }, 0);
+}
+function weaponMasterySwaps2024(entity) {
+  var cs = weaponMasteryClasses2024(entity);
+  var slots = weaponMasterySlots2024(entity);
+  if (!slots) return 0;
+  return cs.some(function (c) { return c.spec.swap === 'all'; }) || !cs.length ? slots : 1;
+}
+function weaponMasteryAllows2024(entity, info) {
+  if (!info || !info.category) return false;
+  var cs = weaponMasteryClasses2024(entity);
+  // with only the GM's number, any Simple or Martial weapon
+  if (!cs.length) return true;
+  return cs.some(function (c) {
+    if (c.spec.meleeOnly && !info.melee) return false;
+    if (c.spec.proficientOnly && !info.proficient) return false;
+    return true;
+  });
+}
 
 // ---- Module overrides (v26.111, CONTRACT 11nc) ----------------------------------
 // The GM may take any of eight self-contained procedures from the other
@@ -587,6 +666,10 @@ var RULE_MODULE_LABELS = {
 // switch report lists them beside the eight (11nh)
 var RULE_MODULE_REPORTED = RULE_MODULE_OVERRIDES.concat(['conditions', 'concentration']);
 RULE_MODULE_LABELS.conditions = 'Conditions';
+// v26.146: content still read as 2014 at a 2024 table (CONTRACT 11ol)
+RULE_MODULE_LABELS.origins = 'Species, backgrounds and feats';
+RULE_MODULE_LABELS.classes = 'Classes and subclasses';
+RULE_MODULE_LABELS.monstersItems = 'Monsters and items';
 RULE_MODULE_LABELS.concentration = 'Concentration';
 function normalizeRuleModules(m) {
   var out = {};

@@ -2,13 +2,13 @@
 
 <!-- BEGIN GENERATED TOTALS -->
 
-**Generated from `node --test` on 2026-12-12. Do not edit by hand.**
+**Generated from `node --test` on 2026-12-13. Do not edit by hand.**
 
 | | |
 | --- | --- |
-| Test files | 320 |
-| Tests | 8575 |
-| Passing | 8575 |
+| Test files | 321 |
+| Tests | 8597 |
+| Passing | 8597 |
 | Failing | 0 |
 | Node | `22.23.5` |
 

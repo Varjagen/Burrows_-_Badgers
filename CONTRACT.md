@@ -308,6 +308,50 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ol. Weapon mastery (v26.146)
+
+Ruleset plan R7. Checked against SRD 5.2.1, quoted in
+`tests/weapon-mastery.test.js`: Equipment, "Weapons" (the Mastery column of
+the Simple and Martial weapon tables, and "Mastery Properties": Cleave,
+Graze, Nick, Push, Sap, Slow, Topple, Vex); the class tables and the Weapon
+Mastery feature of the Barbarian, Fighter, Paladin, Ranger and Rogue.
+
+- **Module.** `rulesets.js` `modules.weaponMastery`: 2014 is
+  `{ enabled: false, slots: 0 }`; 2024 has `slots(entity)` (the class
+  tables in `WEAPON_MASTERY_2024`, best class of a multiclass, or the
+  DM-only `weaponMasteryCount`), `swapOnRest(entity)` (one for a Barbarian
+  or Fighter, all for the others) and `allows(entity, info)` (Barbarian
+  melee only; Rogue, Paladin and Ranger proficient only). The 2024
+  `pending` list is now empty; `contentPending` names the content groups
+  (origins, classes, monstersItems) and `rulesetStillOn2014` joins both
+  for Settings and the switch report.
+- **Data.** `WEAPON_MASTERY_OF` sets `mastery` on each `WEAPON_PRESETS`
+  entry. `weaponKindOf` reads `baseWeapon`, the preset in the name
+  ("Warhammer +1"), or a homebrew weapon's own name when it has a
+  `mastery`; `weaponMasteryProperty` prefers the weapon's own.
+- **Choosing.** `weaponMasteries` (kinds) and `masterySwaps` are live
+  fields set only by `WEAPON_MASTERY_SET` (player op `weapon_mastery_set`
+  through `patch_own_entity`). `weaponMasteryChoiceProblem` holds a player
+  to the count, the class's allowed kinds and the changes left; the GM to
+  the count only. `LONG_REST` sets `masterySwaps`. Door:
+  `WeaponMasteryPanel` in the sheet's Combat section.
+- **On the attack.** `masteryUsableWith` (only the first `slots` choices
+  count) puts `mastery: { property, kind, abilMod, dc, type }` on the
+  cinematic record. `ATTACK_FEATURES` gains masteryPush, masteryTopple,
+  masterySlow, masteryGraze and masteryCleave (per creature), each marking
+  `activeAttack.masteryUsed`. Push uses `forcedMovePlan` (11ok); Topple
+  `resolveSaveWithConditions`; Slow a temp effect with `speedPenaltyFt` and
+  `stackKey` (the largest per key counts, in `conditionSpeedProfile`);
+  Graze `mitigateDamage`; Cleave a `WEAPON_ATTACK` with `cleave: true`
+  (economy kind `cleaveAttack`, no positive ability modifier, once a turn).
+  Sap and Vex are applied by `WEAPON_MASTERY_APPLY` from the cinematic's
+  onApply: Sap a disadvantage modifier until the start of the attacker's
+  turn, Vex (only when damage was dealt) an advantage modifier against the
+  target that `INIT_ADVANCE` expires at the end of the attacker's next
+  turn. Nick: `bonusAttackCheck` returns kind `nickAttack` (no bonus
+  action, once a turn).
+- **Not modelled.** See REMAINING-ISSUES "Weapon mastery: what is left".
+
 ## 11ok. Forced movement (v26.145)
 
 Spell plan PR 7, which weapon mastery's Push (R7) needs. Checked against
