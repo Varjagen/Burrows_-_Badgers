@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.146";
+const APP_VERSION = "26.147";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -28528,7 +28528,7 @@ function AutoTextarea({ value, onChange, minHeight = 64, style, ...rest }) {
 // ====================================================================
 // ENTITY SIDEBAR (DM)
 // ====================================================================
-function EntitySidebar({ state, dispatch, onNewEntity, onSelectEntity, selectedEntityId, onOpenSheet }) {
+function EntitySidebar({ state, dispatch, onNewEntity, onSelectEntity, selectedEntityId, onOpenSheet, onDeleteEntity = null }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [showDead, setShowDead] = useState(true);
@@ -28810,6 +28810,11 @@ function EntitySidebar({ state, dispatch, onNewEntity, onSelectEntity, selectedE
                         only editor. Only "+ New" has an explicit Create,
                         because a draft has nothing to autosave into. (11mo) */}
                     {onOpenSheet && <button className="btn sm" onClick={() => onOpenSheet(e)} title="Open character sheet">📜</button>}
+                    {/* v26.147: delete from the roster again. v26.97 moved it
+                        to the sheet's GM tab, three clicks deep, and the GM
+                        could not find it. Same handler, same confirm. (11om) */}
+                    {onDeleteEntity && <button className="btn sm danger" onClick={() => onDeleteEntity(e.id)}
+                      title={`Delete ${e.name || 'this entity'} and all of its tokens`} aria-label={`Delete ${e.name || 'this entity'}`}>✕</button>}
                   </div>
                 </div>
                 {expanded && <EntityStatBlock entity={e} onMap={onMap} />}
@@ -50892,6 +50897,7 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
             onSelectEntity={setSelectedEntityId}
             selectedEntityId={selectedEntityId}
             onOpenSheet={(e, tab = null) => { setSheetEntityId(e.id); setSheetTab(tab || lastSheetTab); }}
+            onDeleteEntity={deleteEntityById}
           />
         </div>
 
@@ -51320,6 +51326,7 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
             onSelectEntity={setSelectedEntityId}
             selectedEntityId={selectedEntityId}
             onOpenSheet={(e, tab = null) => { setSheetEntityId(e.id); setSheetTab(tab || lastSheetTab); }}
+            onDeleteEntity={deleteEntityById}
           />
         )}
         combatNode={<InitiativeTracker state={state} dispatch={dispatch} mode="dm" onClose={() => setMobileSection('map')} />}

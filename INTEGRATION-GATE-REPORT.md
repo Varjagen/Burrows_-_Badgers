@@ -6,13 +6,13 @@
 
 | | |
 | --- | --- |
-| Test files | 321 |
-| Tests | 8597 |
-| Passing | 8597 |
-| Failing | 0 |
+| Test files | 322 |
+| Tests | 8601 |
+| Passing | 8600 |
+| Failing | 1 |
 | Node | `22.23.5` |
 
-_All tests pass._
+_**1 failing.** The totals above are reported as measured, not as intended._
 
 <!-- END GENERATED TOTALS -->
 

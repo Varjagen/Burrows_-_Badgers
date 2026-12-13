@@ -308,6 +308,21 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11om. Delete from the roster (v26.147)
+
+- **Door.** `EntitySidebar` takes `onDeleteEntity`; each card renders a
+  danger ✕ button (`aria-label` "Delete <name>") in `.entity-actions`. Both
+  `<EntitySidebar>` mounts pass the App's `deleteEntityById`, the handler
+  the sheet's GM-only block already used: `confirm`, then
+  `ENTITY_DELETE` (`removeEntities`, 11kd). No new reducer path.
+- **Why.** v26.97 (11mo) removed the roster cog with the Entity tab, and
+  with it the roster's way to delete. The sheet's GM tab kept the only
+  Delete, which a GM did not find.
+- **Visibility.** DM-only UI; no state or payload change.
+- **Tests.** `tests/roster-delete.test.js`.
+
+---
+
 ## 11ol. Weapon mastery (v26.146)
 
 Ruleset plan R7. Checked against SRD 5.2.1, quoted in

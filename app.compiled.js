@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.146";
+const APP_VERSION = "26.147";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -46850,7 +46850,8 @@ function EntitySidebar({
   onNewEntity,
   onSelectEntity,
   selectedEntityId,
-  onOpenSheet
+  onOpenSheet,
+  onDeleteEntity = null
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
@@ -47172,7 +47173,12 @@ function EntitySidebar({
       className: "btn sm",
       onClick: () => onOpenSheet(e),
       title: "Open character sheet"
-    }, "📜"))), expanded && /*#__PURE__*/React.createElement(EntityStatBlock, {
+    }, "📜"), onDeleteEntity && /*#__PURE__*/React.createElement("button", {
+      className: "btn sm danger",
+      onClick: () => onDeleteEntity(e.id),
+      title: `Delete ${e.name || 'this entity'} and all of its tokens`,
+      "aria-label": `Delete ${e.name || 'this entity'}`
+    }, "✕"))), expanded && /*#__PURE__*/React.createElement(EntityStatBlock, {
       entity: e,
       onMap: onMap
     }));
@@ -81517,7 +81523,8 @@ function DMInterface({
     onOpenSheet: (e, tab = null) => {
       setSheetEntityId(e.id);
       setSheetTab(tab || lastSheetTab);
-    }
+    },
+    onDeleteEntity: deleteEntityById
   })), /*#__PURE__*/React.createElement("div", {
     className: "canvas-container"
   }, /*#__PURE__*/React.createElement(MapCanvas, {
@@ -82187,7 +82194,8 @@ function DMInterface({
       onOpenSheet: (e, tab = null) => {
         setSheetEntityId(e.id);
         setSheetTab(tab || lastSheetTab);
-      }
+      },
+      onDeleteEntity: deleteEntityById
     }),
     combatNode: /*#__PURE__*/React.createElement(InitiativeTracker, {
       state: state,
