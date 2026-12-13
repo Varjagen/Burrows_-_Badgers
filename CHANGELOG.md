@@ -3,6 +3,17 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.147 - Delete from the roster
+
+Detail in CONTRACT 11om.
+
+### Fixed
+- **The roster can delete an entity again.** Each roster card has a ✕
+  Delete button beside the sheet button (shown on hover, keyboard focus or
+  when the card is selected, like the other card buttons). It asks first,
+  then removes the entity and all of its tokens. Since v26.97 the only
+  Delete was on the character sheet's GM tab.
+
 ## v26.146 - Weapon mastery (2024)
 
 Ruleset plan R7. Detail in CONTRACT 11ol. 2024 tables only; a 2014 table
