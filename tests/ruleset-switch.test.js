@@ -50,6 +50,16 @@ function with2024Module(key, mod, fn) {
   if (r.pending.indexOf(key) >= 0) r.pending.splice(r.pending.indexOf(key), 1);
   try { return fn(); } finally { r.modules[key] = oldMod; r.pending.length = 0; r.pending.push(...oldPending); }
 }
+// v26.146: no procedure is pending any longer (weapon mastery landed in R7),
+// so a test of the pending mechanism puts one back: the module set to the
+// 2014 one and named in `pending`, for that test only.
+function with2024Pending(key, fn) {
+  const r = RULESETS['2024'];
+  const oldMod = r.modules[key], oldPending = r.pending.slice();
+  r.modules[key] = RULESETS['2014'].modules[key];
+  r.pending.push(key);
+  try { return fn(); } finally { r.modules[key] = oldMod; r.pending.length = 0; r.pending.push(...oldPending); }
+}
 const fake2024Exhaustion = {
   summary: 'Each level: -2 to d20 tests and -5 ft speed; level 6 is death.',
   effects: () => ({}), description: (l) => `-${2 * l} to d20 tests`, maxLevel: () => 6,
@@ -63,14 +73,16 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     assert.equal(get('rulesetIdOfState')(out), '2024');
     assert.equal(reducer(out, { type: 'TABLE_SET_RULESET', rulesetId: '2014' }).table.rulesVersion, 'dnd5e-2014', 'and back');
   });
-  test('the 2024 ruleset names the eight procedures still on 2014', () => {
+  test('the 2024 ruleset names what is still on 2014', () => {
     const r = RULESETS['2024'];
     assert.equal(get('rulesetIsPartial')(r), true);
     // v26.116 (R4) brought exhaustion, surprise and rest; v26.118 (R5)
     // Heroic Inspiration and one spell slot per turn; v26.143 (R6) grapple
-    // and hiding
-    assert.deepEqual([...r.pending], ['weaponMastery']);
-    for (const k of r.pending) assert.ok(RULESETS['2014'].modules[k].summary, `${k} says what the 2014 rule is`);
+    // and hiding; v26.146 (R7) weapon mastery, the last procedure. What is
+    // left is content (CONTRACT 11ol)
+    assert.deepEqual([...r.pending], []);
+    assert.deepEqual([...r.contentPending], ['origins', 'classes', 'monstersItems']);
+    for (const k of r.contentPending) assert.ok(get('RULE_MODULE_LABELS')[k], `${k} has a label`);
   });
   test('the GM\'s Settings: both buttons work, 2024 carries a Partial badge, and the pending list shows', () => {
     const Section = get('RulesetSection');
@@ -79,7 +91,8 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     assert.match(html, /2024 rules \(SRD 5\.2\.1\)<span class="ruleset-partial">Partial<\/span>/);
     assert.match(html, /New tables start on the 2014 rules/);
     const at24 = H.renderToString(Section, { table: { rulesVersion: 'dnd5e-2024' }, onRulesetChange: () => {}, rulesState: world('dnd5e-2024'), onRuleModuleChange: () => {} });
-    assert.match(at24, /Still on the 2014 rules: Weapon mastery\./);   // v26.143 (R6)
+    // v26.146 (R7): the procedures are all 2024; the content is not yet
+    assert.match(at24, /Still on the 2014 rules: Species, backgrounds and feats, Classes and subclasses, Monsters and items\./);
   });
   test('a player sees the ruleset, the badge and each procedure, with no control', () => {
     const html = H.renderToString(get('RulesetSection'), { table: { rulesVersion: 'dnd5e-2024', ruleModules: { rest: '2014' } } });
@@ -124,16 +137,16 @@ describe('the switch report', () => {
     const r = report(s, '2024');
     // v26.116 (R4): exhaustion, surprise, rest, conditions and concentration;
     // v26.118 (R5): Heroic Inspiration and one spell slot per turn;
-    // v26.143 (R6): grapple and hiding
-    assert.deepEqual(J(r.changed.map(c => c.module)), ['exhaustion', 'surprise', 'grapple', 'hiding', 'inspiration', 'slotPerTurn', 'rest', 'conditions', 'concentration']);
+    // v26.143 (R6): grapple and hiding; v26.146 (R7): weapon mastery
+    assert.deepEqual(J(r.changed.map(c => c.module)), ['exhaustion', 'surprise', 'grapple', 'hiding', 'inspiration', 'weaponMastery', 'slotPerTurn', 'rest', 'conditions', 'concentration']);
     assert.deepEqual(J(r.creatures), [{ id: 'p', name: 'Wren', level: 2,
       before: 'Disadvantage on ability checks; Speed halved', after: '-4 to D20 Tests, Speed -10 ft' }]);
-    // v26.143: grapple has landed, so the pending example is now weapon mastery
-    assert.ok(!r.changed.some(c => c.module === 'weaponMastery'));
-    with2024Module('weaponMastery', { summary: 'Mastery properties.' }, () => {
+    // v26.146: no procedure is pending, so one is put back to show that a
+    // pending one does not change until its module lands (CONTRACT 11ol)
+    with2024Pending('weaponMastery', () => {
       const r2 = report(s, '2024');
-      assert.ok(r2.changed.some(c => c.module === 'weaponMastery' && c.after === 'Mastery properties.'));
-      assert.ok(!r2.pending.includes('Weapon mastery'));
+      assert.ok(!r2.changed.some(c => c.module === 'weaponMastery'));
+      assert.ok(r2.pending.includes('Weapon mastery'));
     });
   });
   test('features that depend on a procedure the switch changes are listed for the GM to adjudicate', () => {
@@ -169,7 +182,8 @@ describe('the switch report', () => {
     const fresh = out.chat.slice(s.chat.length);
     const pub = fresh.filter(m => !m.whisperTo);
     assert.equal(pub.length, 1);
-    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Weapon mastery/);
+    // v26.146 (R7): what is still 2014 is content (CONTRACT 11ol)
+    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Species, backgrounds and feats, Classes and subclasses, Monsters and items/);
     const w1 = fresh.filter(m => m.whisperTo === 'p1'), w2 = fresh.filter(m => m.whisperTo === 'p2');
     assert.equal(w1.length, 1); assert.equal(w2.length, 1);
     assert.match(w1[0].text, /^Wren stays a 2014 rules character\./);
@@ -231,13 +245,18 @@ describe('the eight procedure overrides', () => {
     });
   });
   test('an override of a procedure the other ruleset has not brought yet changes nothing, and says so', () => {
-    // v26.116: exhaustion has landed, and v26.143 grapple, so the pending
-    // example is now weapon mastery
+    // v26.146: every procedure has landed (weapon mastery in R7), so one is
+    // put back as pending for this test (CONTRACT 11ol)
+    with2024Pending('weaponMastery', () => {
+      const t14 = world('dnd5e-2014', undefined, { ruleModules: { weaponMastery: '2024' } });
+      assert.equal(get('withTableRules')(t14, () => get('activeRules')()).modules.weaponMastery, RULESETS['2014'].modules.weaponMastery);
+      assert.equal(get('procedureEditions')(t14).weaponMastery, '2014');
+      const html = H.renderToString(get('RulesetSection'), { table: t14.table });
+      assert.match(html, /Weapon mastery<\/span><span class="rule-module-edition">2014 rules \(2024 chosen, not ready yet\)/);
+    });
+    // and with it landed, the override takes effect
     const t14 = world('dnd5e-2014', undefined, { ruleModules: { weaponMastery: '2024' } });
-    assert.equal(get('withTableRules')(t14, () => get('activeRules')()).modules.weaponMastery, RULESETS['2014'].modules.weaponMastery);
-    assert.equal(get('procedureEditions')(t14).weaponMastery, '2014');
-    const html = H.renderToString(get('RulesetSection'), { table: t14.table });
-    assert.match(html, /Weapon mastery<\/span><span class="rule-module-edition">2014 rules \(2024 chosen, not ready yet\)/);
+    assert.equal(get('withTableRules')(t14, () => get('activeRules')()).modules.weaponMastery, RULESETS['2024'].modules.weaponMastery);
   });
   test('with no override, the ruleset is the base object itself', () => {
     assert.equal(get('composeRuleset')('2024', {}), RULESETS['2024']);

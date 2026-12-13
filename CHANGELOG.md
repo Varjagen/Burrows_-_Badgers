@@ -3,6 +3,33 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.146 - Weapon mastery (2024)
+
+Ruleset plan R7. Detail in CONTRACT 11ol. 2024 tables only; a 2014 table
+offers no mastery, as before.
+
+### Added
+- **Every weapon has its mastery property**, from the SRD 5.2.1 weapon
+  tables (the Net has none). A magic or renamed weapon uses its base
+  weapon's; a homebrew weapon can carry its own.
+- **Choosing masteries on the character sheet.** A Barbarian, Fighter,
+  Paladin, Ranger or Rogue at a 2024 table picks weapon kinds in the Combat
+  section, as many as the class table allows (a Fighter 3 to 6, a Barbarian
+  2 to 4, the others 2). A Barbarian picks melee weapons only, a Rogue only
+  weapons it is proficient with. After a long rest a Barbarian or Fighter
+  may change one choice, the others all of them. The GM can set any choice
+  and override the count.
+- **The eight properties on the attack screen.** Push, Topple (with the save
+  DC), Slow and Cleave are buttons after a hit, Graze after a miss. Sap and
+  Vex apply by themselves when the hit lands. Nick makes the Light extra
+  attack part of the Attack action, once a turn. Each attack uses one
+  property at most.
+
+### Changed
+- **Settings and the switch report list what is still on 2014** as content
+  (species, backgrounds and feats; classes and subclasses; monsters and
+  items) now that every 2024 procedure is built.
+
 ## v26.145 - Forced movement
 
 Spell plan PR 7. Detail in CONTRACT 11ok. Both rulesets.

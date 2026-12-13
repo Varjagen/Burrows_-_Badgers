@@ -10,9 +10,11 @@ Each has a manual path a GM can use today.
   the concentration DC follow SRD 5.2.1 (11nh), and since v26.118 Heroic
   Inspiration and one spell slot per turn (11nj), and since v26.143 the
   actions: grapple and shove, hiding, Search, Study, Influence, Help, Magic
-  and Utilize (11oi). Weapon mastery still follows 2014, and no 2024 class, species, background, feat,
-  spell, item or monster is built in yet, so every picker lists the 2014
-  records, labelled. R6 onwards bring each one.
+  and Utilize (11oi), and since v26.146 weapon mastery (11ol). Every 2024
+  procedure is now built. No 2024 class, species, background, feat, spell,
+  item or monster is built in yet, so every picker lists the 2014 records,
+  labelled, and Settings lists those three content groups as still on 2014.
+  R8 onwards bring each one.
   New tables stay on 2014 until R13.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
@@ -22,6 +24,15 @@ Each has a manual path a GM can use today.
   does not track a casting over several turns. When the defender of a 2024
   grapple or shove names no save, the better of its two is used. Monster stat-block grapples (escape DC printed)
   are the GM's.
+- **Weapon mastery: what is left (v26.146, 11ol).** Which properties a
+  character may use follows the table's ruleset, not the character's own.
+  A multiclass character takes the best count of its classes and the
+  changes of that class. Nick counts if either weapon of the pair has it.
+  Outside combat Sap, Vex and Slow are only logged, since they last until a
+  turn. Fighter features that change mastery (Tactical Master, Studied
+  Attacks) and feats that grant it come with the 2024 classes and feats
+  (R9 onwards). Cleave measures "within 5 feet" edge to edge, as every reach
+  check in the app does.
 - **A player can still set any condition on their own creature by hand.**
   The quick action row goes through the rules since v26.144 (11oj), but the
   Status list (`patch_own_entity` toggle_condition) lets a player add or

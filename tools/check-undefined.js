@@ -43,7 +43,7 @@ const KNOWN_GLOBALS = new Set([
   'hiddenField', 'stampBuiltinContent', 'contentSourceOf', 'contentSourceLabel', 'isNonSrdBuiltin', 'contentEditionLabel', 'contentSlug', 'contentIdOf',
   'defaultContentEdition', 'withContentEdition', 'contentShownFor', 'contentViewOf', 'pickByEdition', 'contentWithEdition', 'sameContentEdition',
   // v26.111: the switch, module overrides and the partial-ruleset fallback
-  'rulesetIsPartial', 'RULE_MODULE_OVERRIDES', 'RULE_MODULE_LABELS', 'normalizeRuleModules', 'ruleModulesOfState', 'tableWithRuleModule',
+  'rulesetIsPartial', 'rulesetStillOn2014', 'RULE_MODULE_OVERRIDES', 'RULE_MODULE_LABELS', 'normalizeRuleModules', 'ruleModulesOfState', 'tableWithRuleModule',
   'ruleModulesKey', 'composeRuleset', 'procedureEditions', 'currentRuleModules', 'spellEditionFlag', 'BUILTIN_SOURCES', 'noteBuiltinSource', 'builtinsHaveEdition',
   'contentFallbackEdition', 'contentFallbackKinds', 'COMPOSED_RULESETS',
   // v26.116: R4

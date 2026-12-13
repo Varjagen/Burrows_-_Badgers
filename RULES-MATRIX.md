@@ -19,7 +19,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | --- | --- | --- |
 | 1. Ability checks | Automated | Shared: same rule; the Study and Influence actions since v26.143 (`actions-2024`) |
 | 2. Saving throws | Automated | Shared |
-| 3. Attacks | Automated | Shared (weapon mastery arrives in R7) |
+| 3. Attacks | Automated | Shared; weapon mastery since v26.146 (`weapon-mastery`) |
 | 4. Damage and healing | Automated | Shared |
 | 5. Temporary hit points | Automated | Shared |
 | 6. Death and dying | Automated | Shared |
@@ -61,7 +61,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | Grapple and shove | Automated | Automated since v26.143: a Strength or Dexterity save against 8 + Strength modifier + Proficiency Bonus; the escape a check against it | Settings, Procedures |
 | Hiding | Automated | Automated since v26.143: DC 15, out of every enemy's sight past three-quarters cover; Invisible while hidden; found by one enemy is found | Settings, Procedures |
 | Inspiration / Heroic Inspiration | Automated (v26.118): the GM awards it on the sheet; spent for advantage on an attack, save or check, offered on the roll surface, the attack flow and the attack card's save. Since v26.135 the holder gives it to another player character from their sheet, and can mark it spent on a roll made at the table (CONTRACT 11oa) | Automated (v26.118): spent after a roll to reroll the lower d20 (attack, the target's save, the roll surface) or the lowest damage die; a Human regains it on a long rest from R8. Since v26.135 a second one awarded to a holder goes to the player character the GM picks, else it is lost (CONTRACT 11oa) | Settings, Procedures |
-| Weapon mastery | none in 2014 | not yet (R7) | Settings, Procedures |
+| Weapon mastery | none in 2014 | Automated (v26.146): chosen on the sheet per the class tables, changed after a long rest; all eight properties on the attack screen (CONTRACT 11ol) | Settings, Procedures |
 | One spell slot per turn | Automated (bonus-action rule) | Automated (v26.118) | Settings, Procedures |
 | Long-rest recovery | Automated | Automated (v26.116) | Settings, Procedures |
 | A spell from the other edition | Refused at the cast | Flagged on its row, casts as written | n/a |
@@ -249,7 +249,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Source** | `weaponAttackAbility`, `weaponIsRanged`, `prepareWeaponAttack` |
 | **Tests** | `weapon-attacks`, `range-buffer`, `armor` (proficiency penalties) |
 | **Manual** | Improvised weapons; the underwater weapon list is computed but not enforced. |
-| **Limitation** | Weapon mastery properties are not a 2014 concept and are absent by design. |
+| **Limitation** | Weapon mastery properties are not a 2014 concept and are absent at a 2014 table by design. At a 2024 table they are automated since v26.146 (CONTRACT 11ol; `weapon-mastery`): the GM can override the count and the choices. |
 | **GM override** | A weapon's fields are freely editable, including an explicit `attackBonus`. |
 
 ## 13. Armour and AC

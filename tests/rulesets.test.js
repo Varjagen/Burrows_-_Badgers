@@ -50,8 +50,9 @@ describe('the ruleset objects', () => {
   test('2024 lists every procedure it still takes from 2014', () => {
     const r24 = A.RULESETS['2024'];
     // v26.116 (R4) brought exhaustion, surprise and rest; v26.118 (R5)
-    // inspiration and slotPerTurn; v26.143 (R6) grapple and hiding
-    assert.deepEqual([...r24.pending].sort(), ['weaponMastery']);
+    // inspiration and slotPerTurn; v26.143 (R6) grapple and hiding; v26.146
+    // (R7) weapon mastery, the last (CONTRACT 11ol)
+    assert.deepEqual([...r24.pending].sort(), []);
     for (const k of r24.pending) assert.ok(A.RULE_MODULE_OVERRIDES.includes(k));
     for (const k of r24.pending) assert.equal(r24.modules[k], A.RULESETS['2014'].modules[k], k + ' is the 2014 module itself');
   });

@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.145";
+const APP_VERSION = "26.146";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -2687,7 +2687,8 @@ function conditionSpeedProfile(entity) {
     // v26.137: times a spell overlay's multiplier (Haste doubles, its
     // lethargy zeroes) (CONTRACT 11oc)
     speedMultiplier: p.movement.speedMultiplier * tempSpeedMultiplier(entity),
-    speedPenaltyFt: p.movement.speedPenaltyFt,
+    // v26.146: plus a timed effect's flat loss (the Slow mastery) (11ol)
+    speedPenaltyFt: p.movement.speedPenaltyFt + tempSpeedPenaltyFt(entity),
     // flat ft lost (heavy armour)
     speedBonusFt: p.movement.speedBonusFt,
     // flat ft gained (class features)
@@ -12240,7 +12241,11 @@ const LIVE_FIELDS = {
   concentratingOn: 'player_concentration',
   hitDiceUsed: 'player_spend_hit_die',
   conditions: 'player_condition',
-  exhaustion: 'player_exhaustion'
+  exhaustion: 'player_exhaustion',
+  // v26.146: chosen through WEAPON_MASTERY_SET, which checks the class and
+  // the long rest (11ol)
+  weaponMasteries: 'weapon_mastery_set',
+  masterySwaps: 'weapon_mastery_set'
 };
 // --- BUILD: character construction, edit mode only ---------------------------
 const BUILD_FIELDS = new Set(['classes', 'class', 'subclass', 'level', 'stats', 'saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs', 'armorProfs', 'toolProfs', 'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'proficiencyReplacements', 'feats', 'asiChoices', 'featureChoices', 'spellbook', 'preparedSpells', 'spellcastingAbility', 'casterProgression', 'spellSlotsMax', 'pactSlots', 'hitDicePools', 'hitDice', 'race', 'raceProfs', 'languages', 'speeds', 'unarmoredDefense', 'halfProficiency', 'weapons', 'armor', 'shield', 'handsTotal', 'items', 'inventory', 'money',
@@ -12250,7 +12255,9 @@ const BUILD_FIELDS = new Set(['classes', 'class', 'subclass', 'level', 'stats', 
 // --- DM: secrets and rules overrides ----------------------------------------
 const DM_FIELDS = new Set([
 // v26.91: the GM's initiative override; `initBonus` is derived (CONTRACT 11mi)
-'initiativeOverride', 'resist', 'immune', 'vulnerable',
+'initiativeOverride', 'weaponMasteryCount',
+// v26.146: the GM's mastery count (11ol)
+'resist', 'immune', 'vulnerable',
 // arbitrary damage mods
 'conditionImmunities', 'immunities', 'dmNotes', 'secretNotes', 'hidden', 'hiddenConditions',
 // v26.79: the GM's notes. They were COSMETIC, so a player could overwrite
@@ -16525,6 +16532,16 @@ const ACTION_KINDS = {
   flurryStrike: {
     slot: null,
     label: 'Flurry of Blows'
+  },
+  // v26.146: weapon mastery. Nick's extra attack is part of the Attack action;
+  // Cleave's is part of the hit. Each once per turn (11ol)
+  nickAttack: {
+    slot: null,
+    label: 'Nick'
+  },
+  cleaveAttack: {
+    slot: null,
+    label: 'Cleave'
   }
 };
 function prepareAction(state, req = {}) {
@@ -16732,6 +16749,8 @@ function commitAction(state, plan) {
   // (written out of combat too: the pair is paid for once). (CONTRACT 11jq)
   if (inCombat && plan.spend?.attack) next.attackedWith = [...(Array.isArray(econ.attackedWith) ? econ.attackedWith : []), plan.weaponId || null];
   if (plan.flurryLeft != null) next.flurryLeft = plan.flurryLeft;
+  if (inCombat && plan.kind === 'nickAttack') next.nickUsed = true; // v26.146 (11ol)
+  if (inCombat && plan.kind === 'cleaveAttack') next.cleaveUsed = true;
   const patch = {
     economy: next,
     conditions
@@ -23264,6 +23283,20 @@ function resolveWeaponFor(entity, weaponId, fallback = null) {
 // `buildWeaponAttackCinematic` converts ONE prepared plan into the existing
 // `ATTACK_SET` payload, so the roll the player was told about is the roll the
 // cinematic shows.
+// v26.146: what an attack's mastery needs later: the property, the ability
+// modifier the attack used (Graze, Topple), the Topple DC, the damage type.
+function masteryRecordFor(attacker, weapon, plan) {
+  const property = weapon ? masteryUsableWith(attacker, weapon) : null;
+  if (!property) return null;
+  const abilMod = plan?.ability ? abilityModFromScore(effectiveStat(attacker, plan.ability)) : 0;
+  return {
+    property,
+    kind: weaponKindOf(weapon),
+    abilMod,
+    dc: 8 + abilMod + proficiencyBonusOf(attacker),
+    type: plan?.damage?.type || weapon?.damage?.type || 'Bludgeoning'
+  };
+}
 function buildWeaponAttackCinematic(state, plan, rng = Math.random) {
   if (!plan) return null;
   const attacker = state?.entities?.[plan.attackerId];
@@ -23390,6 +23423,15 @@ function buildWeaponAttackCinematic(state, plan, rng = Math.random) {
     melee,
     ranged,
     weaponAttack: !!weapon,
+    // v26.146: the weapon, again, for Cleave's second attack, and the mastery
+    // property the attacker can use with it (CONTRACT 11ol)
+    weaponId: plan.weaponId || null,
+    weaponAttackId: plan.attackId || null,
+    thrown: !!plan.thrown,
+    twoHanded: !!plan.twoHanded,
+    ...(masteryRecordFor(attacker, weapon, plan) ? {
+      mastery: masteryRecordFor(attacker, weapon, plan)
+    } : {}),
     targetStats: target.stats || {},
     targetSaveMods: saveModsFor(target) || {},
     components,
@@ -23496,6 +23538,36 @@ const ATTACK_FEATURES = {
     side: 'target',
     label: 'Heroic Inspiration',
     inspiration: true
+  },
+  // v26.146: the weapon mastery properties the attacker chooses to use on the
+  // attack screen; Sap and Vex land on their own, Nick is in the off-hand
+  // attack's cost (CONTRACT 11ol). Cleave is offered once per creature it
+  // could reach, as `userId`.
+  masteryPush: {
+    side: 'attacker',
+    label: 'Push',
+    mastery: 'Push'
+  },
+  masteryTopple: {
+    side: 'attacker',
+    label: 'Topple',
+    mastery: 'Topple'
+  },
+  masterySlow: {
+    side: 'attacker',
+    label: 'Slow',
+    mastery: 'Slow'
+  },
+  masteryGraze: {
+    side: 'attacker',
+    label: 'Graze',
+    mastery: 'Graze'
+  },
+  masteryCleave: {
+    side: 'attacker',
+    label: 'Cleave',
+    mastery: 'Cleave',
+    perCreature: true
   }
 };
 // v26.118: the lowest damage die rolled for this attack, as an `empowerComponents`
@@ -23602,6 +23674,10 @@ function attackFeatureCheck(state, atk, key, {
   const attacker = state?.entities?.[atk.attackerId];
   const target = state?.entities?.[atk.targetId];
   const user = spec.side === 'attacker' ? attacker : spec.side === 'ally' ? state?.entities?.[userId] : target;
+  // v26.146: a mastery property is the attack's own, fixed when it was made (11ol)
+  if (spec.mastery) return masteryFeatureCheck(state, atk, key, spec, {
+    userId
+  });
   if (!user || !(spec.inspiration ? hasInspiration(user) && inspirationUse() === 'reroll' : spec.invocation ? invocationsKnownBy(user).has(spec.invocation) : spec.metamagic ? metamagicKnownBy(user).has(spec.metamagic) : spec.resource ? featureResource(user, spec.resource) : hasPaladinFeature(user, spec.feature))) return no(`no ${spec.label}`);
   if (key === 'heroicAttack') {
     if (atk.d20a == null) return no('only an attack roll');
@@ -23712,6 +23788,184 @@ function attackFeatureCheck(state, atk, key, {
     ok: true
   };
 }
+// ---- v26.146: weapon mastery on the attack screen (CONTRACT 11ol) ----------
+// Is Cleave open to this attacker with this weapon now: a melee weapon whose
+// Cleave it can use, not already used this turn?
+function cleaveCheck(state, attacker, weapon) {
+  if (!weapon || weaponIsRanged(weapon)) return {
+    ok: false,
+    reason: 'only a melee weapon'
+  };
+  if (masteryUsableWith(attacker, weapon) !== 'Cleave') return {
+    ok: false,
+    reason: 'not a weapon whose Cleave it can use'
+  };
+  if (combatActive(state) && normalizeEconomy(attacker?.economy).cleaveUsed) return {
+    ok: false,
+    reason: 'already used this turn'
+  };
+  return {
+    ok: true
+  };
+}
+// The creatures a Cleave could reach: within 5 ft of the first target and
+// within the attacker's reach with the weapon.
+function cleaveCandidates(state, atk) {
+  const attacker = state?.entities?.[atk?.attackerId];
+  const weapon = attacker && atk.weaponId ? resolveWeaponFor(attacker, atk.weaponId) : null;
+  if (!weapon) return [];
+  const reach = Number(weapon.reach) || (weaponProp(weapon, 'reach') ? 10 : 5);
+  const tok = id => Object.values(state.tokens || {}).find(t => t.entityId === id && t.mapId === state.currentMapId);
+  const first = tok(atk.targetId),
+    me = tok(atk.attackerId);
+  if (!first || !me) return [];
+  return Object.values(state.tokens || {}).filter(t => t.mapId === state.currentMapId && t.entityId !== atk.targetId && t.entityId !== atk.attackerId && t.visible !== false).map(t => state.entities?.[t.entityId]).filter(e => e && e.type !== 'Object' && e.type !== 'Label' && !(e.conditions || []).includes('Dead')).filter(e => {
+    const t = tok(e.id);
+    return tokenEdgeDistanceFt(first, t, state.entities[atk.targetId], e) <= 5 && tokenEdgeDistanceFt(me, t, attacker, e) <= reach;
+  });
+}
+function masteryFeatureCheck(state, atk, key, spec, {
+  userId = null
+} = {}) {
+  const no = reason => ({
+    ok: false,
+    reason
+  });
+  const m = atk?.mastery;
+  if (!m || m.property !== spec.mastery || !activeRules().modules.weaponMastery.enabled) return no(`no ${spec.label}`);
+  if (atk.masteryUsed) return no('already used on this attack');
+  const attacker = state?.entities?.[atk.attackerId];
+  const target = state?.entities?.[atk.targetId];
+  if (!attacker || !target) return no('the creatures are gone');
+  if (key === 'masteryGraze') {
+    if (atk.d20a == null || atk.hit) return no('only on a miss');
+    if (!(Number(m.abilMod) > 0)) return no('the ability modifier adds no damage');
+    return {
+      ok: true,
+      amount: Number(m.abilMod)
+    };
+  }
+  if (!atk.hit) return no('only on a hit');
+  if (key === 'masteryPush') {
+    if (sizeRank(target) > SIZE_INFO.Large.rank) return no('only a Large or smaller creature');
+    const d = forcedMovePlan(state, {
+      targetId: atk.targetId,
+      sourceId: atk.attackerId,
+      distanceFt: 10
+    });
+    return d.ok ? {
+      ok: true
+    } : no(d.reason || 'nowhere to push');
+  }
+  if (key === 'masteryTopple') return {
+    ok: true,
+    dc: Number(m.dc) || 8
+  };
+  if (key === 'masterySlow') {
+    const dealt = attackComponentsTotal(atk.components);
+    if (dealt != null && dealt <= 0) return no('only when it deals damage');
+    return {
+      ok: true
+    };
+  }
+  if (key === 'masteryCleave') {
+    if (!atk.melee) return no('only a melee attack');
+    const weapon = atk.weaponId ? resolveWeaponFor(attacker, atk.weaponId) : null;
+    const cl = cleaveCheck(state, attacker, weapon);
+    if (!cl.ok) return no(cl.reason);
+    const list = cleaveCandidates(state, atk);
+    if (userId) return list.some(e => e.id === userId) ? {
+      ok: true
+    } : no('that creature is not within 5 ft of the first and within reach');
+    return list.length ? {
+      ok: true,
+      candidates: list.map(e => ({
+        id: e.id,
+        name: e.name
+      }))
+    } : no('no second creature in reach');
+  }
+  return no('unknown');
+}
+// The mastery a hit leaves without a choice: Sap on a hit, Vex on a hit that
+// deals damage. Pure; returns { state, line }.
+function applyMasteryOnHit(state, {
+  mastery,
+  attackerId,
+  targetId,
+  landed,
+  dealt
+} = {}) {
+  const none = {
+    state,
+    line: null
+  };
+  const a = state?.entities?.[attackerId],
+    t = state?.entities?.[targetId];
+  if (!mastery || !a || !t || !landed || !activeRules().modules.weaponMastery.enabled) return none;
+  const inCombat = combatActive(state);
+  if (mastery.property === 'Sap') {
+    if (!inCombat) return {
+      state,
+      line: `${t.name} has disadvantage on its next attack roll before the start of ${a.name}'s next turn (Sap). The GM applies it out of combat.`
+    };
+    const mod = makeRollModifier({
+      sourceId: a.id,
+      sourceName: `Sap (${a.name})`,
+      targetId: t.id,
+      applies: {
+        kind: 'attack'
+      },
+      effect: {
+        type: 'disadv'
+      },
+      consume: 'once',
+      expiresAtStartOfTurnOf: a.id
+    });
+    return {
+      state: {
+        ...state,
+        rollModifiers: [...(state.rollModifiers || []), mod]
+      },
+      line: `${t.name} has disadvantage on its next attack roll before the start of ${a.name}'s next turn (Sap).`
+    };
+  }
+  if (mastery.property === 'Vex') {
+    if (!(Number(dealt) > 0)) return none;
+    if (!inCombat) return {
+      state,
+      line: `${a.name} has advantage on the next attack roll against ${t.name} before the end of its next turn (Vex). The GM applies it out of combat.`
+    };
+    const whose = state.initiative?.entries?.[state.initiative.turn]?.entityId;
+    const mod = makeRollModifier({
+      sourceId: a.id,
+      sourceName: `Vex (${t.name})`,
+      targetId: a.id,
+      applies: {
+        kind: 'attack',
+        againstId: t.id
+      },
+      effect: {
+        type: 'adv'
+      },
+      consume: 'once'
+    });
+    // "before the end of your next turn": on its own turn, the end of the turn after this one
+    const rec = {
+      ...mod,
+      expiresAtEndOfTurnOf: a.id,
+      turnEndsLeft: whose === a.id ? 2 : 1
+    };
+    return {
+      state: {
+        ...state,
+        rollModifiers: [...(state.rollModifiers || []), rec]
+      },
+      line: `${a.name} has advantage on the next attack roll against ${t.name} before the end of its next turn (Vex).`
+    };
+  }
+  return none;
+}
 function attackFeatureOptions(state, atk, side) {
   // v26.57: an ally-side feature is offered once per creature that could use it
   if (side === 'ally') {
@@ -23732,11 +23986,19 @@ function attackFeatureOptions(state, atk, side) {
     }
     return out;
   }
-  return Object.keys(ATTACK_FEATURES).filter(k => ATTACK_FEATURES[k].side === side).map(k => ({
-    key: k,
-    label: ATTACK_FEATURES[k].label,
-    ...attackFeatureCheck(state, atk, k)
-  })).filter(o => o.ok);
+  return Object.keys(ATTACK_FEATURES).filter(k => ATTACK_FEATURES[k].side === side).flatMap(k => {
+    const o = {
+      key: k,
+      label: ATTACK_FEATURES[k].label,
+      ...attackFeatureCheck(state, atk, k)
+    };
+    // v26.146: Cleave, once for each creature it could reach (11ol)
+    return ATTACK_FEATURES[k].perCreature && o.ok ? (o.candidates || []).map(c => ({
+      ...o,
+      label: `${o.label}: ${c.name}`,
+      userId: c.id
+    })) : [o];
+  }).filter(o => o.ok);
 }
 // v26.58: the damage the host already rolled for this attack, or null when
 // any component has no dice result yet (CONTRACT 11la)
@@ -23759,6 +24021,153 @@ function attackReactionTotal(atk, total) {
   if (r.reduce) t = Math.max(0, t - r.reduce);
   if (r.halve) t = Math.floor(t / 2);
   return t;
+}
+function useMasteryFeature(state, atk, feature, {
+  rng = Math.random,
+  secondId = null,
+  log
+}) {
+  const a = state.entities[atk.attackerId],
+    t = state.entities[atk.targetId];
+  const m = atk.mastery;
+  const used = (st, extra = {}) => ({
+    ...(st.activeAttack || atk),
+    masteryUsed: feature,
+    ...extra
+  });
+  const say = (st, text) => [...(st.chat || []), log(text)];
+  if (feature === 'masteryPush') {
+    const plan = forcedMovePlan(state, {
+      targetId: t.id,
+      sourceId: a.id,
+      distanceFt: 10
+    });
+    const out = applyForcedMove(state, plan);
+    return {
+      ...out,
+      activeAttack: used(out),
+      chat: say(out, `${a.name} pushes ${t.name}: ${forcedMoveLine(t.name, plan)}`)
+    };
+  }
+  if (feature === 'masteryTopple') {
+    const r = resolveSaveWithConditions(state, t.id, {
+      actor: t,
+      ability: 'con',
+      dc: m.dc,
+      againstId: a.id,
+      magical: false,
+      rng
+    });
+    let out = state;
+    let text = `${t.name} CON save ${r.total} against DC ${m.dc}`;
+    if (r.success) text += ': stays standing.';else {
+      const blocked = conditionBlockReason(out, t.id, 'Prone');
+      if (blocked) text += `: fails, but ${blocked}.`;else {
+        out = reducer(out, {
+          type: 'ENTITY_TOGGLE_CONDITION',
+          id: t.id,
+          condition: 'Prone',
+          on: true,
+          sourceId: a.id
+        });
+        text += ` - ${t.name} is Prone.`;
+      }
+    }
+    return {
+      ...out,
+      activeAttack: used(out),
+      chat: say(out, `${a.name} topples: ${text}`)
+    };
+  }
+  if (feature === 'masterySlow') {
+    if (!combatActive(state)) return {
+      ...state,
+      activeAttack: used(state),
+      chat: say(state, `${t.name}'s speed drops by 10 ft until the start of ${a.name}'s next turn (Slow). The GM applies it out of combat.`)
+    };
+    const rec = {
+      id: uid('tmp_'),
+      name: 'Slow (weapon mastery)',
+      condition: '',
+      overlay: true,
+      effect: null,
+      turnsLeft: null,
+      turnsElapsed: 0,
+      speedPenaltyFt: 10,
+      stackKey: 'masterySlow',
+      expiresAtStartOfTurnOf: a.id,
+      sourceId: a.id,
+      rules: activeRules().id
+    };
+    const kept = (t.tempEffects || []).filter(x => !(x?.stackKey === 'masterySlow' && x.sourceId === a.id));
+    const out = {
+      ...state,
+      entities: {
+        ...state.entities,
+        [t.id]: {
+          ...t,
+          tempEffects: [...kept, rec]
+        }
+      }
+    };
+    return {
+      ...out,
+      activeAttack: used(out),
+      chat: say(out, `${t.name}'s speed drops by 10 ft until the start of ${a.name}'s next turn (Slow).`)
+    };
+  }
+  if (feature === 'masteryGraze') {
+    const hit = mitigateDamage(t, Number(m.abilMod) || 0, m.type);
+    let out = reducer(state, {
+      type: 'ENTITY_HP_ADJUST',
+      id: t.id,
+      delta: -hit.amount,
+      dmgType: m.type,
+      source: 'Graze'
+    });
+    return {
+      ...out,
+      activeAttack: used(out),
+      chat: say(out, `${a.name}'s miss grazes ${t.name} for ${hit.amount} ${String(m.type || '').toLowerCase()} damage${hit.mitigation !== 'normal' ? ` (${hit.mitigation})` : ''}.`)
+    };
+  }
+  if (feature === 'masteryCleave') {
+    const second = state.entities[secondId];
+    const req = {
+      attackerId: a.id,
+      weaponId: atk.weaponId,
+      targetId: secondId,
+      isDM: true,
+      cleave: true,
+      twoHanded: !!atk.twoHanded,
+      ...(atk.weaponAttackId ? {
+        attackId: atk.weaponAttackId
+      } : {}),
+      rng
+    };
+    let out = reducer(state, {
+      type: 'WEAPON_ATTACK',
+      request: req,
+      cinematic: false,
+      rng
+    });
+    const res = out.lastAttackResult;
+    if (!res?.ok) return {
+      ...state,
+      chat: say(state, `${a.name} cannot Cleave ${second?.name || 'that creature'}: ${res?.explanation || 'refused'}.`)
+    };
+    const cine = buildWeaponAttackCinematic(out, res.plan, rng);
+    out = {
+      ...out,
+      activeAttack: used(out),
+      attackQueue: cine ? [cine, ...(out.attackQueue || [])] : out.attackQueue || []
+    };
+    return {
+      ...out,
+      chat: say(out, `${a.name} cleaves into ${second?.name || 'a second creature'}.`)
+    };
+  }
+  return state;
 }
 function useAttackFeature(state, {
   attackId,
@@ -23786,6 +24195,12 @@ function useAttackFeature(state, {
     chat: [...(state.chat || []), log(`${user?.name || 'They'} cannot use ${spec?.label || feature}: ${chk.reason}.`)]
   };
   let out = state;
+  // v26.146: weapon mastery (CONTRACT 11ol)
+  if (spec.mastery) return useMasteryFeature(out, atk, feature, {
+    rng,
+    secondId: allyId,
+    log
+  });
   // v26.118: Heroic Inspiration - spent, and the die rerolled; the new roll
   // stands (SRD 5.2.1, Rules Glossary, "Heroic Inspiration") (11nj)
   if (spec.inspiration) {
@@ -24262,6 +24677,8 @@ function hostAttackFeatureActionFor(state, peerId, msg) {
     feature: msg.feature,
     ...(spec.side === 'ally' ? {
       userId: who
+    } : spec.perCreature && msg.userId ? {
+      userId: String(msg.userId)
     } : {})
   };
 }
@@ -25286,6 +25703,14 @@ function bonusAttackCheck(state, attacker, mode, weapon, {
     if (inCombat && madeWith && !madeWith.some(w => w && w.id !== weapon.id && lightMelee(w))) {
       return no('twf-invalid', `The off-hand attack follows an attack with a different light melee weapon; ${name} has not made one this turn.`);
     }
+    // v26.146: Nick - with a weapon of the pair whose Nick the attacker can
+    // use, the extra attack is part of the Attack action, once a turn (11ol)
+    const pair = [weapon, main, ...(madeWith || [])].filter(Boolean);
+    if (inCombat && !econ.nickUsed && pair.some(w => masteryUsableWith(attacker, w) === 'Nick')) return {
+      ok: true,
+      kind: 'nickAttack',
+      nick: true
+    };
     return {
       ok: true,
       kind: 'castBonus'
@@ -25424,6 +25849,11 @@ function prepareWeaponAttack(state, req = {}) {
     });
     if (!bonusCheck.ok) return fail(bonusCheck.reason, bonusCheck.explanation);
   }
+  // v26.146: Cleave's second attack is part of the hit that earned it (11ol)
+  if (req.cleave) {
+    const cl = cleaveCheck(state, attacker, weapon);
+    if (!cl.ok) return fail('no-cleave', `${attacker.name} cannot Cleave: ${cl.reason}.`);
+  }
   const econReq = bonusMode ? {
     entityId: req.attackerId,
     kind: bonusCheck.kind,
@@ -25432,7 +25862,7 @@ function prepareWeaponAttack(state, req = {}) {
     dedupeKey: req.dedupeKey
   } : {
     entityId: req.attackerId,
-    kind: req.extraAttack ? 'extraAttack' : 'attack',
+    kind: req.cleave ? 'cleaveAttack' : req.extraAttack ? 'extraAttack' : 'attack',
     isDM: req.isDM,
     actorPeerId: req.actorPeerId,
     dedupeKey: req.dedupeKey
@@ -25532,6 +25962,7 @@ function prepareWeaponAttack(state, req = {}) {
     thrown: req.thrown,
     twoHanded: req.twoHanded,
     offhand,
+    cleave: !!req.cleave,
     hostileWithin5,
     rangedInMeleeException: req.rangedInMeleeException,
     targetAc: target ? Number(target.ac) || 10 : req.targetAc,
@@ -25609,6 +26040,8 @@ function prepareWeaponAttack(state, req = {}) {
       offhand,
       bonusAttack: bonusMode,
       thrown: !!req.thrown,
+      twoHanded: !!req.twoHanded,
+      cleave: !!req.cleave,
       attackId: chosenAtk?.id || null,
       drain: hasDrain(chosenAtk) ? chosenAtk.drain : null,
       targeting: ctx,
@@ -35285,6 +35718,17 @@ function reducerCore(state, action) {
         outState = tickRollModifiers(outState, initiative.round); // v8.81
         outState = migrateLegacyOngoingEffects(outState);
         if (prevId) outState = fireTurnEffects(outState, prevId, 'end', action.rng || null);
+        // v26.146: modifiers that last "before the end of your next turn" (Vex)
+        // count the ends of that creature's turns (11ol)
+        if (prevId && (outState.rollModifiers || []).some(m => m.expiresAtEndOfTurnOf === prevId)) {
+          outState = {
+            ...outState,
+            rollModifiers: outState.rollModifiers.map(m => m.expiresAtEndOfTurnOf === prevId ? {
+              ...m,
+              turnEndsLeft: (Number(m.turnEndsLeft) || 1) - 1
+            } : m).filter(m => !(m.expiresAtEndOfTurnOf === prevId && m.turnEndsLeft <= 0))
+          };
+        }
         outState = expireScheduledEffects(outState, initiative.round);
         const startingId = initiative.entries?.[initiative.turn]?.entityId;
         // v26.9: modifiers that last "until the start of your next turn" end now
@@ -38221,6 +38665,10 @@ function reducerCore(state, action) {
             lastLongRestAt: at,
             lastLongRestHour: endHour,
             // v26.46: the 24 hours are game time (11ko)
+            // v26.146: weapon drills - the mastery choices it may now change (11ol)
+            ...(weaponMasterySlotsOf(e) > 0 ? {
+              masterySwaps: activeRules().modules.weaponMastery.swapOnRest(e)
+            } : {}),
             // conditions are NOT auto-cleared; the DM removes them per token.
             // tempEffects persist unless their explicit hours duration is within the rest.
             tempEffects: (e.tempEffects || []).filter(t => !(Number(t?.durationHours) > 0 && Number(t.durationHours) <= restHours))
@@ -39307,6 +39755,67 @@ function reducerCore(state, action) {
             senderName: `\u2726 ${action.spellName || 'Spell'}`,
             text
           }))]
+        };
+      }
+    // v26.146: weapon mastery (CONTRACT 11ol). The choice of weapon kinds.
+    case 'WEAPON_MASTERY_SET':
+      {
+        const e = state.entities?.[action.entityId];
+        if (!e) return state;
+        const kinds = [...new Set((Array.isArray(action.kinds) ? action.kinds : []).map(k => String(k)).filter(Boolean))];
+        const isDM = action.isDM !== false;
+        const log = text => ({
+          id: uid('msg_'),
+          ts: Date.now(),
+          senderId: 'system',
+          senderName: '\u2694 Weapon Mastery',
+          text
+        });
+        const why = weaponMasteryChoiceProblem(e, kinds, {
+          isDM
+        });
+        if (why) return {
+          ...state,
+          chat: [...(state.chat || []), log(`Not changed: ${why}.`)]
+        };
+        const removed = weaponMasteriesOf(e).filter(k => !kinds.includes(k)).length;
+        const next = {
+          ...e,
+          weaponMasteries: kinds,
+          ...(isDM ? {} : {
+            masterySwaps: Math.max(0, weaponMasterySwapsLeft(e) - removed)
+          })
+        };
+        return {
+          ...state,
+          entities: {
+            ...state.entities,
+            [e.id]: next
+          },
+          chat: [...(state.chat || []), log(`${e.name} uses the mastery of: ${kinds.length ? kinds.join(', ') : 'no weapons'}.`)]
+        };
+      }
+    // What a weapon hit leaves on its own: Sap, Vex. From the attack screen's
+    // apply, after the damage, like a spell's riders.
+    case 'WEAPON_MASTERY_APPLY':
+      {
+        const res = applyMasteryOnHit(state, {
+          mastery: action.mastery,
+          attackerId: action.attackerId,
+          targetId: action.targetId,
+          landed: !!action.landed,
+          dealt: Number(action.dealt) || 0
+        });
+        if (!res.line) return res.state;
+        return {
+          ...res.state,
+          chat: [...(res.state.chat || []), {
+            id: uid('msg_'),
+            ts: Date.now(),
+            senderId: 'system',
+            senderName: `\u2694 ${action.mastery?.property || 'Mastery'}`,
+            text: res.line
+          }]
         };
       }
     case 'SPELL_RISE_UNDEAD':
@@ -52336,7 +52845,7 @@ function rulesetSwitchReport(state, toId) {
     fromLabel: RULESETS[from].label,
     toLabel: RULESETS[to].label,
     partial: rulesetIsPartial(after),
-    pending: after.pending.map(k => RULE_MODULE_LABELS[k] || k),
+    pending: rulesetStillOn2014(after).map(k => RULE_MODULE_LABELS[k] || k),
     changed: changed.map(k => ({
       module: k,
       label: RULE_MODULE_LABELS[k],
@@ -52437,7 +52946,7 @@ function RulesetSection({
     className: "ruleset-partial"
   }, "Partial")), rulesetIsPartial(playing) && /*#__PURE__*/React.createElement("div", {
     className: "settings-hint ruleset-pending"
-  }, "Still on the 2014 rules: ", playing.pending.map(k => RULE_MODULE_LABELS[k]).join(', '), "."), asking && /*#__PURE__*/React.createElement(RulesetSwitchPanel, {
+  }, "Still on the 2014 rules: ", rulesetStillOn2014(playing).map(k => RULE_MODULE_LABELS[k]).join(', '), "."), asking && /*#__PURE__*/React.createElement(RulesetSwitchPanel, {
     report: report,
     onCancel: () => setAsking(null),
     onConfirm: () => {
@@ -59589,6 +60098,8 @@ function weaponDamage(actor, weapon, opts = {}) {
   const styles = fightingStylesOf(actor);
   // v26.18: Two-Weapon Fighting keeps the ability modifier on the off-hand hit
   if (opts.offhand && !styles.has('Two-Weapon Fighting')) abilMod = Math.min(0, abilMod);
+  // v26.146: Cleave's second hit adds no positive ability modifier (11ol)
+  if (opts.cleave) abilMod = Math.min(0, abilMod);
   // v26.48: a live Armoury attack knows the modifier it folded in, so the
   // off-hand attack can take it back out (CONTRACT 11kq)
   if (printed && opts.offhand && !styles.has('Two-Weapon Fighting') && Number(weapon.printed.liveAbilMod) > 0) abilMod = -Number(weapon.printed.liveAbilMod);
@@ -60329,6 +60840,19 @@ function tempSaveAdvApplies(t, ability) {
   const list = Array.isArray(t.saveAdvAbilities) ? t.saveAdvAbilities : null;
   if (!list || !list.length) return true;
   return !!ability && list.includes(String(ability).toLowerCase());
+}
+// v26.146: the feet a creature's timed effects take from its speed. Effects
+// that share a `stackKey` do not add up: the largest counts (the Slow
+// mastery: "the Speed reduction doesn't exceed 10 feet"). (11ol)
+function tempSpeedPenaltyFt(entity) {
+  const byKey = {};
+  let loose = 0;
+  for (const t of entity?.tempEffects || []) {
+    const ft = Number(t?.speedPenaltyFt);
+    if (!(ft > 0)) continue;
+    if (t.stackKey) byKey[t.stackKey] = Math.max(byKey[t.stackKey] || 0, ft);else loose += ft;
+  }
+  return loose + Object.values(byKey).reduce((a, b) => a + b, 0);
 }
 // The product of the speed multipliers a creature's timed effects carry:
 // Haste doubles, its lethargy makes it 0. One with none leaves speed alone.
@@ -61213,7 +61737,161 @@ const WEAPON_PRESETS = [
     dmg: [[0, 0, 0, 'Bludgeoning']]
   }
 }];
+// v26.146: each weapon's mastery property, from SRD 5.2.1, Equipment, the
+// Weapon Tables' Mastery column. The Net is Adventuring Gear in SRD 5.2.1 and
+// has none. (CONTRACT 11ol)
+const WEAPON_MASTERY_OF = {
+  Club: 'Slow',
+  Dagger: 'Nick',
+  Greatclub: 'Push',
+  Handaxe: 'Vex',
+  Javelin: 'Slow',
+  'Light Hammer': 'Nick',
+  Mace: 'Sap',
+  Quarterstaff: 'Topple',
+  Sickle: 'Nick',
+  Spear: 'Sap',
+  Dart: 'Vex',
+  'Light Crossbow': 'Slow',
+  Shortbow: 'Vex',
+  Sling: 'Slow',
+  Battleaxe: 'Topple',
+  Flail: 'Sap',
+  Glaive: 'Graze',
+  Greataxe: 'Cleave',
+  Greatsword: 'Graze',
+  Halberd: 'Cleave',
+  Lance: 'Topple',
+  Longsword: 'Sap',
+  Maul: 'Topple',
+  Morningstar: 'Sap',
+  Pike: 'Push',
+  Rapier: 'Vex',
+  Scimitar: 'Nick',
+  Shortsword: 'Vex',
+  Trident: 'Topple',
+  Warhammer: 'Push',
+  'War Pick': 'Sap',
+  Whip: 'Slow',
+  Blowgun: 'Vex',
+  'Hand Crossbow': 'Vex',
+  'Heavy Crossbow': 'Push',
+  Longbow: 'Slow'
+};
+for (const p of WEAPON_PRESETS) if (WEAPON_MASTERY_OF[p.name]) p.mastery = WEAPON_MASTERY_OF[p.name];
 stampBuiltinContent('item', WEAPON_PRESETS); // v26.109: edition and source (11na)
+// ---- v26.146: WEAPON MASTERY (CONTRACT 11ol) ---------------------------------
+// SRD 5.2.1, Equipment, Weapons, "Mastery Properties". A creature uses a
+// weapon's property only when its rules module allows mastery (2024), it has
+// chosen that kind of weapon (`weaponMasteries`, a list of table names), and
+// the choice is within its count (the module's `slots`; the GM's
+// `weaponMasteryCount` beats it). What each property does is applied on the
+// attack: Sap and Vex when the hit lands, the rest as the attacker's choice on
+// the attack screen, and Nick in the off-hand attack's cost.
+const WEAPON_MASTERY_PROPERTIES = ['Cleave', 'Graze', 'Nick', 'Push', 'Sap', 'Slow', 'Topple', 'Vex'];
+const WEAPON_MASTERY_TEXT = {
+  Cleave: 'On a melee hit, attack a second creature within 5 ft of the first and within your reach; that damage adds no positive ability modifier. Once per turn.',
+  Graze: 'On a miss, deal damage equal to the attack\u2019s ability modifier, of the weapon\u2019s type.',
+  Nick: 'The Light property\u2019s extra attack is part of the Attack action instead of a bonus action. Once per turn.',
+  Push: 'On a hit, push a Large or smaller creature up to 10 ft straight away from you.',
+  Sap: 'On a hit, the creature has disadvantage on its next attack roll before the start of your next turn.',
+  Slow: 'On a hit that deals damage, its speed drops by 10 ft until the start of your next turn; several hits never take more than 10 ft.',
+  Topple: 'On a hit, the creature makes a Constitution save (DC 8 + the attack\u2019s ability modifier + Proficiency Bonus) or falls Prone.',
+  Vex: 'On a hit that deals damage, you have advantage on your next attack roll against it before the end of your next turn.'
+};
+// The table weapon a name names: exactly, or the longest table name inside it
+// ("Longsword +1" is a Longsword).
+function weaponPresetNamed(name) {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return null;
+  const exact = WEAPON_PRESETS.find(p => p.name.toLowerCase() === n);
+  if (exact) return exact;
+  return WEAPON_PRESETS.filter(p => new RegExp(`(^|[^a-z])${p.name.toLowerCase()}([^a-z]|$)`).test(n)).sort((a, b) => b.name.length - a.name.length)[0] || null;
+}
+// The kind of weapon a weapon record is, for a mastery choice: its
+// `baseWeapon`, the table weapon its name names, or (a homebrew weapon with a
+// mastery of its own) its own name.
+function weaponKindOf(weapon) {
+  if (!weapon || weapon.id === UNARMED_WEAPON_ID) return null;
+  if (weapon.baseWeapon) return String(weapon.baseWeapon);
+  return weaponPresetNamed(weapon.name)?.name || (WEAPON_MASTERY_PROPERTIES.includes(weapon.mastery) ? String(weapon.name || '') || null : null);
+}
+// Its mastery property: the record's own, else its kind's.
+function weaponMasteryProperty(weapon) {
+  if (!weapon) return null;
+  if (WEAPON_MASTERY_PROPERTIES.includes(weapon.mastery)) return weapon.mastery;
+  const kind = weaponKindOf(weapon);
+  return kind && weaponPresetNamed(kind)?.mastery || null;
+}
+function weaponMasteriesOf(entity) {
+  return Array.isArray(entity?.weaponMasteries) ? entity.weaponMasteries.filter(k => typeof k === 'string' && k) : [];
+}
+function weaponMasterySlotsOf(entity) {
+  const m = activeRules().modules.weaponMastery;
+  return m.enabled ? m.slots(entity) : 0;
+}
+function weaponMasterySwapsLeft(entity) {
+  return Math.max(0, Math.floor(Number(entity?.masterySwaps) || 0));
+}
+// Every kind this creature could choose: the table weapons, and its own
+// homebrew weapons that carry a mastery. `allowed` is its class's say.
+function weaponMasteryOptions(entity) {
+  const m = activeRules().modules.weaponMastery;
+  const rows = WEAPON_PRESETS.filter(p => p.mastery).map(p => ({
+    kind: p.name,
+    mastery: p.mastery,
+    category: /^martial/.test(p.category) ? 'martial' : 'simple',
+    melee: !p.ranged,
+    proficient: weaponProficiencyFor(p, entity) !== false
+  }));
+  for (const w of entity?.weapons || []) {
+    const kind = weaponKindOf(w);
+    if (!kind || !WEAPON_MASTERY_PROPERTIES.includes(w.mastery) || rows.some(r => r.kind === kind)) continue;
+    rows.push({
+      kind,
+      mastery: w.mastery,
+      category: w.category === 'martial' ? 'martial' : 'simple',
+      melee: !weaponIsRanged(w),
+      proficient: true,
+      homebrew: true
+    });
+  }
+  return rows.map(r => ({
+    ...r,
+    allowed: !!m.enabled && !!m.allows(entity, r)
+  }));
+}
+// The mastery property this creature uses with this weapon, or null.
+function masteryUsableWith(entity, weapon) {
+  const m = activeRules().modules.weaponMastery;
+  if (!m.enabled || !entity || !weapon) return null;
+  const prop = weaponMasteryProperty(weapon);
+  const kind = weaponKindOf(weapon);
+  if (!prop || !kind) return null;
+  return weaponMasteriesOf(entity).slice(0, m.slots(entity)).includes(kind) ? prop : null;
+}
+// Why this choice cannot be made, or null. The GM is held only to the count
+// (and may raise it with `weaponMasteryCount`).
+function weaponMasteryChoiceProblem(entity, kinds, {
+  isDM = false
+} = {}) {
+  const m = activeRules().modules.weaponMastery;
+  const name = entity?.name || 'This creature';
+  if (!m.enabled) return 'weapon mastery is not part of this table\u2019s rules';
+  const slots = m.slots(entity);
+  if (kinds.length > slots) return `${name} can use the mastery of ${slots} kind${slots === 1 ? '' : 's'} of weapon`;
+  if (isDM) return null;
+  const opts = weaponMasteryOptions(entity);
+  for (const k of kinds) {
+    const o = opts.find(x => x.kind === k);
+    if (!o) return `${k} is not a kind of weapon with a mastery property`;
+    if (!o.allowed) return `${name}\u2019s Weapon Mastery does not cover ${k}`;
+  }
+  const removed = weaponMasteriesOf(entity).filter(k => !kinds.includes(k)).length;
+  const left = weaponMasterySwapsLeft(entity);
+  if (removed > left) return left ? `${name} can change only ${left} choice${left === 1 ? '' : 's'} until the next long rest` : `${name} changes a weapon choice after a long rest`;
+  return null;
+}
 // v9.95: a weapon's reference card, and the extra attack modes its properties
 // earn it. Pure, because the suite has no browser and this is the part that has
 // to be RIGHT - the JSX below just prints what these return.
@@ -70447,6 +71125,87 @@ function SheetLockNotice({
     onClick: onDismiss
   }, "Dismiss")));
 }
+// ---- v26.146: the Weapon Mastery choice on a character's sheet (11ol) -------
+// The kinds chosen, the count, and what a long rest allows changing. The
+// owner's change goes to the host, which checks the class, the count and
+// the long rest; the GM sets anything within the count, and the count.
+function WeaponMasteryPanel({
+  entity,
+  isDM = false,
+  canEdit = true,
+  onSet = null,
+  onCount = null
+}) {
+  const slots = weaponMasterySlotsOf(entity);
+  const chosen = weaponMasteriesOf(entity);
+  const swaps = weaponMasterySwapsLeft(entity);
+  const options = weaponMasteryOptions(entity);
+  const [showAll, setShowAll] = useState(false);
+  const toggle = kind => {
+    if (!onSet) return;
+    onSet(chosen.includes(kind) ? chosen.filter(k => k !== kind) : [...chosen, kind]);
+  };
+  const full = chosen.length >= slots;
+  const rows = options.filter(o => chosen.includes(o.kind) || showAll);
+  const why = o => {
+    const on = chosen.includes(o.kind);
+    if (!canEdit || !onSet) return 'read only';
+    if (on) return !isDM && swaps < 1 ? 'a choice is changed after a long rest' : null;
+    if (!isDM && !o.allowed) return 'not covered by this class\u2019s Weapon Mastery';
+    if (full) return `all ${slots} chosen; remove one first`;
+    return null;
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block",
+    "data-testid": "weapon-mastery"
+  }, /*#__PURE__*/React.createElement("label", null, "Weapon Mastery ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, " - ", chosen.length, " of ", slots, " chosen", !isDM ? `; ${swaps ? `${swaps} change${swaps === 1 ? '' : 's'} left from the last long rest` : 'change them after a long rest'}` : '')), onCount && /*#__PURE__*/React.createElement("div", {
+    className: "wmastery-count"
+  }, /*#__PURE__*/React.createElement("label", {
+    htmlFor: `wm-count-${entity.id}`
+  }, "Count ", /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, " - blank follows the class")), /*#__PURE__*/React.createElement("input", {
+    id: `wm-count-${entity.id}`,
+    className: "wf-input",
+    type: "number",
+    min: 0,
+    max: 12,
+    value: entity.weaponMasteryCount ?? '',
+    placeholder: String(activeRules().modules.weaponMastery.slots({
+      ...entity,
+      weaponMasteryCount: null
+    })),
+    onChange: ev => onCount(ev.target.value === '' ? null : clamp(Math.floor(Number(ev.target.value) || 0), 0, 12))
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "wmastery-list",
+    role: "group",
+    "aria-label": "Weapon kinds"
+  }, rows.map(o => {
+    const on = chosen.includes(o.kind);
+    const blocked = why(o);
+    return /*#__PURE__*/React.createElement("button", {
+      key: o.kind,
+      type: "button",
+      className: `wmastery-chip${on ? ' on' : ''}`,
+      "aria-pressed": on,
+      disabled: !!blocked,
+      onClick: () => toggle(o.kind),
+      "aria-label": `${o.kind}: ${o.mastery}`,
+      title: `${o.kind}: ${o.mastery}. ${WEAPON_MASTERY_TEXT[o.mastery] || ''}${blocked ? ` (${blocked})` : ''}`
+    }, o.kind, " ", /*#__PURE__*/React.createElement("span", {
+      className: "wmastery-prop"
+    }, o.mastery));
+  }), !rows.length && /*#__PURE__*/React.createElement("span", {
+    className: "csheet-hint"
+  }, "No weapon chosen yet.")), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn sm ghost",
+    onClick: () => setShowAll(v => !v),
+    "aria-expanded": showAll
+  }, showAll ? 'Show only the chosen' : 'Choose weapons'));
+}
 function CharacterSheet({
   entity,
   canEdit = true,
@@ -70508,7 +71267,9 @@ function CharacterSheet({
   onRemoveEffect = null,
   // v26.123: the Resources tab's rests: the GM's own, or the player's request (11no)
   onShortRest = null,
-  onRequestRest = null
+  onRequestRest = null,
+  // v26.146: the weapon mastery choice (11ol)
+  onWeaponMastery = null
 }) {
   // v9.56: a deep link or saved preference using an OLD tab id still works -
   // `?tab=gear` opens Inventory rather than a blank sheet.
@@ -71228,7 +71989,15 @@ function CharacterSheet({
         proficiencyBonus: pbBase
       })
     }));
-  })(), secCombat && !isLabel && !isPC && /*#__PURE__*/React.createElement("div", {
+  })(), secCombat && isPC && (weaponMasterySlotsOf(entity) > 0 || viewerIsDM && activeRules().modules.weaponMastery.enabled) && /*#__PURE__*/React.createElement(WeaponMasteryPanel, {
+    entity: entity,
+    isDM: !!viewerIsDM,
+    canEdit: canEdit && !readOnly,
+    onSet: onWeaponMastery,
+    onCount: viewerIsDM && canEdit ? n => onField({
+      weaponMasteryCount: n
+    }) : null
+  }), secCombat && !isLabel && !isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-combatrow"
   }, (isObject ? [['AC', 'ac', 0, 40, 1]] : [['AC', 'ac', 0, 40, 1], ['Init', 'initiative', -10, 20, 1], ['Prof', 'proficiencyBonus', 0, 20, 1]]).map(([lbl, f, mn, mx, st]) => /*#__PURE__*/React.createElement("div", {
     key: f,
@@ -72330,6 +73099,14 @@ function EditMySheetModal({
         toId
       }
     }) : null,
+    onWeaponMastery: kinds => playerActionSender({
+      type: 'patch_own_entity',
+      payload: {
+        entityId: entity.id,
+        op: 'weapon_mastery_set',
+        kinds
+      }
+    }),
     onUseFeature: featureId => playerActionSender({
       type: 'patch_own_entity',
       payload: {
@@ -72678,6 +73455,12 @@ function DMSheetModal({
       ...(passTo ? {
         passTo
       } : {})
+    }),
+    onWeaponMastery: isNew ? null : kinds => dispatch({
+      type: 'WEAPON_MASTERY_SET',
+      entityId: entity.id,
+      kinds,
+      isDM: true
     }),
     castState: state,
     onCastRequest: req => prepareSpellCast(state, {
@@ -77845,7 +78628,13 @@ function AttackCinematic({
     key: o.userId,
     className: "btn",
     onClick: () => attackFeatures.onUse('warGodsBlessing', o.userId)
-  }, `${o.label}: +10, reaction`))), pi >= 2 && hasToHit && !hit && attackFeatures?.list?.some(o => o.key === 'heroicAttack') && /*#__PURE__*/React.createElement("div", {
+  }, `${o.label}: +10, reaction`))), pi >= 2 && hasToHit && !hit && attackFeatures?.list?.some(o => o.key === 'masteryGraze') && /*#__PURE__*/React.createElement("div", {
+    className: "acin-smite"
+  }, attackFeatures.list.filter(o => o.key === 'masteryGraze').map(o => /*#__PURE__*/React.createElement("button", {
+    key: "graze",
+    className: "btn",
+    onClick: () => attackFeatures.onUse('masteryGraze')
+  }, `Graze (mastery: ${o.amount} damage)`))), pi >= 2 && hasToHit && !hit && attackFeatures?.list?.some(o => o.key === 'heroicAttack') && /*#__PURE__*/React.createElement("div", {
     className: "acin-smite"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn",
@@ -77860,10 +78649,10 @@ function AttackCinematic({
     role: "group",
     "aria-label": "Features"
   }, attackFeatures.list.filter(o => o.key !== 'warGodsBlessing' && o.key !== 'guidedStrike' && o.key !== 'heroicAttack').map(o => /*#__PURE__*/React.createElement("button", {
-    key: o.key,
+    key: `${o.key}-${o.userId || ''}`,
     className: "btn",
-    onClick: () => attackFeatures.onUse(o.key)
-  }, o.key === 'stunningStrike' ? `Stunning Strike (1 ki, DC ${o.dc})` : o.key === 'indomitable' ? 'Indomitable (reroll the save)' : o.key === 'uncannyDodge' ? 'Uncanny Dodge (reaction: halve the damage)' : o.key === 'deflectThrow' ? 'Throw it back (1 ki)' : o.key === 'empoweredSpell' ? `Empowered Spell (1 sorcery point, reroll up to ${o.count})` : o.key === 'repellingBlast' ? 'Repelling Blast (push 10 ft)' : o.key === 'heroicSave' ? 'Heroic Inspiration (reroll the save)' : o.key === 'heroicDamage' ? 'Heroic Inspiration (reroll the lowest damage die)' : 'Deflect Missiles (reaction)'))), atk.stunningStrike && /*#__PURE__*/React.createElement("div", {
+    onClick: () => attackFeatures.onUse(o.key, o.userId || null)
+  }, o.key === 'masteryPush' ? 'Push (mastery: 10 ft away)' : o.key === 'masteryTopple' ? `Topple (mastery: CON save DC ${o.dc} or Prone)` : o.key === 'masterySlow' ? 'Slow (mastery: -10 ft speed)' : o.key === 'masteryCleave' ? `Cleave (mastery): attack ${o.label.replace(/^Cleave: /, '')}` : o.key === 'stunningStrike' ? `Stunning Strike (1 ki, DC ${o.dc})` : o.key === 'indomitable' ? 'Indomitable (reroll the save)' : o.key === 'uncannyDodge' ? 'Uncanny Dodge (reaction: halve the damage)' : o.key === 'deflectThrow' ? 'Throw it back (1 ki)' : o.key === 'empoweredSpell' ? `Empowered Spell (1 sorcery point, reroll up to ${o.count})` : o.key === 'repellingBlast' ? 'Repelling Blast (push 10 ft)' : o.key === 'heroicSave' ? 'Heroic Inspiration (reroll the save)' : o.key === 'heroicDamage' ? 'Heroic Inspiration (reroll the lowest damage die)' : 'Deflect Missiles (reaction)'))), atk.stunningStrike && /*#__PURE__*/React.createElement("div", {
     className: "acin-await-sub"
   }, `Stunning Strike: CON ${atk.stunningStrike.total} vs DC ${atk.stunningStrike.dc} - ${atk.stunningStrike.pending ? 'fails; the DM is deciding on Legendary Resistance' : atk.stunningStrike.resisted ? 'resisted with Legendary Resistance' : atk.stunningStrike.applied ? 'stunned' : 'not stunned'}`), phase === 'await' && hit && smite && smite.levels.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "acin-smite",
@@ -78355,6 +79144,17 @@ function AttackCinematicLayer({
     } else {
       publicLog(`${atk.attackerName} hits ${atk.targetName} for ${dmg} damage${mods.length ? ` (${mods.join(', ')})` : ''}${effNote}${nonlethal ? ' (nonlethal - knocked out if downed)' : ''}.`);
       toast?.(`${atk.targetName} takes ${dmg}${effNote}`, 'success');
+    }
+    // v26.146: the weapon's Sap or Vex, after the damage (11ol)
+    if (tgt && atk.mastery && (atk.mastery.property === 'Sap' || atk.mastery.property === 'Vex')) {
+      dispatch({
+        type: 'WEAPON_MASTERY_APPLY',
+        mastery: atk.mastery,
+        attackerId: atk.attackerId,
+        targetId: tgt.id,
+        landed: !!atk.hit,
+        dealt: dmg
+      });
     }
     // v26.140: the spell's riders, after the damage and its log line (11of)
     if (tgt && Array.isArray(atk.riders) && atk.riders.length) {
@@ -91228,6 +92028,19 @@ function Session({
           }
           // v26.135: Inspiration from the owner's sheet; the reducer refuses
           // what the rules do not allow (11oa)
+          // v26.146: the owner's weapon mastery choice; the reducer checks the
+          // class, the count and the long rest (11ol)
+          if (op === 'weapon_mastery_set') {
+            const kinds = Array.isArray(action.payload.kinds) ? action.payload.kinds.slice(0, 20).map(k => String(k).slice(0, 60)) : [];
+            dispatch({
+              type: 'WEAPON_MASTERY_SET',
+              entityId: targetId,
+              kinds,
+              isDM: false
+            });
+            pushSoon();
+            return;
+          }
           if (op === 'inspiration_spend') {
             dispatch({
               type: 'INSPIRATION_SPEND',

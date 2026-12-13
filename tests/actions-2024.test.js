@@ -220,6 +220,7 @@ describe('Help, Magic and Utilize (SRD 5.2.1 "Help [Action]", "Magic [Action]", 
     assert.equal(cast.label, 'Magic');
   });
   test('the 2024 ruleset no longer lists grapple or hiding as following 2014', () => {
-    assert.deepEqual(J(A.RULESETS['2024'].pending), ['weaponMastery']);
+    // v26.146 (R7): weapon mastery has landed too, so none is pending (11ol)
+    assert.equal(A.RULESETS['2024'].pending.includes('grapple') || A.RULESETS['2024'].pending.includes('hiding'), false);
   });
 });
