@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.144";
+const APP_VERSION = "26.145";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -19296,20 +19296,13 @@ function contestPushOptions(state, {
       }
     });
   }
+  // v26.145: the same landing check every push uses, walls included (11ok)
   const options = candidates.map(c => {
-    const res = prepareMove(state, {
-      tokenId: dTok.id,
-      toX: c.point.x,
-      toY: c.point.y,
-      mode: 'forced',
-      kind: 'forced',
-      isDM: true
-    });
-    const reached = res.ok && Math.abs(res.destination.x - c.point.x) < 0.5 && Math.abs(res.destination.y - c.point.y) < 0.5;
+    const problem = forcedLandingProblem(state, dTok, c.point);
     return {
       ...c,
-      legal: reached,
-      reason: reached ? null : res.ok ? 'that square is occupied or blocked' : res.explanation || res.reason
+      legal: !problem,
+      reason: !problem ? null : ['wall', 'creature', 'occupied'].includes(problem) ? 'that square is occupied or blocked' : problem
     };
   });
   const any = options.some(o => o.legal);
@@ -19542,56 +19535,148 @@ function contestPreview(state, {
     cost: kind === 'escape' ? 'your action' : 'one attack of your Attack action'
   };
 }
-// Where a shove-push lands the target, and whether that square is legal.
-// Forced movement goes through the authoritative movement path, so a push
-// cannot put a creature inside a wall.
+// v26.145: FORCED MOVEMENT (CONTRACT 11ok). A push or a pull moves a creature
+// in a straight line away from, or toward, a point, up to `distanceFt`. It is
+// not the creature's own movement, so it costs it nothing and provokes no
+// opportunity attack (SRD 5.1, Combat, "Opportunity Attacks"; SRD 5.2.1,
+// Playing the Game, "Avoiding Opportunity Attacks": "when you are moved
+// without using your movement"), which is prepareMove's kind 'forced'. It goes
+// out in 5-ft steps and stops before the first step that would cross a wall
+// (a block zone) or end in a creature's space, so a push cannot put a creature
+// inside a wall or another creature. A pull stops next to the source. Pure.
+const FORCED_STEP_FT = 5;
+// Why the creature on `tok` cannot end a straight move at `to`: null when it
+// can; 'wall'; 'creature' (a hostile creature it cannot move through);
+// 'occupied' (a space it may pass through but not end in); or the movement
+// path's own reason.
+function forcedLandingProblem(state, tok, to) {
+  const walls = (state?.blockZones?.[tok.mapId] || []).map(z => blockToPolygon(z));
+  if (!hasLineOfEffect({
+    x: tok.x,
+    y: tok.y
+  }, to, walls)) return 'wall';
+  const res = prepareMove(state, {
+    tokenId: tok.id,
+    toX: to.x,
+    toY: to.y,
+    isDM: true,
+    kind: 'forced'
+  });
+  if (!res.ok) return res.explanation || res.reason || 'blocked';
+  if (res.collision?.blockedBy) return 'creature';
+  if ((res.collision?.sharedWith || []).length) return 'occupied';
+  return null;
+}
+const FORCED_STOP_TEXT = {
+  wall: 'a wall is in the way',
+  creature: 'the space behind is blocked'
+};
+function forcedMovePlan(state, {
+  targetId,
+  sourceId = null,
+  from = null,
+  distanceFt = 5,
+  direction = 'away'
+} = {}) {
+  const onMap = id => Object.values(state?.tokens || {}).find(t => t.entityId === id && t.mapId === state.currentMapId) || null;
+  const tt = onMap(targetId);
+  const st = sourceId ? onMap(sourceId) : null;
+  const src = from || (st ? {
+    x: st.x,
+    y: st.y
+  } : null);
+  const fail = (reason, extra = {}) => ({
+    ok: false,
+    reason,
+    tokenId: tt?.id || null,
+    from: tt ? {
+      x: tt.x,
+      y: tt.y
+    } : null,
+    to: null,
+    movedFt: 0,
+    wantedFt: 0,
+    stoppedBy: null,
+    ...extra
+  });
+  if (!tt || !src) return fail('both creatures must be on the map');
+  const dx = tt.x - src.x,
+    dy = tt.y - src.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return fail('it is where the force comes from, so it has no direction');
+  const pull = direction === 'toward';
+  let wantedFt = Math.max(0, Math.floor((Number(distanceFt) || 0) / FORCED_STEP_FT) * FORCED_STEP_FT);
+  // a pull ends next to the source, never on or past it
+  if (pull) wantedFt = Math.min(wantedFt, Math.max(0, Math.round(len / PX_PER_FOOT / FORCED_STEP_FT) * FORCED_STEP_FT - FORCED_STEP_FT));
+  const ux = (pull ? -dx : dx) / len,
+    uy = (pull ? -dy : dy) / len;
+  let movedFt = 0,
+    to = null,
+    stoppedBy = null;
+  for (let ft = FORCED_STEP_FT; ft <= wantedFt; ft += FORCED_STEP_FT) {
+    const at = {
+      x: tt.x + ux * ft * PX_PER_FOOT,
+      y: tt.y + uy * ft * PX_PER_FOOT
+    };
+    const problem = forcedLandingProblem(state, tt, at);
+    // through a space it may share, but it cannot end there
+    if (problem === 'occupied') {
+      stoppedBy = 'creature';
+      continue;
+    }
+    if (problem) {
+      stoppedBy = problem;
+      break;
+    }
+    movedFt = ft;
+    to = at;
+    stoppedBy = null;
+  }
+  if (!movedFt) return fail(wantedFt ? FORCED_STOP_TEXT[stoppedBy] || stoppedBy : 'it is already next to the source', {
+    wantedFt,
+    stoppedBy
+  });
+  return {
+    ok: true,
+    reason: null,
+    tokenId: tt.id,
+    from: {
+      x: tt.x,
+      y: tt.y
+    },
+    to,
+    movedFt,
+    wantedFt,
+    stoppedBy: movedFt < wantedFt ? stoppedBy : null
+  };
+}
+// Carry a plan out through the authoritative movement transaction.
+function applyForcedMove(state, plan) {
+  if (!plan?.ok || !plan.to) return state;
+  return reducer(state, {
+    type: 'MOVE_TOKEN',
+    request: moveRequestForced(plan.tokenId, plan.to.x, plan.to.y)
+  });
+}
+// "Orc is pushed 10 ft." / "... 5 ft (a wall stops it)." / "Orc is not pushed: ..."
+function forcedMoveLine(name, plan, verb = 'pushed') {
+  if (!plan?.ok) return `${name} is not ${verb}: ${plan?.reason || 'nowhere to go'}.`;
+  const short = plan.movedFt < plan.wantedFt ? ` (${plan.stoppedBy === 'wall' ? 'a wall' : plan.stoppedBy === 'creature' ? 'a creature' : 'something'} stops it)` : '';
+  return `${name} is ${verb} ${plan.movedFt} ft${short}.`;
+}
+// Where a shove-push lands the target, and whether that square is legal: the
+// forced-movement plan from the attacker.
 function shovePushDestination(state, {
   attackerId,
   targetId,
   distanceFt = 5
 } = {}) {
-  const at = Object.values(state.tokens || {}).find(t => t.entityId === attackerId && t.mapId === state.currentMapId);
-  const tt = Object.values(state.tokens || {}).find(t => t.entityId === targetId && t.mapId === state.currentMapId);
-  if (!at || !tt) return {
-    ok: false,
-    reason: 'both creatures must be on the map'
-  };
-  const dx = tt.x - at.x,
-    dy = tt.y - at.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const push = (Number(distanceFt) || 5) * PX_PER_FOOT;
-  const dest = {
-    x: tt.x + dx / len * push,
-    y: tt.y + dy / len * push
-  };
-  // validate through the same movement transaction a normal move uses, as
-  // FORCED movement so it neither costs the target speed nor provokes
-  const res = prepareMove(state, {
-    tokenId: tt.id,
-    toX: dest.x,
-    toY: dest.y,
-    isDM: true,
-    kind: 'forced'
+  return forcedMovePlan(state, {
+    targetId,
+    sourceId: attackerId,
+    distanceFt,
+    direction: 'away'
   });
-  return res.ok ? {
-    ok: true,
-    tokenId: tt.id,
-    from: {
-      x: tt.x,
-      y: tt.y
-    },
-    to: res.destination,
-    reason: null
-  } : {
-    ok: false,
-    reason: res.explanation || res.reason,
-    tokenId: tt.id,
-    from: {
-      x: tt.x,
-      y: tt.y
-    },
-    to: null
-  };
 }
 // --- The pending defender choice ---------------------------------------------------
 // A contest against another player's creature waits for them to pick a skill.
@@ -23855,23 +23940,17 @@ function useAttackFeature(state, {
   // v26.66: Repelling Blast - forced movement through the authoritative
   // movement transaction, so it stops at a wall or an occupied square
   if (feature === 'repellingBlast') {
-    const dest = shovePushDestination(out, {
+    // "up to 10 feet": as far as the way is clear (v26.145, CONTRACT 11ok)
+    const plan = shovePushDestination(out, {
       attackerId: atk.attackerId,
       targetId: atk.targetId,
       distanceFt: 10
     });
     const tgt = out.entities[atk.targetId];
-    const req = dest.ok ? moveRequestForced(dest.tokenId, dest.to.x, dest.to.y) : null;
-    const mres = req ? prepareMove(out, req) : null;
-    const blocked = mres && mres.collision && (mres.collision.blockedBy || (mres.collision.sharedWith || []).length);
     let text;
-    if (!mres?.ok || blocked) text = `${tgt?.name || 'The target'} cannot be pushed: the space behind is blocked.`;else {
-      out = reducer(out, {
-        type: 'MOVE_TOKEN',
-        request: req
-      });
-      const ft = Math.round(Math.hypot(dest.to.x - dest.from.x, dest.to.y - dest.from.y) / PX_PER_FOOT);
-      text = `${user.name}'s Repelling Blast pushes ${tgt?.name || 'the target'} ${ft} ft away.`;
+    if (!plan.ok) text = `${tgt?.name || 'The target'} cannot be pushed: ${plan.reason}.`;else {
+      out = applyForcedMove(out, plan);
+      text = `${user.name}'s Repelling Blast pushes ${tgt?.name || 'the target'} ${plan.movedFt} ft away.`;
     }
     return {
       ...out,
@@ -29308,7 +29387,10 @@ function fireAreaEntries(state, tokenId, from, to) {
 //   riseAsZombie  on a kill (of `creatureType`, if given): it rises as the
 //                 preset `presetId` under the caster's command at the start
 //                 of the caster's next turn
-const SPELL_RIDER_EFFECTS = ['noReactions', 'disintegrate', 'riseAsZombie'];
+//   push          v26.145: on a hit or a failed save, pushed `distanceFt` away
+//                 from the caster (`direction: 'toward'` pulls), through the
+//                 forced-movement plan (CONTRACT 11ok)
+const SPELL_RIDER_EFFECTS = ['noReactions', 'disintegrate', 'riseAsZombie', 'push'];
 function spellRidersOf(spell) {
   return (Array.isArray(spell?.riders) ? spell.riders : []).filter(r => r && typeof r === 'object' && SPELL_RIDER_EFFECTS.includes(r.effect));
 }
@@ -29389,6 +29471,20 @@ function applySpellRider(state, rider, ctx = {}) {
         }
       },
       line: `${t.name} is disintegrated, leaving a pile of fine grey dust.`
+    };
+  }
+  if (rider.effect === 'push') {
+    if (!ctx.landed) return none;
+    const pull = rider.direction === 'toward';
+    const plan = forcedMovePlan(state, {
+      targetId: t.id,
+      sourceId: ctx.casterId,
+      distanceFt: Number(rider.distanceFt) || 10,
+      direction: pull ? 'toward' : 'away'
+    });
+    return {
+      state: applyForcedMove(state, plan),
+      line: forcedMoveLine(t.name, plan, pull ? 'pulled' : 'pushed')
     };
   }
   if (rider.effect === 'riseAsZombie') {
@@ -33143,29 +33239,18 @@ function reducerCore(state, action) {
           });
           text += `${target.name} is knocked Prone.`;
         } else {
-          // a push is FORCED movement: it costs the target nothing and provokes nothing
-          const dest = shovePushDestination(out, {
+          // a push is FORCED movement: it costs the target nothing and provokes
+          // nothing. v18.1 made it ask the authoritative movement transaction
+          // (CONTRACT 11ft); v26.145 routes it through the one forced-movement
+          // plan, which also stops at a wall (CONTRACT 11ok)
+          const plan = shovePushDestination(out, {
             attackerId,
             targetId
           });
-          // v18.1: ask the AUTHORITATIVE forced-movement transaction whether the
-          // square is free. This built its own request with `isDM: true` and
-          // trusted `shovePushDestination`, which does not know about block zones
-          // or an occupied square - so a shove made through the real UI pushed a
-          // creature through a wall. Only the dead SHOVE_ATTEMPT checked
-          // `prepareMove`, and only it was tested. (CONTRACT 11ft)
-          const req = dest.ok ? moveRequestForced(dest.tokenId, dest.to.x, dest.to.y) : null;
-          const mres = req ? prepareMove(out, req) : null;
-          const blocked = mres && mres.collision && (mres.collision.blockedBy || (mres.collision.sharedWith || []).length);
-          if (!dest.ok) {
-            text += `${target.name} cannot be pushed: ${dest.reason}.`;
-          } else if (!mres?.ok || blocked) {
-            text += `${target.name} cannot be pushed: the space behind is blocked.`;
+          if (!plan.ok) {
+            text += `${target.name} cannot be pushed: ${plan.reason}.`;
           } else {
-            out = reducer(out, {
-              type: 'MOVE_TOKEN',
-              request: req
-            });
+            out = applyForcedMove(out, plan);
             text += `${target.name} is pushed 5 feet.`;
           }
         }
@@ -54960,6 +55045,12 @@ function resolveSpell(state, {
     if (res.attack && castTx) res.attack = {
       ...res.attack,
       castTx
+    };
+    // v26.145: an area spell's riders (Thunderwave's push) ride on each
+    // creature's record, as a targeted cast's do (CONTRACT 11ok)
+    if (res.attack && spellRidersOf(rolled).length) res.attack = {
+      ...res.attack,
+      riders: spellRidersOf(rolled)
     };
     return {
       tokenId,

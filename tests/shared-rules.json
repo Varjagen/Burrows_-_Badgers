@@ -55,7 +55,8 @@
     "dispel-blight",
     "counterspell-flame",
     "actions-2024",
-    "quick-actions"
+    "quick-actions",
+    "forced-movement"
   ],
   "only2014": [
     {

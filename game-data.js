@@ -5737,6 +5737,19 @@ var SPELL_LIBRARY = [
           "count": 1,
           "sides": 8
         }
+      },
+      {
+        "kind": "text",
+        "text": "A creature that fails its save is pushed 10 ft away from the caster, stopping at a wall or a creature.",
+        "legacy": {
+          "riders": [
+            {
+              "on": "fail",
+              "effect": "push",
+              "distanceFt": 10
+            }
+          ]
+        }
       }
     ]
   },
