@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.147";
+const APP_VERSION = "26.148";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -9423,20 +9423,72 @@ function ambientLightOf(state, mapId) {
   if (m?.alwaysDark) return 'darkness';
   return timeOfDayLight(state?.timeOfDay);
 }
+// v26.148: a light as { brightFt, dimFt }, where dimFt is the outer edge of
+// the dim light (Produce Flame: bright 10, dim to 20). A light that names no
+// dim radius has dim light as far again as its bright. (CONTRACT 11on)
+function lightPairOf(l) {
+  if (!l || typeof l !== 'object') return null;
+  const brightFt = Math.max(0, Number(l.brightFt) || 0);
+  const dimRaw = Number(l.dimFt);
+  const dimFt = Math.max(brightFt, Number.isFinite(dimRaw) && l.dimFt != null ? dimRaw : brightFt * 2);
+  return dimFt > 0 ? {
+    brightFt,
+    dimFt
+  } : null;
+}
+// v26.148: the light a creature sheds: its own (a torch, its light radius),
+// a timed effect's on it (Produce Flame's flame in its hand), and a spell's
+// roll modifier on it (Faerie Fire's outline). The largest radius of each
+// kind counts. Pure. (CONTRACT 11on)
+function creatureLightOf(state, entity, token = null) {
+  let brightFt = 0,
+    dimFt = 0;
+  const add = l => {
+    const p = lightPairOf(l);
+    if (!p) return;
+    brightFt = Math.max(brightFt, p.brightFt);
+    dimFt = Math.max(dimFt, p.dimFt);
+  };
+  const own = Number(token?.lightRadius ?? entity?.lightRadius) || 0;
+  if (own > 0) add({
+    brightFt: own,
+    dimFt: token?.dimRadius ?? entity?.dimRadius
+  });
+  for (const t of entity?.tempEffects || []) if (t?.light) add(t.light);
+  if (entity?.id) for (const m of state?.rollModifiers || []) if (m?.light && m.targetId === entity.id) add(m.light);
+  return {
+    brightFt,
+    dimFt: Math.max(brightFt, dimFt)
+  };
+}
+// v26.148: where a zone's light shines from: its centre, or the middle of
+// its outline (CONTRACT 11on)
+function hazardCentreOf(h) {
+  if (h?.center && Number.isFinite(Number(h.center.x))) return {
+    x: Number(h.center.x),
+    y: Number(h.center.y)
+  };
+  const pts = (h?.points || []).map(p => Array.isArray(p) ? p : [p.x, p.y]);
+  if (!pts.length) return null;
+  return {
+    x: pts.reduce((a, p) => a + p[0], 0) / pts.length,
+    y: pts.reduce((a, p) => a + p[1], 0) / pts.length
+  };
+}
 function lightSourcesOn(state, mapId) {
   const id = mapId || state?.currentMapId;
   const out = [];
   for (const t of Object.values(state?.tokens || {})) {
     if (t.mapId !== id) continue;
     const e = state?.entities?.[t.entityId];
-    const bright = Number(t.lightRadius ?? e?.lightRadius) || 0;
-    if (bright <= 0) continue;
-    const dim = Number(t.dimRadius ?? e?.dimRadius);
+    // v26.148: a spell's light on the creature counts too (11on)
+    const l = creatureLightOf(state, e, t);
+    if (l.dimFt <= 0) continue;
     out.push({
       x: t.x,
       y: t.y,
-      brightFt: bright,
-      dimFt: Number.isFinite(dim) ? dim : bright * 2,
+      brightFt: l.brightFt,
+      dimFt: l.dimFt,
       id: t.id
     });
   }
@@ -9450,6 +9502,18 @@ function lightSourcesOn(state, mapId) {
       id: l.id
     });
   }
+  // v26.148: a spell zone that sheds light (Moonbeam's dim cylinder) (11on)
+  for (const h of state?.hazards?.[id] || []) {
+    const l = lightPairOf(h?.light);
+    const c = l && hazardCentreOf(h);
+    if (c) out.push({
+      x: c.x,
+      y: c.y,
+      brightFt: l.brightFt,
+      dimFt: l.dimFt,
+      id: h.id
+    });
+  }
   return out;
 }
 // The light level at a point: the brightest any source makes it, floored by the
@@ -9459,7 +9523,8 @@ function lightLevelAt(state, point, mapId) {
   if (!point) return level;
   for (const s of lightSourcesOn(state, mapId)) {
     const ft = Math.hypot(s.x - point.x, s.y - point.y) / PX_PER_FOOT;
-    if (ft <= s.brightFt) level = brighter(level, 'bright');else if (ft <= s.dimFt) level = brighter(level, 'dim');
+    if (s.brightFt > 0 && ft <= s.brightFt) level = brighter(level, 'bright'); // v26.148: a dim-only light (11on)
+    else if (ft <= s.dimFt) level = brighter(level, 'dim');
   }
   return level;
 }
@@ -20341,12 +20406,17 @@ function heldSpellHoldRecord(state, {
 } = {}) {
   const h = spell?.heldAction || {};
   const minutes = Math.max(1, Number(h.minutes) || 10);
+  // v26.148: the flame in the caster's hand sheds its light (11on)
+  const light = spell?.light && spell.light.on !== 'affected' ? lightPairOf(spell.light) : null;
   return {
     id: uid('tmp_'),
     name: `${spell?.name || 'Spell'} (held)`,
     condition: '',
     overlay: true,
     effect: null,
+    ...(light ? {
+      light
+    } : {}),
     heldSpell: spell?.name || null,
     turnsLeft: minutes * 10,
     turnsElapsed: 0,
@@ -21748,7 +21818,10 @@ function workflowAreaPlacement(state, casterId, wf) {
       ...p,
       areaForm: c.areaForm,
       exemptIds: c.exemptIds,
-      extraOrigins: c.extraOrigins
+      extraOrigins: c.extraOrigins,
+      ...(c.wallSide ? {
+        wallSide: c.wallSide
+      } : {})
     };
   }
   return p;
@@ -21902,9 +21975,16 @@ function areaCastProblem(state, {
   extraOrigins = null,
   isDM = false,
   actorPeerId = null,
-  override = false
+  override = false,
+  wallSide = null
 } = {}) {
   if (!spell?.area?.shape) return null;
+  // v26.148: a side the wall has (11on)
+  if (wallSide != null) {
+    const sp = spellWithAreaForm(spell, areaForm);
+    if (!(Number(sp?.area?.damagingSideFt) > 0)) return `${spell.name || 'That spell'} has no damaging side to choose.`;
+    if (!(WALL_SIDES[sp.area.shape] || WALL_SIDES.line).includes(wallSide)) return `${spell.name || 'That spell'} has no such side.`;
+  }
   if (areaForm != null && areaForm !== 0) {
     const i = Number(areaForm);
     if (!Number.isInteger(i) || i < 0 || i >= spellAreaForms(spell).length) return `${spell.name || 'That spell'} has no such form.`;
@@ -21948,7 +22028,8 @@ function areaCastProblem(state, {
 function areaCastChoices(spell, {
   areaForm = null,
   exemptIds = null,
-  extraOrigins = null
+  extraOrigins = null,
+  wallSide = null
 } = {}) {
   const form = Number.isInteger(Number(areaForm)) && Number(areaForm) > 0 && Number(areaForm) < spellAreaForms(spell).length ? Number(areaForm) : 0;
   const sp = spellWithAreaForm(spell, form);
@@ -21960,10 +22041,15 @@ function areaCastChoices(spell, {
     y: Number(o.y),
     angle: Number(o.angle) || 0
   }));
+  // v26.148: the damaging side of a wall, when the spell has one (11on)
+  const side = Number(sp?.area?.damagingSideFt) > 0 && wallSide ? wallSideOf(sp.area.shape, wallSide) : null;
   return {
     areaForm: form,
     exemptIds: ex,
-    extraOrigins: extra
+    extraOrigins: extra,
+    ...(side ? {
+      wallSide: side
+    } : {})
   };
 }
 // Only the choices a cast made, so one that made none carries no new keys.
@@ -21974,6 +22060,7 @@ function areaChoiceFields(choice) {
   if (choice?.extraOrigins?.length) out.extraOrigins = choice.extraOrigins.map(o => ({
     ...o
   }));
+  if (choice?.wallSide) out.wallSide = choice.wallSide; // v26.148 (11on)
   return out;
 }
 // What a lingering zone carries about its area: its centre, the creature it
@@ -26446,6 +26533,10 @@ function makeRollModifier(over = {}) {
     ...('extra' in over ? {
       extra: over.extra
     } : {}),
+    // v26.148: the light a spell makes its target shed (Faerie Fire) (11on)
+    ...(lightPairOf(over.light) ? {
+      light: lightPairOf(over.light)
+    } : {}),
     // v26.106: the spell instance it belongs to (CONTRACT 11mx)
     ...(over.instanceId ? {
       instanceId: over.instanceId
@@ -26735,6 +26826,10 @@ function spellModifierSpecs(spell, ctx = {}) {
   const round = Number(ctx.round) || 0;
   const targets = Array.isArray(ctx.targetIds) ? ctx.targetIds : [];
   const out = [];
+  // v26.148: a spell whose affected creatures shed light puts it on one
+  // modifier per creature, so it ends when the spell does (11on)
+  const light = spell?.light?.on === 'affected' ? lightPairOf(spell.light) : null;
+  const lit = new Set();
   for (const spec of specs) {
     const expiresAtRound = spec.expiresIn != null ? round + Number(spec.expiresIn) : null;
     // v26.33: and on the world clock (six seconds a round), so a Bless cast
@@ -26761,8 +26856,12 @@ function spellModifierSpecs(spell, ctx = {}) {
         extra: spec.requiresSightOfTarget ? {
           requiresSightOfTarget: true
         } : undefined,
-        instanceId: ctx.instanceId || null
+        instanceId: ctx.instanceId || null,
+        ...(light && !spec.onCaster && !lit.has(id) ? {
+          light
+        } : {})
       }));
+      if (light && !spec.onCaster) lit.add(id);
     }
   }
   return out;
@@ -27038,6 +27137,13 @@ function areaSpeedMultiplier(state, entityId) {
     if (eff.mapId && eff.mapId !== tok.mapId) continue;
     if ((eff.exemptIds || []).includes(entityId)) continue; // the caster's chosen exclusions
     if (pointInPoly(tok.x, tok.y, eff.points)) mult = Math.min(mult, 0.5);
+  }
+  // v26.148: and a spell zone on the map, the way a cast leaves Spirit
+  // Guardians. Only the scheduled form was read, so the zone slowed nobody.
+  // The creatures it spares, its caster among them, keep their speed. (11on)
+  for (const h of state?.hazards?.[tok.mapId] || []) {
+    if (!h?.halvesSpeed || !Array.isArray(h.points) || h.points.length < 3 || hazardSpares(h, entityId)) continue;
+    if (pointInPoly(tok.x, tok.y, h.points)) mult = Math.min(mult, 0.5);
   }
   return mult;
 }
@@ -39214,6 +39320,11 @@ function reducerCore(state, action) {
           }
         };
       }
+      // v26.148: nor a casting the host refused. A player's area cast sends
+      // the cast and its area together; when the cast was refused (its
+      // action already spent) the area was still resolved, damage and zone
+      // and all, for nothing. (CONTRACT 11on)
+      if (action.pending?.castTx && state.lastCastResult?.ok === false && state.lastCastResult.castTx === action.pending.castTx) return state;
       return {
         ...state,
         pendingAreaResolve: action.pending || null
@@ -39418,13 +39529,18 @@ function reducerCore(state, action) {
         // (CONTRACT 11mw)
         if (!res.ok) {
           const asker = !action.request?.isDM && action.request?.actorPeerId ? action.request.actorPeerId : 'dm';
+          // v26.148: naming the casting, so its area is not resolved (11on)
+          const castTx = action.request?.mintTransactionId || action.request?.transactionId || null;
           return {
             ...state,
             lastCastResult: {
               ok: false,
               reason: res.reason,
               explanation: res.explanation,
-              audit: res.audit
+              audit: res.audit,
+              ...(castTx ? {
+                castTx
+              } : {})
             },
             chat: [...(state.chat || []), {
               ...log(res.explanation),
@@ -42006,7 +42122,9 @@ function computeVisionSources(state, mapId) {
     // `effectiveDarkvision`, a test-only helper whose comment said every
     // consumer should ask it. (CONTRACT 11mf)
     const dv = (sensesOf(e).darkvision || 0) * PX_PER_FOOT * sicknessPenalty;
-    const lr = (e.lightRadius || 0) * PX_PER_FOOT;
+    // v26.148: with a spell's light on the creature (11on)
+    const lit = creatureLightOf(state, e, t);
+    const lr = (lit.brightFt || lit.dimFt) * PX_PER_FOOT;
     if (dv <= 0 && lr <= 0) continue;
     const radius = Math.max(dv, lr);
     // v7.1: mark as a flame emitter if the token contributes any light.
@@ -42056,7 +42174,9 @@ function computePlayerVisionSources(state, mapId, ownedEntityIds, timeOfDay = 0,
     const blinded = !conditionVisibilityProfile(e).canSee && sense.blindsight <= 0 && sense.truesight <= 0;
     const dv = sense.darkvision * PX_PER_FOOT * (owned.has(e.id) ? sicknessPenalty : 1);
     const special = Math.max(sense.blindsight, sense.truesight) * PX_PER_FOOT;
-    const lr = (e.lightRadius || 0) * PX_PER_FOOT * lightMul;
+    // v26.148: with a spell's light on the creature (11on)
+    const lit = creatureLightOf(state, e, t);
+    const lr = (lit.brightFt || lit.dimFt) * PX_PER_FOOT * lightMul;
     if (owned.has(e.id)) {
       if (blinded) {
         // a blinded creature still knows its own square
@@ -42080,10 +42200,12 @@ function computePlayerVisionSources(state, mapId, ownedEntityIds, timeOfDay = 0,
       //   dim        - a light source's dim radius (lightly obscured)
       //   darkvision - darkness seen as dim, and without colour
       const ambient = ambientLightOf(state, mapId);
-      const brightFt = Number(t.lightRadius ?? e.lightRadius) || 0;
-      const dimFt = Number.isFinite(Number(t.dimRadius ?? e.dimRadius)) ? Number(t.dimRadius ?? e.dimRadius) : brightFt * 2;
-      if (brightFt > 0) {
-        sources.push({
+      const {
+        brightFt,
+        dimFt
+      } = lit;
+      if (dimFt > 0) {
+        if (brightFt > 0) sources.push({
           x: t.x,
           y: t.y,
           radius: brightFt * PX_PER_FOOT * lightMul,
@@ -42213,6 +42335,20 @@ function computePlayerVisionSources(state, mapId, ownedEntityIds, timeOfDay = 0,
       x: cx,
       y: cy,
       radius: (maxD + 15 * PX_PER_FOOT) * lightMul,
+      owned: false,
+      isLight: true,
+      fromHazard: true
+    });
+  }
+  // v26.148: another zone that sheds light (11on)
+  for (const hz of state.hazards?.[mapId] || []) {
+    if (hz?.hazardKind === 'fire' || hz?.visible === false) continue;
+    const l = lightPairOf(hz?.light);
+    const c = l && hazardCentreOf(hz);
+    if (c) sources.push({
+      x: c.x,
+      y: c.y,
+      radius: l.dimFt * PX_PER_FOOT * lightMul,
       owned: false,
       isLight: true,
       fromHazard: true
@@ -46372,12 +46508,23 @@ function MapCanvas({
         }
       }
     } : {};
-    return /*#__PURE__*/React.createElement("polygon", {
-      key: h.id,
+    // v26.148: a wall's burning side, drawn as a dashed band (11on)
+    const band = h.wall ? wallSideBand(h) : null;
+    return /*#__PURE__*/React.createElement(React.Fragment, {
+      key: h.id
+    }, /*#__PURE__*/React.createElement("polygon", {
       ...baseProps,
       ...style,
       ...dmHandlers
-    }, /*#__PURE__*/React.createElement("title", null, h.hazardKind, h.visible === false ? ' (hidden)' : '', h.label ? ` - ${h.label}` : ''));
+    }, /*#__PURE__*/React.createElement("title", null, h.hazardKind, h.visible === false ? ' (hidden)' : '', h.label ? ` - ${h.label}` : '')), band && /*#__PURE__*/React.createElement("polygon", {
+      points: band.map(([x, y]) => `${x},${y}`).join(' '),
+      fill: style.fill,
+      fillOpacity: 0.45,
+      fillRule: "evenodd",
+      stroke: style.stroke,
+      strokeWidth: 1,
+      strokeDasharray: "6 4"
+    }));
   })), selectionBox && mode === 'dm' && (() => {
     const x = Math.min(selectionBox.x0, selectionBox.x1);
     const y = Math.min(selectionBox.y0, selectionBox.y1);
@@ -55088,7 +55235,7 @@ function prepareSpellCast(state, req = {}) {
   // v26.110: the area the caster chose (a ring rather than a wall), the
   // creatures it spares and its other areas, checked before anything is
   // spent (CONTRACT 11nb)
-  if (spell.area && (req.areaForm || Array.isArray(req.exemptIds) && req.exemptIds.length || Array.isArray(req.extraOrigins) && req.extraOrigins.length)) {
+  if (spell.area && (req.areaForm || Array.isArray(req.exemptIds) && req.exemptIds.length || Array.isArray(req.extraOrigins) && req.extraOrigins.length || req.wallSide != null)) {
     const why = areaCastProblem(state, {
       casterId: req.casterId,
       spell,
@@ -55097,7 +55244,10 @@ function prepareSpellCast(state, req = {}) {
       extraOrigins: req.extraOrigins,
       isDM: !!req.isDM,
       actorPeerId: req.actorPeerId,
-      override: !!req.override
+      override: !!req.override,
+      ...(req.wallSide != null ? {
+        wallSide: req.wallSide
+      } : {})
     });
     if (why) return fail('area-choice', why);
     spell = spellWithAreaForm(spell, req.areaForm);
@@ -57744,14 +57894,16 @@ function dmAreaCastPlan(state, {
   areaDims = null,
   areaForm = null,
   exemptIds = null,
-  extraOrigins = null
+  extraOrigins = null,
+  wallSide = null
 } = {}) {
   // v26.110: the GM's choice of form, spared creatures and other areas (11nb)
   const sp0 = (state?.entities?.[casterId]?.spellbook || []).find(s => s.id === spellId || s.name === spellId) || null;
   const choice = areaChoiceFields(sp0 ? areaCastChoices(sp0, {
     areaForm,
     exemptIds,
-    extraOrigins
+    extraOrigins,
+    wallSide
   }) : null);
   // v26.39: a readied area spell is placed as a continuation of the cast that
   // paid for it (CONTRACT 11kh)
@@ -62974,12 +63126,16 @@ function spellLingerHazard(spell, caster, center, mapId, spellSaveDc, angle = 0,
   };
   const dmgType = first.type || 'Fire';
   const kind = /fire|flame|burn/i.test(dmgType) ? 'fire' : /cold|ice|frost/i.test(dmgType) ? 'cold' : /acid|poison/i.test(dmgType) ? 'acid' : /water|flood/i.test(dmgType) ? 'flood' : 'fire';
-  const save = spell.dmg?.save?.on ? {
+  // v26.148: a zone whose own damage has no save (Wall of Fire), though the
+  // spell's first damage does (11on)
+  const save = spell.dmg?.save?.on && !spell.area?.noSave ? {
     ability: (spell.dmg.save.ability || 'dex').toUpperCase(),
     dc: Number(spell.dmg.save.dc) || spellSaveDc || 12,
     half: spell.dmg.save.half !== false
   } : null;
   const turns = Math.max(1, Number(spell.area?.turns) || 10);
+  const light = lightPairOf(spell.area?.light);
+  const sideFt = Number(spell.area?.damagingSideFt) || 0;
   // v8.42: trigger timing is configurable per spell. Legacy zones (no explicit
   // flags) keep the old behaviour: damage on entry AND at the start of a turn.
   const a = spell.area || {};
@@ -63014,8 +63170,120 @@ function spellLingerHazard(spell, caster, center, mapId, spellSaveDc, angle = 0,
       maxTurns: turns
     },
     // v26.110: its centre, who it follows and spares, how it moves (11nb)
-    ...spellZoneAreaFields(spell, caster, center, opts)
+    ...spellZoneAreaFields(spell, caster, center, opts),
+    // v26.148: what the zone does beyond its damage (11on): it halves the
+    // speed of a creature in it (Spirit Guardians), sheds light (Moonbeam),
+    // or hurts on one side only (Wall of Fire)
+    ...(spell.halvesSpeed ? {
+      halvesSpeed: true
+    } : {}),
+    ...(light ? {
+      light
+    } : {}),
+    ...(sideFt > 0 ? {
+      wall: {
+        shape: WALL_SIDES[spell.area?.shape] ? spell.area.shape : 'line',
+        side: wallSideOf(spell.area?.shape, opts.wallSide),
+        sideFt
+      }
+    } : {})
   };
+}
+// v26.148: the zones a resolved area spell leaves: one for each area the
+// cast placed (11nb), at the cast level's damage. The resolver took the
+// printed dice, so an upcast Moonbeam left a 2d10 beam; the area stays as
+// it was placed. Pure. (CONTRACT 11on)
+function castLingerZones({
+  spell,
+  scaled = null,
+  caster,
+  center,
+  mapId,
+  angle = 0,
+  extraOrigins = [],
+  exemptIds = [],
+  wallSide = null
+} = {}) {
+  if (!spell || !center) return [];
+  const zoneSpell = scaled?.dmg ? {
+    ...spell,
+    dmg: scaled.dmg
+  } : spell;
+  const opts = {
+    exemptIds,
+    ...(wallSide ? {
+      wallSide
+    } : {})
+  };
+  const dc = spellSaveDcOf(caster);
+  const first = spellLingerHazard(zoneSpell, caster, center, mapId, dc, angle, opts);
+  if (!first) return [];
+  return [first, ...(extraOrigins || []).map(o => spellLingerHazard(zoneSpell, caster, {
+    x: o.x,
+    y: o.y
+  }, mapId, dc, o.angle || 0, opts)).filter(Boolean)];
+}
+// v26.148: WALL OF FIRE'S DAMAGING SIDE (CONTRACT 11on). SRD 5.1: "One side
+// of the wall, selected by you when you cast this spell, deals 5d8 fire
+// damage to each creature that ends its turn within 10 feet of that side or
+// inside the wall ... The other side of the wall deals no damage." A line
+// wall's sides are left and right of the way it runs from its start; a
+// ring's are inside and outside. The band is worked out from the zone's own
+// outline, so a zone that moves takes its band with it.
+const WALL_SIDES = {
+  line: ['right', 'left'],
+  ring: ['inside', 'outside']
+};
+const WALL_SIDE_LABELS = {
+  right: 'Right of its run',
+  left: 'Left of its run',
+  inside: 'Inside the ring',
+  outside: 'Outside the ring'
+};
+function wallSideOf(shape, side) {
+  const sides = WALL_SIDES[shape] || WALL_SIDES.line;
+  return sides.includes(side) ? side : sides[0];
+}
+function wallSideBand(h) {
+  const w = h?.wall;
+  const B = (Number(w?.sideFt) || 0) * PX_PER_FOOT;
+  const pts = (h?.points || []).map(p => Array.isArray(p) ? p : [p.x, p.y]);
+  if (!w || !(B > 0) || pts.length < 4) return null;
+  if (w.shape === 'ring') {
+    const half = Math.floor(pts.length / 2);
+    const outer = pts.slice(0, half),
+      inner = pts.slice(half);
+    const cx = outer.reduce((a, p) => a + p[0], 0) / outer.length,
+      cy = outer.reduce((a, p) => a + p[1], 0) / outer.length;
+    const R = Math.max(...outer.map(p => Math.hypot(p[0] - cx, p[1] - cy)));
+    const r = Math.min(...inner.map(p => Math.hypot(p[0] - cx, p[1] - cy)));
+    const g = w.side === 'outside' ? areaGeometry('ring', {
+      radius: (R + B) / PX_PER_FOOT,
+      width: B / PX_PER_FOOT
+    }, cx, cy) : areaGeometry('ring', {
+      radius: r / PX_PER_FOOT,
+      width: Math.min(B, r) / PX_PER_FOOT
+    }, cx, cy);
+    return g?.points || null;
+  }
+  // a line wall: [start-left, end-left, end-right, start-right]
+  const [p0, p1, p2, p3] = pts;
+  const len = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]) || 1;
+  const n = [(p3[0] - p0[0]) / len, (p3[1] - p0[1]) / len];
+  const off = (p, k) => [Math.round(p[0] + n[0] * k), Math.round(p[1] + n[1] * k)];
+  return w.side === 'left' ? [p0, p1, off(p1, -B), off(p0, -B)] : [p3, p2, off(p2, B), off(p3, B)];
+}
+// v26.148: the zones that hurt a creature at this point as a turn starts or
+// ends: one in which it stands, by the zone's own timing, and, as a turn
+// ends, a wall whose burning side it is near. Pure. (CONTRACT 11on)
+function hazardsForTurnPhase(state, mapId, x, y, entityId, phase) {
+  const inZone = damagingHazardsAt(state, mapId, x, y, entityId).filter(h => phase === 'end' ? h.damage.endTurn : h.damage.perTurn);
+  if (phase !== 'end') return inZone;
+  const near = (state.hazards?.[mapId] || []).filter(h => h?.wall && h.damage?.endTurn && !inZone.includes(h) && !hazardSpares(h, entityId) && (() => {
+    const band = wallSideBand(h);
+    return !!band && pointInPoly(x, y, band);
+  })());
+  return [...inZone, ...near];
 }
 
 // v26.75: a spell that CHANGES the ground rather than hurting it: Fog Cloud
@@ -63252,8 +63520,53 @@ function spellAreaOptionUpgrade(sp0) {
       plantRider: true
     };
   }
+  // v26.148: a saved copy of a built-in gains the clauses the engine now
+  // applies: its light, and its zone's (Moonbeam's dim light; Wall of
+  // Fire's burning side, no save in the wall and half on the first save).
+  // Only a clause the copy does not have; one the user changed stays.
+  // A trigger list the zone carries out is no longer a GM step. (11on)
+  if (SPELL_CLAUSE_UPGRADES_V26_148.includes(key)) {
+    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+    if (l) {
+      const copy = v => JSON.parse(JSON.stringify(v));
+      if (sp.light === undefined && l.light) sp = {
+        ...sp,
+        light: copy(l.light)
+      };
+      if (sp.area?.shape && l.area?.shape === sp.area.shape) {
+        const add = {};
+        for (const k of ['light', 'noSave', 'damagingSideFt']) if (sp.area[k] === undefined && l.area[k] !== undefined) add[k] = copy(l.area[k]);
+        if (Object.keys(add).length) {
+          sp = {
+            ...sp,
+            area: {
+              ...sp.area,
+              ...add
+            }
+          };
+          if (add.noSave && sp.dmg?.save && l.dmg?.save?.half === true) sp = {
+            ...sp,
+            dmg: {
+              ...sp.dmg,
+              save: {
+                ...sp.dmg.save,
+                half: true
+              }
+            }
+          };
+        }
+      }
+      if (sp.effectSchedule !== undefined && l.effectSchedule === undefined) {
+        sp = {
+          ...sp
+        };
+        delete sp.effectSchedule;
+      }
+    }
+  }
   return sp;
 }
+const SPELL_CLAUSE_UPGRADES_V26_148 = ['produce flame', 'faerie fire', 'moonbeam', 'spirit guardians', 'wall of fire'];
 // v26.75: a zone is ALL the spell does - nothing for the area resolver to
 // roll, so neither cast path opens it (CONTRACT 11lr)
 function spellIsZoneOnly(spell) {
@@ -63423,21 +63736,29 @@ function SpellAreaResolver({
   // v8.32: drop a persistent damaging zone (Summon Flame). The hazard becomes the
   // lasting visual, so the transient template is cleared once it's placed.
   const [zonePlaced, setZonePlaced] = useState(false);
+  // v26.148: a wall's damaging side, the caster's choice, which the GM may
+  // still change before the zone is left (11on)
+  const [wallSide, setWallSide] = useState(preset?.wallSide || null);
+  useEffect(() => {
+    setWallSide(preset?.wallSide || null);
+  }, [preset]);
   const placeLingerZone = () => {
-    const hz = spellLingerHazard(spell, caster, center, mapId, spellSaveDcOf(caster), angle, {
-      exemptIds: sparedIds
+    const zones = castLingerZones({
+      spell,
+      scaled,
+      caster,
+      center,
+      mapId,
+      angle,
+      extraOrigins,
+      exemptIds: sparedIds,
+      wallSide
     });
-    if (!hz) {
+    if (!zones.length) {
       toast?.('This spell has no area to leave behind', 'info');
       return;
     }
-    // v26.110: one zone for each area the cast placed (11nb)
-    const more = extraOrigins.map(o => spellLingerHazard(spell, caster, {
-      x: o.x,
-      y: o.y
-    }, mapId, spellSaveDcOf(caster), o.angle || 0, {
-      exemptIds: sparedIds
-    })).filter(Boolean);
+    const [hz, ...more] = zones;
     // v8.43: claim concentration FIRST so ending the caster's previous
     // concentration doesn't sweep away the zone we're about to place.
     const instanceId = preset?.castTx || null; // v26.106 (11mx)
@@ -63670,7 +63991,11 @@ function SpellAreaResolver({
     }
   }, "Rolling ", qIndex + 1, " of ", cineTargets.length, "… play the cinematic on screen."), allDone && /*#__PURE__*/React.createElement("div", {
     className: "spell-res-alldone"
-  }, "✓ All targets resolved"), spellSpawnsHazard(spell) && qIndex < 0 && (zonePlaced ? /*#__PURE__*/React.createElement("div", {
+  }, "✓ All targets resolved"), spellSpawnsHazard(spell) && qIndex < 0 && !zonePlaced && Number(spell.area?.damagingSideFt) > 0 && /*#__PURE__*/React.createElement(WallSidePicker, {
+    shape: spell.area.shape,
+    value: wallSideOf(spell.area.shape, wallSide),
+    onChange: setWallSide
+  }), spellSpawnsHazard(spell) && qIndex < 0 && (zonePlaced ? /*#__PURE__*/React.createElement("div", {
     className: "spell-res-alldone",
     style: {
       marginTop: 8
@@ -75184,7 +75509,7 @@ function HazardsPanel({
         mapId: currentMapId,
         id: h.id
       })
-    }, "✕")), (h.movable?.byAction || h.follows || h.drift || (h.exemptIds || []).length > 0) && /*#__PURE__*/React.createElement("div", {
+    }, "✕")), (h.movable?.byAction || h.follows || h.drift || (h.exemptIds || []).length > 0 || h.wall || h.halvesSpeed) && /*#__PURE__*/React.createElement("div", {
       className: "haz-area-moves"
     }, h.spell?.spellName && /*#__PURE__*/React.createElement("span", {
       className: "haz-area-name"
@@ -75194,7 +75519,25 @@ function HazardsPanel({
       className: "haz-area-note"
     }, "drifts ", h.drift.ft, " ft a turn"), (h.exemptIds || []).length > 0 && /*#__PURE__*/React.createElement("span", {
       className: "haz-area-note"
-    }, "spares ", h.exemptIds.map(id => state.entities?.[id]?.name || '?').join(', ')), h.movable?.byAction && [['\u2190', -1, 0], ['\u2192', 1, 0], ['\u2191', 0, -1], ['\u2193', 0, 1]].map(([glyph, sx, sy]) => /*#__PURE__*/React.createElement("button", {
+    }, "spares ", h.exemptIds.map(id => state.entities?.[id]?.name || '?').join(', ')), h.halvesSpeed && /*#__PURE__*/React.createElement("span", {
+      className: "haz-area-note"
+    }, "halves speed"), h.wall && /*#__PURE__*/React.createElement("span", {
+      className: "haz-area-note"
+    }, "burns ", WALL_SIDE_LABELS[wallSideOf(h.wall.shape, h.wall.side)].toLowerCase()), h.wall && /*#__PURE__*/React.createElement("button", {
+      className: "btn xs",
+      "aria-label": `Switch the burning side of ${h.spell?.spellName || 'the wall'}`,
+      onClick: () => dispatch({
+        type: 'HAZARD_UPSERT',
+        mapId: currentMapId,
+        hazard: {
+          ...h,
+          wall: {
+            ...h.wall,
+            side: (WALL_SIDES[h.wall.shape] || WALL_SIDES.line).find(sd => sd !== wallSideOf(h.wall.shape, h.wall.side))
+          }
+        }
+      })
+    }, "Switch side"), h.movable?.byAction && [['\u2190', -1, 0], ['\u2192', 1, 0], ['\u2191', 0, -1], ['\u2193', 0, 1]].map(([glyph, sx, sy]) => /*#__PURE__*/React.createElement("button", {
       key: glyph,
       className: "btn xs",
       title: `Move ${h.spell?.spellName || 'the zone'} 5 ft`,
@@ -84983,6 +85326,30 @@ function CastFlow({
   }));
 }
 // --- The area placement overlay --------------------------------------------------
+// v26.148: which side of a wall hurts (Wall of Fire), for the caster when
+// placing it and for the GM before the zone is left (CONTRACT 11on)
+function WallSidePicker({
+  shape,
+  value,
+  onChange,
+  disabled = false
+}) {
+  const sides = WALL_SIDES[shape] || WALL_SIDES.line;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "area-spare",
+    role: "group",
+    "aria-label": "The side of the wall that burns"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "area-spare-label"
+  }, "Burning side:"), sides.map(sd => /*#__PURE__*/React.createElement("button", {
+    key: sd,
+    type: "button",
+    className: `btn xs ${value === sd ? 'active' : 'ghost'}`,
+    "aria-pressed": value === sd,
+    disabled: disabled,
+    onClick: () => onChange?.(sd)
+  }, WALL_SIDE_LABELS[sd])));
+}
 function AreaFlow({
   state,
   placement,
@@ -85026,6 +85393,11 @@ function AreaFlow({
     forms: areaOptions.forms,
     value: placement.areaForm || 0,
     onChange: areaOptions.onForm,
+    disabled: pending
+  }), areaOptions?.sideShape && /*#__PURE__*/React.createElement(WallSidePicker, {
+    shape: areaOptions.sideShape,
+    value: wallSideOf(areaOptions.sideShape, placement.wallSide),
+    onChange: areaOptions.onSide,
     disabled: pending
   }), /*#__PURE__*/React.createElement(AreaDimsEditor, {
     shape: placement.shape,
@@ -85970,7 +86342,15 @@ function WorkflowHost({
             }),
             onUnpin: () => onSubmit?.({
               kind: '__areaUnpin'
-            })
+            }),
+            // v26.148: a wall with one damaging side (11on)
+            ...(Number(spellWithAreaForm(areaSpell, active.areaForm)?.area?.damagingSideFt) > 0 ? {
+              sideShape: spellWithAreaForm(areaSpell, active.areaForm).area.shape,
+              onSide: side => onSubmit?.({
+                kind: '__areaWallSide',
+                side
+              })
+            } : {})
           } : null,
           onConfirm: () => onSubmit?.(isTeleportFlow ? {
             kind: 'cast',
@@ -87700,7 +88080,8 @@ function PlayerInterface({
           areaForm: Number(payload.form) || 0,
           areaDims: null,
           extraOrigins: [],
-          exemptIds: []
+          exemptIds: [],
+          wallSide: null
         }
       });
       return;
@@ -87712,6 +88093,16 @@ function PlayerInterface({
         type: 'UI_WORKFLOW_PATCH',
         patch: {
           exemptIds: cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]
+        }
+      });
+      return;
+    }
+    // v26.148: the wall's burning side (11on)
+    if (payload.kind === '__areaWallSide') {
+      uiDispatch({
+        type: 'UI_WORKFLOW_PATCH',
+        patch: {
+          wallSide: payload.side || null
         }
       });
       return;
@@ -90315,7 +90706,7 @@ function Session({
     if (!ent || !ent.hp || ent.hp.current <= 0) return;
     const tok = Object.values(state.tokens).find(t => t.entityId === activeId && t.mapId === state.currentMapId);
     if (!tok) return;
-    const hits = damagingHazardsAt(state, tok.mapId, tok.x, tok.y, activeId).filter(h => h.damage.perTurn);
+    const hits = hazardsForTurnPhase(state, tok.mapId, tok.x, tok.y, activeId, 'start'); // v26.148 (11on)
     if (!hits.length) return;
     for (const h of hits) {
       const rolled = rollHazardDamage(h.damage);
@@ -90363,7 +90754,7 @@ function Session({
     if (!ent || !ent.hp || ent.hp.current <= 0) return;
     const tok = Object.values(state.tokens).find(t => t.entityId === prev.activeId && t.mapId === state.currentMapId);
     if (!tok) return;
-    const hits = damagingHazardsAt(state, tok.mapId, tok.x, tok.y, prev.activeId).filter(h => h.damage.endTurn);
+    const hits = hazardsForTurnPhase(state, tok.mapId, tok.x, tok.y, prev.activeId, 'end'); // v26.148: and a wall's burning side (11on)
     if (!hits.length) return;
     for (const h of hits) {
       const rolled = rollHazardDamage(h.damage);

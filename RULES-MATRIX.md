@@ -43,6 +43,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 18d. Repeat attacks and spell riders | Automated | Shared (v26.140): 2014 spell records cast as written at both tables |
 | 18e. Dispel Magic and Blight's plants | Automated | Shared (v26.141): 2014 spell records cast as written at both tables |
 | 18f. Counterspell and Produce Flame held | Automated | Shared (v26.142): 2014 spell records cast as written at both tables |
+| 18g. Spell light and zone clauses | Automated | Shared (v26.148): 2014 spell records cast as written at both tables |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
 | 19. Character progression | Automated | 2014 tables until R9 to R11 |
 | 19b. Character creation by hand | Automated | 2014 until R8 (origins) |
@@ -412,9 +413,20 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Implemented** | Since v26.142 (CONTRACT 11oh). In combat, a spell cast within 60 ft and sight of a hostile creature that has Counterspell prepared, its reaction and a slot waits for the GM. Countered, a spell of 3rd level or lower (or the slot's level or lower) fails; a higher one fails on a spellcasting ability check (through the d20 service) against DC 10 + its level. A failed spell still costs its slot and action; the counterspeller's reaction and slot are spent. Produce Flame is held for 10 minutes when cast; hurling it at a creature within 30 ft is a ranged spell attack that ends the spell, part of the casting on its turn and an action later. |
 | **Source** | `counterspellOf`, `counterspellReactorsFor`, `counterspellSlotLevels`, `SPELL_CAST`, `COUNTERSPELL_RESOLVE`, `CounterspellPrompt`, `heldSpellHoldRecord`, `heldActionForm`, `castFormFor`, `heldActionFree`, `castModesFor`, `prepareSpellCast`, `commitSpellCast` |
 | **Tests** | `counterspell-flame` (both rulesets), `spell-schema-v3` |
-| **Manual** | Counterspell out of combat, or cast by a player's creature (the GM casts it with the override). Countering a Counterspell. Produce Flame's light. |
+| **Manual** | Counterspell out of combat, or cast by a player's creature (the GM casts it with the override). Countering a Counterspell. Produce Flame's light is automated since v26.148 (section 18g). |
 | **Limitation** | One counterspeller is asked at a time, in token order. |
 | **GM override** | "Let it be cast"; the cast panel's override. |
+
+## 18g. Spell light and zone clauses
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.148 (CONTRACT 11on), checked against SRD 5.1. Light: Produce Flame's flame sheds bright light 10 ft and dim light 10 ft more while held; each creature that fails its save against Faerie Fire sheds dim light 10 ft until the spell ends; Moonbeam's beam is dim light. Light from a spell counts for the rules (`lightLevelAt`) and for both sight layers. Zones: Moonbeam, Cloudkill and Spirit Guardians hurt on entry and at the start of a turn, with their own save; a creature in Spirit Guardians' zone moves at half speed unless spared; Wall of Fire's zone hurts with no save, and only on the side the caster chose (left or right of a line, inside or outside a ring) as a turn ends within 10 ft, or in the wall; its first damage halves on a successful save. A zone keeps the dice of the slot spent. A saved spellbook copy gains these clauses unless the user changed them. A player's area cast the host refuses resolves no area. |
+| **Source** | `creatureLightOf`, `lightPairOf`, `lightSourcesOn`, `computePlayerVisionSources`, `spellLingerHazard`, `castLingerZones`, `wallSideBand`, `hazardsForTurnPhase`, `areaSpeedMultiplier`, `areaCastChoices`, `areaCastProblem`, `WallSidePicker`, `spellAreaOptionUpgrade` |
+| **Tests** | `light-and-hazards` (both rulesets), `spell-schema-v3` |
+| **Manual** | Faerie Fire's objects; Cloudkill's heavy obscurement; Moonbeam's shapechanger clause. Halved speed is charged from where a move starts. |
+| **Limitation** | Built-in spells are SRD 5.1 records, cast as written at both tables. |
+| **GM override** | The resolver's burning-side choice before the zone is left; "Switch side" in the hazard list; deleting the zone. |
 
 ## 19. Character progression
 

@@ -5503,6 +5503,17 @@ var SPELL_LIBRARY = [
             "sameTurnFree": true
           }
         }
+      },
+      {
+        "kind": "text",
+        "text": "The caster sheds bright light in a 10-foot radius and dim light for an additional 10 feet while the spell lasts.",
+        "legacy": {
+          "light": {
+            "on": "caster",
+            "brightFt": 10,
+            "dimFt": 20
+          }
+        }
       }
     ]
   },
@@ -6295,6 +6306,16 @@ var SPELL_LIBRARY = [
             "suppress": "invisibility"
           }
         }
+      },
+      {
+        "kind": "text",
+        "text": "Each creature it affects sheds dim light in a 10-foot radius while the spell lasts.",
+        "legacy": {
+          "light": {
+            "on": "affected",
+            "dimFt": 10
+          }
+        }
       }
     ],
     "upcast": {
@@ -6640,22 +6661,9 @@ var SPELL_LIBRARY = [
       },
       {
         "kind": "hazard",
-        "turns": 10
-      },
-      {
-        "kind": "text",
-        "text": "Triggers: enterArea, startTurnInArea.",
-        "legacy": {
-          "effectSchedule": [
-            {
-              "trigger": "enterArea",
-              "oncePerTurn": true
-            },
-            {
-              "trigger": "startTurnInArea",
-              "oncePerTurn": true
-            }
-          ]
+        "turns": 10,
+        "light": {
+          "dimFt": 5
         }
       }
     ]
@@ -7070,23 +7078,7 @@ var SPELL_LIBRARY = [
       },
       {
         "kind": "text",
-        "text": "Triggers: enterArea, startTurnInArea.",
-        "legacy": {
-          "effectSchedule": [
-            {
-              "trigger": "enterArea",
-              "oncePerTurn": true
-            },
-            {
-              "trigger": "startTurnInArea",
-              "oncePerTurn": true
-            }
-          ]
-        }
-      },
-      {
-        "kind": "text",
-        "text": "A creature in the area has its speed halved. The GM applies it.",
+        "text": "A creature in the area has its speed halved while it stands in the zone the spell leaves; the creatures the caster spares are not slowed.",
         "legacy": {
           "halvesSpeed": true
         }
@@ -7296,7 +7288,7 @@ var SPELL_LIBRARY = [
         "on": true,
         "ability": "dex",
         "dc": 0,
-        "half": false
+        "half": true
       }
     },
     "effects": [
@@ -7320,7 +7312,9 @@ var SPELL_LIBRARY = [
         "turns": 100,
         "onEntry": true,
         "perTurn": false,
-        "endTurn": true
+        "endTurn": true,
+        "noSave": true,
+        "damagingSideFt": 10
       }
     ]
   },

@@ -308,6 +308,64 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11on. Light and hazards (v26.148)
+
+Spell plan PR 8. Checked against SRD 5.1, Spells (the built-ins are SRD 5.1
+records, cast as written at both tables); the quotes are at the top of
+`tests/light-and-hazards.test.js`: Produce Flame, Faerie Fire, Moonbeam,
+Cloudkill, Spirit Guardians and Wall of Fire.
+
+- **Light.** A light is `{ brightFt, dimFt }`, `dimFt` the outer edge of
+  the dim light (`lightPairOf`; no `dimFt` means twice the bright).
+  `creatureLightOf(state, entity, token)` is the largest of the creature's
+  own `lightRadius`/`dimRadius`, a timed effect's `light` and a roll
+  modifier's `light` targeting it. `lightSourcesOn` (the rules' light
+  level), `computeVisionSources` and `computePlayerVisionSources` read it,
+  and a zone's `light` shines from its centre (`hazardCentreOf`). A dim-only
+  light no longer counts as bright at distance 0.
+- **Spell field `light`** `{ on: 'caster' | 'affected', brightFt, dimFt }`,
+  stored as a text effect's `legacy` like the other clauses
+  (`SPELL_TEXT_FIELDS.light`). On the caster it rides on the held record
+  (`heldSpellHoldRecord`, Produce Flame); on the affected creatures it rides
+  on one roll modifier per creature (`spellModifierSpecs`), so it ends with
+  the concentration (Faerie Fire). Players get it with the modifier, which
+  they are sent only for a creature they were sent.
+- **Zone fields** (hazard effect keys, `SPELL_AREA_LINGER_KEYS`): `noSave`,
+  `damagingSideFt`, `light`. `spellLingerHazard` copies them, with the
+  spell's `halvesSpeed`, onto the zone: `halvesSpeed`, `light`, and `wall:
+  { shape, side, sideFt }`.
+- **Wall side.** `WALL_SIDES` (line: right, left; ring: inside, outside).
+  `wallSideBand(h)` works the band out from the zone's outline, so it moves
+  with it. `hazardsForTurnPhase(state, mapId, x, y, id, phase)` is the
+  zones that hurt as a turn starts or ends, the band included at the end;
+  both turn hooks call it. The choice `wallSide` travels with the other
+  area choices (`areaCastChoices`, `areaChoiceFields`), is refused by
+  `areaCastProblem` when the wall has no such side, and is picked in the
+  placement panel and the resolver (`WallSidePicker`); the hazard list has
+  "Switch side".
+- **Halved speed.** `areaSpeedMultiplier` also reads zones on the map with
+  `halvesSpeed`, sparing their `exemptIds` (the caster among them).
+- **Cast level.** `castLingerZones` builds the zones a resolved cast leaves
+  with the scaled spell's dice; the resolver called `spellLingerHazard`
+  with the printed ones.
+- **Records.** Produce Flame and Faerie Fire gain `light`; Moonbeam's zone
+  `light: { dimFt: 5 }`; Wall of Fire `noSave`, `damagingSideFt: 10` and
+  half on its first save (the record had none, against SRD 5.1); the
+  "Triggers" text on Moonbeam and Spirit Guardians is gone, since their
+  zones apply it. `spellAreaOptionUpgrade` adds these to a saved copy that
+  lacks them, leaving a value the user set.
+- **A refused cast resolves no area.** A refused `SPELL_CAST` records its
+  `castTx` on `lastCastResult`, and `AREA_RESOLVE_SET` for that casting is
+  dropped. A player's area intent sends both; the area was resolved even
+  when the cast was refused (found in the browser check).
+- **Players.** No new private field: a zone's `light`, `halvesSpeed` and
+  `wall` describe a zone the player already sees.
+- **Tests.** `light-and-hazards` (19, both rulesets). 38 deliberate breaks
+  each fail it.
+- **Not here.** Faerie Fire's objects, Cloudkill's heavy obscurement,
+  Moonbeam's shapechanger clause. Halved speed is charged from where a move
+  starts, not for the part of a move that enters the zone.
+
 ## 11om. Delete from the roster (v26.147)
 
 - **Door.** `EntitySidebar` takes `onDeleteEntity`; each card renders a

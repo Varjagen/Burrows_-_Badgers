@@ -30,7 +30,13 @@ var SPELL_TARGETING_FIELDS = { targetType: 'kind', targets: 'count', allowRepeat
   requiresSight: 'mustSee', requiresLineOfEffect: 'lineOfEffect', targetRestriction: 'restriction', darts: 'instances',
   targetExcludeTypes: 'excludeTypes' };   // v26.110 (11nb)
 var SPELL_RESOLUTION_FIELDS = { toHit: 'attack', save: 'save', autoHit: 'auto', spellMelee: 'melee' };
-var SPELL_AREA_LINGER_KEYS = ['linger', 'turns', 'onEntry', 'perTurn', 'endTurn'];
+// v26.148: and what the zone does beyond its damage (CONTRACT 11on):
+//   noSave          the zone's damage has no save (Wall of Fire), though the
+//                   spell's first damage does
+//   damagingSideFt  a wall hurts on one side only, chosen at the cast: a
+//                   creature ending its turn within this many feet of it
+//   light           { brightFt, dimFt }: light the zone sheds from its centre
+var SPELL_AREA_LINGER_KEYS = ['linger', 'turns', 'onEntry', 'perTurn', 'endTurn', 'noSave', 'damagingSideFt', 'light'];
 // v26.110: the shapes an area may take, and what an area may say about
 // itself beyond its shape and size (CONTRACT 11nb):
 //   emanation     the area moves with the creature it starts from, which it
@@ -62,7 +68,11 @@ var SPELL_TEXT_FIELDS = {
   concentrationRule: function (v) { return String(v); },
   lightlyObscured: function () { return 'The area is lightly obscured. The GM applies it.'; },
   difficultTerrain: function () { return 'The area is difficult terrain. The GM applies it.'; },
-  halvesSpeed: function () { return 'A creature in the area has its speed halved. The GM applies it.'; },
+  // v26.148: the zone applies it while the creature stands in it (11on)
+  halvesSpeed: function () { return 'A creature in the area has its speed halved while it stands in the zone the spell leaves; the creatures the caster spares are not slowed.'; },
+  // v26.148: light the spell sheds, on the caster or on each creature it
+  // affects, for as long as the spell lasts (11on)
+  light: function (v) { return spellLightText(v); },
   flammable: function (v) { return 'Flammable: fire burns it away, and a creature that starts its turn in the fire takes '
     + (((v && v.damage) && (v.damage.count + 'd' + v.damage.sides + ' ' + (v.damage.type || '').toLowerCase())) || 'fire damage') + '. The GM applies it.'; },
   hpMaxBonus: function (v) { return 'Raises the hit point maximum by ' + ((v && v.base) || 0) + ', ' + ((v && v.perSlot) || 0) + ' more per slot level above the spell\'s.'; },
@@ -80,6 +90,13 @@ var SPELL_TEXT_FIELDS = {
   plantRider: function () { return 'A plant creature has disadvantage on the save and takes the maximum damage, applied when cast. A nonmagical plant that is not a creature withers and dies; the GM applies that.'; },
   movableByAction: null, moveRangeFt: null, // area fields, below
 };
+function spellLightText(v) {
+  var b = Number(v && v.brightFt) || 0, d = Number(v && v.dimFt) || 0;
+  var what = b > 0 ? 'bright light in a ' + b + '-foot radius' + (d > b ? ' and dim light for an additional ' + (d - b) + ' feet' : '')
+    : 'dim light in a ' + d + '-foot radius';
+  var who = v && v.on === 'affected' ? 'Each creature it affects sheds ' : 'The caster sheds ';
+  return who + what + ' while the spell lasts.';
+}
 function spellRiderText(r) {
   if (!r || typeof r !== 'object') return '';
   if (r.effect === 'noReactions') return 'On a hit, the target cannot take reactions until the start of its next turn.';
@@ -397,6 +414,19 @@ function spellStructureProblems(rec) {
     optNum(rec.effect, 'turns', 0, 100000, 'effect turns');
   }
   if (Array.isArray(rec.modifiers)) rec.modifiers.forEach(function (m, i) { if (!spellIsPlainObject(m)) errs.push('modifier ' + (i + 1) + ' must be an object'); });
+  // v26.148: light, on the spell or its zone (11on)
+  var checkLight = function (v, label) {
+    if (v == null) return;
+    if (!spellIsPlainObject(v)) { errs.push(label + ' must be an object'); return; }
+    optNum(v, 'brightFt', 0, 1000, label + ' bright radius');
+    optNum(v, 'dimFt', 0, 1000, label + ' dim radius');
+    if (v.on != null && v.on !== 'caster' && v.on !== 'affected') errs.push(label + ' is on the caster or on the creatures it affects');
+  };
+  checkLight(rec.light, 'light');
+  if (spellIsPlainObject(rec.area)) {
+    checkLight(rec.area.light, 'the zone\u2019s light');
+    optNum(rec.area, 'damagingSideFt', 0, 120, 'the damaging side');
+  }
   if (Array.isArray(rec.effects)) rec.effects.forEach(function (e, i) {
     if (!spellIsPlainObject(e)) { errs.push('effect ' + (i + 1) + ' must be an object'); return; }
     if (SPELL_EFFECT_KINDS.indexOf(e.kind) < 0) errs.push('effect ' + (i + 1) + ' has an unknown kind ' + JSON.stringify(e.kind));
