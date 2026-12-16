@@ -56,6 +56,16 @@ const UPGRADED_V26_110 = (rec) => {
   if (r.name === 'Thunderwave' && r.riders === undefined) r.riders = [{ on: 'fail', effect: 'push', distanceFt: 10 }];
   // v26.142: Produce Flame is held until hurled (CONTRACT 11oh)
   if (r.name === 'Produce Flame' && r.heldAction === undefined) r.heldAction = { label: 'Hurl the flame', verb: 'hurls', rangeFt: 30, minutes: 10, endsOnUse: true, sameTurnFree: true };
+  // v26.148: light, the zones' clauses, and Wall of Fire's half on the save
+  // (SRD 5.1), which the record had as none (CONTRACT 11on)
+  if (r.name === 'Produce Flame' && r.light === undefined) r.light = { on: 'caster', brightFt: 10, dimFt: 20 };
+  if (r.name === 'Faerie Fire' && r.light === undefined) r.light = { on: 'affected', dimFt: 10 };
+  if (r.name === 'Moonbeam' && r.area && r.area.light === undefined) { r.area = { ...r.area, light: { dimFt: 5 } }; delete r.effectSchedule; }
+  if (r.name === 'Spirit Guardians') delete r.effectSchedule;
+  if (r.name === 'Wall of Fire' && r.area && r.area.noSave === undefined) {
+    r.area = { ...r.area, noSave: true, damagingSideFt: 10 };
+    if (r.dmg && r.dmg.save) r.dmg = { ...r.dmg, save: { ...r.dmg.save, half: true } };
+  }
   return r;
 };
 const roundTrips = (rec) => SCHEMA.spellJsonEqual(without(SCHEMA.compileSpellV3(SCHEMA.spellV3FromV2(rec)), 'schemaVersion'), without(rec, 'schemaVersion'));
@@ -155,12 +165,12 @@ describe('The built-ins are written in v3', () => {
     assert.deepEqual(steps, {
       Shield: ['grantsBonus'], Guidance: ['grantsBonus'], Haste: ['grantsBonus'],
       Counterspell: ['interrupt'], 'Dispel Magic': ['interrupt'], 'Magic Missile': ['concentrationRule'],
-      'Hold Person': ['repeatSave'], Moonbeam: ['effectSchedule'],
+      'Hold Person': ['repeatSave'],
       Web: ['effectSchedule', 'difficultTerrain', 'lightlyObscured', 'requiresAnchors', 'flammable'],
-      Aid: ['hpMaxBonus'], 'Spirit Guardians': ['effectSchedule', 'halvesSpeed'],
+      Aid: ['hpMaxBonus'], 'Spirit Guardians': ['halvesSpeed'],
       'Vampiric Touch': ['repeatableWhileConcentrating'], 'Delayed Blast Fireball': ['delayedBlast'],
       Blight: ['plantRider'], 'Shocking Grasp': ['riders', 'metalAdvantage'],
-      Disintegrate: ['riders'], 'Finger of Death': ['riders'], 'Produce Flame': ['heldAction'],
+      Disintegrate: ['riders'], 'Finger of Death': ['riders'], 'Produce Flame': ['heldAction', 'light'], 'Faerie Fire': ['light'],
       Thunderwave: ['riders'],
     });
   });

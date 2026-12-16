@@ -173,31 +173,31 @@ Each has a manual path a GM can use today.
 
   | Spell | Missing clause | Supplied by |
   |---|---|---|
-  | Produce Flame | sheds light | PR 8 (light and hazards) |
+  | Produce Flame | sheds light | done in v26.148 (11on) |
   | Produce Flame | flame stays, hurl it later | done in v26.142 (11oh) |
   | Shocking Grasp | target takes no reactions | done in v26.140 (11of) |
   | Shocking Grasp | advantage against metal armour | a GM step since v26.140; no PR named |
-  | Faerie Fire | sheds light | PR 8 (light and hazards) |
+  | Faerie Fire | sheds light | done in v26.148 (11on); objects are a GM step |
   | Shield | +5 AC until your next turn | done in v26.137 (11oc) |
   | Thunderwave | push 10 ft on a failed save | done in v26.145 (11ok); unsecured objects are a GM step |
   | Hold Person | humanoids only | done in v26.110 (11nb) |
   | Hold Person | repeat save each turn | done in v26.137 (11oc) |
   | Moonbeam | movable beam | done in v26.110 (11nb): the GM moves it; no player door yet |
   | Moonbeam | shapechanger rule | not in its record yet (a GM call); no PR named |
-  | Moonbeam | beam is a hazard with its own save | PR 8 (light and hazards) |
+  | Moonbeam | beam is a hazard with its own save | done in v26.148 (11on), with its dim light |
   | Counterspell | interrupt a casting, ability check | done in v26.142 (11oh) in combat; out of combat a GM step |
   | Dispel Magic | ability check and dispel | done in v26.141 (11og) for creatures; objects and areas are a GM step |
   | Haste | AC, speed, DEX saves, lethargy | done in v26.137 (11oc) |
   | Haste | extra action | a GM step: shown on the effect, the GM rules on it |
   | Spirit Guardians | aura moves with the caster, exempt creatures | done in v26.110 (11nb) |
-  | Spirit Guardians | hazard on entry, halved speed | PR 8 (light and hazards) |
+  | Spirit Guardians | hazard on entry, halved speed | done in v26.148 (11on) |
   | Vampiric Touch | repeat the attack each turn | done in v26.140 (11of) |
   | Blight | no effect on undead or constructs | done in v26.110 (11nb) |
   | Blight | plants: disadvantage, maximum damage | done in v26.141 (11og); nonmagical plants are a GM step |
   | Wall of Fire | wall or ring | done in v26.110 (11nb) |
-  | Wall of Fire | damage on one side only | PR 8 (light and hazards) |
+  | Wall of Fire | damage on one side only | done in v26.148 (11on) |
   | Cloudkill | cloud drifts 10 ft each turn | done in v26.110 (11nb) |
-  | Cloudkill | hazard on entry and turn start | PR 8 (light and hazards) |
+  | Cloudkill | hazard on entry and turn start | done in v26.148 (11on); heavy obscurement is a GM step |
   | Disintegrate | dust at 0 HP | done in v26.140 (11of); objects are a GM step |
   | Delayed Blast Fireball | bead grows and is held | done in v26.139 (11oe) |
   | Finger of Death | rises as a zombie | done in v26.140 (11of) |

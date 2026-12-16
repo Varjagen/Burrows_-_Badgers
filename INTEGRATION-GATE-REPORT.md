@@ -2,17 +2,17 @@
 
 <!-- BEGIN GENERATED TOTALS -->
 
-**Generated from `node --test` on 2026-12-13. Do not edit by hand.**
+**Generated from `node --test` on 2026-12-16. Do not edit by hand.**
 
 | | |
 | --- | --- |
-| Test files | 322 |
-| Tests | 8601 |
-| Passing | 8600 |
-| Failing | 1 |
+| Test files | 323 |
+| Tests | 8620 |
+| Passing | 8620 |
+| Failing | 0 |
 | Node | `22.23.5` |
 
-_**1 failing.** The totals above are reported as measured, not as intended._
+_All tests pass._
 
 <!-- END GENERATED TOTALS -->
 

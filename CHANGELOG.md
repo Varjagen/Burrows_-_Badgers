@@ -3,6 +3,33 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.148 - Light and hazards
+
+Spell plan PR 8. Detail in CONTRACT 11on. Both rulesets.
+
+### Added
+- **Spells shed light.** Produce Flame's flame lights 10 ft bright and
+  10 ft more dim while it is held; each creature outlined by Faerie Fire
+  sheds dim light 10 ft until the spell ends; Moonbeam's beam is dim light.
+  The light counts for hiding and seeing, and players see it.
+- **Wall of Fire burns on one side.** The caster picks the side when
+  placing it (left or right of a wall, inside or outside a ring); a
+  creature ending its turn within 10 ft of that side takes the damage. The
+  GM can switch the side from the hazard list.
+
+### Fixed
+- **Spirit Guardians slows.** A creature in its zone moves at half speed
+  unless spared. Only the older scheduled form of the spell slowed anyone.
+- **An upcast zone keeps its dice.** A Moonbeam cast with a 4th-level slot
+  left a 2d10 beam; it is 4d10 now.
+- **Wall of Fire follows SRD 5.1:** half damage on a successful save when
+  it appears, and no save against the wall's own damage after that.
+- **A light that is only dim** no longer makes its own square bright.
+- **A refused area cast resolves nothing.** When the host refused a
+  player's area spell (its action already spent), the area was still sent
+  to the GM's resolver, so it dealt damage and left its zone for free.
+  Found in the browser check for this release.
+
 ## v26.147 - Delete from the roster
 
 Detail in CONTRACT 11om.
