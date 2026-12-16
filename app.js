@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.148";
+const APP_VERSION = "26.149";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -367,6 +367,10 @@ const LANGUAGE_CATALOG = [
   { name: 'Draconic', world: 'dnd' }, { name: 'Deep Speech', world: 'dnd' },
   { name: 'Infernal', world: 'dnd' }, { name: 'Primordial', world: 'dnd' },
   { name: 'Sylvan', world: 'dnd' }, { name: 'Undercommon', world: 'dnd' },
+  // v26.149: languages of the 2024 tables (SRD 5.2.1, Character Creation,
+  // "Choose Languages"); a 2014 table does not list them (origins module) (11oo)
+  { name: 'Common Sign Language', world: 'dnd' }, { name: 'Druidic', world: 'dnd' },
+  { name: 'Thieves\u2019 Cant', world: 'dnd' },
   // --- Burrows & Badgers ---
   { name: 'High Grovish', world: 'bnb' }, { name: 'Low Grovish', world: 'bnb' },
   { name: 'Hammings', world: 'bnb' }, { name: 'Dentrivis', world: 'bnb' },
@@ -392,9 +396,9 @@ function languageWorld(name) {
 // The languages a table may pick from. An unset or empty world list shows
 // everything - a table that has never been configured must not get an empty
 // picker.
-function languagesForWorlds(worlds) {
+function languagesForWorlds(worlds, hidden = []) {
   const on = new Set(Array.isArray(worlds) && worlds.length ? worlds : ['dnd', 'bnb']);
-  return LANGUAGE_CATALOG.filter(l => on.has(l.world));
+  return LANGUAGE_CATALOG.filter(l => on.has(l.world) && !(hidden || []).includes(l.name));
 }
 // v8.17: render text as an unknown script (unknown language, or a failed
 // decipher check). Deterministic per (text,seed) so it doesn't reshuffle on
@@ -3723,6 +3727,16 @@ function senseOpsOf(entity) {
       }
     }
   }
+  // v26.149: a feat's senses (Boon of Truesight) (11oo)
+  if (entity?.type === 'PC' && (entity.originFeats?.length || Object.keys(entity.asiChoices || {}).length)) {
+    let feats = [];
+    try { feats = featsOf(entity); } catch { feats = []; }
+    for (const f of feats) {
+      for (const [sense, ops] of Object.entries(f?.effects?.senses || {})) {
+        for (const o of (Array.isArray(ops) ? ops : [ops])) if (o) push(sense, o.op || 'min', o.ft, f.name);
+      }
+    }
+  }
   // LEGACY: `effects.vision.darkvisionFt` with mode 'set' | 'grantOrExtend'.
   // "grant the range, or extend it if you already have some" is a minimum when
   // the creature is blind in the dark and an increase when it is not - which is
@@ -3916,10 +3930,10 @@ const BACKGROUND_NAMES = Object.keys(BACKGROUND_DEFS);
 const CUSTOM_BACKGROUND_SKILL_COUNT = 2;
 function backgroundDefOf(entity) {
   const name = String(entity?.background || '').trim();
-  if (BACKGROUND_DEFS[name]) return { name, custom: false, ...BACKGROUND_DEFS[name] };
-  // v26.109: a built-in that has left the app: the character's own copy (11na)
-  const kept = entity?.contentCopies?.background?.[name];
-  if (kept) return { name, custom: false, ...kept };
+  // v26.149: the record of the character's own ruleset; a kept copy beats
+  // a built-in of the other edition with the same name (11oo)
+  const def = ownBuildRecord(backgroundNamed(name, characterRulesetOf(entity)), ownRecord(entity?.contentCopies?.background, name), entity);
+  if (def) return { name, custom: false, ...def };
   const c = entity?.customBackground;
   if (!c) return null;
   return {
@@ -3992,6 +4006,20 @@ function proficiencyGrantSources(entity) {
       equipment: bg.equipment || [], feature: bg.feature || null,
       languageSlots: Number(bg.languages) || 0,
     });
+  }
+  // v26.149: a feat's skill and tool picks (Skilled, 2024) (11oo)
+  if (entity?.originFeats?.length || Object.values(entity?.asiChoices || {}).some(a => a && a.choices)) {
+    let feats = [];
+    try { feats = featsOf(entity); } catch { feats = []; }
+    for (const f of feats) {
+      for (const c of (f.choices || [])) {
+        if (c.kind !== 'skillOrTool') continue;
+        const picks = featPicks(f, c.id);
+        const skills = picks.filter(x => SKILL_NAMES.includes(x));
+        const tools = picks.filter(x => !SKILL_NAMES.includes(x));
+        if (skills.length || tools.length) out.push({ source: 'feat', name: f.name, skills, tools });
+      }
+    }
   }
   return out;
 }
@@ -4618,6 +4646,366 @@ const FEATS = {
 stampBuiltinContent('feat', FEATS); // v26.109: edition and source (11na)
 const FEAT_NAMES = Object.keys(FEATS);
 // ============================================================================
+// v26.149: THE 2024 ORIGINS: BACKGROUNDS AND FEATS (R8, CONTRACT 11oo)
+// ============================================================================
+// SRD 5.2.1 "Character Origins" (Character Backgrounds) and "Feats". These sit
+// beside the 2014 records of the same name (Acolyte, Criminal, Sage, Soldier,
+// Alert): a lookup reads the record of the CHARACTER's ruleset
+// (`backgroundNamed`, `featNamed`), so a 2014 character at a 2024 table keeps
+// the 2014 Acolyte it was built with.
+//
+// Every part of a feat says whether the app applies it (`auto`, naming what
+// does) or the table does (`manual`, saying why), so the R13 audit can count.
+//
+// A 2024 background: three abilities (one +2 and another +1, or all three +1,
+// none above 20), an Origin feat, two skills, one tool, and equipment or 50 GP.
+// No feature and no languages (SRD 5.2.1, Character Origins, "Parts of a
+// Background").
+// The kinds of Gaming Set (SRD 5.2.1, Equipment, "Gaming Set": Variants).
+const GAMING_SETS_2024 = ['Dice set', 'Dragonchess set', 'Playing card set', 'Three-dragon ante set'];
+const BACKGROUND_DEFS_2024 = {
+  Acolyte: {
+    abilities: ['int', 'wis', 'cha'], feat: 'Magic Initiate', featChoices: { list: 'Cleric' },
+    skills: ['Insight', 'Religion'], tools: ['Calligrapher’s supplies'], languages: 0,
+    equipment: ['Calligrapher’s supplies', 'Book (prayers)', 'Holy symbol', 'Parchment (10 sheets)', 'Robe', '8 GP'], gold: 50,
+  },
+  Criminal: {
+    abilities: ['dex', 'con', 'int'], feat: 'Alert',
+    skills: ['Sleight of Hand', 'Stealth'], tools: ['Thieves’ tools'], languages: 0,
+    equipment: ['2 Daggers', 'Thieves’ tools', 'Crowbar', '2 Pouches', 'Traveler’s clothes', '16 GP'], gold: 50,
+  },
+  Sage: {
+    abilities: ['con', 'int', 'wis'], feat: 'Magic Initiate', featChoices: { list: 'Wizard' },
+    skills: ['Arcana', 'History'], tools: ['Calligrapher’s supplies'], languages: 0,
+    equipment: ['Quarterstaff', 'Calligrapher’s supplies', 'Book (history)', 'Parchment (8 sheets)', 'Robe', '8 GP'], gold: 50,
+  },
+  Soldier: {
+    abilities: ['str', 'dex', 'con'], feat: 'Savage Attacker',
+    skills: ['Athletics', 'Intimidation'], tools: [], toolChoices: [{ pick: 1, from: GAMING_SETS_2024 }], languages: 0,
+    equipment: ['Spear', 'Shortbow', '20 Arrows', 'Gaming set (same as above)', 'Healer’s kit', 'Quiver', 'Traveler’s clothes', '14 GP'], gold: 50,
+  },
+};
+for (const b of Object.values(BACKGROUND_DEFS_2024)) { b.edition = '2024'; b.source = 'srd-5.2.1'; }
+stampBuiltinContent('background', BACKGROUND_DEFS_2024);
+
+// A feat's category (SRD 5.2.1, Feats, "Parts of a Feat"). An instruction to
+// choose a feat of a category may choose only a feat of that category.
+const FEAT_CATEGORIES = {
+  origin: 'Origin', general: 'General', fightingStyle: 'Fighting Style', epicBoon: 'Epic Boon',
+};
+const FEAT_CATEGORY_ORDER = ['origin', 'general', 'fightingStyle', 'epicBoon'];
+const ANY_ABILITY = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+// "Increase one ability score of your choice by 1, to a maximum of 30" (each Epic Boon)
+const boonAsi = (from = ANY_ABILITY) => ({ id: 'boonAsi', kind: 'abilityBump', pick: 1, from, amount: 1 });
+const FEATS_2024 = {
+  // ---- Origin feats ----
+  Alert: {
+    category: 'origin',
+    desc: 'Add your Proficiency Bonus to Initiative. Immediately after you roll Initiative, you can swap your Initiative with that of one willing ally in the same combat (not if either of you is Incapacitated).',
+    effects: { initiativeProficiency: true },
+    parts: [
+      { name: 'Initiative Proficiency', auto: 'initiativeModifierOf adds the Proficiency Bonus' },
+      { name: 'Initiative Swap', manual: 'The GM swaps the two places in the initiative tracker.' },
+    ],
+  },
+  'Magic Initiate': {
+    category: 'origin', repeatable: 'list',
+    desc: 'Two cantrips and one level 1 spell from the Cleric, Druid or Wizard list. Intelligence, Wisdom or Charisma is your spellcasting ability for them. You always have the level 1 spell prepared and can cast it once without a spell slot per Long Rest. Repeatable, with a different list each time.',
+    choices: [
+      { id: 'list', kind: 'spellList', pick: 1, from: ['Cleric', 'Druid', 'Wizard'] },
+      { id: 'ability', kind: 'spellAbility', pick: 1, from: ['int', 'wis', 'cha'] },
+    ],
+    resource: { id: 'magicInitiate', name: 'Magic Initiate (free cast)', max: 1, recharge: 'long' },
+    parts: [
+      { name: 'Spell list and ability', auto: 'chosen with the feat and recorded on it' },
+      { name: 'Free cast', auto: 'a once per Long Rest pool on the sheet' },
+      { name: 'Two Cantrips and Level 1 Spell', manual: 'Add the three spells in Spells; the list and ability chosen are shown with the feat.' },
+      { name: 'Spell Change', manual: 'Swap the spell in Spells when you gain a level.' },
+    ],
+  },
+  'Savage Attacker': {
+    category: 'origin',
+    desc: 'Once per turn when you hit a target with a weapon, you can roll the weapon’s damage dice twice and use either roll.',
+    parts: [{ name: 'Savage Attacker', manual: 'Roll the damage again from the attack card and keep either.' }],
+  },
+  Skilled: {
+    category: 'origin', repeatable: true,
+    desc: 'Proficiency in any combination of three skills or tools of your choice. Repeatable.',
+    choices: [{ id: 'skilled', kind: 'skillOrTool', pick: 3 }],
+    parts: [{ name: 'Skilled', auto: 'the three picks join the proficiency ledger' }],
+  },
+  // ---- General feats ----
+  'Ability Score Improvement': {
+    category: 'general', repeatable: true, prereq: { level: 4 }, asi: true,
+    desc: 'Increase one ability score by 2, or two ability scores by 1. Not above 20. Repeatable.',
+    parts: [{ name: 'Ability Score Improvement', auto: 'applied to the scores when taken' }],
+  },
+  Grappler: {
+    category: 'general', prereq: { level: 4, abilityAny: { str: 13, dex: 13 } },
+    desc: 'Increase Strength or Dexterity by 1 (max 20). Punch and Grab: once per turn, an Unarmed Strike hit in the Attack action can both damage and grapple. Advantage on attack rolls against a creature you are grappling. Moving a creature you grapple of your size or smaller costs no extra movement.',
+    choices: [{ id: 'grapplerAsi', kind: 'abilityBump', pick: 1, from: ['str', 'dex'], amount: 1 }],
+    parts: [
+      { name: 'Ability Score Increase', auto: 'applied to the score when taken' },
+      { name: 'Punch and Grab', manual: 'Use the Grapple option after the hit.' },
+      { name: 'Attack Advantage', manual: 'Give advantage on the attack card against the creature you grapple.' },
+      { name: 'Fast Wrestler', manual: 'The table does not charge the extra movement.' },
+    ],
+  },
+  // ---- Fighting Style feats (prerequisite: the Fighting Style feature) ----
+  Archery: {
+    category: 'fightingStyle', prereq: { feature: 'fightingStyle' }, style: 'Archery',
+    desc: '+2 to attack rolls you make with Ranged weapons.',
+    parts: [{ name: 'Archery', auto: 'weaponAttackBonus adds 2 to a ranged weapon' }],
+  },
+  Defense: {
+    category: 'fightingStyle', prereq: { feature: 'fightingStyle' }, style: 'Defense',
+    desc: '+1 to Armor Class while you wear Light, Medium or Heavy armor.',
+    parts: [{ name: 'Defense', auto: 'resolveArmorClass adds 1 in armour' }],
+  },
+  'Great Weapon Fighting': {
+    category: 'fightingStyle', prereq: { feature: 'fightingStyle' }, style: 'Great Weapon Fighting',
+    desc: 'When you roll damage for a Melee weapon attack with a weapon you hold in two hands, treat any 1 or 2 on a damage die as a 3. The weapon must have the Two-Handed or Versatile property.',
+    parts: [{ name: 'Great Weapon Fighting', auto: 'the damage dice count a 1 or 2 as 3' }],
+  },
+  'Two-Weapon Fighting': {
+    category: 'fightingStyle', prereq: { feature: 'fightingStyle' }, style: 'Two-Weapon Fighting',
+    desc: 'When you make the extra attack of a Light weapon, add your ability modifier to its damage if you are not already adding it.',
+    parts: [{ name: 'Two-Weapon Fighting', auto: 'weaponDamage keeps the modifier on the extra attack' }],
+  },
+  // ---- Epic Boon feats (prerequisite: level 19+) ----
+  'Boon of Combat Prowess': {
+    category: 'epicBoon', prereq: { level: 19 }, abilityMax: 30, choices: [boonAsi()],
+    desc: 'Increase one ability score by 1 (max 30). Peerless Aim: when you miss with an attack roll, you can hit instead; once per your turn.',
+    parts: [
+      { name: 'Ability Score Increase', auto: 'applied to the score when taken, up to 30' },
+      { name: 'Peerless Aim', manual: 'The GM turns the miss into a hit on the attack card.' },
+    ],
+  },
+  'Boon of Dimensional Travel': {
+    category: 'epicBoon', prereq: { level: 19 }, abilityMax: 30, choices: [boonAsi()],
+    desc: 'Increase one ability score by 1 (max 30). Blink Steps: right after you take the Attack or Magic action, teleport up to 30 feet to an unoccupied space you can see.',
+    parts: [
+      { name: 'Ability Score Increase', auto: 'applied to the score when taken, up to 30' },
+      { name: 'Blink Steps', manual: 'Move the token; the GM may allow it outside the movement budget.' },
+    ],
+  },
+  'Boon of Fate': {
+    category: 'epicBoon', prereq: { level: 19 }, abilityMax: 30, choices: [boonAsi()],
+    resource: { id: 'boonOfFate', name: 'Improve Fate', max: 1, recharge: 'short' },
+    desc: 'Increase one ability score by 1 (max 30). Improve Fate: when you or a creature within 60 feet succeeds on or fails a D20 Test, roll 2d4 and add or subtract it. Once until you roll Initiative or finish a Short or Long Rest.',
+    parts: [
+      { name: 'Ability Score Increase', auto: 'applied to the score when taken, up to 30' },
+      { name: 'Improve Fate', manual: 'Roll 2d4 and the GM adjusts the result; a once per rest pool is on the sheet (rolling Initiative also restores it).' },
+    ],
+  },
+  'Boon of Irresistible Offense': {
+    category: 'epicBoon', prereq: { level: 19 }, abilityMax: 30, choices: [boonAsi(['str', 'dex'])],
+    desc: 'Increase Strength or Dexterity by 1 (max 30). Your Bludgeoning, Piercing and Slashing damage ignores Resistance. On a 20 on the d20 of an attack roll, deal extra damage equal to the score this feat increased.',
+    parts: [
+      { name: 'Ability Score Increase', auto: 'applied to the score when taken, up to 30' },
+      { name: 'Overcome Defenses', manual: 'The GM applies the damage without the target’s resistance.' },
+      { name: 'Overwhelming Strike', manual: 'Add the extra damage on the attack card.' },
+    ],
+  },
+  'Boon of Spell Recall': {
+    category: 'epicBoon', prereq: { level: 19, spellcasting: true }, abilityMax: 30, choices: [boonAsi(['int', 'wis', 'cha'])],
+    desc: 'Increase Intelligence, Wisdom or Charisma by 1 (max 30). Free Casting: when you cast with a level 1 to 4 slot, roll 1d4; on the slot’s level the slot is not expended.',
+    parts: [
+      { name: 'Ability Score Increase', auto: 'applied to the score when taken, up to 30' },
+      { name: 'Free Casting', manual: 'Roll 1d4 and restore the slot on the sheet when it matches.' },
+    ],
+  },
+  'Boon of the Night Spirit': {
+    category: 'epicBoon', prereq: { level: 19 }, abilityMax: 30, choices: [boonAsi()],
+    desc: 'Increase one ability score by 1 (max 30). In Dim Light or Darkness: become Invisible as a Bonus Action (it ends after your next action, Bonus Action or Reaction), and have Resistance to all damage except Psychic and Radiant.',
+    parts: [
+      { name: 'Ability Score Increase', auto: 'applied to the score when taken, up to 30' },
+      { name: 'Merge with Shadows', manual: 'Set Invisible from the Status list.' },
+      { name: 'Shadowy Form', manual: 'The GM applies the resistance in dim light or darkness.' },
+    ],
+  },
+  'Boon of Truesight': {
+    category: 'epicBoon', prereq: { level: 19 }, abilityMax: 30, choices: [boonAsi()],
+    effects: { senses: { truesight: { op: 'min', ft: 60 } } },
+    desc: 'Increase one ability score by 1 (max 30). You have Truesight with a range of 60 feet.',
+    parts: [
+      { name: 'Ability Score Increase', auto: 'applied to the score when taken, up to 30' },
+      { name: 'Truesight', auto: 'senseOpsOf gives truesight 60 ft' },
+    ],
+  },
+};
+for (const f of Object.values(FEATS_2024)) { f.edition = '2024'; f.source = 'srd-5.2.1'; }
+stampBuiltinContent('feat', FEATS_2024);
+// ---- Reading the 2024 origins (v26.149, CONTRACT 11oo) ------------------------
+// A character's build is read in its own ruleset: the record of that edition
+// when two share a name, then one for both, then the other edition's (the
+// host's `contentFitsCharacter` decides whether a player may add it).
+const ownRecord = (map, name) => (map && Object.prototype.hasOwnProperty.call(map, name) ? map[name] : null);
+function backgroundNamed(name, rulesetId) {
+  const n = String(name || '').trim();
+  if (!n) return null;
+  return pickByEdition([ownRecord(BACKGROUND_DEFS, n), ownRecord(BACKGROUND_DEFS_2024, n)], rulesetId);
+}
+function featNamed(name, rulesetId) {
+  const n = String(name || '').trim();
+  if (!n) return null;
+  return pickByEdition([ownRecord(FEATS, n), ownRecord(FEATS_2024, n)], rulesetId);
+}
+// v26.109: a built-in that has left the app is read from the character's own
+// copy. v26.149: the copy also beats a built-in of the other edition that
+// shares the name (the 2014 Sage gone, the 2024 Sage is not this character's). (11oo)
+function ownBuildRecord(builtin, kept, entity) {
+  if (!builtin) return kept || null;
+  if (!kept) return builtin;
+  const own = { edition: characterRulesetOf(entity) };
+  return sameContentEdition(builtin, own) || contentEditionOf(builtin) === 'shared' ? builtin : kept;
+}
+// Every built-in name of a kind, once, in both editions (pickers filter them).
+const BACKGROUND_NAMES_ALL = [...new Set([...Object.keys(BACKGROUND_DEFS), ...Object.keys(BACKGROUND_DEFS_2024)])];
+const FEAT_NAMES_ALL = [...new Set([...Object.keys(FEATS), ...Object.keys(FEATS_2024)])];
+// A 2014 feat has no category; it is taken in place of an Ability Score
+// Improvement, as a General feat is.
+function featCategoryOf(def) {
+  if (!def) return null;
+  return FEAT_CATEGORIES[def.category] ? def.category : 'general';
+}
+function featCategoryLabel(def) { return FEAT_CATEGORIES[featCategoryOf(def)] || 'General'; }
+function fightingStyleFeatNames() {
+  return Object.keys(FEATS_2024).filter(n => FEATS_2024[n].category === 'fightingStyle');
+}
+// The species record a character reads: the edition its species was picked
+// in (`speciesEdition`), else its own ruleset.
+function speciesOf(entity) {
+  if (!entity?.race) return null;
+  return speciesNamed(entity.race, normalizeContentEdition(entity.speciesEdition) || characterRulesetOf(entity));
+}
+// The lineage (Draconic Ancestry, Elven Lineage, ...) a character chose.
+function speciesLineageOf(entity, rec = speciesOf(entity)) {
+  const want = entity?.speciesChoices?.lineage;
+  return (want && rec?.lineage?.options?.find(o => o.name === want)) || null;
+}
+// A species record of the 2024 shape: it asks for choices or marks what the
+// app does for each trait. Its sheet block and builder step show them.
+function speciesHasOriginDetail(rec) {
+  return !!rec && !!(rec.lineage || rec.sizeChoices || rec.skillChoice || rec.originFeat
+    || (rec.traits || []).some(t => t && (t.auto || t.manual)));
+}
+// Traits a character has now (one with `minLevel` waits for that character level).
+function speciesTraitsOf(entity) {
+  const rec = speciesOf(entity);
+  const lvl = totalCharacterLevel(entity);
+  return (rec?.traits || []).filter(t => !(Number(t.minLevel) > lvl));
+}
+function speciesHasTrait(entity, id) { return speciesTraitsOf(entity).some(t => t.id === id); }
+// The pools a species trait keeps (Breath Weapon, Adrenaline Rush, ...).
+function speciesResourcesOf(entity) {
+  const out = [];
+  for (const t of speciesTraitsOf(entity)) {
+    if (!t.resource) continue;
+    const max = t.resource.max === 'pb' ? proficiencyBonusOf(entity) : Math.max(0, Number(t.resource.max) || 0);
+    out.push({ id: t.resource.id, name: t.resource.name, max, recharge: t.resource.recharge, from: entity.race, species: true });
+  }
+  return out;
+}
+// Dwarven Toughness: +1 hit point per character level (SRD 5.2.1, Dwarf).
+function speciesHpMaxBonus(entity) {
+  if (!entity || entity.type !== 'PC' || entity.wildShape) return 0;
+  const rec = speciesOf(entity);
+  return rec?.hpPerLevel ? Number(rec.hpPerLevel) * totalCharacterLevel(entity) : 0;
+}
+// Breath Weapon: DC 8 + CON modifier + PB; 1d10, +1d10 at character levels 5,
+// 11 and 17; the type of the Draconic Ancestry (SRD 5.2.1, Dragonborn).
+function breathWeaponOf(entity) {
+  if (!speciesHasTrait(entity, 'breath-weapon')) return null;
+  const lvl = totalCharacterLevel(entity);
+  const count = 1 + (lvl >= 5 ? 1 : 0) + (lvl >= 11 ? 1 : 0) + (lvl >= 17 ? 1 : 0);
+  const anc = speciesLineageOf(entity);
+  return { dc: 8 + abilityMod(Number(effectiveStat(entity, 'con')) || 10) + proficiencyBonusOf(entity), count, sides: 10,
+    type: anc?.damageType || null, save: 'dex', shapes: ['15-foot Cone', '30-foot Line, 5 feet wide'] };
+}
+// The Origin feats a character has: from its background, and a Human's
+// Versatile. `entity.originFeats`: [{ name, from: 'background'|'species', choices }].
+function originFeatsOf(entity) {
+  const list = Array.isArray(entity?.originFeats) ? entity.originFeats : [];
+  return list.filter(o => o && typeof o.name === 'string' && o.name)
+    .map((o, i) => ({ ...(featDefOf(entity, o.name) || {}), name: o.name, level: 1, origin: true,
+      from: o.from === 'species' ? 'species' : 'background', key: `origin:${i}`, chosen: { ...(o.choices || {}) } }));
+}
+// The Origin feat a background gives, as stored ([] for a 2014 background).
+function backgroundOriginFeats(def) {
+  if (!def?.feat) return [];
+  return [{ name: def.feat, from: 'background', choices: { ...(def.featChoices || {}) } }];
+}
+// A character's Origin feats with the background's replaced by `bgName`'s.
+function originFeatsWithBackground(entity, bgName) {
+  const keep = (Array.isArray(entity?.originFeats) ? entity.originFeats : []).filter(o => o && o.from !== 'background');
+  const def = backgroundNamed(bgName, characterRulesetOf(entity));
+  const had = (entity?.originFeats || []).find(o => o && o.from === 'background' && o.name === def?.feat);
+  const fresh = backgroundOriginFeats(def).map(o => (had ? { ...o, choices: { ...(had.choices || {}), ...o.choices } } : o));
+  return [...fresh, ...keep];
+}
+function hasFightingStyleFeature(entity) {
+  try {
+    const mc = resolveMulticlassProgression(entity);
+    return (mc?.perClass || []).some(pc => (pc?.progression?.choices || []).some(c => c.kind === 'fightingStyle'));
+  } catch { return false; }
+}
+function hasSpellcastingFeature(entity) {
+  return classEntriesOf(entity).some(c => !!SPELLCASTING_ABILITY_BY_CLASS[c.class]);
+}
+// The picks made for one of a feat's choices, as a list.
+function featPicks(feat, choiceId) {
+  const v = feat?.chosen?.[choiceId];
+  return Array.isArray(v) ? v.filter(Boolean) : v ? [v] : [];
+}
+// SRD 5.2.1, Character Origins, "Parts of a Background": "Increase one by 2
+// and another one by 1, or increase all three by 1." Only the background's
+// three abilities. What is wrong with `bonuses` ({ str: 2, ... }), or null.
+function backgroundBonusProblem(def, bonuses) {
+  if (!Array.isArray(def?.abilities)) return null;   // a 2014 background: any abilities
+  const entries = Object.entries(bonuses || {}).filter(([, v]) => Number(v));
+  const off = entries.find(([k]) => !def.abilities.includes(k));
+  if (off) return `${off[0].toUpperCase()} is not one of this background's abilities.`;
+  const vals = entries.map(([, v]) => Number(v)).sort((a, b) => b - a).join(',');
+  if (vals !== '2,1' && vals !== '1,1,1') return 'Raise one of its abilities by 2 and another by 1, or all three by 1.';
+  return null;
+}
+// Only the choices a feat asks for, with values it allows. A background that
+// fixes a choice (Acolyte: Magic Initiate, Cleric) passes it as `fixed`.
+function cleanFeatChoices(def, choices, fixed = null) {
+  const c = { ...(choices || {}), ...(fixed || {}) };
+  const out = {};
+  for (const spec of (def?.choices || [])) {
+    const v = c[spec.id];
+    if (spec.kind === 'skillOrTool') {
+      const list = [...new Set((Array.isArray(v) ? v : []).map(x => String(x || '').trim().slice(0, 40)).filter(Boolean))];
+      out[spec.id] = list.slice(0, Number(spec.pick) || 1);
+    } else if ((spec.from || []).includes(v)) out[spec.id] = v;
+  }
+  return out;
+}
+// What a feat still needs chosen, in words ([] when complete).
+function featChoiceProblems(def, chosen) {
+  const out = [];
+  for (const spec of (def?.choices || [])) {
+    const v = chosen?.[spec.id];
+    if (spec.kind === 'skillOrTool') { if (!Array.isArray(v) || v.length < (Number(spec.pick) || 1)) out.push(`Choose ${spec.pick} skills or tools.`); }
+    else if (spec.kind === 'abilityBump') continue;   // chosen as the ability increase
+    else if (!(spec.from || []).includes(v)) out.push(spec.kind === 'spellList' ? 'Choose a spell list.' : spec.kind === 'spellAbility' ? 'Choose a spellcasting ability.' : 'Make the feat\u2019s choice.');
+  }
+  return out;
+}
+// SRD 5.2.1, Character Creation, "Choose Languages": Common and two from the
+// Standard Languages table; the Rare Languages table is for features.
+const STANDARD_LANGUAGES_2024 = ['Common Sign Language', 'Draconic', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc'];
+const RARE_LANGUAGES_2024 = ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', 'Thieves’ Cant', 'Undercommon'];
+const CREATION_LANGUAGE_PICKS_2024 = 2;
+// The languages a 2024 character starts with, from the picks (Common first).
+function creationLanguages2024(picks) {
+  const chosen = [...new Set((picks || []).map(String).filter(l => STANDARD_LANGUAGES_2024.includes(l)))].slice(0, CREATION_LANGUAGE_PICKS_2024);
+  return ['Common', ...chosen];
+}
+// ============================================================================
 // v26.109: COPIES OF THE NON-SRD BUILT-INS A CHARACTER USES (CONTRACT 11na)
 // ============================================================================
 // Twelve subclasses, twelve backgrounds and five feats ship with the app but
@@ -4634,7 +5022,8 @@ function subclassDefOf(entity, className, subName) {
     || entity?.contentCopies?.subclass?.[className]?.[subName] || null;
 }
 function featDefOf(entity, name) {
-  return FEATS[name] || entity?.contentCopies?.feat?.[name] || null;
+  // v26.149: the record of the character's own ruleset (11oo)
+  return ownBuildRecord(featNamed(name, characterRulesetOf(entity)), ownRecord(entity?.contentCopies?.feat, name), entity);
 }
 // A stored copy: plain data, with its edition and source written out. A
 // resource whose size is a function of level becomes a level table.
@@ -4667,10 +5056,14 @@ function embedContentCopies(entity) {
       add.subclass[cls] = { ...(add.subclass[cls] || {}), [sub]: contentCopyOf(def) }; n++;
     }
   }
+  // v26.149: the record the character reads, by its source: a 2024 Criminal
+  // or Alert is SRD 5.2.1 and needs no copy (11oo)
   const bg = used.background;
-  if (BACKGROUND_DEFS[bg] && isNonSrdBuiltin('background', bg) && !had.background?.[bg]) { add.background[bg] = contentCopyOf(BACKGROUND_DEFS[bg]); n++; }
+  const bgDef = backgroundNamed(bg, characterRulesetOf(entity));
+  if (bgDef && contentSourceOf(bgDef) === 'non-srd' && !had.background?.[bg]) { add.background[bg] = contentCopyOf(bgDef); n++; }
   for (const f of used.feats) {
-    if (FEATS[f] && isNonSrdBuiltin('feat', f) && !had.feat?.[f]) { add.feat[f] = contentCopyOf(FEATS[f]); n++; }
+    const fDef = featNamed(f, characterRulesetOf(entity));
+    if (fDef && contentSourceOf(fDef) === 'non-srd' && !had.feat?.[f]) { add.feat[f] = contentCopyOf(fDef); n++; }
   }
   if (!n) return entity;
   const subclass = { ...(had.subclass || {}) };
@@ -4678,31 +5071,70 @@ function embedContentCopies(entity) {
   return { ...entity, contentCopies: { ...had, subclass, background: { ...(had.background || {}), ...add.background },
     feat: { ...(had.feat || {}), ...add.feat } } };
 }
+// v26.149: the pools of a character's species traits and feats follow them:
+// made when the species or feat is taken, resized when the Proficiency Bonus
+// changes (uses spent are kept), and dropped when it goes. Marked `origin`, so
+// a class pool is never touched here. (11oo)
+function originPoolsOf(entity) {
+  let prog = null;
+  try { prog = resolveProgression(entity); } catch { return []; }
+  return (prog.resources || []).filter(r => r.species || r.feat);
+}
+function withOriginPools(entity) {
+  if (!entity || entity.type !== 'PC') return entity;
+  const uses = entity.featureUses || {};
+  const want = originPoolsOf(entity);
+  const ids = new Set(want.map(r => r.id));
+  const out = { ...uses };
+  let changed = false;
+  for (const r of want) {
+    const prev = uses[r.id];
+    const next = { id: r.id, name: r.name, max: r.max, recharge: r.recharge, used: Math.min(Number(prev?.used) || 0, r.max), origin: true };
+    if (!prev || !sameValue(prev, next)) { out[r.id] = next; changed = true; }
+  }
+  for (const [id, r] of Object.entries(uses)) if (r && r.origin && !ids.has(id)) { delete out[id]; changed = true; }
+  return changed ? { ...entity, featureUses: out } : entity;
+}
 // The reducer's pass: every character a step changed keeps its copies.
 function embedContentCopiesInState(prev, next) {
   if (!next?.entities || next.entities === prev?.entities) return next;
   let entities = null;
   for (const [id, e] of Object.entries(next.entities)) {
     if (!e || e.type !== 'PC' || prev?.entities?.[id] === e) continue;
-    const kept = embedContentCopies(e);
+    const kept = withOriginPools(embedContentCopies(e));   // v26.149 (11oo)
     if (kept !== e) { entities = entities || { ...next.entities }; entities[id] = kept; }
   }
   return entities ? { ...next, entities } : next;
 }
 // Is a feat legal for this character?
-function featPrereqMet(entity, featName) {
-  const f = FEATS[featName];
+// v26.149: the 2024 prerequisites and rules (SRD 5.2.1, Feats, "Parts of a
+// Feat"): a character level, "Strength or Dexterity 13+", the Fighting Style
+// or Spellcasting feature, a category when one is asked for
+// (`opts.category`), and a feat is taken once unless it is Repeatable. (11oo)
+function featPrereqMet(entity, featName, opts = {}) {
+  const f = featDefOf(entity, featName);
   if (!f) return { ok: false, reason: 'no such feat' };
+  if (opts.category && featCategoryOf(f) !== opts.category) return { ok: false, reason: `not a${opts.category === 'origin' ? 'n' : ''} ${FEAT_CATEGORIES[opts.category] || opts.category} feat` };
   const p = f.prereq || {};
-  if (p.level && (Number(entity?.level) || 1) < p.level) return { ok: false, reason: `requires level ${p.level}` };
+  if (p.level && totalCharacterLevel(entity) < p.level) return { ok: false, reason: `requires level ${p.level}` };
   for (const [ab, min] of Object.entries(p.ability || {})) {
     if (effectiveStat(entity, ab) < min) return { ok: false, reason: `requires ${ab.toUpperCase()} ${min}` };
+  }
+  const any = Object.entries(p.abilityAny || {});
+  if (any.length && !any.some(([ab, min]) => effectiveStat(entity, ab) >= min)) {
+    return { ok: false, reason: `requires ${any.map(([ab]) => ab.toUpperCase()).join(' or ')} ${any[0][1]}` };
   }
   if (p.armorProficiency && !armorProfsFor(entity)[p.armorProficiency]) {
     return { ok: false, reason: `requires ${p.armorProficiency} armour proficiency` };
   }
-  if (p.feature && !resolveProgression(entity).featureIds.has(p.feature)) {
+  if (p.feature === 'fightingStyle') {
+    if (!hasFightingStyleFeature(entity)) return { ok: false, reason: 'requires the Fighting Style feature' };
+  } else if (p.feature && !resolveProgression(entity).featureIds.has(p.feature)) {
     return { ok: false, reason: 'missing a prerequisite feature' };
+  }
+  if (p.spellcasting && !hasSpellcastingFeature(entity)) return { ok: false, reason: 'requires the Spellcasting feature' };
+  if (buildRules(entity).featsOnce && !f.repeatable && !opts.ignoreTaken && hasFeat(entity, featName)) {
+    return { ok: false, reason: 'already taken' };
   }
   return { ok: true, reason: null };
 }
@@ -4721,7 +5153,7 @@ function resolveProgression(entity) {
     subclassLevel: cls?.subclassLevel ?? null, asiLevels: cls?.asiLevels || [],
     feats: [], asiCount: 0,
   };
-  if (!cls) return out;
+  if (!cls) return withOriginProgression(entity, out);
 
   const collect = (table) => {
     for (let L = 1; L <= lvl; L++) for (const f of (table.levels?.[L] || [])) out.features.push({ ...f, level: L });
@@ -4774,7 +5206,13 @@ function resolveProgression(entity) {
   const taken = entity?.asiChoices || {};
   for (const L of asiLevels) {
     if (!taken[L]) out.pending.push({ kind: 'asi', level: L, label: 'Ability Score Improvement or Feat' });
-    else if (taken[L].feat) out.feats.push({ name: taken[L].feat, level: L, ...(featDefOf(entity, taken[L].feat) || {}) });
+    else if (taken[L].feat) out.feats.push({ ...(featDefOf(entity, taken[L].feat) || {}), name: taken[L].feat, level: L, key: `asi:${L}`, chosen: { ...(taken[L].choices || {}) } });
+  }
+  // v26.149: a 2024 character's Fighting Style is a Fighting Style feat of
+  // its choice (SRD 5.2.1, Feats, "Fighting Style Feats") (11oo)
+  if (buildRules(entity).fightingStyleFeats) {
+    const styles = fightingStyleFeatNames();
+    out.choices = out.choices.map(c => (c.kind === 'fightingStyle' ? { ...c, from: styles } : c));
   }
   // per-feature choices not yet made
   const made = entity?.featureChoices || {};
@@ -4783,6 +5221,32 @@ function resolveProgression(entity) {
     const n = Array.isArray(have) ? have.length : (have ? 1 : 0);
     if (n < (Number(c.pick) || 1)) out.pending.push({ ...c, kind: c.kind, made: n, needed: Number(c.pick) || 1 });
   }
+  return withOriginProgression(entity, out);
+}
+// v26.149: what a character has whatever its class (11oo): its Origin feats,
+// a 2024 Fighting Style chosen through the class (it is a feat), the pools of
+// its feats and of its species' traits.
+function withOriginProgression(entity, out) {
+  for (const o of originFeatsOf(entity)) out.feats.push(o);
+  if (buildRules(entity).fightingStyleFeats) {
+    const made = entity?.featureChoices || {};
+    for (const c of out.choices) {
+      if (c.kind !== 'fightingStyle') continue;
+      const v = made[c.id];
+      for (const name of (Array.isArray(v) ? v : v ? [v] : [])) {
+        const def = featDefOf(entity, name);
+        if (def && featCategoryOf(def) === 'fightingStyle') out.feats.push({ ...def, name, level: c.level, from: 'class', key: `style:${c.id}:${name}` });
+      }
+    }
+  }
+  const addResource = (r) => {
+    if (out.resources.some(x => x.id === r.id)) return;
+    out.resources.push(r);
+  };
+  for (const f of out.feats) {
+    if (f.resource) addResource({ id: f.resource.id, name: f.resource.name, max: Math.max(0, Number(f.resource.max) || 0), recharge: f.resource.recharge, from: f.name, feat: true });
+  }
+  for (const r of speciesResourcesOf(entity)) addResource(r);
   return out;
 }
 // Feats a character has taken, including their effects.
@@ -4804,7 +5268,9 @@ function featureHpMaxBonus(entity) {
   return hasPaladinFeature(entity, 'draconic:resilience') ? (classLevelIn(entity, 'Sorcerer') || 0) : 0;
 }
 function featInitiativeBonus(entity) {
-  return featsOf(entity).reduce((n, f) => n + (Number(f.effects?.initiative) || 0), 0);
+  // v26.149: Alert (2024) adds the Proficiency Bonus (SRD 5.2.1, Feats, Alert) (11oo)
+  return featsOf(entity).reduce((n, f) => n + (Number(f.effects?.initiative) || 0)
+    + (f.effects?.initiativeProficiency ? proficiencyBonusOf(entity) : 0), 0);
 }
 // v26.91: THE initiative modifier. Every surface that shows or rolls one reads
 // this: the tracker's Roll All, a mid-combat insert, the tie-break, the HUD,
@@ -4879,6 +5345,9 @@ function progressionClauses(entity) {
   const p = resolveMulticlassProgression(entity);
   const out = [...p.effects.map(e => ({ name: e.name, rule: e.rule }))];
   for (const f of p.feats) if (f.effects) out.push({ name: f.name, rule: f.effects });
+  // v26.149: Gnomish Cunning (2024): advantage on INT, WIS and CHA saves (11oo)
+  const sp = speciesOf(entity);
+  if (sp?.saveAdvantage?.length && speciesHasTrait(entity, 'gnomish-cunning')) out.push({ name: 'Gnomish Cunning', rule: { saves: { advantage: [...sp.saveAdvantage] } } });
   return out;
 }
 
@@ -4893,15 +5362,19 @@ function applyAsiChoice(entity, asi, atLevel = null) {
   if (!asi) return entity;
   const at = Number(asi.level) || Number(atLevel) || classLevelOf(entity);
   let next = { ...entity, asiChoices: { ...(entity.asiChoices || {}), [at]: asi } };
+  // v26.149: an Epic Boon raises a score to at most 30 (SRD 5.2.1, Feats) (11oo)
+  const featDef = asi.feat ? featDefOf(entity, asi.feat) : null;
+  const cap = Number(featDef?.abilityMax) || 20;
   if (asi.abilities) {
     const stats = { ...(next.stats || {}) };
     for (const [ab, n] of Object.entries(asi.abilities)) {
-      stats[ab] = Math.min(20, (Number(stats[ab]) || 10) + (Number(n) || 0));
+      const was = Number(stats[ab]) || 10;
+      stats[ab] = Math.max(was, Math.min(cap, was + (Number(n) || 0)));
     }
     next = { ...next, stats };
   }
-  if (asi.feat && FEATS[asi.feat]?.grants?.armorProfs) {
-    next = { ...next, armorProfs: { ...(armorProfsFor(next)), ...FEATS[asi.feat].grants.armorProfs } };
+  if (featDef?.grants?.armorProfs) {
+    next = { ...next, armorProfs: { ...(armorProfsFor(next)), ...featDef.grants.armorProfs } };
   }
   return next;
 }
@@ -4947,7 +5420,7 @@ function syncFeatureResources(entity, prog) {
   for (const r of (prog || resolveProgression(entity)).resources) {
     const prev = cur[r.id];
     out[r.id] = { id: r.id, name: r.name, max: r.max, recharge: r.recharge,
-      used: Math.min(Number(prev?.used) || 0, r.max) };
+      used: Math.min(Number(prev?.used) || 0, r.max), ...(r.species || r.feat ? { origin: true } : {}) };
   }
   return out;
 }
@@ -5174,7 +5647,9 @@ function resolveMulticlassProgression(entity) {
     }
     for (const pend of p.pending) out.pending.push({ ...pend, class: c.class });
     out.asiCount += p.asiCount;
-    for (const ft of p.feats) out.feats.push(ft);
+    // v26.149: an Origin feat, a species pool or a fighting style feat comes
+    // once, not once per class (11oo)
+    for (const ft of p.feats) if (!ft.key || !out.feats.some(x => x.key === ft.key)) out.feats.push(ft);
     // merge grants, with the non-stacking rules applied
     for (const [k, v] of Object.entries(p.grants)) {
       if (k === 'extraAttacks') {
@@ -6929,6 +7404,7 @@ function manualCharacterProblems(p) {
 // for both, so the two cannot drift. Pure; the caller dispatches.
 function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName = '', tableId = null } = {}) {
   const ABIL = ABILITY_KEYS;
+  const rid = normalizeRulesetId(tableId) || defaultRulesetId();   // v26.149 (11oo)
   const name = (String(p.name || '').trim().slice(0, 60)) || 'New Hero';
   const cls = String(p.class || '').slice(0, 40);
   const race = String(p.race || '').slice(0, 40);
@@ -6944,12 +7420,18 @@ function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName
     const bg = {}; let bgTotal = 0;
     for (const k of ABIL) { const v = Math.max(0, Math.min(2, Math.round(Number(rawBg[k]) || 0))); if (v) { bg[k] = v; bgTotal += v; } }
     if (bgTotal > 3) for (const k of Object.keys(bg)) delete bg[k];
+    // v26.149: a 2024 background raises only its own three abilities, +2/+1
+    // or +1/+1/+1, none above 20 (SRD 5.2.1, Character Origins) (11oo)
+    const origins = originRulesOf(rid);
+    const bgDef24 = origins.backgroundAbilities ? backgroundNamed(p.background, rid) : null;
+    const bgCap = bgDef24?.abilities ? origins.backgroundAbilityMax : 30;
+    if (bgDef24?.abilities && backgroundBonusProblem(bgDef24, bg)) for (const k of Object.keys(bg)) delete bg[k];
     const usedIdx = new Set();
     for (const k of ABIL) {
       const idx = Math.round(Number(assign[k]));
       let base = 10;
       if (Number.isInteger(idx) && idx >= 0 && idx < 6 && !usedIdx.has(idx)) { base = hostPool[idx]; usedIdx.add(idx); }
-      stats[k] = Math.min(30, Math.max(1, base + (bg[k] || 0)));
+      stats[k] = Math.min(30, Math.max(1, Math.max(base, Math.min(bgCap, base + (bg[k] || 0)))));
     }
   } else {
     for (const k of ABIL) {
@@ -7016,9 +7498,47 @@ function newCharacterEntityFrom(p = {}, grant = {}, { manual = false, playerName
   // (rolled or typed above). A homebrew speed the player typed is kept.
   // Before this an Elf arrived with darkvision 0 and no languages, and a
   // Druid with no saving throws. (CONTRACT 11nv)
-  const rows = characterDefaultsFor({ ...built, race: '', class: '' }, { race, cls }, tableId)
+  // v26.149: the 2024 origin (11oo): the species' choices, the background's
+  // Origin feat and a Human's, the Soldier's gaming set, and Common plus two
+  // standard languages. Each is checked here, on the host.
+  const origin = originRulesOf(rid).originFeats ? newCharacterOrigin2024(p, raceData, rid) : null;
+  const rows = characterDefaultsFor({ ...built, race: '', class: '', ...(tableId ? { ruleset: rid } : {}) },
+    { race, cls, ...(origin ? { speciesChoices: origin.speciesChoices } : {}) }, tableId)
     .filter(r => r.id !== 'hpMax' && r.id !== 'hitDice' && !(r.id === 'speed' && !raceData));
-  return { ...built, ...patchFromDefaultRows(rows) };
+  const made = { ...built, ...(tableId ? { ruleset: rid } : {}), ...patchFromDefaultRows(rows), ...(origin ? origin.patch : {}) };
+  if (!origin) return made;
+  // Dwarven Toughness raises the maximum: a new character starts full
+  const pooled = withOriginPools(made);
+  const full = effectiveMaxHp(pooled);
+  return full > (Number(pooled.hp?.current) || 0) ? { ...pooled, hp: { ...pooled.hp, current: full } } : pooled;
+}
+// The 2024 parts of a new character, from the builder's payload (v26.149, 11oo).
+function newCharacterOrigin2024(p, raceData, rid) {
+  const patch = {};
+  const speciesChoices = raceData ? cleanSpeciesChoices(raceData, p.speciesChoices) : {};
+  if (speciesHasOriginDetail(raceData)) patch.speciesChoices = speciesChoices;
+  const bgDef = backgroundNamed(p.background, rid);
+  const feats = [];
+  if (bgDef?.feat) {
+    const def = featNamed(bgDef.feat, rid);
+    feats.push({ name: bgDef.feat, from: 'background', choices: cleanFeatChoices(def, p.backgroundFeatChoices, bgDef.featChoices) });
+    const tc = bgDef.toolChoices?.[0];
+    const tool = String((p.backgroundToolChoices || [])[0] || '');
+    if (tc && tc.from.includes(tool)) patch.backgroundToolChoices = [tool];
+  }
+  if (raceData?.originFeat && p.speciesFeat?.name) {
+    const def = featNamed(p.speciesFeat.name, rid);
+    const choices = def ? cleanFeatChoices(def, p.speciesFeat.choices) : {};
+    // a feat is taken once unless Repeatable; Magic Initiate again needs another list
+    const again = feats.find(f => f.name === p.speciesFeat.name);
+    const repeatOk = !again || def?.repeatable === true || (def?.repeatable === 'list' && again.choices.list !== choices.list);
+    if (def && featCategoryOf(def) === 'origin' && repeatOk) {
+      feats.push({ name: p.speciesFeat.name, from: 'species', choices });
+    }
+  }
+  if (feats.length) patch.originFeats = feats;
+  if (Array.isArray(p.languagePicks)) patch.languages = creationLanguages2024(p.languagePicks).join(', ');
+  return { speciesChoices, patch };
 }
 // The live review this player has waiting, if any.
 function liveCharacterReview(state, peerId) {
@@ -7670,6 +8190,8 @@ const BUILD_FIELDS = new Set([
   'spellbook', 'preparedSpells', 'spellcastingAbility', 'casterProgression',
   'spellSlotsMax', 'pactSlots', 'hitDicePools', 'hitDice',
   'race', 'raceProfs', 'languages', 'speeds', 'unarmoredDefense', 'halfProficiency',
+  // v26.149: a 2024 species' choices and the Origin feats (11oo)
+  'speciesChoices', 'originFeats',
   'weapons', 'armor', 'shield', 'handsTotal', 'items', 'inventory', 'money',
   // v26.136: the maximum hit points a player's sheet writes; it was in no
   // set, so every write was refused as unrecognised (CONTRACT 11ob)
@@ -7781,8 +8303,8 @@ const SHEET_LOCK_GROUPS = [
   { id: 'maxHp', label: 'Maximum hit points', fields: ['hpMax'], locked: true },
   { id: 'levelUp', label: 'Level, hit dice, ASIs and feats', fields: ['level', 'hitDicePools', 'hitDice', 'asiChoices', 'feats', 'featureChoices'], locked: true },
   { id: 'multiclass', label: 'Class and subclass', fields: ['classes', 'class', 'subclass'], locked: true },
-  { id: 'species', label: 'Species, background and languages', fields: ['race', 'raceProfs', 'speciesEdition', 'background', 'customBackground',
-    'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'languages'], locked: true },
+  { id: 'species', label: 'Species, background and languages', fields: ['race', 'raceProfs', 'speciesEdition', 'speciesChoices', 'originFeats',
+    'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'languages'], locked: true },
   { id: 'proficiencies', label: 'Proficiencies and expertise', fields: ['saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs',
     'armorProfs', 'toolProfs', 'proficiencyReplacements', 'halfProficiency'], locked: true },
   { id: 'defences', label: 'Damage defences', fields: ['resist', 'immune', 'vulnerable', 'conditionImmunities', 'immunities'], locked: true },
@@ -8002,8 +8524,14 @@ function contentMisfitsInPatch(patch, entity, state) {
       if (c.subclass && (!was || was.subclass !== c.subclass)) misfit('classes', c.subclass, subclassDefOf(entity, c.class, c.subclass), 'subclass');
     }
   }
-  if ('race' in p && p.race !== entity.race) misfit('race', p.race, DND_RACES.find(r => r.name === p.race), 'species');
-  if ('background' in p && p.background !== entity.background) misfit('background', p.background, BACKGROUND_DEFS[p.background], 'background');
+  // v26.149: the record the character would read, in its own ruleset (11oo)
+  const own = characterRulesetOf(entity);
+  if ('race' in p && p.race !== entity.race) misfit('race', p.race, speciesNamed(p.race, normalizeContentEdition(p.speciesEdition) || own), 'species');
+  if ('background' in p && p.background !== entity.background) misfit('background', p.background, backgroundNamed(p.background, own), 'background');
+  if ('originFeats' in p && Array.isArray(p.originFeats)) {
+    const had = new Set((entity.originFeats || []).map(o => o && o.name).filter(Boolean));
+    for (const o of p.originFeats) if (o && o.name && !had.has(o.name)) misfit('originFeats', o.name, featDefOf(entity, o.name), 'feat');
+  }
   if ('customBackground' in p && p.customBackground && declaredEditionOf(p.customBackground)
     && !sameContentEdition(p.customBackground, entity.customBackground || { edition: characterRulesetOf(entity) })) {
     misfit('customBackground', p.customBackground.name || 'That background', p.customBackground);
@@ -14711,6 +15239,7 @@ function buildWeaponAttackCinematic(state, plan, rng = Math.random) {
         modifier: Number(dmg.modifier) || 0,
         type: dmg.type || 'Bludgeoning',
         ...(dmg.rerollAtOrBelow ? { rerollAtOrBelow: dmg.rerollAtOrBelow } : {}),
+        ...(dmg.faceFloor ? { faceFloor: dmg.faceFloor } : {}),
       },
       // v26.42: a printed attack's further damage parts - a spider bite's
       // poison - are components of their own (CONTRACT 11kk)
@@ -14721,15 +15250,15 @@ function buildWeaponAttackCinematic(state, plan, rng = Math.random) {
   // from rolled dice plus modifiers - so a weapon attack made through the
   // attack flow dealt its modifier and nothing else. Measured: a longsword
   // (1d8 + 2) hit eight times for exactly 2 each time. (CONTRACT 11jl)
-  const rollDie = (sides, reroll) => {
+  const rollDie = (sides, reroll, floor) => {
     let r = 1 + Math.floor(rng() * sides);
     // Great Weapon Fighting: a 1 or 2 is rerolled once and the new roll stands
     if (reroll && r <= reroll) r = 1 + Math.floor(rng() * sides);
-    return r;
+    return damageFaceWithFloor(r, floor);
   };
   const withDice = (c) => {
     if ((Array.isArray(c.dice) && c.dice.length) || !(Number(c.count) > 0 && Number(c.sides) > 0)) return c;
-    const dice = Array.from({ length: Number(c.count) }, () => ({ sides: Number(c.sides), result: rollDie(Number(c.sides), Number(c.rerollAtOrBelow) || 0) }));
+    const dice = Array.from({ length: Number(c.count) }, () => ({ sides: Number(c.sides), result: rollDie(Number(c.sides), Number(c.rerollAtOrBelow) || 0, Number(c.faceFloor) || 0) }));
     return { ...c, dice };
   };
   let components = base.map(withDice);
@@ -17656,7 +18185,8 @@ function effectiveMaxHp(e) {
   // v26.43: in Wild Shape the beast's hit points are the whole pool; the
   // druid's Tough feat, Aid or Amulet of Health are the druid's (CONTRACT 11kl)
   const base = e?.wildShape ? Math.max(0, Number(e?.hp?.max) || 0)
-    : Math.max(0, (Number(e?.hp?.max) || 0) + itemHpMaxDelta(e) + hpMaxBonusTotal(e) + featHpMaxBonus(e) + featureHpMaxBonus(e));
+    : Math.max(0, (Number(e?.hp?.max) || 0) + itemHpMaxDelta(e) + hpMaxBonusTotal(e) + featHpMaxBonus(e) + featureHpMaxBonus(e)
+      + speciesHpMaxBonus(e));   // v26.149: Dwarven Toughness (2024) (11oo)
   const mult = exhaustionHpMultiplier(e);
   return mult === 1 ? base : Math.max(0, Math.floor(base * mult));
 }
@@ -19062,7 +19592,7 @@ function migrateStateCore(raw) {
     entities[id] = migrateSpellAreas(entities[id]);        // v26.95 (11mm)
     entities[id] = migrateSpellAreaOptions(entities[id]);  // v26.110 (11nb)
     entities[id] = migrateEntitySpellbook(entities[id]);   // v26.107 (11my)
-    entities[id] = embedContentCopies(stampCharacterRuleset(null, entities[id])); // v26.108 (11mz), v26.109 (11na)
+    entities[id] = withOriginPools(embedContentCopies(stampCharacterRuleset(null, entities[id]))); // v26.108 (11mz), v26.109 (11na), v26.149 (11oo)
     // v9.04: the condition profile is entity-scoped but variant encumbrance is a
     // CAMPAIGN rule, so the rules ride along on the entity. Stamped here and by
     // CAMPAIGN_RULES_SET, so `moveBudget` applies the penalty without every
@@ -22981,6 +23511,8 @@ function reducerCore(state, action) {
           hitDicePools: applyHitDiceRecovery(e, action.hitDiceRecovery?.[id]),
           lastLongRestAt: at,
           lastLongRestHour: endHour,   // v26.46: the 24 hours are game time (11ko)
+          // v26.149: Resourceful (2024 Human): Heroic Inspiration (11oo)
+          ...(speciesHasTrait(e, 'resourceful') ? { inspiration: true } : {}),
           // v26.146: weapon drills - the mastery choices it may now change (11ol)
           ...(weaponMasterySlotsOf(e) > 0 ? { masterySwaps: activeRules().modules.weaponMastery.swapOnRest(e) } : {}),
           // conditions are NOT auto-cleared; the DM removes them per token.
@@ -32425,11 +32957,12 @@ function characterRuleTexts(entity) {
   let prog = null;
   try { prog = resolveMulticlassProgression(entity); } catch { prog = null; }
   for (const f of (prog?.features || [])) out.push({ name: f.name, text: `${f.name}. ${f.desc || ''}`, from: 'class' });
-  for (const name of new Set([...(prog?.feats || []), ...Object.values(entity.asiChoices || {}).map(a => a && a.feat).filter(Boolean)])) {
+  // v26.149: names (the progression lists feat records), Origin feats too (11oo)
+  for (const name of new Set([...(prog?.feats || []).map(f => f && f.name), ...Object.values(entity.asiChoices || {}).map(a => a && a.feat)].filter(Boolean))) {
     const def = featDefOf(entity, name);
     out.push({ name, text: `${name}. ${def?.desc || ''}`, from: 'feat' });
   }
-  const race = DND_RACES.find(r => r.name === entity.race);
+  const race = speciesOf(entity);
   if (race) out.push({ name: race.name, text: `${race.name}. ${race.bonus || ''}`, from: 'species' });
   const bg = backgroundDefOf(entity);
   if (bg?.feature) out.push({ name: bg.feature.name, text: `${bg.feature.name}. ${bg.feature.desc || ''}`, from: 'background' });
@@ -32456,9 +32989,10 @@ function characterContentRecords(entity) {
     add('class', c.class, CLASS_PROGRESSION[c.class]);
     if (c.subclass) add('subclass', c.subclass, subclassDefOf(entity, c.class, c.subclass));
   }
-  add('species', entity.race, DND_RACES.find(r => r.name === entity.race));
-  add('background', entity.background, BACKGROUND_DEFS[entity.background] ? backgroundDefOf(entity) : null);
+  add('species', entity.race, speciesOf(entity));
+  add('background', entity.background, backgroundNamed(entity.background, characterRulesetOf(entity)) ? backgroundDefOf(entity) : null);
   for (const a of Object.values(entity.asiChoices || {})) if (a && a.feat) add('feat', a.feat, featDefOf(entity, a.feat));
+  for (const o of (Array.isArray(entity.originFeats) ? entity.originFeats : [])) if (o && o.name) add('feat', o.name, featDefOf(entity, o.name));
   for (const sp of (Array.isArray(entity.spellbook) ? entity.spellbook : [])) if (sp && typeof sp === 'object') add('spell', sp.name, sp);
   return out;
 }
@@ -32471,9 +33005,10 @@ function contentCounterpart(kind, name, ed) {
     for (const t of Object.values(CLASS_PROGRESSION)) if (fits(t.subclasses?.[name])) return t.subclasses[name];
     return null;
   }
-  if (kind === 'species') { const r = DND_RACES.find(x => x.name === name); return fits(r) ? r : null; }
-  if (kind === 'background') return fits(BACKGROUND_DEFS[name]) ? BACKGROUND_DEFS[name] : null;
-  if (kind === 'feat') return fits(FEATS[name]) ? FEATS[name] : null;
+  // v26.149: either edition's record of that name (11oo)
+  if (kind === 'species') { const r = speciesNamed(name, ed); return fits(r) ? r : null; }
+  if (kind === 'background') { const r = backgroundNamed(name, ed); return fits(r) ? r : null; }
+  if (kind === 'feat') { const r = featNamed(name, ed); return fits(r) ? r : null; }
   return null;
 }
 function rulesetSwitchReport(state, toId) {
@@ -36669,6 +37204,134 @@ const DND_RACES = [
     ] },
 ];
 stampBuiltinContent('species', DND_RACES); // v26.109: edition and source (11na)
+// ---- v26.149: the 2024 species (R8, CONTRACT 11oo) ---------------------------
+// SRD 5.2.1, Character Origins, "Species Descriptions". Every species is
+// Humanoid. A 2024 species gives no ability score increase and no language
+// (languages come from character creation: Common and two standard
+// languages). A choice the species asks for (a lineage, a size, a skill, an
+// Origin feat) is kept on the character in `speciesChoices`
+// ({ lineage, size, skill, ability }) and, for the feat, `originFeats`.
+// Each trait says whether the app applies it (`auto`) or the table does
+// (`manual`, with the reason); a few do both. A trait with `resource` is a
+// pool on the sheet: `max: 'pb'` is the Proficiency Bonus.
+const DRACONIC_ANCESTORS_2024 = [
+  { name: 'Black', damageType: 'acid' }, { name: 'Blue', damageType: 'lightning' }, { name: 'Brass', damageType: 'fire' },
+  { name: 'Bronze', damageType: 'lightning' }, { name: 'Copper', damageType: 'acid' }, { name: 'Gold', damageType: 'fire' },
+  { name: 'Green', damageType: 'poison' }, { name: 'Red', damageType: 'fire' }, { name: 'Silver', damageType: 'cold' },
+  { name: 'White', damageType: 'cold' },
+];
+const SPECIES_2024 = [
+  { name: 'Dragonborn', speed: 30, size: 'Medium', height: "about 5-7 ft", bonus: 'Breath Weapon, damage resistance and, at 5th level, flight, by draconic ancestry',
+    creatureType: 'humanoid', darkvision: 60, languages: [], skills: [], resist: [],
+    lineage: { id: 'draconic-ancestry', label: 'Draconic Ancestry', options: DRACONIC_ANCESTORS_2024.map(a => ({ ...a, resist: [a.damageType] })) },
+    traits: [
+      { id: 'draconic-ancestry', name: 'Draconic Ancestry', desc: 'Choose a kind of dragon. It sets the damage type of your Breath Weapon and your Damage Resistance.', auto: 'chosen in the builder and on the sheet' },
+      { id: 'breath-weapon', name: 'Breath Weapon', desc: 'In place of one attack of the Attack action: a 15-foot Cone or a 30-foot Line 5 feet wide. Dexterity save, DC 8 + Constitution modifier + Proficiency Bonus; 1d10 of your ancestry’s type, half on a success. 2d10 at character level 5, 3d10 at 11, 4d10 at 17. Uses equal to your Proficiency Bonus per Long Rest.',
+        auto: 'the sheet shows the DC, dice and type, and keeps the uses', manual: 'Cast the area from the spell tools, or the GM resolves it.',
+        resource: { id: 'breathWeapon', name: 'Breath Weapon', max: 'pb', recharge: 'long' } },
+      { id: 'damage-resistance-ancestry', name: 'Damage Resistance', desc: 'Resistance to the damage type of your Draconic Ancestry.', auto: 'added to the resistances' },
+      { id: 'darkvision', name: 'Darkvision', desc: '60 feet.', auto: 'the darkvision field' },
+      { id: 'draconic-flight', name: 'Draconic Flight', minLevel: 5, desc: 'From character level 5: as a Bonus Action, spectral wings give you a Fly Speed equal to your Speed for 10 minutes. Once per Long Rest.',
+        manual: 'Set the fly speed on the sheet while the wings last.', resource: { id: 'draconicFlight', name: 'Draconic Flight', max: 1, recharge: 'long' } },
+    ] },
+  { name: 'Dwarf', speed: 30, size: 'Medium', height: "about 4-5 ft", bonus: 'Darkvision 120 ft, poison resilience, Dwarven Toughness, Stonecunning',
+    creatureType: 'humanoid', darkvision: 120, languages: [], skills: [], resist: ['poison'], hpPerLevel: 1,
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '120 feet.', auto: 'the darkvision field' },
+      { id: 'dwarven-resilience', name: 'Dwarven Resilience', desc: 'Resistance to Poison damage, and Advantage on saving throws to avoid or end the Poisoned condition.',
+        auto: 'poison resistance', manual: 'A save does not say which condition it is against, so the advantage is given on the roll.' },
+      { id: 'dwarven-toughness', name: 'Dwarven Toughness', desc: 'Your Hit Point maximum increases by 1, and by 1 again whenever you gain a level.', auto: 'the hit point maximum' },
+      { id: 'stonecunning', name: 'Stonecunning', desc: 'As a Bonus Action, Tremorsense 60 feet for 10 minutes while on or touching stone. Uses equal to your Proficiency Bonus per Long Rest.',
+        manual: 'Set tremorsense on the sheet while it lasts.', resource: { id: 'stonecunning', name: 'Stonecunning', max: 'pb', recharge: 'long' } },
+    ] },
+  { name: 'Elf', speed: 30, size: 'Medium', height: "about 5-6 ft", bonus: 'Darkvision, Elven Lineage, Fey Ancestry, Keen Senses, Trance',
+    creatureType: 'humanoid', darkvision: 60, languages: [], skills: [], resist: [],
+    skillChoice: { pick: 1, from: ['Insight', 'Perception', 'Survival'] },
+    lineage: { id: 'elven-lineage', label: 'Elven Lineage', ability: true, options: [
+      { name: 'Drow', darkvision: 120, cantrip: 'Dancing Lights', spells: { 3: 'Faerie Fire', 5: 'Darkness' } },
+      { name: 'High Elf', cantrip: 'Prestidigitation', spells: { 3: 'Detect Magic', 5: 'Misty Step' } },
+      { name: 'Wood Elf', speed: 35, cantrip: 'Druidcraft', spells: { 3: 'Longstrider', 5: 'Pass without Trace' } },
+    ] },
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '60 feet (Drow: 120 feet).', auto: 'the darkvision field' },
+      { id: 'elven-lineage', name: 'Elven Lineage', desc: 'Drow, High Elf or Wood Elf: a cantrip at level 1 and a spell at character levels 3 and 5, each castable once without a slot per Long Rest. Intelligence, Wisdom or Charisma is the spellcasting ability (chosen with the lineage). Drow: Darkvision 120 feet. Wood Elf: Speed 35 feet.',
+        auto: 'the lineage, its ability, and the speed or darkvision', manual: 'Add the lineage spells in Spells.' },
+      { id: 'fey-ancestry', name: 'Fey Ancestry', desc: 'Advantage on saving throws to avoid or end the Charmed condition.', manual: 'A save does not say which condition it is against, so the advantage is given on the roll.' },
+      { id: 'keen-senses', name: 'Keen Senses', desc: 'Proficiency in Insight, Perception or Survival.', auto: 'the chosen skill joins the proficiency ledger' },
+      { id: 'trance', name: 'Trance', desc: 'You don’t need to sleep, magic can’t put you to sleep, and you can finish a Long Rest in 4 hours of trance.', manual: 'A rest is the table’s to call.' },
+    ] },
+  { name: 'Gnome', speed: 30, size: 'Small', height: "about 3-4 ft", bonus: 'Darkvision, Gnomish Cunning (INT, WIS and CHA saves), Gnomish Lineage',
+    creatureType: 'humanoid', darkvision: 60, languages: [], skills: [], resist: [],
+    saveAdvantage: ['int', 'wis', 'cha'],
+    lineage: { id: 'gnomish-lineage', label: 'Gnomish Lineage', ability: true, options: [
+      { name: 'Forest Gnome', cantrip: 'Minor Illusion', prepared: 'Speak with Animals' },
+      { name: 'Rock Gnome', cantrip: 'Mending and Prestidigitation' },
+    ] },
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '60 feet.', auto: 'the darkvision field' },
+      { id: 'gnomish-cunning', name: 'Gnomish Cunning', desc: 'Advantage on Intelligence, Wisdom and Charisma saving throws.', auto: 'the saving throw service' },
+      { id: 'gnomish-lineage', name: 'Gnomish Lineage', desc: 'Forest Gnome: Minor Illusion, and Speak with Animals always prepared, cast without a slot a number of times equal to your Proficiency Bonus per Long Rest. Rock Gnome: Mending and Prestidigitation, and tiny clockwork devices. Intelligence, Wisdom or Charisma is the spellcasting ability.',
+        auto: 'the lineage and its ability', manual: 'Add the lineage spells in Spells.' },
+    ] },
+  { name: 'Goliath', speed: 35, size: 'Medium', height: "about 7-8 ft", bonus: 'Giant Ancestry, Large Form at 5th level, Powerful Build',
+    creatureType: 'humanoid', darkvision: 0, languages: [], skills: [], resist: [],
+    lineage: { id: 'giant-ancestry', label: 'Giant Ancestry', options: [
+      { name: 'Cloud’s Jaunt', giant: 'Cloud Giant', desc: 'As a Bonus Action, teleport up to 30 feet to an unoccupied space you can see.' },
+      { name: 'Fire’s Burn', giant: 'Fire Giant', desc: 'When you hit with an attack roll and deal damage, also deal 1d10 Fire damage.' },
+      { name: 'Frost’s Chill', giant: 'Frost Giant', desc: 'When you hit with an attack roll and deal damage, also deal 1d6 Cold damage and reduce its Speed by 10 feet until the start of your next turn.' },
+      { name: 'Hill’s Tumble', giant: 'Hill Giant', desc: 'When you hit a Large or smaller creature with an attack roll and deal damage, you can give it the Prone condition.' },
+      { name: 'Stone’s Endurance', giant: 'Stone Giant', desc: 'When you take damage, take a Reaction to roll 1d12 + Constitution modifier and reduce the damage by that total.' },
+      { name: 'Storm’s Thunder', giant: 'Storm Giant', desc: 'When a creature within 60 feet damages you, take a Reaction to deal 1d8 Thunder damage to it.' },
+    ] },
+    traits: [
+      { id: 'giant-ancestry', name: 'Giant Ancestry', desc: 'One boon from your giant ancestry, usable a number of times equal to your Proficiency Bonus per Long Rest.',
+        auto: 'the chosen boon and its uses', manual: 'The boon’s effect is applied from the attack or damage card.',
+        resource: { id: 'giantAncestry', name: 'Giant Ancestry', max: 'pb', recharge: 'long' } },
+      { id: 'large-form', name: 'Large Form', minLevel: 5, desc: 'From character level 5: as a Bonus Action, become Large for 10 minutes, with Advantage on Strength checks and +10 feet Speed. Once per Long Rest.',
+        manual: 'Set the size and speed on the sheet while it lasts.', resource: { id: 'largeForm', name: 'Large Form', max: 1, recharge: 'long' } },
+      { id: 'powerful-build', name: 'Powerful Build', desc: 'Advantage on ability checks to end the Grappled condition, and you count as one size larger for carrying capacity.', manual: 'Give advantage on the escape check; the GM sets the carrying size.' },
+    ] },
+  { name: 'Halfling', speed: 30, size: 'Small', height: "about 2-3 ft", bonus: 'Brave, Halfling Nimbleness, Luck, Naturally Stealthy',
+    creatureType: 'humanoid', darkvision: 0, languages: [], skills: [], resist: [],
+    traits: [
+      { id: 'brave', name: 'Brave', desc: 'Advantage on saving throws to avoid or end the Frightened condition.', manual: 'A save does not say which condition it is against, so the advantage is given on the roll.' },
+      { id: 'halfling-nimbleness', name: 'Halfling Nimbleness', desc: 'You can move through the space of a creature a size larger than you, but can’t stop there.', manual: 'Movement through creatures is the table’s call.' },
+      { id: 'luck', name: 'Luck', desc: 'When you roll a 1 on the d20 of a D20 Test, you can reroll the die, and you must use the new roll.', manual: 'Reroll from the roll card.' },
+      { id: 'naturally-stealthy', name: 'Naturally Stealthy', desc: 'You can take the Hide action when obscured only by a creature at least one size larger than you.', manual: 'Hiding is the GM’s call.' },
+    ] },
+  { name: 'Human', speed: 30, size: 'Medium', sizeChoices: ['Medium', 'Small'], height: "about 4-7 ft (Medium) or 2-4 ft (Small)", bonus: 'Resourceful, Skillful, Versatile (an Origin feat)',
+    creatureType: 'humanoid', darkvision: 0, languages: [], skills: [], resist: [],
+    skillChoice: { pick: 1, from: null }, originFeat: true,
+    traits: [
+      { id: 'resourceful', name: 'Resourceful', desc: 'You gain Heroic Inspiration whenever you finish a Long Rest.', auto: 'a Long Rest gives Heroic Inspiration' },
+      { id: 'skillful', name: 'Skillful', desc: 'Proficiency in one skill of your choice.', auto: 'the chosen skill joins the proficiency ledger' },
+      { id: 'versatile', name: 'Versatile', desc: 'An Origin feat of your choice. Skilled is recommended.', auto: 'the feat is taken with the species' },
+    ] },
+  { name: 'Orc', speed: 30, size: 'Medium', height: "about 6-7 ft", bonus: 'Adrenaline Rush, Darkvision 120 ft, Relentless Endurance',
+    creatureType: 'humanoid', darkvision: 120, languages: [], skills: [], resist: [],
+    traits: [
+      { id: 'adrenaline-rush', name: 'Adrenaline Rush', desc: 'Dash as a Bonus Action, and gain Temporary Hit Points equal to your Proficiency Bonus. Uses equal to your Proficiency Bonus per Short or Long Rest.',
+        auto: 'the uses', manual: 'Take the Dash and add the temporary hit points on the sheet.',
+        resource: { id: 'adrenalineRush', name: 'Adrenaline Rush', max: 'pb', recharge: 'short' } },
+      { id: 'darkvision', name: 'Darkvision', desc: '120 feet.', auto: 'the darkvision field' },
+      { id: 'relentless-endurance', name: 'Relentless Endurance', desc: 'When you are reduced to 0 Hit Points but not killed outright, you can drop to 1 instead. Once per Long Rest.',
+        auto: 'the use', manual: 'The GM sets the hit points to 1.', resource: { id: 'relentlessEndurance', name: 'Relentless Endurance', max: 1, recharge: 'long' } },
+    ] },
+  { name: 'Tiefling', speed: 30, size: 'Medium', sizeChoices: ['Medium', 'Small'], height: "about 4-7 ft (Medium) or 3-4 ft (Small)", bonus: 'Darkvision, Fiendish Legacy, Otherworldly Presence',
+    creatureType: 'humanoid', darkvision: 60, languages: [], skills: [], resist: [],
+    lineage: { id: 'fiendish-legacy', label: 'Fiendish Legacy', ability: true, options: [
+      { name: 'Abyssal', resist: ['poison'], cantrip: 'Poison Spray', spells: { 3: 'Ray of Sickness', 5: 'Hold Person' } },
+      { name: 'Chthonic', resist: ['necrotic'], cantrip: 'Chill Touch', spells: { 3: 'False Life', 5: 'Ray of Enfeeblement' } },
+      { name: 'Infernal', resist: ['fire'], cantrip: 'Fire Bolt', spells: { 3: 'Hellish Rebuke', 5: 'Darkness' } },
+    ] },
+    traits: [
+      { id: 'darkvision', name: 'Darkvision', desc: '60 feet.', auto: 'the darkvision field' },
+      { id: 'fiendish-legacy', name: 'Fiendish Legacy', desc: 'Abyssal (Poison resistance), Chthonic (Necrotic) or Infernal (Fire): a resistance and a cantrip at level 1, and a spell at character levels 3 and 5, each castable once without a slot per Long Rest. Intelligence, Wisdom or Charisma is the spellcasting ability (chosen with the legacy).',
+        auto: 'the legacy, its ability and its resistance', manual: 'Add the legacy spells in Spells.' },
+      { id: 'otherworldly-presence', name: 'Otherworldly Presence', desc: 'You know Thaumaturgy, cast with your Fiendish Legacy’s ability.', manual: 'Add Thaumaturgy in Spells.' },
+    ] },
+];
+for (const r of SPECIES_2024) { r.edition = '2024'; r.source = 'srd-5.2.1'; DND_RACES.push(r); }
 // v26.130: the species record a table reads for `name`: its own edition,
 // then one for both, then the other (R8 adds the 2024 records beside these).
 // Homebrew species are not in this list and return null. (CONTRACT 11nv)
@@ -36692,13 +37355,43 @@ const DEFAULT_ROW_LABEL = {
 };
 const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const splitList = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
-function speciesDefaultValues(rec) {
+// v26.149: with the choices a 2024 species asks for (`speciesChoices`): a
+// lineage's speed, darkvision and resistance, a chosen size, a chosen skill
+// (SRD 5.2.1, Character Origins, "Species Descriptions") (11oo)
+function speciesDefaultValues(rec, choices = null) {
   if (!rec) return null;
+  const lineage = (choices?.lineage && rec.lineage?.options?.find(o => o.name === choices.lineage)) || null;
+  const size = (choices?.size && (rec.sizeChoices || []).includes(choices.size)) ? choices.size : (rec.size || 'Medium');
+  const skillFrom = rec.skillChoice ? (rec.skillChoice.from || SKILL_NAMES) : [];
+  const skill = choices?.skill && skillFrom.includes(choices.skill) ? choices.skill : null;
   return {
-    size: rec.size || 'Medium', speed: Number(rec.speed) || 30, darkvision: Number(rec.darkvision) || 0,
-    creatureType: rec.creatureType || '', languages: [...(rec.languages || [])], raceSkills: [...(rec.skills || [])],
-    resist: [...(rec.resist || [])],
+    size, speed: Number(lineage?.speed) || Number(rec.speed) || 30,
+    darkvision: Math.max(Number(rec.darkvision) || 0, Number(lineage?.darkvision) || 0),
+    creatureType: rec.creatureType || '', languages: [...(rec.languages || [])],
+    raceSkills: [...new Set([...(rec.skills || []), ...(skill ? [skill] : [])])],
+    resist: [...new Set([...(rec.resist || []), ...(lineage?.resist || [])])],
   };
+}
+// The species choices a record asks for that are missing or not its own.
+function speciesChoiceProblems(rec, choices) {
+  const out = [];
+  if (!rec) return out;
+  const c = choices || {};
+  if (rec.lineage && !rec.lineage.options.some(o => o.name === c.lineage)) out.push(`Choose your ${rec.lineage.label}.`);
+  if (rec.lineage?.ability && !['int', 'wis', 'cha'].includes(c.ability)) out.push(`Choose the spellcasting ability for your ${rec.lineage.label}.`);
+  if (rec.sizeChoices && !rec.sizeChoices.includes(c.size)) out.push('Choose your size.');
+  if (rec.skillChoice && !(rec.skillChoice.from || SKILL_NAMES).includes(c.skill)) out.push('Choose a skill.');
+  return out;
+}
+// Only the choices a record asks for, with valid values.
+function cleanSpeciesChoices(rec, choices) {
+  const c = choices || {};
+  const out = {};
+  if (rec?.lineage?.options?.some(o => o.name === c.lineage)) out.lineage = c.lineage;
+  if (rec?.lineage?.ability && ['int', 'wis', 'cha'].includes(c.ability)) out.ability = c.ability;
+  if (rec?.sizeChoices?.includes(c.size)) out.size = c.size;
+  if (rec?.skillChoice && (rec.skillChoice.from || SKILL_NAMES).includes(c.skill)) out.skill = c.skill;
+  return out;
 }
 function classDefaultValues(cls, entity) {
   if (!cls || !CLASS_INFO[cls]) return null;
@@ -36710,19 +37403,24 @@ function classDefaultValues(cls, entity) {
     saveProfs: inferSaveProfsFromClass(cls),
   };
 }
-function characterDefaultsFor(entity, { race, cls } = {}, tableId) {
+function characterDefaultsFor(entity, { race, cls, speciesChoices } = {}, tableId) {
   const e = entity || {};
   const rows = [];
   const push = (id, from, to, patch, typed) => {
     if (sameValue(from, to)) return;
     rows.push({ id, label: DEFAULT_ROW_LABEL[id] || id, from, to, patch, typed: !!typed });
   };
+  // v26.149: a character's species is read in its own ruleset (11oo)
+  const rid = buildRulesetOf(e, tableId);
+  if (race === undefined && speciesChoices !== undefined) race = e.race;
   if (race !== undefined) {
-    const rec = speciesNamed(race, tableId);
-    const next = speciesDefaultValues(rec);
-    const prev = speciesDefaultValues(speciesNamed(e.race, tableId));
+    const rec = speciesNamed(race, rid);
+    const nextChoices = speciesChoices !== undefined ? cleanSpeciesChoices(rec, speciesChoices)
+      : (String(race || '').toLowerCase() === String(e.race || '').toLowerCase() ? e.speciesChoices : null);
+    const next = speciesDefaultValues(rec, nextChoices);
+    const prev = speciesDefaultValues(speciesNamed(e.race, normalizeContentEdition(e.speciesEdition) || rid), e.speciesChoices);
     if (next) {
-      const fromRec = { speciesEdition: contentEditionOf(rec) };
+      const fromRec = { speciesEdition: contentEditionOf(rec), ...(speciesChoices !== undefined ? { speciesChoices: nextChoices } : {}) };
       const size = sizeCategoryOf(e);
       push('size', size, next.size, { size: next.size, sizeCategory: next.size, ...fromRec },
         size !== 'Medium' && size !== prev?.size);
@@ -37369,9 +38067,11 @@ function fightingStylesOf(entity) {
   // each class's own progression carries its choices (the multiclass summary
   // does not); a single-class creature has just the one
   let choices = [];
+  let feats = [];
   try {
     const mc = resolveMulticlassProgression(entity);
     choices = (mc?.perClass || []).flatMap(pc => pc?.progression?.choices || []);
+    feats = mc?.feats || [];
     if (!choices.length) choices = resolveProgression(entity).choices || [];
   } catch { return out; }
   const made = entity?.featureChoices || {};
@@ -37380,6 +38080,9 @@ function fightingStylesOf(entity) {
     const v = made[c.id];
     for (const x of (Array.isArray(v) ? v : v ? [v] : [])) out.add(String(x));
   }
+  // v26.149: a Fighting Style feat taken in place of an Ability Score
+  // Improvement (2024) (11oo)
+  for (const f of feats) if (f && f.style) out.add(String(f.style));
   return out;
 }
 function weaponIsTwoHanded(weapon) {
@@ -37445,9 +38148,11 @@ function weaponDamage(actor, weapon, opts = {}) {
   const modifier = (Number(die.modifier) || 0) + flat + abilMod + (Number(weaponProp(weapon, 'damageBonus')) || 0) + dueling + rage;
   const hasDie = (Number(die.count) || 0) > 0 && (Number(die.sides) || 0) > 0;
   // v26.18: Great Weapon Fighting - the cinematic's dice roller rerolls once
+  // v26.149: the 2024 feat treats a 1 or 2 as a 3 instead (SRD 5.2.1, Feats,
+  // Great Weapon Fighting); a 2014 character keeps the reroll (11oo)
   const gwf = melee && twoHands && styles.has('Great Weapon Fighting');
   return { count: hasDie ? die.count : 0, sides: hasDie ? die.sides : 0, modifier, type: die.type || weapon?.damage?.type || 'Bludgeoning', ability, abilMod,
-    ...(dueling ? { dueling } : {}), ...(rage ? { rage } : {}), ...(gwf ? { rerollAtOrBelow: 2 } : {}) };
+    ...(dueling ? { dueling } : {}), ...(rage ? { rage } : {}), ...(gwf ? { ...buildRules(actor).gwf } : {}) };
 }
 // Range / reach + disadvantage. Returns { allowed, modes:[...], advMode, reasons }.
 // Beyond long range is disallowed; beyond normal range is disadvantage; a ranged
@@ -37594,9 +38299,12 @@ function ClassSelect({ value, onCommit, className, disabled = false, 'data-field
 
 // v7.8: race picker mirroring ClassSelect - the standard 5e races plus a
 // homebrew text option. Preserves an existing custom value as its own option.
-function RaceSelect({ value, onCommit, className, disabled = false, 'data-field': dataField, 'aria-label': ariaLabel }) {
+function RaceSelect({ value, onCommit, className, disabled = false, entity = null, 'data-field': dataField, 'aria-label': ariaLabel }) {
   const v = value || '';
-  const showContent = useContentFilter(null, 'species'); // v26.109 (11na)
+  const showContent = useContentFilter(entity, 'species'); // v26.109 (11na); v26.149: the character's own too (11oo)
+  // v26.149: one option per name; the record is the one this character (or
+  // the table) reads (11oo)
+  const rid = entity ? characterRulesetOf(entity) : activeRules().id;
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
@@ -37606,14 +38314,14 @@ function RaceSelect({ value, onCommit, className, disabled = false, 'data-field'
       </div>
     );
   }
-  const names = DND_RACES.filter(r => r.name === v || showContent(r)).map(r => r.name);
+  const names = [...new Set(DND_RACES.filter(r => r.name === v || showContent(r)).map(r => r.name))];
   const known = names.includes(v);
   return (
     <select className={`class-select ${className || ''}`} value={v} disabled={disabled || undefined} data-field={dataField} aria-label={ariaLabel}
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Race -</option>
       {v && !known && <option value={v}>{v}</option>}
-      {names.map(c => <option key={c} value={c}>{c}{editionSuffix(DND_RACES.find(r => r.name === c))}</option>)}
+      {names.map(c => <option key={c} value={c}>{c}{editionSuffix(speciesNamed(c, rid))}</option>)}
       <option value="__other">✎ Other / homebrew…</option>
     </select>
   );
@@ -40433,6 +41141,8 @@ function HitDiceManager({ entity, canEdit, onField, onSpendHitDie = null }) {
 function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp = null }) {
   const showContent = useContentFilter(entity, 'subclass'); // v26.109 (11na)
   const showFeat = useContentFilter(entity, 'feat'); // v26.111: feats fall back on their own (11nc)
+  // v26.149: a feat with choices waits here until they are made; +1 / +1 (11oo)
+  const [asiDraft, setAsiDraft] = useState(null);
   if (!entity || entity.type !== 'PC') return null;
   // v9.00: the panel is multiclass-aware. Each class is levelled independently;
   // the character level, proficiency bonus and cantrip scaling come from the
@@ -40496,7 +41206,17 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
       set({ featureChoices: { ...cur, [id]: value } });
     }
   };
-  const takeAsi = (level, payload) => set({ asiChoices: { ...(entity.asiChoices || {}), [level]: payload } });
+  // v26.149: taking it applies it: the scores rise (an Epic Boon to 30, the
+  // rest to 20) and a feat's grants arrive, as a level-up's ASI does. This
+  // stored the choice and changed no score. (11oo)
+  const takeAsi = (level, payload) => { set(changedFields(entity, applyAsiChoice(entity, payload, level))); setAsiDraft(null); };
+  const takeFeat = (level, name, choices = {}) => {
+    const def = featDefOf(entity, name);
+    const bump = (def?.choices || []).find(c => c.kind === 'abilityBump');
+    const clean = cleanFeatChoices(def, choices);
+    const ab = bump ? clean[bump.id] : null;
+    takeAsi(level, { feat: name, ...(Object.keys(clean).length ? { choices: clean } : {}), ...(ab ? { abilities: { [ab]: Number(bump.amount) || 1 } } : {}) });
+  };
   const nextLevelFeatures = (prog.table.levels?.[lvl + 1] || []).map(f => f.name);
   // expertise picks are drawn from what the character is actually proficient in
   const expertisePool = proficientSkills(entity);
@@ -40585,29 +41305,55 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
             </select>
           </div>
         );
-        if (p.kind === 'asi') return (
+        if (p.kind === 'asi') {
+          const draft = asiDraft && asiDraft.level === p.level && asiDraft.class === p.class ? asiDraft : null;
+          const fdef = draft?.feat ? featDefOf(entity, draft.feat) : null;
+          const bump = (fdef?.choices || []).find(c => c.kind === 'abilityBump');
+          const missing = fdef ? [...featChoiceProblems(fdef, draft.choices), ...(bump && !(bump.from || []).includes(draft.choices?.[bump.id]) ? ['Choose the ability to increase.'] : [])] : [];
+          const pair = draft?.pair || [];
+          return (
           <div key={i} className="lvl-choice">
             <div className="lvl-choice-head">Ability Score Improvement <span className="lvl-at">{p.class} {p.level}</span></div>
             <div className="lvl-asi-row">
-              <span className="lvl-sub">+2 to one ability, or +1 to two:</span>
+              <span className="lvl-sub">+2 to one ability:</span>
               {['str', 'dex', 'con', 'int', 'wis', 'cha'].map(ab => (
                 <button key={ab} className="btn xs" disabled={!canEdit}
                   onClick={() => takeAsi(p.level, { abilities: { [ab]: 2 } })}>+2 {ab.toUpperCase()}</button>
               ))}
             </div>
             <div className="lvl-asi-row">
-              <span className="lvl-sub">or take a feat:</span>
-              <select className="bg-select sm" aria-label="Take a feat instead" disabled={!canEdit} value=""
-                onChange={(e) => e.target.value && takeAsi(p.level, { feat: e.target.value })}>
-                <option value="">- choose a feat -</option>
-                {shownContentNames(FEAT_NAMES, n => FEATS[n], showFeat).map(f => {
-                  const ok = featPrereqMet(entity, f);
-                  return <option key={f} value={f} disabled={!ok.ok}>{f}{editionSuffix(FEATS[f])}{ok.ok ? '' : ` (${ok.reason})`}</option>;
-                })}
-              </select>
+              <span className="lvl-sub">or +1 to two:</span>
+              {[0, 1].map(k => (
+                <select key={k} className="bg-select sm" aria-label={`+1 to ability ${k + 1}`} disabled={!canEdit} value={pair[k] || ''}
+                  onChange={(e) => { const n = [...pair]; n[k] = e.target.value; setAsiDraft({ level: p.level, class: p.class, pair: n }); }}>
+                  <option value="">-</option>
+                  {ABILITY_KEYS.map(ab => <option key={ab} value={ab} disabled={pair[1 - k] === ab}>{ab.toUpperCase()}</option>)}
+                </select>
+              ))}
+              <button type="button" className="btn xs" disabled={!canEdit || !pair[0] || !pair[1] || pair[0] === pair[1]}
+                onClick={() => takeAsi(p.level, { abilities: { [pair[0]]: 1, [pair[1]]: 1 } })}>Take +1 / +1</button>
             </div>
+            <div className="lvl-asi-row">
+              <span className="lvl-sub">or take a feat:</span>
+              <FeatPickSelect entity={entity} show={showFeat} disabled={!canEdit} label="Take a feat instead" value={draft?.feat || ''}
+                onChange={(v) => {
+                  if (!v) { setAsiDraft(null); return; }
+                  const d = featDefOf(entity, v);
+                  if (!(d?.choices || []).length) takeFeat(p.level, v);
+                  else setAsiDraft({ level: p.level, class: p.class, feat: v, choices: {} });
+                }} />
+            </div>
+            {fdef && (
+              <div className="lvl-asi-row">
+                <FeatChoiceFields def={fdef} chosen={draft.choices || {}} withAbility disabled={!canEdit} label={draft.feat}
+                  onChange={(c) => setAsiDraft({ ...draft, choices: c })} />
+                <button type="button" className="btn xs primary" disabled={!canEdit || missing.length > 0}
+                  title={missing.join(' ')} onClick={() => takeFeat(p.level, draft.feat, draft.choices)}>Take {draft.feat}</button>
+              </div>
+            )}
           </div>
-        );
+          );
+        }
         const pool = p.kind === 'expertise' ? expertisePool : (p.from || []);
         const made = entity.featureChoices?.[p.id];
         const chosen = Array.isArray(made) ? made : made ? [made] : [];
@@ -40630,6 +41376,17 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
           </div>
         );
       })}
+
+      {mprog.feats.length > 0 && (
+        <div className="lvl-features">
+          <span className="bg-cap">Feats</span>
+          {mprog.feats.map(f => {
+            const picks = Object.entries(f.chosen || {}).map(([, v]) => (Array.isArray(v) ? v.join(', ') : ABILITY_SHORT[v] || v)).filter(Boolean);
+            const where = f.origin ? (f.from === 'species' ? 'species' : 'background') : f.from === 'class' ? 'class' : `level ${f.level}`;
+            return <span key={f.key || f.name} className="lvl-feat" title={f.desc || ''}>{f.name}{picks.length ? ` (${picks.join('; ')})` : ''} <i>{featCategoryLabel(f)} · {where}</i></span>;
+          })}
+        </div>
+      )}
 
       <div className="lvl-features">
         <span className="bg-cap">Features</span>
@@ -40674,10 +41431,216 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
     </div>
   );
 }
+// ============================================================================
+// v26.149: THE 2024 ORIGIN CONTROLS (R8, CONTRACT 11oo)
+// ============================================================================
+// The tools a feat's "skills or tools" choice offers (SRD 5.2.1, Equipment,
+// "Tools"): the Artisan's Tools and the other tools. A Gaming Set and a
+// Musical Instrument are one choice each.
+const TOOL_PICKS_2024 = ['Alchemist’s supplies', 'Brewer’s supplies', 'Calligrapher’s supplies', 'Carpenter’s tools',
+  'Cartographer’s tools', 'Cobbler’s tools', 'Cook’s utensils', 'Glassblower’s tools', 'Jeweler’s tools',
+  'Leatherworker’s tools', 'Mason’s tools', 'Painter’s supplies', 'Potter’s tools', 'Smith’s tools',
+  'Tinker’s tools', 'Weaver’s tools', 'Woodcarver’s tools', 'Disguise kit', 'Forgery kit', 'Gaming set',
+  'Herbalism kit', 'Musical instrument', 'Navigator’s tools', 'Poisoner’s kit', 'Thieves’ tools'];
+const ABILITY_SHORT = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
+// The choices a feat asks for. `fixed` holds choices its source has made (the
+// Acolyte's Magic Initiate is the Cleric list); `withAbility` also shows an
+// ability increase (taken at the same time on the level panel).
+function FeatChoiceFields({ def, chosen = {}, onChange, disabled = false, fixed = null, withAbility = false, label = '' }) {
+  if (!def) return null;
+  const specs = (def.choices || []).filter(c => withAbility || c.kind !== 'abilityBump');
+  if (!specs.length) return null;
+  const set = (id, v) => onChange({ ...chosen, [id]: v });
+  return (
+    <div className="feat-choices">
+      {specs.map(spec => {
+        const name = `${label ? `${label}: ` : ''}`;
+        if (spec.kind === 'skillOrTool') {
+          const list = Array.isArray(chosen[spec.id]) ? chosen[spec.id] : [];
+          return (
+            <div key={spec.id} className="feat-choice-row">
+              <span className="bg-cap">Skills or tools ({spec.pick})</span>
+              {Array.from({ length: Number(spec.pick) || 1 }, (_, i) => (
+                <select key={i} className="bg-select sm" aria-label={`${name}skill or tool ${i + 1}`} disabled={disabled} value={list[i] || ''}
+                  onChange={(e) => { const n = [...list]; n[i] = e.target.value; set(spec.id, n.filter(Boolean)); }}>
+                  <option value="">- choose -</option>
+                  <optgroup label="Skills">{SKILL_NAMES.map(s => <option key={s} value={s} disabled={list.includes(s) && list[i] !== s}>{s}</option>)}</optgroup>
+                  <optgroup label="Tools">{TOOL_PICKS_2024.map(s => <option key={s} value={s} disabled={list.includes(s) && list[i] !== s}>{s}</option>)}</optgroup>
+                </select>
+              ))}
+            </div>
+          );
+        }
+        const locked = fixed && fixed[spec.id] != null;
+        const labelOf = (v) => ABILITY_SHORT[v] || v;
+        const cap = spec.kind === 'spellList' ? 'Spell list' : spec.kind === 'spellAbility' ? 'Spellcasting ability' : spec.kind === 'abilityBump' ? `+${spec.amount || 1} to` : 'Choice';
+        return (
+          <label key={spec.id} className="feat-choice-row">
+            <span className="bg-cap">{cap}</span>
+            <select className="bg-select sm" aria-label={`${name}${cap}`} disabled={disabled || locked}
+              value={locked ? fixed[spec.id] : (chosen[spec.id] || '')} onChange={(e) => set(spec.id, e.target.value)}>
+              <option value="">- choose -</option>
+              {(spec.from || []).map(v => <option key={v} value={v}>{labelOf(v)}</option>)}
+            </select>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+// A feat picker grouped by category, with each prerequisite's reason. `category`
+// limits it to one category ('origin' for a background or a Human).
+function FeatPickSelect({ entity, value = '', onChange, show, category = null, disabled = false, label = 'Feat', exclude = [] }) {
+  const rid = characterRulesetOf(entity);
+  const names = shownContentNames(FEAT_NAMES_ALL, n => featNamed(n, rid), show, value)
+    .filter(n => !exclude.includes(n) || n === value);
+  const byCat = {};
+  for (const n of names) {
+    const def = featNamed(n, rid);
+    const cat = featCategoryOf(def);
+    if (category && cat !== category) continue;
+    (byCat[cat] = byCat[cat] || []).push(n);
+  }
+  return (
+    <select className="bg-select sm" aria-label={label} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">- choose a feat -</option>
+      {FEAT_CATEGORY_ORDER.filter(c => byCat[c]).map(c => (
+        <optgroup key={c} label={`${FEAT_CATEGORIES[c]} feats`}>
+          {byCat[c].map(n => {
+            const ok = entity ? featPrereqMet(entity, n) : { ok: true };
+            return <option key={n} value={n} disabled={!ok.ok && n !== value}>{n}{editionSuffix(featNamed(n, rid))}{ok.ok ? '' : ` (${ok.reason})`}</option>;
+          })}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+// What a 2024 species asks for: its lineage (and that lineage's spellcasting
+// ability), a size, a skill. `onChange(next)` gets the whole choices object.
+function SpeciesChoiceFields({ rec, choices = {}, onChange, disabled = false }) {
+  if (!rec) return null;
+  const set = (k, v) => onChange({ ...choices, [k]: v || undefined });
+  const lineage = rec.lineage?.options?.find(o => o.name === choices.lineage) || null;
+  const skillFrom = rec.skillChoice ? (rec.skillChoice.from || SKILL_NAMES) : null;
+  if (!rec.lineage && !rec.sizeChoices && !skillFrom) return null;
+  return (
+    <div className="species-choices">
+      {rec.lineage && (
+        <label className="feat-choice-row">
+          <span className="bg-cap">{rec.lineage.label}</span>
+          <select className="bg-select sm" aria-label={rec.lineage.label} disabled={disabled} value={choices.lineage || ''} onChange={(e) => set('lineage', e.target.value)}>
+            <option value="">- choose -</option>
+            {rec.lineage.options.map(o => <option key={o.name} value={o.name}>{o.name}{o.damageType ? ` (${o.damageType})` : o.giant ? ` (${o.giant})` : ''}</option>)}
+          </select>
+        </label>
+      )}
+      {rec.lineage?.ability && (
+        <label className="feat-choice-row">
+          <span className="bg-cap">Spellcasting ability</span>
+          <select className="bg-select sm" aria-label={`${rec.lineage.label} spellcasting ability`} disabled={disabled} value={choices.ability || ''} onChange={(e) => set('ability', e.target.value)}>
+            <option value="">- choose -</option>
+            {['int', 'wis', 'cha'].map(a => <option key={a} value={a}>{ABILITY_SHORT[a]}</option>)}
+          </select>
+        </label>
+      )}
+      {rec.sizeChoices && (
+        <label className="feat-choice-row">
+          <span className="bg-cap">Size</span>
+          <select className="bg-select sm" aria-label="Size" disabled={disabled} value={choices.size || ''} onChange={(e) => set('size', e.target.value)}>
+            <option value="">- choose -</option>
+            {rec.sizeChoices.map(z => <option key={z} value={z}>{z}</option>)}
+          </select>
+        </label>
+      )}
+      {skillFrom && (
+        <label className="feat-choice-row">
+          <span className="bg-cap">Skill</span>
+          <select className="bg-select sm" aria-label="Species skill" disabled={disabled} value={choices.skill || ''} onChange={(e) => set('skill', e.target.value)}>
+            <option value="">- choose -</option>
+            {skillFrom.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+      )}
+      {lineage && (lineage.cantrip || lineage.desc) && (
+        <div className="species-lineage-note">{lineage.desc || `Cantrip: ${lineage.cantrip}${lineage.spells ? `; level 3: ${lineage.spells[3]}; level 5: ${lineage.spells[5]}` : ''}${lineage.prepared ? `; always prepared: ${lineage.prepared}` : ''}.`}</div>
+      )}
+    </div>
+  );
+}
+// A species' traits, each marked as applied by the app or by the table.
+function SpeciesTraitList({ entity, rec }) {
+  if (!rec?.traits?.length) return null;
+  const lvl = entity ? totalCharacterLevel(entity) : 1;
+  const breath = entity ? breathWeaponOf(entity) : null;
+  return (
+    <ul className="species-traits">
+      {rec.traits.map(t => {
+        const later = Number(t.minLevel) > lvl;
+        return (
+          <li key={t.id} className={later ? 'later' : ''}>
+            <b>{t.name}.</b> {t.desc}
+            {t.id === 'breath-weapon' && breath && <span className="species-breath"> Now: DC {breath.dc}, {breath.count}d{breath.sides}{breath.type ? ` ${breath.type}` : ''}.</span>}
+            {' '}<span className={`trait-tag ${t.auto ? 'auto' : 'manual'}`} title={t.manual || t.auto}>{t.auto && t.manual ? 'partly automatic' : t.auto ? 'automatic' : 'by hand'}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+// The sheet's 2024 species block: the choices, a Human's Origin feat, and the
+// traits with what the app does for each.
+function SpeciesOriginBlock({ entity, canEdit, onField, onChoices }) {
+  const showFeat = useContentFilter(entity, 'feat');
+  const rec = speciesOf(entity);
+  if (!speciesHasOriginDetail(rec)) return null;
+  const choices = entity.speciesChoices || {};
+  const missing = speciesChoiceProblems(rec, choices);
+  const featAt = (entity.originFeats || []).findIndex(o => o && o.from === 'species');
+  const feat = featAt >= 0 ? entity.originFeats[featAt] : null;
+  const others = (entity.originFeats || []).filter((o, i) => o && i !== featAt);
+  const setFeat = (name, ch = {}) => {
+    const list = [...others];
+    if (name) list.push({ name, from: 'species', choices: cleanFeatChoices(featDefOf(entity, name), ch) });
+    onField({ originFeats: list });
+  };
+  const featDef = feat ? featDefOf(entity, feat.name) : null;
+  return (
+    <div className="csheet-block species-origin">
+      <label>{rec.name} (2024 species)</label>
+      <SpeciesChoiceFields rec={rec} choices={choices} disabled={!canEdit} onChange={onChoices} />
+      {missing.length > 0 && <div className="bg-owed">{missing.join(' ')}</div>}
+      {rec.originFeat && (
+        <div className="feat-choice-row">
+          <span className="bg-cap">Versatile: Origin feat</span>
+          <FeatPickSelect entity={entity} show={showFeat} category="origin" disabled={!canEdit} label="Versatile origin feat" value={feat?.name || ''}
+            onChange={(v) => setFeat(v)} />
+          {featDef && <FeatChoiceFields def={featDef} chosen={feat.choices || {}} disabled={!canEdit} label={feat.name} onChange={(c) => setFeat(feat.name, c)} />}
+        </div>
+      )}
+      <SpeciesTraitList entity={entity} rec={rec} />
+    </div>
+  );
+}
 function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
   const showContent = useContentFilter(entity, 'background'); // v26.109 (11na)
   if (!entity) return null;
   const set = (patch) => canEdit && onField(patch);
+  // v26.149: the background of the character's own ruleset; a 2024 one brings
+  // its Origin feat with it (11oo)
+  const rid = characterRulesetOf(entity);
+  const bgRecord = backgroundNamed(entity.background, rid);
+  const pickBackground = (v) => {
+    const feats = originFeatsWithBackground(entity, v);
+    const changed = !sameValue(feats, entity.originFeats || []);
+    set({ background: v, ...(changed ? { originFeats: feats } : {}) });
+  };
+  const bgFeatAt = (entity.originFeats || []).findIndex(o => o && o.from === 'background');
+  const bgFeat = bgFeatAt >= 0 ? entity.originFeats[bgFeatAt] : null;
+  const setBgFeatChoices = (choices) => {
+    const list = [...(entity.originFeats || [])];
+    list[bgFeatAt] = { ...bgFeat, choices: cleanFeatChoices(featDefOf(entity, bgFeat.name), choices, bgRecord?.featChoices) };
+    set({ originFeats: list });
+  };
   const res = resolveProficiencies(entity);
   const def = res.background;
   const isCustom = String(entity.background || '') === 'Custom';
@@ -40711,12 +41674,12 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
       <label>Background</label>
       <div className="bg-row">
         <select className="bg-select" aria-label="Background" value={entity.background || ''} disabled={!canEdit}
-          onChange={(e) => set({ background: e.target.value })}>
+          onChange={(e) => pickBackground(e.target.value)}>
           <option value="">- none -</option>
-          {shownContentNames(BACKGROUND_NAMES, n => BACKGROUND_DEFS[n], showContent, entity.background).map(n => <option key={n} value={n}>{n}{editionSuffix(BACKGROUND_DEFS[n])}</option>)}
+          {shownContentNames(BACKGROUND_NAMES_ALL, n => backgroundNamed(n, rid), showContent, entity.background).map(n => <option key={n} value={n}>{n}{editionSuffix(backgroundNamed(n, rid))}</option>)}
           <option value="Custom">Custom…</option>
         </select>
-        {BACKGROUND_DEFS[entity.background] && <ContentSourceBadge record={BACKGROUND_DEFS[entity.background]} />}
+        {bgRecord && <ContentSourceBadge record={bgRecord} />}
         <EditionFilterToggle />
       </div>
 
@@ -40778,6 +41741,23 @@ function BackgroundSelector({ entity, canEdit, onField, writeVerdict = null }) {
           )}
           {def.feature && (
             <div className="bg-feature"><b>{def.feature.name}.</b> {def.feature.desc}</div>
+          )}
+          {Array.isArray(def.abilities) && (
+            <div className="bg-grants"><span className="bg-cap">Ability scores</span>
+              {def.abilities.map(a => <span key={a} className="bg-pill">{ABILITY_SHORT[a]}</span>)}
+              <span className="bg-none">raised when the character is made</span></div>
+          )}
+          {def.feat && (
+            <div className="bg-feature">
+              <b>Origin feat: {def.feat}{def.featChoices?.list ? ` (${def.featChoices.list})` : ''}.</b> {featDefOf(entity, def.feat)?.desc || ''}
+              {bgFeat && bgFeat.name === def.feat && (
+                <FeatChoiceFields def={featDefOf(entity, def.feat)} chosen={bgFeat.choices || {}} fixed={def.featChoices || null}
+                  disabled={!canEdit} label={def.feat} onChange={setBgFeatChoices} />
+              )}
+              {canEdit && (!bgFeat || bgFeat.name !== def.feat) && (
+                <button type="button" className="btn xs" onClick={() => set({ originFeats: originFeatsWithBackground(entity, entity.background) })}>Take {def.feat}</button>
+              )}
+            </div>
           )}
           {(def.equipment || []).length > 0 && (
             <div className="bg-equip"><span className="bg-cap">Equipment</span> {def.equipment.join(' · ')}</div>
@@ -41058,7 +42038,7 @@ function LanguagePicker({ value, onChange, worlds = null }) {
   // v9.99: which world's languages to show. The table's setting gates the
   // catalogue; this narrows further within it.
   const [world, setWorld] = useState('all');
-  const available = languagesForWorlds(worlds);
+  const available = languagesForWorlds(worlds, activeRules().modules.origins.hiddenLanguages);   // v26.149 (11oo)
   const shown = world === 'all' ? available : available.filter(l => l.world === world);
   const worldTabs = LANGUAGE_WORLDS.filter(w => available.some(l => l.world === w.key));
   const write = (arr) => onChange(arr.join(', '));
@@ -44244,8 +45224,9 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   const isStatblock = usesStatblockLayout(entity);
   // v26.134: the species record this sheet's marks compare against (11nz)
   const sheetSpecies = (() => {
-    const rec = isCreature && !isStatblock ? speciesNamed(entity.race, rulesetIdOfState(campaignState || castState)) : null;
-    return rec ? { name: rec.name, ...speciesDefaultValues(rec) } : null;
+    // v26.149: the character's own edition and choices (11oo)
+    const rec = isCreature && !isStatblock ? (entity.type === 'PC' ? speciesOf(entity) : speciesNamed(entity.race, rulesetIdOfState(campaignState || castState))) : null;
+    return rec ? { name: rec.name, ...speciesDefaultValues(rec, entity.speciesChoices) } : null;
   })();
   const walkMarked = !!sheetSpecies && walkSpeedOf(entity) !== sheetSpecies.speed;
   // v9.56: eight sections with one subject each. The old five mixed them -
@@ -44524,12 +45505,21 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                     onField({ class: v });
                     setDefaultsOffer(rows.length ? { kind: 'class', name: v, rows } : null);
                   }} aria-label="Class" disabled={ro('class')} data-field={df('class')} /></div>
-                  <div className="csheet-field grow"><label>Race / Kin</label><RaceSelect value={workingEntity.race || ''} onCommit={(v) => {
+                  <div className="csheet-field grow"><label>{isPC && buildRules(workingEntity).originFeats ? 'Species' : 'Race / Kin'}</label><RaceSelect entity={isPC ? workingEntity : null} value={workingEntity.race || ''} onCommit={(v) => {
                     const rows = isPC ? characterDefaultsFor(workingEntity, { race: v }, rulesetIdOfState(campaignState || castState)) : [];
-                    onField({ race: v });
+                    // v26.149: a 2024 species' choices start again; a Human's feat goes with it (11oo)
+                    const resetOrigin = isPC && (workingEntity.speciesChoices || (workingEntity.originFeats || []).some(o => o && o.from === 'species'))
+                      ? { speciesChoices: {}, originFeats: (workingEntity.originFeats || []).filter(o => o && o.from !== 'species') } : {};
+                    onField({ race: v, ...resetOrigin });
                     setDefaultsOffer(rows.length ? { kind: 'species', name: v, rows } : null);
                   }} aria-label="Race or kin" disabled={ro('race')} data-field={df('race')} /></div>
                 </div>
+                {isPC && <SpeciesOriginBlock entity={workingEntity} canEdit={!ro('speciesChoices')} onField={onField}
+                  onChoices={(next) => {
+                    const rows = characterDefaultsFor(workingEntity, { speciesChoices: next }, rulesetIdOfState(campaignState || castState));
+                    onField({ speciesChoices: cleanSpeciesChoices(speciesOf(workingEntity), next) });
+                    setDefaultsOffer(rows.filter(r => r.id !== 'creatureType').length ? { kind: 'species', name: workingEntity.race, rows } : null);
+                  }} />}
                 {defaultsOffer && (
                   <ApplyDefaultsOffer key={`${defaultsOffer.kind}:${defaultsOffer.name}:${defaultsOffer.rows.map(r => r.id).join(',')}`} offer={defaultsOffer}
                     /* v26.138: a default follows the species change the player
@@ -45675,6 +46665,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
   // v26.109: the builder offers the table's edition and both (11na)
   const showBuilderContent = useContentFilter(null, 'class');
   const showBuilderBackground = useContentFilter(null, 'background'); // v26.111 (11nc)
+  const showBuilderFeat = useContentFilter(null, 'feat'); // v26.149 (11oo)
   const saved = useRef(loadCreation()).current || {};
   // v26.96: 'rolled' (the DM's dice) or 'manual' (the player types the final
   // numbers from paper; the GM reviews the whole sheet first). (CONTRACT 11mn)
@@ -45715,18 +46706,54 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
   const [bgTriple, setBgTriple] = useState(saved.bgTriple || []); // three abilities (1-1-1)
   const [story, setStory] = useState(saved.story || { traits: '', ideals: '', bonds: '', flaws: '', backstory: '' });
   const [languages, setLanguages] = useState(saved.languages || 'Common'); // v8.21
+  // v26.149: the 2024 origin (11oo): a species' choices, a Human's Origin
+  // feat, the background feat's choices, the Soldier's gaming set, and two
+  // standard languages
+  const rid = activeRules().id;
+  const is24 = !!originRulesOf(rid).originFeats;
+  const [speciesChoices, setSpeciesChoices] = useState(saved.speciesChoices || {});
+  const [speciesFeat, setSpeciesFeat] = useState(saved.speciesFeat || { name: '', choices: {} });
+  const [bgFeatChoices, setBgFeatChoices] = useState(saved.bgFeatChoices || {});
+  const [bgTool, setBgTool] = useState(saved.bgTool || '');
+  const [langPicks, setLangPicks] = useState(saved.langPicks || []);
 
   // persist on every meaningful change
-  useEffect(() => { saveCreation({ phase, name, race, level, pool, assign, revealed, cls, classLocked, hp, hbSpeed, hbSize, hbHeight, hbTraits, background, bgMode, bgPlus2, bgPlus1, bgTriple, story, languages, entryMode, manualStats, manualHp, sentId }); },
-    [phase, name, race, level, pool, assign, revealed, cls, classLocked, hp, hbSpeed, hbSize, hbHeight, hbTraits, background, bgMode, bgPlus2, bgPlus1, bgTriple, story, languages, entryMode, manualStats, manualHp, sentId]);
+  useEffect(() => { saveCreation({ phase, name, race, level, pool, assign, revealed, cls, classLocked, hp, hbSpeed, hbSize, hbHeight, hbTraits, background, bgMode, bgPlus2, bgPlus1, bgTriple, story, languages, entryMode, manualStats, manualHp, sentId,
+    speciesChoices, speciesFeat, bgFeatChoices, bgTool, langPicks }); },
+    [phase, name, race, level, pool, assign, revealed, cls, classLocked, hp, hbSpeed, hbSize, hbHeight, hbTraits, background, bgMode, bgPlus2, bgPlus1, bgTriple, story, languages, entryMode, manualStats, manualHp, sentId,
+      speciesChoices, speciesFeat, bgFeatChoices, bgTool, langPicks]);
   // v26.96: where this player's hand-entered sheet stands with the GM
   const reviewStatus = review ? normalizeRequestStatus(review.status) : null;
   const inReview = reviewStatus === REQUEST_STATUS.SUBMITTED;
   const awaitingEcho = !!sentId && !review;
   const reviewLocked = inReview || awaitingEcho;
 
-  const raceData = DND_RACES.find(r => r.name === race);
+  const raceData = speciesNamed(race, rid);   // v26.149: the table's edition (11oo)
   const isHomebrewRace = !!race && !raceData;
+  const species24 = is24 && speciesHasOriginDetail(raceData) ? raceData : null;
+  const bgDef24 = is24 ? backgroundNamed(background, rid) : null;
+  const bgAbilities = Array.isArray(bgDef24?.abilities) ? bgDef24.abilities : ABILITY_KEYS;
+  const bgFeatDef = bgDef24?.feat ? featNamed(bgDef24.feat, rid) : null;
+  const speciesFeatDef = species24?.originFeat && speciesFeat.name ? featNamed(speciesFeat.name, rid) : null;
+  // the character as far as it is built, for a feat's prerequisites
+  const draftEntity = { type: 'PC', ruleset: rid, class: cls, level, stats: {},
+    originFeats: bgFeatDef ? [{ name: bgDef24.feat, from: 'background', choices: { ...(bgDef24.featChoices || {}) } }] : [] };
+  const speciesProblems = species24 ? [...speciesChoiceProblems(species24, speciesChoices),
+    ...(species24.originFeat ? (speciesFeatDef ? featChoiceProblems(speciesFeatDef, speciesFeat.choices) : ['Choose an Origin feat.']) : [])] : [];
+  // a feat is taken once unless Repeatable; Magic Initiate again needs another list
+  const featClash = !!(speciesFeatDef && bgFeatDef && speciesFeat.name === bgDef24.feat && !(speciesFeatDef.repeatable === true
+    || (speciesFeatDef.repeatable === 'list' && (speciesFeat.choices?.list || '') !== (bgDef24.featChoices?.list || ''))));
+  const bgToolFrom = bgDef24?.toolChoices?.[0]?.from || null;
+  // the backgrounds a 2024 table lists: its own, both, homebrew; each card
+  // names its abilities and feat
+  const builderBackgrounds24 = is24 ? BACKGROUND_NAMES_ALL.map(n => ({ n, def: backgroundNamed(n, rid) }))
+    .filter(({ n, def }) => n === background || showBuilderBackground(def))
+    .map(({ n, def }) => ({ name: n, blurb: Array.isArray(def?.abilities)
+      ? `${def.abilities.map(a => a.toUpperCase()).join(', ')} · ${def.feat}${def.featChoices?.list ? ` (${def.featChoices.list})` : ''}`
+      : (BACKGROUNDS.find(b => b.name === n)?.blurb || `${(def?.skills || []).join(', ')} (${contentEditionLabel(def)})`) })) : [];
+  const bgOriginProblems = bgDef24 ? [...(bgFeatDef ? featChoiceProblems(bgFeatDef, { ...bgFeatChoices, ...(bgDef24.featChoices || {}) }) : []),
+    ...(bgToolFrom && !bgToolFrom.includes(bgTool) ? ['Choose a gaming set.'] : []),
+    ...(featClash ? [`Your species already gives ${speciesFeat.name}; choose another Origin feat for it.`] : [])] : [];
   const effSpeed = raceData ? raceData.speed : (Number(hbSpeed) || 30);
   // the full descriptor that travels onto the character (matches a stock race)
   const raceDesc = raceData
@@ -45750,9 +46777,13 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
   }
   const bgValid = !!background && (bgMode === '2-1'
     ? (bgPlus2 && bgPlus1 && bgPlus2 !== bgPlus1)
-    : (bgTriple.length === 3 && new Set(bgTriple).size === 3));
+    : (bgTriple.length === 3 && new Set(bgTriple).size === 3))
+    && !backgroundBonusProblem(bgDef24, bgBonuses);   // v26.149: only its three abilities (11oo)
   const finalStats = {};
-  for (const k of ABILITY_KEYS) finalStats[k] = (stats[k] != null ? stats[k] : 10) + (bgBonuses[k] || 0);
+  for (const k of ABILITY_KEYS) {
+    const base = stats[k] != null ? stats[k] : 10;
+    finalStats[k] = bgDef24?.abilities ? Math.max(base, Math.min(20, base + (bgBonuses[k] || 0))) : base + (bgBonuses[k] || 0);
+  }
   // v26.96: hand entry - the player's final numbers, as typed. No dice, no
   // boost on top; the range check is the only rule (manualCharacterProblems).
   if (manual) for (const k of ABILITY_KEYS) finalStats[k] = manualStats[k] === '' ? null : Number(manualStats[k]);
@@ -45772,6 +46803,12 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
     });
   };
 
+  // v26.149: what the 2024 origin sends; the host checks each part (11oo)
+  const origin24Payload = is24 ? {
+    speciesChoices, speciesFeat: species24?.originFeat ? speciesFeat : null,
+    backgroundFeatChoices: bgFeatChoices, backgroundToolChoices: bgTool ? [bgTool] : [], languagePicks: langPicks,
+    languages: creationLanguages2024(langPicks).join(', '),
+  } : {};
   // v26.96: the hand-entered payload, and what is wrong with it
   const manualPayload = manual ? {
     manual: true, name: name.trim() || `${race} ${cls}`, race, class: cls, level,
@@ -45779,7 +46816,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
     speed: effSpeed, size: raceDesc.size, raceHeight: raceDesc.height, raceTraits: raceDesc.traits,
     background,
     traits: story.traits, ideals: story.ideals, bonds: story.bonds, flaws: story.flaws, backstory: story.backstory,
-    languages, playerName,
+    languages, playerName, ...origin24Payload,
   } : null;
   const manualProblems = manual ? manualCharacterProblems(manualPayload) : [];
   const scoreProblems = manual ? manualProblems.filter(t => /^(STR|DEX|CON|INT|WIS|CHA) /.test(t)) : [];
@@ -45812,14 +46849,14 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
       // v8.22: send the assignment + background so the host can recompute stats
       // authoritatively from its own rolled pool.
       statPool: pool, assign, bgBonuses,
-      playerName,
+      playerName, ...origin24Payload,
     });
   };
 
   // ---- Phase chrome ----
   const Stepper = (
     <div className="cc-steps">
-      {['Class', 'Race', manual ? 'Scores' : 'Stats', 'Background', 'Health', 'Story'].map((s, i) => (
+      {['Class', is24 ? 'Species' : 'Race', manual ? 'Scores' : 'Stats', 'Background', 'Health', 'Story'].map((s, i) => (
         <div key={s} className={`cc-step ${phase === i + 1 ? 'on' : ''} ${phase > i + 1 ? 'done' : ''}`}>{i + 1}. {s}</div>
       ))}
     </div>
@@ -45917,7 +46954,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
           </div>
           <div className="builder-actions">
             <span />
-            <button className="btn primary" disabled={!cls} onClick={() => setPhase(2)}>Next: Race →</button>
+            <button className="btn primary" disabled={!cls} onClick={() => setPhase(2)}>Next: {is24 ? 'Species' : 'Race'} →</button>
           </div>
         </div>
       )}
@@ -45926,14 +46963,31 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
       {phase === 2 && (
         <div className="cc-body">
           <div className="builder-field grow">
-            <label>Race</label>
-            <RaceSelect value={race} onCommit={setRace} />
+            <label>{is24 ? 'Species' : 'Race'}</label>
+            <RaceSelect value={race} onCommit={(v) => { setRace(v); setSpeciesChoices({}); setSpeciesFeat({ name: '', choices: {} }); }} aria-label={is24 ? 'Species' : 'Race'} />
           </div>
           {raceData && (
             <div className="cc-info">
-              <div><b>Speed</b> {raceData.speed} ft · <b>Size</b> {raceData.size}</div>
+              <div><b>Speed</b> {raceData.speed} ft · <b>Size</b> {raceData.sizeChoices ? raceData.sizeChoices.join(' or ') : raceData.size}</div>
               <div><b>Suggested height</b> {raceData.height}</div>
               <div className="cc-info-bonus">{raceData.bonus}</div>
+            </div>
+          )}
+          {/* v26.149: a 2024 species' choices, a Human's Origin feat, and its traits (11oo) */}
+          {species24 && (
+            <div className="cc-info cc-origin">
+              <SpeciesChoiceFields rec={species24} choices={speciesChoices} onChange={setSpeciesChoices} />
+              {species24.originFeat && (
+                <div className="feat-choice-row">
+                  <span className="bg-cap">Versatile: Origin feat</span>
+                  <FeatPickSelect entity={draftEntity} show={showBuilderFeat} category="origin" label="Versatile origin feat" value={speciesFeat.name || ''}
+                    onChange={(v) => setSpeciesFeat({ name: v, choices: {} })} />
+                  {speciesFeatDef && <FeatChoiceFields def={speciesFeatDef} chosen={speciesFeat.choices || {}} label={speciesFeat.name}
+                    onChange={(c) => setSpeciesFeat({ ...speciesFeat, choices: c })} />}
+                </div>
+              )}
+              <SpeciesTraitList entity={null} rec={species24} />
+              {speciesProblems.length > 0 && <ul className="cc-problems" aria-live="polite">{speciesProblems.map(t => <li key={t}>{t}</li>)}</ul>}
             </div>
           )}
           {isHomebrewRace && (
@@ -45970,7 +47024,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
           )}
           <div className="builder-actions">
             <button className="btn ghost" onClick={() => setPhase(1)}>← Class</button>
-            <button className="btn primary" disabled={!race} onClick={() => setPhase(3)}>Next: Stats →</button>
+            <button className="btn primary" disabled={!race || speciesProblems.length > 0} onClick={() => setPhase(3)}>Next: Stats →</button>
           </div>
         </div>
       )}
@@ -46001,7 +47055,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
             <ul className="cc-problems" aria-live="polite">{scoreProblems.map(t => <li key={t}>{t}</li>)}</ul>
           )}
           <div className="builder-actions">
-            <button className="btn ghost" onClick={() => setPhase(2)}>← Race</button>
+            <button className="btn ghost" onClick={() => setPhase(2)}>← {is24 ? 'Species' : 'Race'}</button>
             <button className="btn primary" disabled={scoreProblems.length > 0} onClick={() => setPhase(4)}>Next: Background →</button>
           </div>
         </div>
@@ -46056,7 +47110,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
             </div>
           )}
           <div className="builder-actions">
-            <button className="btn ghost" onClick={() => setPhase(2)}>← Race</button>
+            <button className="btn ghost" onClick={() => setPhase(2)}>← {is24 ? 'Species' : 'Race'}</button>
             <button className="btn primary" disabled={!allRolled || assignedCount < 6} onClick={() => setPhase(4)}>Next: Background →</button>
           </div>
         </div>
@@ -46065,17 +47119,34 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
       {/* Phase 4 - Background (ability score improvement) */}
       {phase === 4 && (
         <div className="cc-body">
-          <div className="cc-sub">Choose a background. It grants an ability boost you assign yourself.</div>
+          <div className="cc-sub">{is24 ? 'Choose a background. It raises three of your abilities, gives an Origin feat, two skills and a tool.' : 'Choose a background. It grants an ability boost you assign yourself.'}</div>
           <div className="cc-bg-grid">
-            {BACKGROUNDS.filter(bg => bg.name === background || showBuilderBackground(BACKGROUND_DEFS[bg.name])).map(bg => (
-              <button key={bg.name} type="button"
+            {(is24 ? builderBackgrounds24 : BACKGROUNDS.filter(bg => bg.name === background || showBuilderBackground(BACKGROUND_DEFS[bg.name]))).map(bg => (
+              <button key={bg.name} type="button" aria-pressed={background === bg.name}
                 className={`cc-bg-card ${background === bg.name ? 'on' : ''}`}
-                onClick={() => setBackground(bg.name)}>
+                onClick={() => { setBackground(bg.name); if (is24) { setBgPlus2(''); setBgPlus1(''); setBgTriple([]); setBgFeatChoices({}); setBgTool(''); } }}>
                 <span className="cc-bg-name">{bg.name}</span>
                 <span className="cc-bg-blurb">{bg.blurb}</span>
               </button>
             ))}
           </div>
+          {bgDef24 && (
+            <div className="cc-info cc-origin">
+              <div><b>Skills</b> {(bgDef24.skills || []).join(', ')}{(bgDef24.tools || []).length ? <> · <b>Tool</b> {bgDef24.tools.join(', ')}</> : null}</div>
+              {bgFeatDef && <div><b>Origin feat: {bgDef24.feat}{bgDef24.featChoices?.list ? ` (${bgDef24.featChoices.list})` : ''}.</b> {bgFeatDef.desc}</div>}
+              {bgFeatDef && <FeatChoiceFields def={bgFeatDef} chosen={bgFeatChoices} fixed={bgDef24.featChoices || null} label={bgDef24.feat} onChange={setBgFeatChoices} />}
+              {bgToolFrom && (
+                <label className="feat-choice-row"><span className="bg-cap">Gaming set</span>
+                  <select className="bg-select sm" aria-label="Gaming set" value={bgTool} onChange={(e) => setBgTool(e.target.value)}>
+                    <option value="">- choose -</option>
+                    {bgToolFrom.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </label>
+              )}
+              <div><b>Equipment</b> {(bgDef24.equipment || []).join(', ')}, or {bgDef24.gold} GP</div>
+              {bgOriginProblems.length > 0 && <ul className="cc-problems" aria-live="polite">{bgOriginProblems.map(t => <li key={t}>{t}</li>)}</ul>}
+            </div>
+          )}
 
           {manual ? (
             <div className="cc-sub">Your scores are already final, so no boost is added here.</div>
@@ -46091,13 +47162,13 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
                 <label>+2 to
                   <select className="class-select" value={bgPlus2} onChange={e => setBgPlus2(e.target.value)}>
                     <option value="">-</option>
-                    {ABILITY_KEYS.map(k => <option key={k} value={k} disabled={k === bgPlus1}>{k.toUpperCase()}</option>)}
+                    {bgAbilities.map(k => <option key={k} value={k} disabled={k === bgPlus1}>{k.toUpperCase()}</option>)}
                   </select>
                 </label>
                 <label>+1 to
                   <select className="class-select" value={bgPlus1} onChange={e => setBgPlus1(e.target.value)}>
                     <option value="">-</option>
-                    {ABILITY_KEYS.map(k => <option key={k} value={k} disabled={k === bgPlus2}>{k.toUpperCase()}</option>)}
+                    {bgAbilities.map(k => <option key={k} value={k} disabled={k === bgPlus2}>{k.toUpperCase()}</option>)}
                   </select>
                 </label>
               </div>
@@ -46107,7 +47178,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
                   <label key={i}>+1 to
                     <select className="class-select" value={bgTriple[i] || ''} onChange={e => setBgTriple(t => { const n = [...t]; n[i] = e.target.value; return n; })}>
                       <option value="">-</option>
-                      {ABILITY_KEYS.map(k => <option key={k} value={k} disabled={bgTriple.includes(k) && bgTriple[i] !== k}>{k.toUpperCase()}</option>)}
+                      {bgAbilities.map(k => <option key={k} value={k} disabled={bgTriple.includes(k) && bgTriple[i] !== k}>{k.toUpperCase()}</option>)}
                     </select>
                   </label>
                 ))}
@@ -46128,7 +47199,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
 
           <div className="builder-actions">
             <button className="btn ghost" onClick={() => setPhase(3)}>← Stats</button>
-            <button className="btn primary" disabled={manual ? !background : !bgValid} onClick={() => setPhase(5)}>Next: Health →</button>
+            <button className="btn primary" disabled={(manual ? !background : !bgValid) || bgOriginProblems.length > 0} onClick={() => setPhase(5)}>Next: Health →</button>
           </div>
         </div>
       )}
@@ -46164,7 +47235,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
             <>
               <div className="cc-lockin">
                 <div className="cc-lockin-title">🔒 Lock in your character</div>
-                <div className="cc-sub">Once you lock in, your <b>class</b>, <b>race</b>, and <b>ability scores</b> are final and cannot be changed. Your hit points are rolled right after.</div>
+                <div className="cc-sub">Once you lock in, your <b>class</b>, <b>{is24 ? 'species' : 'race'}</b>, and <b>ability scores</b> are final and cannot be changed. Your hit points are rolled right after.</div>
               </div>
               <div className="cc-summary">
                 <b>{name || `${race} ${cls}`}</b> - {race} {cls}, level {level}{background ? `, ${background}` : ''}
@@ -46175,7 +47246,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
               <div className="builder-actions">
                 <button className="btn ghost" onClick={() => setPhase(4)}>← Background</button>
                 <button className="btn primary"
-                  onClick={() => { if (confirm(`Lock in ${name || cls}? Your class, race, and stats become final - only HP is left to roll.`)) setClassLocked(true); }}>🔒 Lock in &amp; roll HP</button>
+                  onClick={() => { if (confirm(`Lock in ${name || cls}? Your class, ${is24 ? 'species' : 'race'} and stats become final - only HP is left to roll.`)) setClassLocked(true); }}>🔒 Lock in &amp; roll HP</button>
               </div>
             </>
           ) : (
@@ -46233,8 +47304,19 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
                 value={story.backstory} onChange={e => setStory(s => ({ ...s, backstory: e.target.value }))} />
             </div>
             <div className="builder-field">
-              <label>Languages <span className="csheet-hint">- pick what your character speaks &amp; reads</span></label>
-              <LanguagePicker value={languages} worlds={worlds} onChange={setLanguages} />
+              <label>Languages <span className="csheet-hint">- {is24 ? 'Common, and two from the standard languages' : <>pick what your character speaks &amp; reads</>}</span></label>
+              {is24 ? (
+                <div className="cc-lang-picks">
+                  <span className="bg-pill">Common</span>
+                  {[0, 1].map(k => (
+                    <select key={k} className="bg-select sm" aria-label={`Standard language ${k + 1}`} value={langPicks[k] || ''}
+                      onChange={(e) => { const n = [...langPicks]; n[k] = e.target.value; setLangPicks(n.filter(Boolean)); }}>
+                      <option value="">- choose -</option>
+                      {STANDARD_LANGUAGES_2024.map(l => <option key={l} value={l} disabled={langPicks.includes(l) && langPicks[k] !== l}>{l}</option>)}
+                    </select>
+                  ))}
+                </div>
+              ) : <LanguagePicker value={languages} worlds={worlds} onChange={setLanguages} />}
               {(Number(finalStats.int) || 10) < 8 && <div className="settings-hint" style={{ color: 'var(--blood-bright)' }}>With INT below 8, this character is illiterate - written text will be unreadable to them.</div>}
             </div>
           </div>
@@ -48562,10 +49644,16 @@ function resolveHit(crit, nat1, total, ac) {
   if (total == null || ac == null) return true;
   return total >= ac;
 }
+// v26.149: Great Weapon Fighting (2024) counts a 1 or 2 on a damage die as a
+// 3 (SRD 5.2.1, Feats). `floor` is the least a face counts as; 0 for none. (11oo)
+function damageFaceWithFloor(face, floor) {
+  const f = Number(floor) || 0;
+  return f > 0 && face < f ? f : face;
+}
 function critComponents(components) {
   return (components || []).map(c => {
     const dice = c.dice || [];
-    const extra = dice.map(d => ({ sides: d.sides, result: 1 + Math.floor(Math.random() * (d.sides || 6)), crit: true }));
+    const extra = dice.map(d => ({ sides: d.sides, result: damageFaceWithFloor(1 + Math.floor(Math.random() * (d.sides || 6)), c.faceFloor), crit: true }));
     const all = [...dice, ...extra];
     return { ...c, dice: all, diceSum: all.reduce((x, d) => x + (d.result || 0), 0) };
   });

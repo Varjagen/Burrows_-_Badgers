@@ -394,6 +394,23 @@ var RULESET_2014 = {
       bonusActionRule: true,
       oneSlotPerTurn: false,
     },
+    // v26.149: character origins (R8, CONTRACT 11oo). Build content: read in
+    // the CHARACTER's ruleset (`buildRules`), never overridden by a module.
+    // SRD 5.1: a race raises scores; a background gives skills, tools,
+    // languages and a feature; a feat is taken in place of an Ability Score
+    // Improvement. This app's builder lets the player spread a background
+    // boost over any abilities (v8.6), so that stays.
+    origins: {
+      summary: 'A background gives skills, tools, languages and a feature; feats are taken in place of an Ability Score Improvement; a fighting style is a class choice.',
+      backgroundAbilities: false,
+      originFeats: false,
+      fightingStyleFeats: false,
+      featsOnce: false,
+      gwf: { rerollAtOrBelow: 2 },
+      creationLanguages: null,
+      // languages a table of this ruleset does not list
+      hiddenLanguages: ['Common Sign Language', 'Druidic', 'Thieves\u2019 Cant'],
+    },
     // Spells: a spell written for another ruleset is refused at the cast.
     content: {
       // (exactly the v8.82 check: a spell that names no ruleset is the table's)
@@ -433,7 +450,7 @@ var RULESET_2024 = {
   pending: [],
   // and the content still read as 2014, listed until the release that brings
   // it: origins (R8), classes (R9 to R11), monsters and items (R12)
-  contentPending: ['origins', 'classes', 'monstersItems'],
+  contentPending: ['classes', 'monstersItems'],   // v26.149: origins are 2024 now (R8, 11oo)
   modules: Object.assign({}, RULESET_2014.modules, {
     // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
     // against the SRD 5.2.1 text; the section is named beside it.
@@ -580,6 +597,26 @@ var RULESET_2024 = {
         help: 'Give an ally advantage on a check with one of your proficiencies, or on an attack against an enemy within 5 feet of you.',
       },
     },
+    // ---- v26.149, R8: character origins (CONTRACT 11oo) ----
+    // SRD 5.2.1, Character Origins, "Parts of a Background": three abilities,
+    // "Increase one by 2 and another one by 1, or increase all three by 1.
+    // None of these increases can raise a score above 20"; an Origin feat.
+    // Feats, "Parts of a Feat": "A feat can be taken only once unless its
+    // description states otherwise". Feats, "Fighting Style Feats" (a class's
+    // Fighting Style feature chooses one); "Great Weapon Fighting": "treat any
+    // 1 or 2 on a damage die as a 3". Character Creation, "Choose Languages":
+    // Common plus two from the Standard Languages table.
+    origins: {
+      summary: 'A background raises three abilities (+2/+1 or +1/+1/+1, up to 20) and gives an Origin feat, two skills and a tool; species give no ability scores; a fighting style is a feat; Common plus two standard languages.',
+      backgroundAbilities: true,
+      backgroundAbilityMax: 20,
+      originFeats: true,
+      fightingStyleFeats: true,
+      featsOnce: true,
+      gwf: { faceFloor: 3 },
+      creationLanguages: { standard: 2 },
+      hiddenLanguages: [],
+    },
     // A spell written for 2014 is not refused at a 2024 table: the record
     // carries its own rules, and its row is flagged (design, decision 1).
     content: {
@@ -600,6 +637,16 @@ var SRD_ATTRIBUTIONS = [
 var SRD_ADAPTATION_NOTE = 'Adapted for Burrows & Badgers; rules text may be shortened.';
 
 function rulesetById(id) { return RULESETS[normalizeRulesetId(id) || defaultRulesetId()]; }
+// v26.149: origins are build content, read in the ruleset the character is
+// built under, so a 2014 character at a 2024 table keeps its 2014 build
+// (design: "A 2014 character at a 2024 table keeps its build"). (11oo)
+function originRulesOf(id) { return rulesetById(id).modules.origins; }
+function buildRules(entity) { return originRulesOf(characterRulesetOf(entity)); }
+// The ruleset a (possibly new) character's build is read in: its own, else
+// the table's.
+function buildRulesetOf(entity, tableId) {
+  return normalizeRulesetId(entity && entity.ruleset) || normalizeRulesetId(tableId) || defaultRulesetId();
+}
 // A ruleset is partial while some of its procedures still follow another's.
 function rulesetIsPartial(r) { return !!(r && ((r.pending && r.pending.length) || (r.contentPending && r.contentPending.length))); }
 // v26.146: what a ruleset still takes from 2014: its pending procedures, then
