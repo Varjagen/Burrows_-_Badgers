@@ -233,7 +233,11 @@ describe('pickers list the table\'s edition and both; the GM can show the other'
       assert.ok(shown(v, t));
       for (const d of Object.values(t.subclasses || {})) assert.ok(shown(v, d));
     }
-    for (const r of [...DND_RACES, ...STANDARD_SPELLS, ...get('ITEM_PRESETS'), ...get('WEAPON_PRESETS'), ...get('ARMOR_PRESETS'),
+    // v26.149: the 2024 species (R8) sit beside them and are not listed here
+    const races14 = DND_RACES.filter(r => get('contentEditionOf')(r) === '2014');
+    assert.equal(races14.length, 9);
+    for (const r of DND_RACES.filter(r => !races14.includes(r))) assert.equal(shown(v, r), false, `${r.name} (2024) is not listed at a 2014 table`);
+    for (const r of [...races14, ...STANDARD_SPELLS, ...get('ITEM_PRESETS'), ...get('WEAPON_PRESETS'), ...get('ARMOR_PRESETS'),
       ...get('BUILTIN_TOKEN_PRESETS'), ...get('allWeaponPresets')()]) assert.ok(shown(v, r), r.name);
   });
   test('the doors: every picker reads the edition view', () => {

@@ -43,8 +43,11 @@ describe('one modifier', () => {
     assert.equal(get('initiativeModifierOf')(PC({ initBonus: 0 })), 3);
   });
   test('feats count (Alert +5)', () => {
-    const e = PC({ level: 4, classes: [{ class: 'Fighter', level: 4 }], asiChoices: { 4: { feat: 'Alert' } } });
+    // v26.149: the 2014 Alert, on a 2014 character; the 2024 Alert adds the
+    // Proficiency Bonus (tests/origins-2024.test.js) (11oo)
+    const e = PC({ ruleset: '2014', level: 4, classes: [{ class: 'Fighter', level: 4 }], asiChoices: { 4: { feat: 'Alert' } } });
     assert.equal(get('initiativeModifierOf')(e), 8);
+    assert.equal(get('initiativeModifierOf')({ ...e, ruleset: '2024' }), 3 + 2, 'the 2024 Alert: +PB');
   });
   test("the GM's override wins, and blank returns to the derivation", () => {
     assert.equal(get('initiativeModifierOf')(PC({ initiativeOverride: 7 })), 7);

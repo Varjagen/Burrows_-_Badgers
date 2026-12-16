@@ -15,7 +15,10 @@ const H = require('./load-app-render.js').loadRender();
 const get = H.get;
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-const RACES = get('DND_RACES');
+const ALL_RACES = get('DND_RACES');
+// v26.149 (R8): the 2024 species sit in the same list; these tests are the
+// 2014 records' (tests/origins-2024.test.js has the 2024 ones) (11oo)
+const RACES = ALL_RACES.filter(r => get('contentEditionOf')(r) === '2014');
 const build = (p, opts = {}) => get('newCharacterEntityFrom')({ level: 1, stats: {}, hp: 8, ...p }, {}, { manual: true, ...opts });
 const rowsOf = (e, pick) => plain(get('characterDefaultsFor')(e, pick).map(r => [r.id, r.to, r.typed]));
 
@@ -25,7 +28,7 @@ describe('Species records carry the facts the rules read', () => {
     for (const r of RACES) {
       assert.equal(r.creatureType, 'humanoid', r.name);
       assert.ok(Number.isFinite(r.darkvision), r.name);
-      assert.ok(Array.isArray(r.languages) && r.languages.includes('Common'), r.name);
+      assert.ok(Array.isArray(r.languages) && r.languages.includes('Common'), r.name);   // 2014: the race gives languages
       assert.ok(Array.isArray(r.traits) && r.traits.length > 0, r.name);
       const ids = r.traits.map(t => t.id);
       assert.equal(new Set(ids).size, ids.length, `${r.name} trait ids are unique`);
@@ -46,14 +49,13 @@ describe('Species records carry the facts the rules read', () => {
     }
   });
   test('speciesNamed reads the table’s edition when two records share a name', () => {
-    const other = { name: 'Elf', edition: '2024', source: 'srd-5.2.1', speed: 30, size: 'Medium', darkvision: 60,
-      creatureType: 'humanoid', languages: ['Common', 'Elvish'], skills: [], resist: [], traits: [] };
-    RACES.push(other);
-    try {
-      assert.equal(get('speciesNamed')('Elf', '2024'), other);
-      assert.notEqual(get('speciesNamed')('elf', '2014'), other);
-      assert.equal(get('speciesNamed')('Elf', '2014').skills[0], 'Perception');
-    } finally { RACES.pop(); }
+    // v26.149 (R8): the 2024 Elf is a built-in now (11oo)
+    const other = ALL_RACES.find(r => r.name === 'Elf' && get('contentEditionOf')(r) === '2024');
+    assert.ok(other);
+    assert.equal(get('speciesNamed')('Elf', '2024'), other);
+    assert.notEqual(get('speciesNamed')('elf', '2014'), other);
+    assert.equal(get('speciesNamed')('Elf', '2014').skills[0], 'Perception');
+    assert.equal(get('speciesNamed')('Half-Elf', '2024').name, 'Half-Elf', 'the other edition when it is all there is');
     assert.equal(get('speciesNamed')('Kenku-homebrew', '2014'), null);
   });
 });
