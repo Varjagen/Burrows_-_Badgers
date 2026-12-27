@@ -43,7 +43,15 @@ describe('The B&B languages are all there', () => {
       'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial',
       'Sylvan', 'Undercommon'];
     for (const n of srd) assert.equal(worldOf(n), 'dnd', `${n} was dropped or re-tagged`);
-    assert.equal(forWorlds(['dnd']).length, srd.length);
+    // v26.149: and the three the 2024 tables add (SRD 5.2.1, Character
+    // Creation, "Choose Languages"), which a 2014 table does not list
+    const only24 = ['Common Sign Language', 'Druidic', 'Thieves\u2019 Cant'];
+    for (const n of only24) assert.equal(worldOf(n), 'dnd', n);
+    assert.equal(forWorlds(['dnd']).length, srd.length + only24.length);
+    const hidden14 = get('rulesetById')('2014').modules.origins.hiddenLanguages;
+    assert.deepEqual([...hidden14], only24);
+    assert.equal(forWorlds(['dnd'], hidden14).length, srd.length, 'a 2014 table lists the SRD 5.1 languages only');
+    assert.deepEqual([...get('rulesetById')('2024').modules.origins.hiddenLanguages], []);
   });
 
   test('no language is listed twice', () => {
@@ -67,7 +75,7 @@ describe('The B&B languages are all there', () => {
 // ============================================================================
 describe('The table\'s worlds gate the list', () => {
   test('both on shows everything', () => {
-    assert.equal(forWorlds(['dnd', 'bnb']).length, 31);
+    assert.equal(forWorlds(['dnd', 'bnb']).length, 34);
   });
 
   test('D&D only excludes every B&B tongue', () => {
@@ -82,8 +90,8 @@ describe('The table\'s worlds gate the list', () => {
   });
 
   test('an unset or empty list shows everything, not nothing', () => {
-    assert.equal(forWorlds(null).length, 31);
-    assert.equal(forWorlds([]).length, 31);
+    assert.equal(forWorlds(null).length, 34);
+    assert.equal(forWorlds([]).length, 34);
   });
 });
 

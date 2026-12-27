@@ -1,4 +1,4 @@
-# Remaining issues (v26.144)
+# Remaining issues (v26.149)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -11,10 +11,10 @@ Each has a manual path a GM can use today.
   Inspiration and one spell slot per turn (11nj), and since v26.143 the
   actions: grapple and shove, hiding, Search, Study, Influence, Help, Magic
   and Utilize (11oi), and since v26.146 weapon mastery (11ol). Every 2024
-  procedure is now built. No 2024 class, species, background, feat, spell,
-  item or monster is built in yet, so every picker lists the 2014 records,
-  labelled, and Settings lists those three content groups as still on 2014.
-  R8 onwards bring each one.
+  procedure is now built. Since v26.149 the 2024 species, backgrounds and
+  feats are built in (11oo). No 2024 class, spell, item or monster is built
+  in yet, so those pickers list the 2014 records, labelled, and Settings
+  lists those groups as still on 2014. R9 onwards bring each one.
   New tables stay on 2014 until R13.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
@@ -33,6 +33,21 @@ Each has a manual path a GM can use today.
   Attacks) and feats that grant it come with the 2024 classes and feats
   (R9 onwards). Cleave measures "within 5 feet" edge to edge, as every reach
   check in the app does.
+- **Character origins: what is left (v26.149, 11oo).** 11 species traits
+  and 15 feat parts are labelled for the table (RULES-MATRIX 19d lists
+  them). Advantage on a save against a condition (Fey Ancestry, Brave,
+  Dwarven Resilience's poison clause) is labelled: a save does not carry
+  the condition it guards against. Halfling Luck and Savage Attacker need a
+  reroll offer the d20 and damage paths do not have yet. Lineage spells
+  (Elven Lineages, Gnomish Lineage, Fiendish Legacies) and Magic Initiate's
+  spells are labelled for the table; adding them to the spellbook waits for the
+  2024 spells. Grappler's Punch and Grab and attack advantage are the
+  table's. The seven Burrows & Badgers backgrounds are 2014-shaped (a
+  feature, no ability scores or Origin feat) and are hidden at a 2024 table
+  unless the GM shows the other edition; a GM who wants them at 2024 can
+  build a homebrew copy in the 2024 shape. The builder lists a background's
+  equipment but does not put it in the inventory, at either table (it never
+  did); the player adds it from the Inventory.
 - **A player can still set any condition on their own creature by hand.**
   The quick action row goes through the rules since v26.144 (11oj), but the
   Status list (`patch_own_entity` toggle_condition) lets a player add or
@@ -59,7 +74,7 @@ Each has a manual path a GM can use today.
   nearly always. Passing it to another character is on the sheet since
   v26.135 (CONTRACT 11oa): the holder gives it at a 2014 table, and the
   GM picks who gets a second one at a 2024 table. The Human's Resourceful trait
-  (Heroic Inspiration on every long rest) arrives with the 2024 species in R8.
+  (Heroic Inspiration on every long rest) applies since v26.149.
   On a phone the Character drawer has no roll surface (it never had one), so
   the roll-surface doors (2014 advantage on a check or save, the 2024 reroll
   of the last roll) are on the desktop layout only; the attack flow and the

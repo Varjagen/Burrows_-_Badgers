@@ -3,6 +3,46 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.149 - Character origins (2024)
+
+Ruleset plan R8. Detail in CONTRACT 11oo. Checked against SRD 5.2.1,
+Character Origins, Feats and Character Creation, quoted in
+`tests/origins-2024.test.js`.
+
+### Added
+- **The nine 2024 species.** Dragonborn, Dwarf, Elf, Gnome, Goliath,
+  Halfling, Human, Orc and Tiefling, with their lineages and ancestries
+  (Draconic Ancestors, Elven Lineages, Gnomish Lineage, Giant Ancestry,
+  Fiendish Legacies), size, speed, darkvision and traits. 22 traits are
+  applied by the app (Dwarven Toughness, Gnomish Cunning, Resourceful,
+  Breath Weapon and the per-rest uses among them); 11 are labelled for the
+  table.
+- **The four 2024 backgrounds.** Acolyte, Criminal, Sage and Soldier: three
+  abilities to raise (+2/+1 or +1/+1/+1, none above 20), an Origin feat,
+  two skills, a tool, and equipment or 50 GP.
+- **The 17 SRD 5.2.1 feats in four categories** (Origin, General, Fighting
+  Style, Epic Boon), with prerequisites, Repeatable, choices and uses. The
+  class Fighting Style feature offers the Fighting Style feats at a 2024
+  table, and an Ability Score Improvement can be +2, +1/+1 or a feat.
+- **Languages at creation (2024):** Common and two standard languages.
+  Common Sign Language, Druidic and Thieves’ Cant join the language list
+  at a 2024 table.
+- **The builder offers the 2024 path** at a 2024 table: species and its
+  choices, a Human's Versatile feat, the background's abilities and Origin
+  feat, a Soldier's gaming set, and the languages. The sheet shows the
+  species block and a feats list; the level panel takes a feat.
+
+### Changed
+- A character's build reads its own ruleset: a 2014 character at a 2024
+  table keeps the 2014 Alert, Acolyte and Great Weapon Fighting reroll.
+- Species, backgrounds and feats no longer fall back to the 2014 records at
+  a 2024 table. The seven Burrows & Badgers backgrounds (2014 shape) are
+  hidden there unless the GM shows the other edition.
+
+### Fixed
+- Taking an Ability Score Improvement from the sheet's level panel raised
+  no score; it does now.
+
 ## v26.148 - Light and hazards
 
 Spell plan PR 8. Detail in CONTRACT 11on. Both rulesets.

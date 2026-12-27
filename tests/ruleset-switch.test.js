@@ -81,7 +81,7 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     // and hiding; v26.146 (R7) weapon mastery, the last procedure. What is
     // left is content (CONTRACT 11ol)
     assert.deepEqual([...r.pending], []);
-    assert.deepEqual([...r.contentPending], ['origins', 'classes', 'monstersItems']);
+    assert.deepEqual([...r.contentPending], ['classes', 'monstersItems']);   // v26.149: origins are 2024 (R8)
     for (const k of r.contentPending) assert.ok(get('RULE_MODULE_LABELS')[k], `${k} has a label`);
   });
   test('the GM\'s Settings: both buttons work, 2024 carries a Partial badge, and the pending list shows', () => {
@@ -92,7 +92,8 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     assert.match(html, /New tables start on the 2014 rules/);
     const at24 = H.renderToString(Section, { table: { rulesVersion: 'dnd5e-2024' }, onRulesetChange: () => {}, rulesState: world('dnd5e-2024'), onRuleModuleChange: () => {} });
     // v26.146 (R7): the procedures are all 2024; the content is not yet
-    assert.match(at24, /Still on the 2014 rules: Species, backgrounds and feats, Classes and subclasses, Monsters and items\./);
+    // v26.149 (R8): the origins are (11oo)
+    assert.match(at24, /Still on the 2014 rules: Classes and subclasses, Monsters and items\./);
   });
   test('a player sees the ruleset, the badge and each procedure, with no control', () => {
     const html = H.renderToString(get('RulesetSection'), { table: { rulesVersion: 'dnd5e-2024', ruleModules: { rest: '2014' } } });
@@ -123,8 +124,9 @@ describe('the switch report', () => {
     assert.equal(c.keepsOwn, true, 'a 2014 character stays 2014');
     const names = c.content.map(x => `${x.kind}:${x.name}:${x.counterpart}`);
     assert.ok(names.includes('class:Fighter:false'));
-    assert.ok(names.includes('species:Dwarf:false'));
-    assert.ok(names.includes('background:Acolyte:false'));
+    // v26.149 (R8): a 2024 Dwarf and Acolyte exist now (11oo)
+    assert.ok(names.includes('species:Dwarf:true'));
+    assert.ok(names.includes('background:Acolyte:true'));
     assert.ok(names.includes('spell:Fog Cloud:false'));
     // a 2024 Fog Cloud in the library is a counterpart
     STANDARD_SPELLS.push({ ...STANDARD_SPELLS.find(x => x.name === 'Fog Cloud'), id: 'fog24', edition: '2024', source: 'srd-5.2.1' });
@@ -183,7 +185,8 @@ describe('the switch report', () => {
     const pub = fresh.filter(m => !m.whisperTo);
     assert.equal(pub.length, 1);
     // v26.146 (R7): what is still 2014 is content (CONTRACT 11ol)
-    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Species, backgrounds and feats, Classes and subclasses, Monsters and items/);
+    // v26.149 (R8): and the origins are 2024 (11oo)
+    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Classes and subclasses, Monsters and items/);
     const w1 = fresh.filter(m => m.whisperTo === 'p1'), w2 = fresh.filter(m => m.whisperTo === 'p2');
     assert.equal(w1.length, 1); assert.equal(w2.length, 1);
     assert.match(w1[0].text, /^Wren stays a 2014 rules character\./);
@@ -204,7 +207,8 @@ describe('the switch report', () => {
     assert.match(html, /<b>Exhaustion:<\/b> Each level: -2 to d20 tests/);
     assert.match(html, /Wren, exhaustion 1: now -2 to d20 tests/);
     assert.match(html, /Wren stays a 2014 rules character\./);
-    assert.match(html, /pickers also list the 2014 ones, labelled: class, subclass, species, background, feat, spell, item, monster, condition/);
+    // v26.149 (R8): species, backgrounds and feats have 2024 records (11oo)
+    assert.match(html, /pickers also list the 2014 ones, labelled: class, subclass, spell, item, monster, condition/);
   });
 });
 
@@ -324,7 +328,9 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
     try {
       assert.equal(get('contentFallbackEdition')('spell', '2024'), null);
       assert.equal(get('contentShownFor')(view('2024', null, 'spell'), r14), false);
-      assert.equal(get('contentFallbackEdition')('feat', '2024'), '2014', 'kinds fall back one by one');
+      assert.equal(get('contentFallbackEdition')('class', '2024'), '2014', 'kinds fall back one by one');
+      // v26.149 (R8): the origins have their 2024 records (11oo)
+      for (const k of ['species', 'background', 'feat']) assert.equal(get('contentFallbackEdition')(k, '2024'), null, k);
     } finally { STANDARD_SPELLS.pop(); }
     STANDARD_SPELLS.push({ ...J(STANDARD_SPELLS[0]), id: 'h24', name: 'Home Veil', edition: '2024' });
     try { assert.equal(get('contentFallbackEdition')('spell', '2024'), '2014', 'homebrew does not end the fallback'); }
@@ -334,28 +340,32 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
     const ent = pc({ ruleset: '2024', class: '', classes: [], race: '', background: '' });
     const s = migrateState({ ...world('dnd5e-2024', { p: ent }), playerPermissions: { multiclass: 'allow', species: 'allow' } });  // v26.136: species is a lock group (11ob)
     const ctx = { isDM: false, owns: true, sheetMode: 'edit', state: s, entity: s.entities.p };
+    // v26.149 (R8): a Dwarf and an Acolyte are the 2024 records now (11oo)
     const v = get('filterPlayerPatch')({ race: 'Dwarf', background: 'Acolyte', spellbook: [STANDARD_SPELLS[0]] }, ctx);
     assert.deepEqual(J(v.refused.filter(r => r.edition)), []);
     assert.ok('race' in v.allowed && 'background' in v.allowed && 'spellbook' in v.allowed);
-    assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14, 'feat'), true);
+    assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14, 'class'), true);
+    assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14, 'feat'), false, 'feats have 2024 records');
     assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14), false, 'without a kind, the R2 rule');
   });
   test('once a kind has 2024 records, the host refuses its 2014 ones again', () => {
-    const DND_RACES = get('DND_RACES');
-    DND_RACES.push({ name: 'Goliath', speed: 35, size: 'Medium', edition: '2024', source: 'srd-5.2.1' });
-    try {
-      const s = migrateState({ ...world('dnd5e-2024', { p: pc({ ruleset: '2024', race: '' }) }), playerPermissions: { species: 'allow' } });
-      const v = get('filterPlayerPatch')({ race: 'Dwarf' }, { isDM: false, owns: true, sheetMode: 'edit', state: s, entity: s.entities.p });
-      assert.equal(v.refused.some(r => r.field === 'race' && r.edition), true);
-    } finally { DND_RACES.pop(); }
+    // v26.149 (R8): species have 2024 records; the 2014-only Half-Elf is refused (11oo)
+    const s = migrateState({ ...world('dnd5e-2024', { p: pc({ ruleset: '2024', race: '' }) }), playerPermissions: { species: 'allow' } });
+    const v = get('filterPlayerPatch')({ race: 'Half-Elf' }, { isDM: false, owns: true, sheetMode: 'edit', state: s, entity: s.entities.p });
+    assert.equal(v.refused.some(r => r.field === 'race' && r.edition), true);
+    const ok = get('filterPlayerPatch')({ race: 'Orc' }, { isDM: false, owns: true, sheetMode: 'edit', state: s, entity: s.entities.p });
+    assert.ok('race' in ok.allowed, 'the 2024 Orc fits');
   });
   test('pickers label each fallback option with its edition', () => {
     const cls = withRender('2024', () => H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }));
     assert.match(cls, /<option value="Fighter">Fighter \(2014 rules\)<\/option>/);
     const cls14 = withRender('2014', () => H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }));
     assert.match(cls14, /<option value="Fighter">Fighter<\/option>/, 'no label at a 2014 table');
+    // v26.149 (R8): the 2024 species, unlabelled; the 2014-only ones are gone (11oo)
     const race = withRender('2024', () => H.renderToString(get('RaceSelect'), { value: '', onCommit: () => {} }));
-    assert.match(race, /<option value="Dwarf">Dwarf \(2014 rules\)<\/option>/);
+    assert.match(race, /<option value="Dwarf">Dwarf<\/option>/);
+    assert.doesNotMatch(race, /Half-Elf/);
+    assert.equal((race.match(/<option value="Elf">/g) || []).length, 1, 'one option per name');
   });
   test('every picker names the kind it lists', () => {
     const calls = SRC.match(/useContentFilter\([^)]*\)/g).filter(c => !/function useContentFilter/.test(c) && c !== 'useContentFilter(entity = null, kind = null)');

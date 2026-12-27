@@ -308,6 +308,61 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11oo. Character origins (v26.149)
+
+Ruleset plan R8. Checked against SRD 5.2.1, quoted in
+`tests/origins-2024.test.js`: Character Origins ("Parts of a Background",
+"Background Descriptions", "Parts of a Species", "Species Descriptions"),
+Feats ("Feat Descriptions": Origin, General, Fighting Style and Epic Boon
+feats), Character Creation ("Choose Languages", the Standard and Rare
+Languages tables, and the ability score step's cap of 20).
+
+- **Module.** `rulesets.js` `modules.origins`: `backgroundAbilities`,
+  `backgroundAbilityMax`, `originFeats`, `fightingStyleFeats`, `featsOnce`,
+  `gwf` (2014 `{ rerollAtOrBelow: 2 }`, 2024 `{ faceFloor: 3 }`),
+  `creationLanguages` and `hiddenLanguages`. It is build content: not in
+  `RULE_MODULE_OVERRIDES`, and read by `buildRules(entity)` in the
+  character's own ruleset (`buildRulesetOf(entity, tableId)`), so a 2014
+  character at a 2024 table keeps its build. `contentPending` is now
+  classes and monstersItems.
+- **Data.** `SPECIES_2024` (9, pushed into `DND_RACES` with edition and
+  source), `BACKGROUND_DEFS_2024` (4), `FEATS_2024` (17, with `category`,
+  `prereq`, `repeatable`, `choices`, `resource`, `effects` and `parts`,
+  each part `auto` or manual), `FEAT_CATEGORIES`, `DRACONIC_ANCESTORS_2024`,
+  `STANDARD_LANGUAGES_2024`, `RARE_LANGUAGES_2024`. A name both editions
+  use (Elf, Acolyte, Alert) is looked up by edition: `speciesOf`,
+  `backgroundDefOf`, `featDefOf` through `ownBuildRecord`, where a
+  character's own copy beats a built-in of the other edition.
+- **Character fields.** `speciesChoices` (lineage, spellcasting ability,
+  size, skill) and `originFeats` (`{ name, source, choices }`) are build
+  fields in the species lock group. The host checks them in
+  `contentMisfitsInPatch` against the character's ruleset;
+  `speciesChoiceProblems`, `cleanSpeciesChoices`, `featChoiceProblems`,
+  `cleanFeatChoices` and `backgroundBonusProblem` check the builder's
+  payload in `newCharacterEntityFrom` (`newCharacterOrigin2024`).
+- **Engine.** `resolveProgression` returns `withOriginProgression`: origin
+  feats, Fighting Style feats chosen through the class feature, and the
+  uses of feats and species traits (`max: 'pb'` sized by the Proficiency
+  Bonus, `minLevel` for later traits). `withOriginPools` keeps
+  `featureUses` in step (marked `origin: true`, used kept) from the
+  reducer pass and `migrateState`. `featPrereqMet` checks category, level,
+  ability, armour, the Fighting Style and Spellcasting features, and once
+  only. `applyAsiChoice` honours an Epic Boon's cap of 30. Applied: Alert
+  (Proficiency Bonus to initiative), Boon of Truesight, the Fighting Style
+  feats (Archery, Defense, Great Weapon Fighting through
+  `damageFaceWithFloor`, Two-Weapon Fighting), Skilled and the other skill
+  picks in the proficiency ledger, Dwarven Toughness
+  (`speciesHpMaxBonus`), Gnomish Cunning, Resourceful on a long rest,
+  Breath Weapon's DC, dice and uses.
+- **Doors.** `NewCharacterBuilder` (species choices, Versatile feat,
+  background abilities and feat, gaming set, languages), `BackgroundSelector`,
+  `SpeciesOriginBlock` and `SpeciesTraitList` on the sheet, `FeatPickSelect`
+  and `FeatChoiceFields` in `LevelUpPanel` (an Ability Score Improvement as
+  +2, +1/+1 or a feat; before this the panel never raised the score).
+- **Languages.** `LANGUAGE_CATALOG` gains Common Sign Language, Druidic and
+  Thieves' Cant; `languagesForWorlds` hides them at a 2014 table.
+- **Not modelled.** See REMAINING-ISSUES "Character origins: what is left".
+
 ## 11on. Light and hazards (v26.148)
 
 Spell plan PR 8. Checked against SRD 5.1, Spells (the built-ins are SRD 5.1

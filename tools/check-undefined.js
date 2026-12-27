@@ -48,6 +48,8 @@ const KNOWN_GLOBALS = new Set([
   'contentFallbackEdition', 'contentFallbackKinds', 'COMPOSED_RULESETS',
   // v26.116: R4
   'RULE_MODULE_REPORTED',
+  // v26.149: R8, the origins module read in the character's ruleset
+  'originRulesOf', 'buildRules', 'buildRulesetOf',
   // globals declared by spell-schema.js (loaded before game-data.js, v26.107)
   'SPELL_SCHEMA_VERSION', 'SPELL_V3_BLOCK_KEYS', 'SPELL_META_KEYS', 'SPELL_EFFECT_KINDS', 'SPELL_TEXT_FIELDS',
   'spellV3FromV2', 'compileSpellV3', 'spellRecordFromV3', 'spellRecordFromV2', 'spellRecordConsistent', 'spellIsV3',

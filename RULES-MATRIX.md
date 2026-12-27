@@ -45,8 +45,8 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 18f. Counterspell and Produce Flame held | Automated | Shared (v26.142): 2014 spell records cast as written at both tables |
 | 18g. Spell light and zone clauses | Automated | Shared (v26.148): 2014 spell records cast as written at both tables |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
-| 19. Character progression | Automated | 2014 tables until R9 to R11 |
-| 19b. Character creation by hand | Automated | 2014 until R8 (origins) |
+| 19. Character progression | Automated | 2014 class tables until R9 to R11; feats, Fighting Style feats and the Ability Score Improvement as +2, +1/+1 or a feat since v26.149 (`origins-2024`) |
+| 19b. Character creation by hand | Automated | Automated since v26.149: 2024 species, backgrounds, Origin feats and languages in the builder (`origins-2024`); see 19d |
 | 20. Multiclassing | Automated | 2014 until R9 |
 | 21. Monsters | Automated | 2014 stat blocks until R12 |
 | 22. Vision | Automated | Shared |
@@ -76,9 +76,9 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | --- | --- | --- |
 | Classes | 12, SRD 5.1 | none yet (R9, R10) |
 | Subclasses | 12 SRD 5.1; 12 not in either SRD, copied into each character that uses one | none yet (R11) |
-| Species | 9, SRD 5.1, with type, senses, languages, skills, resistances and traits as data (v26.130) | none yet (R8) |
-| Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | none yet (R8) |
-| Feats | 5, none in SRD 5.1, copied | none yet (R8) |
+| Species | 9, SRD 5.1, with type, senses, languages, skills, resistances and traits as data (v26.130) | 9, SRD 5.2.1, with lineages and traits (v26.149) |
+| Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | 4, SRD 5.2.1 (v26.149); the Burrows & Badgers ones are hidden unless the GM shows the other edition |
+| Feats | 5, none in SRD 5.1, copied | 17, SRD 5.2.1, in four categories (v26.149) |
 | Spells | 52, SRD 5.1 | none yet (spell coverage); the 2014 ones list, labelled, and cast as written |
 | Items, weapons, armour | SRD 5.1; Burrows & Badgers gear fits both | none yet (R7, R12) |
 | Monsters | SRD 5.1; Burrows & Badgers creatures fit both | none yet (R12) |
@@ -460,6 +460,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Manual** | Which groups to lock is the GM's choice. |
 | **Limitation** | None known. Since v26.138 the GM can also lock or unlock a group for one character, a locked section shows its lock, and Request change opens it for a request (CONTRACT 11od). |
 | **GM override** | The GM writes any field whatever the locks, and accepts or refuses each request. |
+
+## 19d. Character origins (2024)
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.149 (CONTRACT 11oo), at a 2024 table: 9 species with lineages, size, speed, darkvision and traits; 4 backgrounds with three abilities (+2/+1 or +1/+1/+1, none above 20), an Origin feat, skills, a tool and equipment or 50 GP; 17 feats in four categories with prerequisites and Repeatable; Fighting Style feats through the class feature; Common and two standard languages. **Counts:** species traits 22 automated, 11 manual; feat parts 18 automated, 15 manual. Each is labelled on the sheet. A character's build follows its own ruleset. |
+| **Source** | `modules.origins` in `rulesets.js`, `buildRules`, `SPECIES_2024`, `BACKGROUND_DEFS_2024`, `FEATS_2024`, `featPrereqMet`, `withOriginProgression`, `withOriginPools`, `newCharacterOrigin2024`, `NewCharacterBuilder`, `SpeciesOriginBlock`, `LevelUpPanel` |
+| **Tests** | `origins-2024` (41; also in the shared 2024 run), `content-editions`, `ruleset-switch`, `language-worlds`, `initiative-one-source` |
+| **Manual** | Species: Draconic Flight, Stonecunning, Fey Ancestry, Trance, Large Form, Powerful Build, Brave, Halfling Nimbleness, Luck, Naturally Stealthy, Otherworldly Presence. Feats: Alert's Initiative Swap, Magic Initiate's spells, Savage Attacker, Grappler's three parts, and the Epic Boon parts that act on a roll (Peerless Aim, Blink Steps, Improve Fate, Overcome Defenses, Overwhelming Strike, Free Casting, Merge with Shadows, Shadowy Form). |
+| **Limitation** | See REMAINING-ISSUES "Character origins: what is left". |
+| **GM override** | The GM writes `speciesChoices`, `originFeats`, the feats list and any score directly; the build lock group decides what a player may change. |
 
 ## 20. Multiclassing
 

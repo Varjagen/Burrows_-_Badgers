@@ -6924,6 +6924,22 @@
 .bg-note { margin-top: 6px; font-size: var(--fs-xs); opacity: 0.75; }
 .prof-source-note { font-size: var(--fs-xs); opacity: 0.75; margin: 2px 0 6px; line-height: 1.35; }
 
+/* ===== 2024 origins: species choices, Origin feats, feat choices (v26.149, 11oo) ===== */
+.feat-choices { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); }
+.feat-choice-row { display: flex; gap: var(--space-1); align-items: center; flex-wrap: wrap; font-size: var(--fs-sm); }
+.species-origin .species-choices { display: flex; flex-direction: column; gap: var(--space-1); }
+.species-choices { display: flex; flex-direction: column; gap: var(--space-1); }
+.species-lineage-note { font-size: var(--fs-xs); opacity: 0.8; line-height: 1.35; }
+.species-traits { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1);
+  font-size: var(--fs-xs); line-height: 1.4; }
+.species-traits li.later { opacity: 0.6; }
+.species-breath { color: var(--gold); }
+.trait-tag { display: inline-block; padding: 0 var(--space-1); border-radius: var(--radius-sm); font-size: var(--fs-xs);
+  border: 1px solid currentColor; opacity: 0.75; white-space: nowrap; }
+.trait-tag.auto { color: var(--gold); }
+.cc-origin { display: flex; flex-direction: column; gap: var(--space-2); }
+.cc-lang-picks { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+
 /* ===== Attunement (v8.96) ================================================ */
 .attune-bar {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;

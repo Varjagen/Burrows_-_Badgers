@@ -6,9 +6,9 @@
 
 | | |
 | --- | --- |
-| Test files | 323 |
-| Tests | 8620 |
-| Passing | 8620 |
+| Test files | 324 |
+| Tests | 8661 |
+| Passing | 8661 |
 | Failing | 0 |
 | Node | `22.23.5` |
 
