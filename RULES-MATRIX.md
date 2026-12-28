@@ -45,7 +45,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 18f. Counterspell and Produce Flame held | Automated | Shared (v26.142): 2014 spell records cast as written at both tables |
 | 18g. Spell light and zone clauses | Automated | Shared (v26.148): 2014 spell records cast as written at both tables |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
-| 19. Character progression | Automated | The six martial classes since v26.150 (`classes-2024`; see 19e) and the six casters since v26.151 (`casters-2024`; see 19f); subclasses until R11; feats, Fighting Style feats and the Ability Score Improvement as +2, +1/+1 or a feat since v26.149 (`origins-2024`) |
+| 19. Character progression | Automated | The six martial classes since v26.150 (`classes-2024`; see 19e) and the six casters since v26.151 (`casters-2024`; see 19f), and the twelve subclasses since v26.152 (`subclasses-2024`; see 19g); feats, Fighting Style feats and the Ability Score Improvement as +2, +1/+1 or a feat since v26.149 (`origins-2024`) |
 | 19b. Character creation by hand | Automated | Automated since v26.149: 2024 species, backgrounds, Origin feats and languages in the builder (`origins-2024`); see 19d |
 | 20. Multiclassing | Automated | 2024 spell slots (Paladin and Ranger round up) since v26.150; multiclass proficiencies and prerequisites still 2014 |
 | 21. Monsters | Automated | 2014 stat blocks until R12 |
@@ -74,8 +74,8 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 
 | Content | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) |
 | --- | --- | --- |
-| Classes | 12, SRD 5.1 | 12, SRD 5.2.1: the martial classes (v26.150) and the casters (v26.151); subclasses in R11 |
-| Subclasses | 12 SRD 5.1; 12 not in either SRD, copied into each character that uses one | none yet (R11) |
+| Classes | 12, SRD 5.1 | 12, SRD 5.2.1: the martial classes (v26.150) and the casters (v26.151) |
+| Subclasses | 12 SRD 5.1; 12 not in either SRD, copied into each character that uses one | 12, SRD 5.2.1, one per class, with the Circle of the Land tables (v26.152) |
 | Species | 9, SRD 5.1, with type, senses, languages, skills, resistances and traits as data (v26.130) | 9, SRD 5.2.1, with lineages and traits (v26.149) |
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | 4, SRD 5.2.1 (v26.149); the Burrows & Badgers ones are hidden unless the GM shows the other edition |
 | Feats | 5, none in SRD 5.1, copied | 17, SRD 5.2.1, in four categories (v26.149) |
@@ -493,6 +493,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Manual** | Bard: Countercharm, Superior Inspiration, Words of Creation, a slot spent for a Font of Inspiration use; the 2024 die is offered before the roll, as the 2014 die. Cleric: Divine Strike, Improved Blessed Strikes, Greater Divine Intervention, the Divine Intervention cast, sparing one Undead from Turn Undead. Druid: Speak with Animals always prepared, swapping a known form after a Long Rest, Primal Strike, Improved Elemental Fury, Archdruid, the Beast Spells Material exception, placing the familiar. Sorcerer: Innate Sorcery's DC and Advantage, Sorcerous Restoration's points, Sorcery Incarnate, Arcane Apotheosis, Empowered, Seeking and Transmuted Spell, and Twinned Spell's 2024 reach. Warlock: the invocations the app does not apply, replacing one on a level, the Contact Patron cast. Wizard: the two spells a level, Memorize Spell, Spell Mastery, Signature Spells. |
 | **Limitation** | See REMAINING-ISSUES "The 2024 caster classes: what is left". |
 | **GM override** | Every pool, score and choice can be set on the sheet; `spellSlotsMax`, `preparedLimit`, `knownLimit` and `cantripsKnownLimit` override the tables; the GM edits `wildShapeKnown` and casts with the override. |
+
+## 19g. The 2024 subclasses
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.152 (CONTRACT 11or), a 2024 character's subclass is one of the twelve in SRD 5.2.1: Path of the Berserker, College of Lore, Life Domain, Circle of the Land, Champion, Warrior of the Open Hand, Oath of Devotion, Hunter, Thief, Draconic Sorcery, Fiend Patron, Evoker. Always-prepared spells (domain, circle by land, oath, draconic, fiend) on the Spells tab and outside the prepared count; the land and Fiendish Resilience type chosen after a rest on the Features tab; Land's Aid in the action list; Natural Recovery at Druid 6; Nature's Ward and Mindless Rage immunities; Improved and Superior Critical; Remarkable Athlete, Heroic Warrior, Survivor; Wholeness of Body; Sacred Weapon with no Channel Divinity cost; Second-Story Work and Use Magic Device; Draconic Resilience AC and hit points, Elemental Affinity; Empowered Evocation; Magical Discoveries. **Counts:** 58 features; 21 automated, 11 partly, 26 by the table. Each is labelled on the sheet. |
+| **Source** | `SUBCLASSES_2024`, `subclassesOf`, `subclassDefOf`, `alwaysPreparedOf`, `AlwaysPreparedBlock`, `restChoiceOf`, `RestChoicesBlock`, `featureConditionImmunities`, `featureDamageResistances`, `landsAidDice`, `applyCasterAction`, `championTurnStart`, `applyDeathSave`, `prepareWeaponAttack`, `applyCasterSpellFeatures`, `subclassGrantOf` |
+| **Tests** | `subclasses-2024` (43; also in the shared 2024 run), `classes-2024`, `ruleset-switch` |
+| **Manual** | Disciple of Life, Blessed Healer, Supreme Healing, the free circle spell, Nature's Sanctuary, Athletics Advantage, Frenzy, Retaliation, Open Hand Technique, the Hunter's options, Potent Cantrip, Sculpt Spells, Overchannel, Dark One's Blessing; the creatures in Land's Aid's sphere are ticked by the GM. |
+| **Limitation** | See REMAINING-ISSUES "The 2024 subclasses: what is left". |
+| **GM override** | `restChoices` and every pool are set on the sheet; the GM may give a 2024 character any subclass. |
 
 ## 20. Multiclassing
 

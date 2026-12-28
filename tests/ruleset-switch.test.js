@@ -81,7 +81,7 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     // and hiding; v26.146 (R7) weapon mastery, the last procedure. What is
     // left is content (CONTRACT 11ol)
     assert.deepEqual([...r.pending], []);
-    assert.deepEqual([...r.contentPending], ['classes', 'monstersItems']);   // v26.149: origins are 2024 (R8)
+    assert.deepEqual([...r.contentPending], ['monstersItems']);   // v26.149: origins are 2024 (R8); v26.152: classes (R11)
     for (const k of r.contentPending) assert.ok(get('RULE_MODULE_LABELS')[k], `${k} has a label`);
   });
   test('the GM\'s Settings: both buttons work, 2024 carries a Partial badge, and the pending list shows', () => {
@@ -93,7 +93,8 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     const at24 = H.renderToString(Section, { table: { rulesVersion: 'dnd5e-2024' }, onRulesetChange: () => {}, rulesState: world('dnd5e-2024'), onRuleModuleChange: () => {} });
     // v26.146 (R7): the procedures are all 2024; the content is not yet
     // v26.149 (R8): the origins are (11oo)
-    assert.match(at24, /Still on the 2014 rules: Classes and subclasses, Monsters and items\./);
+    // v26.152 (R11): and the classes and subclasses (11or)
+    assert.match(at24, /Still on the 2014 rules: Monsters and items\./);
   });
   test('a player sees the ruleset, the badge and each procedure, with no control', () => {
     const html = H.renderToString(get('RulesetSection'), { table: { rulesVersion: 'dnd5e-2024', ruleModules: { rest: '2014' } } });
@@ -189,7 +190,8 @@ describe('the switch report', () => {
     assert.equal(pub.length, 1);
     // v26.146 (R7): what is still 2014 is content (CONTRACT 11ol)
     // v26.149 (R8): and the origins are 2024 (11oo)
-    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Classes and subclasses, Monsters and items/);
+    // v26.152 (R11): and the classes and subclasses (11or)
+    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Monsters and items/);
     const w1 = fresh.filter(m => m.whisperTo === 'p1'), w2 = fresh.filter(m => m.whisperTo === 'p2');
     assert.equal(w1.length, 1); assert.equal(w2.length, 1);
     assert.match(w1[0].text, /^Wren stays a 2014 rules character\./);
@@ -210,8 +212,8 @@ describe('the switch report', () => {
     assert.match(html, /<b>Exhaustion:<\/b> Each level: -2 to d20 tests/);
     assert.match(html, /Wren, exhaustion 1: now -2 to d20 tests/);
     assert.match(html, /Wren stays a 2014 rules character\./);
-    // v26.149 (R8): species, backgrounds and feats have 2024 records (11oo)
-    assert.match(html, /pickers also list the 2014 ones, labelled: class, subclass, spell, item, monster, condition/);
+    // v26.149 (R8): species, backgrounds and feats have 2024 records (11oo); v26.152 (R11): classes and subclasses (11or)
+    assert.match(html, /pickers also list the 2014 ones, labelled: spell, item, monster, condition/);
   });
 });
 
@@ -331,9 +333,9 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
     try {
       assert.equal(get('contentFallbackEdition')('spell', '2024'), null);
       assert.equal(get('contentShownFor')(view('2024', null, 'spell'), r14), false);
-      assert.equal(get('contentFallbackEdition')('class', '2024'), '2014', 'kinds fall back one by one');
-      // v26.149 (R8): the origins have their 2024 records (11oo)
-      for (const k of ['species', 'background', 'feat']) assert.equal(get('contentFallbackEdition')(k, '2024'), null, k);
+      assert.equal(get('contentFallbackEdition')('monster', '2024'), '2014', 'kinds fall back one by one');
+      // v26.149 (R8): the origins have their 2024 records (11oo); v26.152 (R11): the classes (11or)
+      for (const k of ['species', 'background', 'feat', 'class', 'subclass']) assert.equal(get('contentFallbackEdition')(k, '2024'), null, k);
     } finally { STANDARD_SPELLS.pop(); }
     STANDARD_SPELLS.push({ ...J(STANDARD_SPELLS[0]), id: 'h24', name: 'Home Veil', edition: '2024' });
     try { assert.equal(get('contentFallbackEdition')('spell', '2024'), '2014', 'homebrew does not end the fallback'); }
@@ -347,7 +349,8 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
     const v = get('filterPlayerPatch')({ race: 'Dwarf', background: 'Acolyte', spellbook: [STANDARD_SPELLS[0]] }, ctx);
     assert.deepEqual(J(v.refused.filter(r => r.edition)), []);
     assert.ok('race' in v.allowed && 'background' in v.allowed && 'spellbook' in v.allowed);
-    assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14, 'class'), true);
+    assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14, 'monster'), true);
+    assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14, 'class'), false, 'v26.152 (R11): classes have 2024 records (11or)');
     assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14, 'feat'), false, 'feats have 2024 records');
     assert.equal(get('contentFitsCharacter')(s, s.entities.p, r14), false, 'without a kind, the R2 rule');
   });
@@ -370,7 +373,8 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
     delete CP24.Wizard;
     try {
       const fb = withRender('2024', () => H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }));
-      assert.match(fb, /<option value="Wizard">Wizard \(2014 rules\)<\/option>/);
+      // v26.152 (R11): classes no longer fall back; the class is not offered (11or)
+      assert.doesNotMatch(fb, /<option value="Wizard">/);
     } finally { CP24.Wizard = keepW; }
     const cls14 = withRender('2014', () => H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }));
     assert.match(cls14, /<option value="Fighter">Fighter<\/option>/, 'no label at a 2014 table');

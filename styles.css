@@ -8177,3 +8177,10 @@ span.ability-score { display: inline-block; }
 /* v26.151: a 2024 druid's known Wild Shape forms (CONTRACT 11oq) */
 .wild-shape-forms .wild-shape-form { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
+/* v26.152: always-prepared spells and the choices made after a rest (11or) */
+.always-prepared { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0; }
+.always-prepared .always-prepared-spell { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
+.always-prepared .always-prepared-note { opacity: 0.8; font-size: var(--fs-xs); }
+.rest-choices .rest-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.wf-slot-counts .wf-check { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-sm); }
