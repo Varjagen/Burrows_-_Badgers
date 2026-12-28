@@ -308,6 +308,74 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11oq. The 2024 caster classes (v26.151)
+
+Ruleset plan R10. Checked against SRD 5.2.1, quoted in
+`tests/casters-2024.test.js`: Classes (the Bard, Cleric, Druid, Sorcerer,
+Warlock and Wizard: each Features table, feature text, the Druid's Beast
+Shapes table, the Sorcerer's Creating Spell Slots table and Metamagic
+Options, and the Warlock's Eldritch Invocation Options).
+
+- **Data.** `CLASS_PROGRESSION_2024` gains the six casters (edition 2024,
+  source SRD 5.2.1), with the columns `FULL_CASTER_PREPARED_2024`,
+  `SORCERER_PREPARED_2024`, `WIZARD_PREPARED_2024`, `WARLOCK_PREPARED_2024`,
+  `CLERIC_CHANNEL_DIVINITY_2024`, `WILD_SHAPE_USES_2024`,
+  `WILD_SHAPE_KNOWN_FORMS_2024` and `cantripSteps2024`, the option lists
+  `METAMAGIC_OPTIONS_2024` and `INVOCATION_LEVELS_2024` (each invocation
+  offered from its prerequisite level), and `invocationFeature2024`. The
+  full casters' slot columns equal the 2014 full-caster table, and the
+  Warlock's the 2014 Pact Magic table, so both are read as before. The
+  Cleric, Druid and Wizard prepare (`preparedByLevel`); the Bard, Sorcerer
+  and Warlock change their list only on gaining a level, so it is kept as
+  `spellsKnownByLevel` with `knownAsPrepared` (`knownAsPreparedOf`, the
+  sheet's "Prepared" count). The 2014 ids are reused where the engine reads
+  them (Bardic Inspiration, Channel Divinity, Wild Shape, Sorcery Points,
+  Arcane Recovery, Mystic Arcanum, Beast Spells).
+- **Wild Shape.** The 2024 feature grants `wildShape { tempHp, bonusAction,
+  knownForms }`; `wildShapeLimits` reads it (known count, CR, Fly Speed, no
+  swimming limit, temporary hit points equal to the Druid level, a Bonus
+  Action through `wildShapeIsBonus`). `wildShapeForms` adds `known` and
+  `learns`; the Wild Shape action learns a form taken for the first time
+  (`wildShapeKnown`, a build field in the levelUp lock group; capped by
+  `wildShapeKnownOf`). `applyWildShape` with `model: 'tempHp'` keeps the
+  druid's hit points and sets the larger temporary pool; `wildShapeFields`
+  leaves `hp` out of what is restored. `beastHpPool` keeps the 2014 beast
+  pool in `effectiveMaxHp`, `speciesHpMaxBonus` and `applyHpTransaction`;
+  a 2024 form takes damage on the druid's own pool and ends at 0 hit points
+  (`wildShapeEnded.druidAtZero`). Door: `WildShapeFormsBlock` on the sheet's
+  Features tab (known forms, each with Forget).
+- **Actions.** `wildCompanion` (a slot or a Wild Shape use; the GM places
+  the familiar), `wildResurgenceUse` (no use left, once on each of the
+  druid's turns, `wildResurgenceTurn`), `wildResurgenceSlot` (a use for a
+  level 1 `createdSlots` slot, the `wildResurgence` pool), `magicalCunning`
+  (`magicalCunningRegain`: half the maximum rounded up, all with
+  `magicalCunningAll`) and `divineSpark` (a Channel Divinity option, needing
+  the `divineSpark` grant; `divineSparkDice`). Checked by
+  `casterActionProblem`, applied by `applyCasterAction`; in the action list
+  and routed by `workflowForOption`. `FEATURE_VIA_ACTION` refuses a bare use
+  of Magical Cunning or Wild Resurgence. The `foe` detail takes `anySide`.
+- **Turn Undead.** A `turnUndead { conditions }` grant applies those
+  conditions with `minuteConditionTimer` (ending on damage) instead of
+  Turned; `searUndead` rolls Wisdom modifier d8s once and deals them as
+  Radiant before the conditions, so the damage does not end them.
+- **Orders and choices.** `CLASS_ORDER_GRANTS` (Protector, Warden,
+  Thaumaturge, Magician; choice kind `classOrder`) feed `armorProfsFor`
+  (over `armorProfsBase`), `weaponProficient`, `cantripsKnownForClass` and
+  `skillCheckMod` (`classOrderCheckBonus`). Potent Spellcasting (choice
+  kinds `blessedStrikes`, `elementalFury`) adds the Wisdom modifier to the
+  class's cantrip damage in `applyCasterSpellFeatures`
+  (`potentSpellcastingClass`). An Expertise choice may name its skills
+  (Scholar).
+- **Other grants and record fields.** `extraSpellLists` (Magical Secrets) in
+  `spellListEligible`; `ritualFromBook` (Ritual Adept) in
+  `preparationCheck`; `createSlotMinLevel` in `flexibleCastingProblem`;
+  `metamagicCosts` through `metamagicCostOf`; `PACT_BOONS` read from the
+  invocations in `pactBoonOf`. `progressionGrantOf` reads one grant.
+- **Coverage.** Five new `FEATURE_EFFECTS` entries; `innateSorcery` costs a
+  Bonus Action.
+- **Not modelled.** See REMAINING-ISSUES "The 2024 caster classes: what is
+  left".
+
 ## 11op. The 2024 martial classes (v26.150)
 
 Ruleset plan R9. Checked against SRD 5.2.1, quoted in

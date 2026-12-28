@@ -1,4 +1,4 @@
-# Remaining issues (v26.150)
+# Remaining issues (v26.151)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -12,10 +12,11 @@ Each has a manual path a GM can use today.
   actions: grapple and shove, hiding, Search, Study, Influence, Help, Magic
   and Utilize (11oi), and since v26.146 weapon mastery (11ol). Every 2024
   procedure is now built. Since v26.149 the 2024 species, backgrounds and
-  feats are built in (11oo), and since v26.150 the six martial classes
-  (11op). No 2024 caster class, subclass, spell, item or monster is built in
-  yet, so those pickers list the 2014 records, labelled, and Settings lists
-  those groups as still on 2014. R10 onwards bring each one.
+  feats are built in (11oo), since v26.150 the six martial classes
+  (11op), and since v26.151 the six casters (11oq). No 2024 subclass,
+  spell, item or monster is built in yet, so those pickers list the 2014
+  records, labelled, and Settings lists those groups as still on 2014. R11
+  onwards bring each one.
   New tables stay on 2014 until R13.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
@@ -42,10 +43,23 @@ Each has a manual path a GM can use today.
   on a success. Deflect Attacks is offered on a ranged weapon attack only.
   Patient Defense and Step of the Wind still cost a point for one action.
   Multiclass proficiencies and prerequisites follow the 2014 tables. The
-  2024 classes offer their 2014 subclasses until R11, and a 2024 caster is
-  the 2014 class until R10. Found on the way, not changed (2014 stays as it
+  2024 classes offer their 2014 subclasses until R11. Found on the way, not changed (2014 stays as it
   is): the 2014 Primal Champion and Diamond Soul grants are not read, and
   the 2014 Fighter has no third Indomitable use at 17.
+- **The 2024 caster classes: what is left (v26.151, 11oq).** 12 features
+  are the table's and 17 partly (RULES-MATRIX 19f lists them). Features that
+  say "always prepared" (Druidic, Words of Creation, Contact Patron, Spell
+  Mastery, Signature Spells) wait for an always-prepared list; the spell is
+  added by hand. Find Familiar is not modelled, so Wild Companion spends the
+  slot or use and the GM places the familiar. Innate Sorcery is tracked but
+  its +1 DC and Advantage are set on the cast by hand. Font of Magic's
+  slot-for-points trade costs the Bonus Action as in 2014, though 2024 needs
+  none. Twinned Spell keeps the 2014 one-target test at the 2024 cost.
+  Turn Undead reaches every Undead within 30 ft that sees or hears the
+  cleric, as in 2014. A 2024 Wizard's spellbook has no count of two spells a
+  level. Wild Resurgence's slot outlives the turn but ends with the Long
+  Rest, as created slots do. A 2024 class offers its 2014 subclasses until
+  R11; a 2014 subclass chosen at 3 gives its earlier features at once.
 - **Character origins: what is left (v26.149, 11oo).** 11 species traits
   and 15 feat parts are labelled for the table (RULES-MATRIX 19d lists
   them). Advantage on a save against a condition (Fey Ancestry, Brave,

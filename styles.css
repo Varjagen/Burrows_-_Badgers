@@ -8173,3 +8173,7 @@ span.ability-score { display: inline-block; }
 .join-fail-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
 /* v26.113: what the player's browser found when no link formed (CONTRACT 11ne) */
 .join-fail-detail { flex-basis: 100%; color: var(--ink-dim); font-size: var(--fs-xs); }
+
+/* v26.151: a 2024 druid's known Wild Shape forms (CONTRACT 11oq) */
+.wild-shape-forms .wild-shape-form { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }

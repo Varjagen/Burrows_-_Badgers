@@ -31,8 +31,8 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 11. Action economy | Automated | One spell slot per turn since v26.118 (`inspiration-slot-per-turn`); the 2024 actions since v26.143: Unarmed Strike grapple and shove as saves, Hide at DC 15 with Invisible, Search, Study, Influence, Help with a proficiency, Magic and Utilize (`actions-2024`) |
 | 12. Weapons | Automated | 2014 records until R7 and R12 |
 | 13. Armour and AC | Automated | Shared |
-| 14. Spell slots | Automated | The 2024 Paladin and Ranger since v26.150 (slots from level 1, multiclass rounds up); the full casters until R10 |
-| 15. Pact Magic | Automated | Shared until R10 |
+| 14. Spell slots | Automated | The 2024 Paladin and Ranger since v26.150 (slots from level 1, multiclass rounds up); the 2024 full casters since v26.151, whose columns equal the 2014 table (`casters-2024`) |
+| 15. Pact Magic | Automated | Shared: the 2024 Spell Slots and Slot Level columns equal the 2014 table (checked in `casters-2024`); Magical Cunning since v26.151 |
 | 16. Spellcasting restrictions | Automated | Automated since v26.118: one spell slot per turn, any turn, replaces the bonus-action rule; cantrips, rituals and feature casts are not limited (`inspiration-slot-per-turn`) |
 | 16b. Spell target limits | Automated | Shared |
 | 16c. Areas of effect | Automated | Shared (emanations, rings, drifting and movable zones since v26.110; the 2014 spell records until spell coverage) |
@@ -45,7 +45,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 18f. Counterspell and Produce Flame held | Automated | Shared (v26.142): 2014 spell records cast as written at both tables |
 | 18g. Spell light and zone clauses | Automated | Shared (v26.148): 2014 spell records cast as written at both tables |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
-| 19. Character progression | Automated | The six martial classes since v26.150 (`classes-2024`; see 19e); the casters until R10, subclasses until R11; feats, Fighting Style feats and the Ability Score Improvement as +2, +1/+1 or a feat since v26.149 (`origins-2024`) |
+| 19. Character progression | Automated | The six martial classes since v26.150 (`classes-2024`; see 19e) and the six casters since v26.151 (`casters-2024`; see 19f); subclasses until R11; feats, Fighting Style feats and the Ability Score Improvement as +2, +1/+1 or a feat since v26.149 (`origins-2024`) |
 | 19b. Character creation by hand | Automated | Automated since v26.149: 2024 species, backgrounds, Origin feats and languages in the builder (`origins-2024`); see 19d |
 | 20. Multiclassing | Automated | 2024 spell slots (Paladin and Ranger round up) since v26.150; multiclass proficiencies and prerequisites still 2014 |
 | 21. Monsters | Automated | 2014 stat blocks until R12 |
@@ -74,7 +74,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 
 | Content | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) |
 | --- | --- | --- |
-| Classes | 12, SRD 5.1 | 6, SRD 5.2.1: the martial classes (v26.150); the casters in R10 |
+| Classes | 12, SRD 5.1 | 12, SRD 5.2.1: the martial classes (v26.150) and the casters (v26.151); subclasses in R11 |
 | Subclasses | 12 SRD 5.1; 12 not in either SRD, copied into each character that uses one | none yet (R11) |
 | Species | 9, SRD 5.1, with type, senses, languages, skills, resistances and traits as data (v26.130) | 9, SRD 5.2.1, with lineages and traits (v26.149) |
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | 4, SRD 5.2.1 (v26.149); the Burrows & Badgers ones are hidden unless the GM shows the other edition |
@@ -482,6 +482,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Manual** | Barbarian: Reckless Attack, Instinctive Pounce, Brutal Strike and its improvements, Relentless Rage, Indomitable Might; the 2024 Rage duration. Fighter: Tactical Mind, Tactical Shift, Tactical Master, Studied Attacks. Monk: Slow Fall, Empowered Strikes, Acrobatic Movement, Heightened Focus, Self-Restoration, Deflect Energy, Perfect Focus, Superior Defense; Patient Defense and Step of the Wind without a point; the 2024 Stunning Strike duration. Paladin: Abjure Foes, Restoring Touch, Divine Sense, Blessed Warrior. Ranger: Relentless Hunter, Precise Hunter, Foe Slayer, Druidic Warrior, the Deft Explorer languages. Rogue: Steady Aim, Cunning Strike and its improvements, Elusive. |
 | **Limitation** | See REMAINING-ISSUES "The 2024 martial classes: what is left". |
 | **GM override** | Every pool, score and choice can be set on the sheet; `spellSlotsMax`, `preparedLimit` and `knownLimit` override the tables. |
+
+## 19f. The 2024 caster classes
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.151 (CONTRACT 11oq), a 2024 character's Bard, Cleric, Druid, Sorcerer, Warlock and Wizard follow SRD 5.2.1: the features and columns of each Features table (Prepared Spells, Cantrips, Channel Divinity, Wild Shape, Sorcery Points, Eldritch Invocations), subclasses at 3, the Epic Boon at 19. Wild Shape keeps the druid's hit points with temporary hit points equal to the Druid level, from known forms by the Beast Shapes table; Wild Companion; Wild Resurgence; Divine Order and Primal Order; Divine Spark; Turn Undead and Sear Undead; Potent Spellcasting; Magical Secrets; Ritual Adept; Scholar; Creating Spell Slots by Sorcerer level; the 2024 Metamagic costs; Magical Cunning and Eldritch Master; the pacts as invocations. **Counts:** 66 features; 37 automated, 17 partly, 12 by the table (Bard 6/2/3, Cleric 4/3/2, Druid 4/5/2, Sorcerer 4/4/2, Warlock 15/2/0, Wizard 4/1/3). Each is labelled on the sheet and in the level panel. |
+| **Source** | `CLASS_PROGRESSION_2024`, `wildShapeLimits`, `wildShapeForms`, `applyWildShape`, `beastHpPool`, `applyHpTransaction`, `WildShapeFormsBlock`, `casterActionProblem`, `applyCasterAction`, `CLASS_ORDER_GRANTS`, `classOrderGrants`, `applyCasterSpellFeatures`, `spellListEligible`, `preparationCheck`, `flexibleCastingProblem`, `metamagicCostOf`, `pactBoonOf`, `knownAsPreparedOf` |
+| **Tests** | `casters-2024` (40; also in the shared 2024 run), `classes-2024`, `ruleset-switch`, `wild-shape` (2014) |
+| **Manual** | Bard: Countercharm, Superior Inspiration, Words of Creation, a slot spent for a Font of Inspiration use; the 2024 die is offered before the roll, as the 2014 die. Cleric: Divine Strike, Improved Blessed Strikes, Greater Divine Intervention, the Divine Intervention cast, sparing one Undead from Turn Undead. Druid: Speak with Animals always prepared, swapping a known form after a Long Rest, Primal Strike, Improved Elemental Fury, Archdruid, the Beast Spells Material exception, placing the familiar. Sorcerer: Innate Sorcery's DC and Advantage, Sorcerous Restoration's points, Sorcery Incarnate, Arcane Apotheosis, Empowered, Seeking and Transmuted Spell, and Twinned Spell's 2024 reach. Warlock: the invocations the app does not apply, replacing one on a level, the Contact Patron cast. Wizard: the two spells a level, Memorize Spell, Spell Mastery, Signature Spells. |
+| **Limitation** | See REMAINING-ISSUES "The 2024 caster classes: what is left". |
+| **GM override** | Every pool, score and choice can be set on the sheet; `spellSlotsMax`, `preparedLimit`, `knownLimit` and `cantripsKnownLimit` override the tables; the GM edits `wildShapeKnown` and casts with the override. |
 
 ## 20. Multiclassing
 
