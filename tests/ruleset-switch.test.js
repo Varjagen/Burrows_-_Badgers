@@ -123,7 +123,10 @@ describe('the switch report', () => {
     const c = r.characters[0];
     assert.equal(c.keepsOwn, true, 'a 2014 character stays 2014');
     const names = c.content.map(x => `${x.kind}:${x.name}:${x.counterpart}`);
-    assert.ok(names.includes('class:Fighter:false'));
+    // v26.150 (R9): a 2024 Fighter exists now; a Wizard comes in R10 (11op)
+    assert.ok(names.includes('class:Fighter:true'));
+    const w = report(migrateState(world('dnd5e-2014', { p: pc({ class: 'Wizard', classes: [{ class: 'Wizard', level: 1 }] }) })), '2024').characters[0];
+    assert.ok(w.content.map(x => `${x.kind}:${x.name}:${x.counterpart}`).includes('class:Wizard:false'));
     // v26.149 (R8): a 2024 Dwarf and Acolyte exist now (11oo)
     assert.ok(names.includes('species:Dwarf:true'));
     assert.ok(names.includes('background:Acolyte:true'));
@@ -358,7 +361,9 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
   });
   test('pickers label each fallback option with its edition', () => {
     const cls = withRender('2024', () => H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }));
-    assert.match(cls, /<option value="Fighter">Fighter \(2014 rules\)<\/option>/);
+    // v26.150 (R9): the 2024 Fighter, unlabelled; the casters still fall back (11op)
+    assert.match(cls, /<option value="Fighter">Fighter<\/option>/);
+    assert.match(cls, /<option value="Wizard">Wizard \(2014 rules\)<\/option>/);
     const cls14 = withRender('2014', () => H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }));
     assert.match(cls14, /<option value="Fighter">Fighter<\/option>/, 'no label at a 2014 table');
     // v26.149 (R8): the 2024 species, unlabelled; the 2014-only ones are gone (11oo)

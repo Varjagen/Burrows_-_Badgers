@@ -3,6 +3,36 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.150 - The 2024 martial classes
+
+Ruleset plan R9. Detail in CONTRACT 11op. Checked against SRD 5.2.1,
+Classes (the Barbarian, Fighter, Monk, Paladin, Ranger and Rogue), and
+Character Creation, "Multiclassing", quoted in `tests/classes-2024.test.js`.
+
+### Added
+- **The 2024 Barbarian, Fighter, Monk, Paladin, Ranger and Rogue.** A
+  character at a 2024 table gets the SRD 5.2.1 tables: Rages (one back on a
+  Short Rest), Second Wind uses, the Martial Arts die from 1d6 to 1d12, Focus
+  Points, Unarmored Movement to +30 ft, Channel Divinity, Favored Enemy, the
+  Sneak Attack column, and the Epic Boon at 19. Of 105 features, 55 are
+  applied by the app, 21 partly and 29 by the table; each is labelled on the
+  sheet and in the level panel.
+- **Paladin and Ranger cast from level 1** with the 2024 slot table and the
+  Prepared Spells column; a 2024 Ranger prepares its spells. A multiclass
+  counts half their levels rounded up.
+- **New rules the app applies:** Feral Instinct (advantage on initiative),
+  Indomitable's bonus equal to the Fighter level, Primal Champion and Body and
+  Mind (+4, to 25), Disciplined Survivor and Slippery Mind (save
+  proficiencies), Feral Senses (blindsight 30 ft), and pools that give back
+  one use on a Short Rest.
+
+### Changed
+- The spells-known, cantrips-known and prepared tables live on each class
+  record, of both editions. 2014 numbers are unchanged.
+- A 2014 character keeps the 2014 class tables at a 2024 table. Until R10 a
+  2024 character's caster class is the 2014 one, labelled, and until R11 the
+  2024 classes offer their 2014 subclasses, labelled.
+
 ## v26.149 - Character origins (2024)
 
 Ruleset plan R8. Detail in CONTRACT 11oo. Checked against SRD 5.2.1,

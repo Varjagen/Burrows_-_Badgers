@@ -7928,6 +7928,7 @@ span.ability-score { display: inline-block; }
 .feature-name { flex: 1; }
 .feature-uses { font-size: var(--fs-xs); opacity: 0.75; }
 .feature-src { font-size: var(--fs-xs); opacity: 0.75; }
+.feature-edition-note { font-size: var(--fs-xs); opacity: 0.8; margin-bottom: var(--space-1); }
 
 /* v9.57: the player's initiative float panel. The first attempt used
    `modal-scrim` / `modal` classes that do not exist in this stylesheet, so the
