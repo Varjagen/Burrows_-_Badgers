@@ -3,6 +3,44 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.151 - The 2024 caster classes
+
+Ruleset plan R10. Detail in CONTRACT 11oq. Checked against SRD 5.2.1,
+Classes (the Bard, Cleric, Druid, Sorcerer, Warlock and Wizard), quoted in
+`tests/casters-2024.test.js`.
+
+### Added
+- **The 2024 Bard, Cleric, Druid, Sorcerer, Warlock and Wizard.** A
+  character at a 2024 table gets the SRD 5.2.1 tables: the Prepared Spells
+  and Cantrips columns, the Channel Divinity, Wild Shape, Sorcery Points and
+  Eldritch Invocations columns, subclasses at level 3, and the Epic Boon at
+  19. Of 66 features, 37 are applied by the app, 17 partly and 12 by the
+  table; each is labelled on the sheet and in the level panel.
+- **Wild Shape (2024).** A Bonus Action. The druid keeps its own hit points
+  and gains temporary hit points equal to its Druid level; the beast's
+  physical scores, AC, speeds and attacks replace the druid's. Forms come
+  from the Beast Shapes table (4 at CR 1/4, 6 at CR 1/2, 8 at CR 1 with
+  flying), and a form is learned the first time it is taken. The sheet lists
+  the known forms, each with Forget. At 0 hit points the form ends.
+- **Wild Companion and Wild Resurgence.** Wild Companion spends a spell slot
+  or a Wild Shape use to cast Find Familiar (the GM places it). Wild
+  Resurgence trades a slot for a use when none is left, once a turn, and a
+  use for a level 1 slot once per Long Rest.
+- **Other rules the app applies:** Divine Order and Primal Order (armour
+  and weapon training, the extra cantrip, Wisdom on the checks), Divine
+  Spark, Turn Undead (Frightened and Incapacitated) with Sear Undead,
+  Potent Spellcasting, Magical Secrets, Ritual Adept, Scholar, the
+  minimum Sorcerer level for each created slot, Heightened Spell at 2 points
+  and Twinned Spell at 1, Magical Cunning and Eldritch Master, and the
+  pacts as invocations.
+
+### Changed
+- A Bard, Sorcerer or Warlock at 2024 changes its prepared list only on
+  gaining a level, so the app keeps it as the spells it knows and the sheet
+  calls it Prepared.
+- A 2014 character keeps the 2014 class at any table. The 2024 classes still
+  offer their 2014 subclasses, labelled, until R11.
+
 ## v26.150 - The 2024 martial classes
 
 Ruleset plan R9. Detail in CONTRACT 11op. Checked against SRD 5.2.1,

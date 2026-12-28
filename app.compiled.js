@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.150";
+const APP_VERSION = "26.151";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -7569,6 +7569,88 @@ const fightingStyle2024 = (cls, choiceId, extra) => ({
     manual: `${extra}: the cantrips are added to the spellbook by hand.`
   } : {})
 });
+// ---- R10: the 2024 casters' columns (v26.151, CONTRACT 11oq) -------------
+// SRD 5.2.1, the Prepared Spells column of each Features table: the Bard,
+// Cleric and Druid tables agree; the Sorcerer, Warlock and Wizard each differ.
+const FULL_CASTER_PREPARED_2024 = [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22];
+const SORCERER_PREPARED_2024 = [2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22];
+const WIZARD_PREPARED_2024 = [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 18, 19, 21, 22, 23, 24, 25];
+const WARLOCK_PREPARED_2024 = [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15];
+// the Cleric's Channel Divinity column and the Druid's Wild Shape column
+const CLERIC_CHANNEL_DIVINITY_2024 = [0, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4];
+const WILD_SHAPE_USES_2024 = [0, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4];
+// Druid, "Beast Shapes" table: known forms, maximum CR, and a Fly Speed
+const WILD_SHAPE_KNOWN_FORMS_2024 = [{
+  level: 2,
+  count: 4,
+  cr: 0.25,
+  fly: false
+}, {
+  level: 4,
+  count: 6,
+  cr: 0.5,
+  fly: false
+}, {
+  level: 8,
+  count: 8,
+  cr: 1,
+  fly: true
+}];
+// the Cantrips column: one more at class levels 4 and 10, in every caster
+const cantripSteps2024 = (a, b, c) => Array.from({
+  length: 20
+}, (_, i) => i + 1 >= 10 ? c : i + 1 >= 4 ? b : a);
+const chaUses = (lvl, e) => Math.max(1, abilityMod(e ? effectiveStat(e, 'cha') : 10));
+// Sorcerer, "Metamagic Options"
+const METAMAGIC_OPTIONS_2024 = ['Careful Spell', 'Distant Spell', 'Empowered Spell', 'Extended Spell', 'Heightened Spell', 'Quickened Spell', 'Seeking Spell', 'Subtle Spell', 'Transmuted Spell', 'Twinned Spell'];
+// Warlock, "Eldritch Invocation Options": each with the Warlock level its
+// prerequisite names (1 when it has none). Pact of the Blade, Chain and Tome
+// are invocations in 2024.
+const INVOCATION_LEVELS_2024 = {
+  'Agonizing Blast': 2,
+  'Armor of Shadows': 1,
+  'Ascendant Step': 5,
+  'Devil\u2019s Sight': 2,
+  'Devouring Blade': 12,
+  'Eldritch Mind': 1,
+  'Eldritch Smite': 5,
+  'Eldritch Spear': 2,
+  'Fiendish Vigor': 2,
+  'Gaze of Two Minds': 5,
+  'Gift of the Depths': 5,
+  'Gift of the Protectors': 9,
+  'Investment of the Chain Master': 5,
+  'Lessons of the First Ones': 2,
+  'Lifedrinker': 9,
+  'Mask of Many Faces': 2,
+  'Master of Myriad Forms': 5,
+  'Misty Visions': 2,
+  'One with Shadows': 5,
+  'Otherworldly Leap': 2,
+  'Pact of the Blade': 1,
+  'Pact of the Chain': 1,
+  'Pact of the Tome': 1,
+  'Repelling Blast': 2,
+  'Thirsting Blade': 5,
+  'Visions of Distant Realms': 9,
+  'Whispers of the Grave': 7,
+  'Witch Sight': 15
+};
+const invocationsFor2024 = lvl => Object.keys(INVOCATION_LEVELS_2024).filter(n => INVOCATION_LEVELS_2024[n] <= lvl);
+// the Eldritch Invocations column: 1, 3 at 2, 5 at 5, 6 at 7, 7 at 9, 8 at 12,
+// 9 at 15, 10 at 18
+const invocationFeature2024 = (lvl, n) => ({
+  id: `warlock:invocations-${lvl}`,
+  name: `Eldritch Invocations (+${n})`,
+  desc: `${n === 1 ? 'One more invocation' : `${n} more invocations`}.`,
+  choices: [{
+    id: `invocations${lvl}`,
+    kind: 'invocation',
+    pick: n,
+    from: invocationsFor2024(lvl)
+  }],
+  auto: 'As Eldritch Invocations.'
+});
 const CLASS_PROGRESSION_2024 = {
   Barbarian: {
     subclassLevel: 3,
@@ -8403,6 +8485,612 @@ const CLASS_PROGRESSION_2024 = {
         manual: 'The 20 is set by hand.'
       }]
     }
+  },
+  // ---- R10: the 2024 casters (v26.151, CONTRACT 11oq) -----------------------
+  // SRD 5.2.1, "Classes": the Bard, Cleric, Druid, Sorcerer, Warlock and Wizard
+  // Features tables and each feature's text. The full casters' slot columns
+  // are the 2014 full-caster table, row for row, so they read it; the Warlock's
+  // Spell Slots and Slot Level columns are the 2014 Pact Magic table.
+  Bard: {
+    subclassLevel: 3,
+    subclassLabel: 'Bard Subclass',
+    asiLevels: ASI_STANDARD,
+    // "Changing Your Prepared Spells. Whenever you gain a Bard level, you can
+    // replace one spell on your list": the list is kept like spells known.
+    spellsKnownByLevel: FULL_CASTER_PREPARED_2024,
+    cantripsKnownByLevel: cantripSteps2024(2, 3, 4),
+    knownAsPrepared: true,
+    levels: {
+      1: [{
+        id: 'bard:inspiration',
+        name: 'Bardic Inspiration',
+        desc: 'A Bonus Action: a creature within 60 ft gains your Bardic Inspiration die (d6, d8 at 5, d10 at 10, d12 at 15) to add to one failed D20 Test within an hour. Charisma modifier uses (at least one) per Long Rest.',
+        resource: {
+          id: 'bardicInspiration',
+          name: 'Bardic Inspiration',
+          max: chaUses,
+          recharge: 'long'
+        },
+        auto: 'The die, the uses, and the die offered on the inspired creature\u2019s rolls.',
+        manual: 'The 2024 die is added after a failed roll; the app offers it before the roll, as the 2014 die.'
+      }, {
+        id: 'bard:spellcasting',
+        name: 'Spellcasting',
+        desc: 'Prepared Bard spells, Charisma; replace one when you gain a Bard level.',
+        auto: 'Slots, cantrips and the Prepared Spells column (kept as the spells you know).'
+      }],
+      2: [{
+        id: 'bard:expertise',
+        name: 'Expertise',
+        desc: 'Expertise in two skill proficiencies (two more at Bard 9).',
+        choices: [{
+          id: 'bardExpertise1',
+          kind: 'expertise',
+          pick: 2
+        }],
+        auto: 'The Expertise.'
+      }, {
+        id: 'bard:joat',
+        name: 'Jack of All Trades',
+        desc: 'Add half your Proficiency Bonus to an ability check with a skill you are not proficient in.',
+        grants: {
+          halfProficiency: 'jackOfAllTrades'
+        },
+        auto: 'Half the bonus on those checks.'
+      }],
+      5: [{
+        id: 'bard:font-of-inspiration',
+        name: 'Font of Inspiration',
+        desc: 'Bardic Inspiration comes back on a Short or Long Rest; expend a spell slot to regain one use.',
+        resource: {
+          id: 'bardicInspiration',
+          name: 'Bardic Inspiration',
+          max: chaUses,
+          recharge: 'short'
+        },
+        replaces: 'bard:inspiration',
+        auto: 'The uses come back on a Short Rest.',
+        manual: 'A slot spent for a use is marked by hand.'
+      }],
+      7: [{
+        id: 'bard:countercharm',
+        name: 'Countercharm',
+        desc: 'A Reaction when you or a creature within 30 ft fails a save against Charmed or Frightened: reroll it with Advantage.',
+        manual: 'The reroll is made by hand.'
+      }],
+      9: [{
+        id: 'bard:expertise-2',
+        name: 'Expertise (2)',
+        desc: 'Two more skills gain Expertise.',
+        choices: [{
+          id: 'bardExpertise2',
+          kind: 'expertise',
+          pick: 2
+        }],
+        auto: 'The Expertise.'
+      }],
+      10: [{
+        id: 'bard:magical-secrets',
+        name: 'Magical Secrets',
+        desc: 'Your prepared spells can come from the Bard, Cleric, Druid and Wizard lists, and count as Bard spells.',
+        grants: {
+          extraSpellLists: ['Cleric', 'Druid', 'Wizard']
+        },
+        auto: 'Those lists are open to your spellbook and casting.'
+      }],
+      18: [{
+        id: 'bard:superior-inspiration',
+        name: 'Superior Inspiration',
+        desc: 'When you roll Initiative with fewer than two Bardic Inspiration uses, regain uses until you have two.',
+        manual: 'The uses are restored by hand.'
+      }],
+      19: [epicBoon('bard', 'Boon of Spell Recall')],
+      20: [{
+        id: 'bard:words-of-creation',
+        name: 'Words of Creation',
+        desc: 'Power Word Heal and Power Word Kill are always prepared, and can target a second creature within 10 ft of the first.',
+        manual: 'The spells are added and the second target chosen by hand.'
+      }]
+    }
+  },
+  Cleric: {
+    subclassLevel: 3,
+    subclassLabel: 'Cleric Subclass',
+    asiLevels: ASI_STANDARD,
+    preparedByLevel: FULL_CASTER_PREPARED_2024,
+    cantripsKnownByLevel: cantripSteps2024(3, 4, 5),
+    levels: {
+      1: [{
+        id: 'cleric:spellcasting',
+        name: 'Spellcasting',
+        desc: 'Prepared Cleric spells, Wisdom; change the list after a Long Rest.',
+        auto: 'Slots, cantrips and the Prepared Spells column.'
+      }, {
+        id: 'cleric:divine-order',
+        name: 'Divine Order',
+        desc: 'Protector: Martial weapons and Heavy armor training. Thaumaturge: one more Cleric cantrip, and your Wisdom modifier (at least +1) on Intelligence (Arcana or Religion) checks.',
+        choices: [{
+          id: 'divineOrder',
+          kind: 'classOrder',
+          pick: 1,
+          from: ['Protector', 'Thaumaturge']
+        }],
+        auto: 'Each order\u2019s training, the extra cantrip and the check bonus.'
+      }],
+      2: [{
+        id: 'cleric:channel-divinity',
+        name: 'Channel Divinity',
+        desc: 'Uses by the Channel Divinity column; one comes back on a Short Rest. Divine Spark: 1d8 + WIS (more d8s at 7, 13 and 18) as healing, or Necrotic or Radiant damage on a failed Constitution save (half on a success). Turn Undead: each Undead within 30 ft makes a Wisdom save or is Frightened and Incapacitated for a minute, until it takes damage.',
+        resource: {
+          id: 'channelDivinity',
+          name: 'Channel Divinity',
+          max: byLevel(CLERIC_CHANNEL_DIVINITY_2024),
+          recharge: 'long',
+          shortRegain: 1
+        },
+        grants: {
+          turnUndead: {
+            conditions: ['Frightened', 'Incapacitated']
+          },
+          divineSpark: true
+        },
+        auto: 'The uses, Divine Spark and Turn Undead from the action list.',
+        manual: 'Turn Undead reaches every Undead within 30 ft; one spared is set back by hand.'
+      }],
+      5: [{
+        id: 'cleric:sear-undead',
+        name: 'Sear Undead',
+        desc: 'Turn Undead also deals Wisdom modifier d8s (at least one) of Radiant damage to each Undead that fails, without ending the effect.',
+        grants: {
+          searUndead: true
+        },
+        auto: 'Rolled once and dealt to each Undead that fails.'
+      }],
+      7: [{
+        id: 'cleric:blessed-strikes',
+        name: 'Blessed Strikes',
+        desc: 'Divine Strike (once per turn, a weapon hit deals 1d8 Necrotic or Radiant) or Potent Spellcasting (your Wisdom modifier on Cleric cantrip damage).',
+        choices: [{
+          id: 'blessedStrikes',
+          kind: 'blessedStrikes',
+          pick: 1,
+          from: ['Divine Strike', 'Potent Spellcasting']
+        }],
+        auto: 'Potent Spellcasting on cantrip damage.',
+        manual: 'Divine Strike is added on the attack screen.'
+      }],
+      10: [{
+        id: 'cleric:divine-intervention',
+        name: 'Divine Intervention',
+        desc: 'A Magic action: cast a Cleric spell of level 5 or lower without a slot or Material components, once per Long Rest.',
+        resource: {
+          id: 'divineIntervention',
+          name: 'Divine Intervention',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The use is tracked.',
+        manual: 'The spell is cast from the spell list with the GM override.'
+      }],
+      14: [{
+        id: 'cleric:improved-blessed-strikes',
+        name: 'Improved Blessed Strikes',
+        desc: 'Divine Strike deals 2d8; Potent Spellcasting gives twice your Wisdom modifier in temporary Hit Points to a creature within 60 ft when a cantrip deals damage.',
+        manual: 'Applied by hand.'
+      }],
+      19: [epicBoon('cleric', 'Boon of Fate')],
+      20: [{
+        id: 'cleric:greater-divine-intervention',
+        name: 'Greater Divine Intervention',
+        desc: 'Divine Intervention can cast Wish; then it returns only after 2d4 Long Rests.',
+        manual: 'Kept by the table.'
+      }]
+    }
+  },
+  Druid: {
+    subclassLevel: 3,
+    subclassLabel: 'Druid Subclass',
+    asiLevels: ASI_STANDARD,
+    preparedByLevel: FULL_CASTER_PREPARED_2024,
+    cantripsKnownByLevel: cantripSteps2024(2, 3, 4),
+    levels: {
+      1: [{
+        id: 'druid:spellcasting',
+        name: 'Spellcasting',
+        desc: 'Prepared Druid spells, Wisdom; change the list after a Long Rest.',
+        auto: 'Slots, cantrips and the Prepared Spells column.'
+      }, {
+        id: 'druid:druidic',
+        name: 'Druidic',
+        desc: 'You know Druidic, and always have Speak with Animals prepared.',
+        grants: {
+          languages: ['Druidic']
+        },
+        auto: 'The language.',
+        manual: 'Speak with Animals is added to the spellbook by hand.'
+      }, {
+        id: 'druid:primal-order',
+        name: 'Primal Order',
+        desc: 'Magician: one more Druid cantrip, and your Wisdom modifier (at least +1) on Intelligence (Arcana or Nature) checks. Warden: Martial weapons and Medium armor training.',
+        choices: [{
+          id: 'primalOrder',
+          kind: 'classOrder',
+          pick: 1,
+          from: ['Magician', 'Warden']
+        }],
+        auto: 'Each order\u2019s training, the extra cantrip and the check bonus.'
+      }],
+      2: [{
+        id: 'druid:wild-shape',
+        name: 'Wild Shape',
+        desc: 'A Bonus Action: take the shape of a Beast form you know, for half your Druid level in hours. Temporary Hit Points equal to your Druid level; you keep your own Hit Points and mental scores. Uses by the Wild Shape column; one comes back on a Short Rest.',
+        resource: {
+          id: 'wildShape',
+          name: 'Wild Shape',
+          max: byLevel(WILD_SHAPE_USES_2024),
+          recharge: 'long',
+          shortRegain: 1
+        },
+        grants: {
+          wildShape: {
+            tempHp: true,
+            bonusAction: true,
+            knownForms: WILD_SHAPE_KNOWN_FORMS_2024
+          }
+        },
+        auto: 'The uses, the known forms (Beast Shapes table), the form\u2019s statistics, the temporary Hit Points, the duration, and no spells in the form.',
+        manual: 'Swapping one known form after a Long Rest is kept by the table; the sheet lets the form be forgotten.'
+      }, {
+        id: 'druid:wild-companion',
+        name: 'Wild Companion',
+        desc: 'A Magic action: expend a spell slot or a Wild Shape use to cast Find Familiar without Material components; the familiar is Fey and leaves on a Long Rest.',
+        auto: 'The action spends the slot or the use.',
+        manual: 'The familiar\u2019s token is placed by the GM.'
+      }],
+      5: [{
+        id: 'druid:wild-resurgence',
+        name: 'Wild Resurgence',
+        desc: 'Once on each of your turns, with no Wild Shape uses left, expend a spell slot to regain one. Once per Long Rest, expend a Wild Shape use for a level 1 spell slot.',
+        resource: {
+          id: 'wildResurgence',
+          name: 'Wild Resurgence (level 1 slot)',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'Both trades, from the action list.'
+      }],
+      7: [{
+        id: 'druid:elemental-fury',
+        name: 'Elemental Fury',
+        desc: 'Potent Spellcasting (your Wisdom modifier on Druid cantrip damage) or Primal Strike (once per turn, a weapon or Beast form hit deals 1d8 Cold, Fire, Lightning or Thunder).',
+        choices: [{
+          id: 'elementalFury',
+          kind: 'elementalFury',
+          pick: 1,
+          from: ['Potent Spellcasting', 'Primal Strike']
+        }],
+        auto: 'Potent Spellcasting on cantrip damage.',
+        manual: 'Primal Strike is added on the attack screen.'
+      }],
+      15: [{
+        id: 'druid:improved-elemental-fury',
+        name: 'Improved Elemental Fury',
+        desc: 'Potent Spellcasting adds 300 ft to a cantrip\u2019s range of 10 ft or more; Primal Strike deals 2d8.',
+        manual: 'Applied by hand.'
+      }],
+      18: [{
+        id: 'druid:beast-spells',
+        name: 'Beast Spells',
+        desc: 'Cast spells in Wild Shape, except a spell whose Material component has a cost or is consumed.',
+        auto: 'Spells in a Beast form.',
+        manual: 'The Material component exception is the table\u2019s.'
+      }],
+      19: [epicBoon('druid', 'Boon of Dimensional Travel')],
+      20: [{
+        id: 'druid:archdruid',
+        name: 'Archdruid',
+        desc: 'Evergreen Wild Shape: regain a use when you roll Initiative with none. Nature Magician: once per Long Rest, turn Wild Shape uses into one spell slot of two levels per use. Longevity: you age a tenth as fast.',
+        manual: 'Applied by hand.'
+      }]
+    }
+  },
+  Sorcerer: {
+    subclassLevel: 3,
+    subclassLabel: 'Sorcerer Subclass',
+    asiLevels: ASI_STANDARD,
+    // "Whenever you gain a Sorcerer level, you can replace one spell on your list"
+    spellsKnownByLevel: SORCERER_PREPARED_2024,
+    cantripsKnownByLevel: cantripSteps2024(4, 5, 6),
+    knownAsPrepared: true,
+    // "Creating Spell Slots" table, and the Metamagic Options costs
+    createSlotMinLevel: {
+      1: 2,
+      2: 3,
+      3: 5,
+      4: 7,
+      5: 9
+    },
+    metamagicCosts: {
+      heightened: 2,
+      twinned: 1
+    },
+    levels: {
+      1: [{
+        id: 'sorcerer:spellcasting',
+        name: 'Spellcasting',
+        desc: 'Prepared Sorcerer spells, Charisma; replace one when you gain a Sorcerer level.',
+        auto: 'Slots, cantrips and the Prepared Spells column (kept as the spells you know).'
+      }, {
+        id: 'sorcerer:innate-sorcery',
+        name: 'Innate Sorcery',
+        desc: 'A Bonus Action for 1 minute: your Sorcerer spell save DC +1 and Advantage on Sorcerer spell attack rolls. Twice per Long Rest.',
+        resource: {
+          id: 'innateSorcery',
+          name: 'Innate Sorcery',
+          max: 2,
+          recharge: 'long'
+        },
+        auto: 'The uses.',
+        manual: 'The save DC and the Advantage are set on the cast by hand.'
+      }],
+      2: [{
+        id: 'sorcerer:font-of-magic',
+        name: 'Font of Magic',
+        desc: 'Sorcery Points by the column. Expend a slot for points equal to its level; a Bonus Action turns points into a slot (level 1 for 2, 2 for 3, 3 for 5, 4 for 6, 5 for 7; from Sorcerer 2, 3, 5, 7 and 9).',
+        resource: {
+          id: 'sorceryPoints',
+          name: 'Sorcery Points',
+          max: lvl => lvl,
+          recharge: 'long'
+        },
+        auto: 'The points and both conversions, with the Creating Spell Slots table.',
+        manual: 'Expending a slot for points takes the Bonus Action in the app, as in 2014; 2024 needs no action.'
+      }, {
+        id: 'sorcerer:metamagic',
+        name: 'Metamagic',
+        desc: 'Two Metamagic options (two more at 10 and at 17).',
+        choices: [{
+          id: 'metamagic1',
+          kind: 'metamagic',
+          pick: 2,
+          from: METAMAGIC_OPTIONS_2024
+        }],
+        auto: 'Careful, Distant, Extended, Heightened (2 points), Quickened, Subtle and Twinned (1 point) on the cast.',
+        manual: 'Empowered, Seeking and Transmuted Spell are used by hand; Twinned adds a second target as the 2014 option does.'
+      }],
+      5: [{
+        id: 'sorcerer:sorcerous-restoration',
+        name: 'Sorcerous Restoration',
+        desc: 'On a Short Rest, regain up to half your Sorcerer level in Sorcery Points, once per Long Rest.',
+        resource: {
+          id: 'sorcerousRestoration',
+          name: 'Sorcerous Restoration',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The use is tracked.',
+        manual: 'The points are restored by hand.'
+      }],
+      7: [{
+        id: 'sorcerer:sorcery-incarnate',
+        name: 'Sorcery Incarnate',
+        desc: 'With no Innate Sorcery left, use it for 2 Sorcery Points; while it is active, two Metamagic options on each spell.',
+        manual: 'Applied by hand.'
+      }],
+      10: [{
+        id: 'sorcerer:metamagic-2',
+        name: 'Metamagic (two more)',
+        desc: 'Two more Metamagic options.',
+        choices: [{
+          id: 'metamagic2',
+          kind: 'metamagic',
+          pick: 2,
+          from: METAMAGIC_OPTIONS_2024
+        }],
+        auto: 'As Metamagic.'
+      }],
+      17: [{
+        id: 'sorcerer:metamagic-3',
+        name: 'Metamagic (two more)',
+        desc: 'Two more Metamagic options.',
+        choices: [{
+          id: 'metamagic3',
+          kind: 'metamagic',
+          pick: 2,
+          from: METAMAGIC_OPTIONS_2024
+        }],
+        auto: 'As Metamagic.'
+      }],
+      19: [epicBoon('sorcerer', 'Boon of Dimensional Travel')],
+      20: [{
+        id: 'sorcerer:arcane-apotheosis',
+        name: 'Arcane Apotheosis',
+        desc: 'While Innate Sorcery is active, one Metamagic option each turn costs no Sorcery Points.',
+        manual: 'The points are given back by hand.'
+      }]
+    }
+  },
+  Warlock: {
+    subclassLevel: 3,
+    subclassLabel: 'Warlock Subclass',
+    asiLevels: ASI_STANDARD,
+    // "Whenever you gain a Warlock level, you can replace one spell on your list"
+    spellsKnownByLevel: WARLOCK_PREPARED_2024,
+    cantripsKnownByLevel: cantripSteps2024(2, 3, 4),
+    knownAsPrepared: true,
+    levels: {
+      1: [{
+        id: 'warlock:invocations',
+        name: 'Eldritch Invocations',
+        desc: 'Invocations by the column (1, 3 at 2, 5 at 5, then up to 10); Pact of the Blade, Chain and Tome are invocations.',
+        choices: [{
+          id: 'invocations',
+          kind: 'invocation',
+          pick: 1,
+          from: invocationsFor2024(1)
+        }],
+        auto: 'Agonizing Blast (on Eldritch Blast), Armor of Shadows, Devil\u2019s Sight, Pact of the Blade and Thirsting Blade.',
+        manual: 'The others, and replacing one when you gain a level, are the table\u2019s.'
+      }, {
+        id: 'warlock:pact-magic',
+        name: 'Pact Magic',
+        desc: 'Prepared Warlock spells, Charisma; slots of one level, back on a Short or Long Rest.',
+        auto: 'The slots and their level, cantrips and the Prepared Spells column (kept as the spells you know).'
+      }],
+      2: [invocationFeature2024(2, 2), {
+        id: 'warlock:magical-cunning',
+        name: 'Magical Cunning',
+        desc: 'A 1-minute rite: regain expended Pact Magic slots up to half your maximum (round up), once per Long Rest.',
+        resource: {
+          id: 'magicalCunning',
+          name: 'Magical Cunning',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The slots come back from the action list.'
+      }],
+      5: [invocationFeature2024(5, 2)],
+      7: [invocationFeature2024(7, 1)],
+      9: [invocationFeature2024(9, 1), {
+        id: 'warlock:contact-patron',
+        name: 'Contact Patron',
+        desc: 'Contact Other Plane is always prepared; once per Long Rest cast it without a slot to reach your patron, and succeed on its save.',
+        resource: {
+          id: 'contactPatron',
+          name: 'Contact Patron',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The use is tracked.',
+        manual: 'The spell is added by hand.'
+      }],
+      11: [{
+        id: 'warlock:mystic-arcanum-6',
+        name: 'Mystic Arcanum (level 6)',
+        desc: 'One level 6 Warlock spell, cast once per Long Rest without a slot.',
+        resource: {
+          id: 'arcanum6',
+          name: 'Mystic Arcanum (6th)',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The use is tracked.'
+      }],
+      12: [invocationFeature2024(12, 1)],
+      13: [{
+        id: 'warlock:mystic-arcanum-7',
+        name: 'Mystic Arcanum (level 7)',
+        desc: 'One level 7 Warlock spell, cast once per Long Rest without a slot.',
+        resource: {
+          id: 'arcanum7',
+          name: 'Mystic Arcanum (7th)',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The use is tracked.'
+      }],
+      15: [invocationFeature2024(15, 1), {
+        id: 'warlock:mystic-arcanum-8',
+        name: 'Mystic Arcanum (level 8)',
+        desc: 'One level 8 Warlock spell, cast once per Long Rest without a slot.',
+        resource: {
+          id: 'arcanum8',
+          name: 'Mystic Arcanum (8th)',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The use is tracked.'
+      }],
+      17: [{
+        id: 'warlock:mystic-arcanum-9',
+        name: 'Mystic Arcanum (level 9)',
+        desc: 'One level 9 Warlock spell, cast once per Long Rest without a slot.',
+        resource: {
+          id: 'arcanum9',
+          name: 'Mystic Arcanum (9th)',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The use is tracked.'
+      }],
+      18: [invocationFeature2024(18, 1)],
+      19: [epicBoon('warlock', 'Boon of Fate')],
+      20: [{
+        id: 'warlock:eldritch-master',
+        name: 'Eldritch Master',
+        desc: 'Magical Cunning regains all your expended Pact Magic slots.',
+        grants: {
+          magicalCunningAll: true
+        },
+        auto: 'Magical Cunning restores every slot.'
+      }]
+    }
+  },
+  Wizard: {
+    subclassLevel: 3,
+    subclassLabel: 'Wizard Subclass',
+    asiLevels: ASI_STANDARD,
+    preparedByLevel: WIZARD_PREPARED_2024,
+    cantripsKnownByLevel: cantripSteps2024(3, 4, 5),
+    levels: {
+      1: [{
+        id: 'wizard:spellcasting',
+        name: 'Spellcasting',
+        desc: 'A spellbook of six level 1 spells, two more each Wizard level; prepare from it by the Prepared Spells column, Intelligence; change the list after a Long Rest.',
+        auto: 'Slots, cantrips and the Prepared Spells column.',
+        manual: 'The two spells a level are written into the spellbook by hand.'
+      }, {
+        id: 'wizard:ritual-adept',
+        name: 'Ritual Adept',
+        desc: 'Cast a Ritual spell from your spellbook without having it prepared.',
+        grants: {
+          ritualFromBook: true
+        },
+        auto: 'A Ritual cast from the spellbook needs no preparation.'
+      }, {
+        id: 'wizard:arcane-recovery',
+        name: 'Arcane Recovery',
+        desc: 'On a Short Rest, recover slots totalling up to half your Wizard level (round up), none of level 6 or higher; once per Long Rest.',
+        resource: {
+          id: 'arcaneRecovery',
+          name: 'Arcane Recovery',
+          max: 1,
+          recharge: 'long'
+        },
+        auto: 'The slots, from the action list.'
+      }],
+      2: [{
+        id: 'wizard:scholar',
+        name: 'Scholar',
+        desc: 'Expertise in one of Arcana, History, Investigation, Medicine, Nature or Religion that you are proficient in.',
+        choices: [{
+          id: 'wizardScholar',
+          kind: 'expertise',
+          pick: 1,
+          from: ['Arcana', 'History', 'Investigation', 'Medicine', 'Nature', 'Religion']
+        }],
+        auto: 'The Expertise.'
+      }],
+      5: [{
+        id: 'wizard:memorize-spell',
+        name: 'Memorize Spell',
+        desc: 'On a Short Rest, swap one prepared level 1+ spell for another in your spellbook.',
+        manual: 'Change the prepared spell on the sheet.'
+      }],
+      18: [{
+        id: 'wizard:spell-mastery',
+        name: 'Spell Mastery',
+        desc: 'A level 1 and a level 2 spell with a casting time of an action are always prepared and cast at their lowest level without a slot.',
+        manual: 'Cast with the GM override.'
+      }],
+      19: [epicBoon('wizard', 'Boon of Spell Recall')],
+      20: [{
+        id: 'wizard:signature-spells',
+        name: 'Signature Spells',
+        desc: 'Two level 3 spells are always prepared; cast each once at level 3 without a slot per Short or Long Rest.',
+        manual: 'Cast with the GM override.'
+      }]
+    }
   }
 };
 for (const t of Object.values(CLASS_PROGRESSION_2024)) {
@@ -8411,8 +9099,8 @@ for (const t of Object.values(CLASS_PROGRESSION_2024)) {
 }
 stampBuiltinContent('class', CLASS_PROGRESSION_2024);
 // v26.150: the class record a character reads, in its own ruleset: the 2024
-// record when there is one, else the 2014 record (the 2024 casters arrive in
-// R10, so a 2024 character's Wizard is the 2014 one, labelled). (11op)
+// record when there is one, else the 2014 record, labelled. Since v26.151
+// (R10) every SRD class has a 2024 record (11op, 11oq).
 function classNamed(name, rulesetId) {
   const n = String(name || '').trim();
   if (!n) return null;
@@ -8982,7 +9670,7 @@ function speciesResourcesOf(entity) {
 }
 // Dwarven Toughness: +1 hit point per character level (SRD 5.2.1, Dwarf).
 function speciesHpMaxBonus(entity) {
-  if (!entity || entity.type !== 'PC' || entity.wildShape) return 0;
+  if (!entity || entity.type !== 'PC' || beastHpPool(entity)) return 0;
   const rec = speciesOf(entity);
   return rec?.hpPerLevel ? Number(rec.hpPerLevel) * totalCharacterLevel(entity) : 0;
 }
@@ -10406,7 +11094,54 @@ function cantripsKnownForClass(entity, className) {
   if (!row) return null;
   const lvl = classLevelIn(entity, className);
   if (!lvl) return null;
-  return Number(row[Math.min(20, lvl) - 1]) || 0;
+  // v26.151: Thaumaturge and Magician: "You know one extra cantrip" (11oq)
+  const extra = classOrderGrants(entity).filter(g => g.cls === className).reduce((n, g) => n + (Number(g.cantrips) || 0), 0);
+  return (Number(row[Math.min(20, lvl) - 1]) || 0) + extra;
+}
+// v26.151: SRD 5.2.1 Cleric 1, Divine Order, and Druid 1, Primal Order: what
+// each order gives. Read where the number is made: armour and weapon
+// training, the cantrips known, and the check bonus. (CONTRACT 11oq)
+const CLASS_ORDER_GRANTS = {
+  Protector: {
+    armor: ['heavy'],
+    weapons: ['martial']
+  },
+  Warden: {
+    armor: ['medium'],
+    weapons: ['martial']
+  },
+  Thaumaturge: {
+    cls: 'Cleric',
+    cantrips: 1,
+    checkBonus: {
+      skills: ['Arcana', 'Religion'],
+      ability: 'wis',
+      min: 1
+    }
+  },
+  Magician: {
+    cls: 'Druid',
+    cantrips: 1,
+    checkBonus: {
+      skills: ['Arcana', 'Nature'],
+      ability: 'wis',
+      min: 1
+    }
+  }
+};
+const CLASS_ORDER_CHOICE_IDS = ['divineOrder', 'primalOrder'];
+function classOrderGrants(e) {
+  const fc = e?.featureChoices;
+  if (!fc || !CLASS_ORDER_CHOICE_IDS.some(id => fc[id])) return [];
+  return [...choicesKnownBy(e, 'classOrder')].map(n => CLASS_ORDER_GRANTS[n]).filter(Boolean);
+}
+function classOrderCheckBonus(e, skill) {
+  let n = 0;
+  for (const g of classOrderGrants(e)) {
+    const b = g.checkBonus;
+    if (b && b.skills.includes(skill)) n += Math.max(b.min || 0, abilityMod(effectiveStat(e, b.ability)));
+  }
+  return n;
 }
 // Every class the character has, with what it knows and prepares. This is
 // what the level-up panel and the spell panel show.
@@ -14159,7 +14894,9 @@ const LIVE_FIELDS = {
   masterySwaps: 'weapon_mastery_set'
 };
 // --- BUILD: character construction, edit mode only ---------------------------
-const BUILD_FIELDS = new Set(['classes', 'class', 'subclass', 'level', 'stats', 'saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs', 'armorProfs', 'toolProfs', 'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'proficiencyReplacements', 'feats', 'asiChoices', 'featureChoices', 'spellbook', 'preparedSpells', 'spellcastingAbility', 'casterProgression', 'spellSlotsMax', 'pactSlots', 'hitDicePools', 'hitDice', 'race', 'raceProfs', 'languages', 'speeds', 'unarmoredDefense', 'halfProficiency',
+const BUILD_FIELDS = new Set(['classes', 'class', 'subclass', 'level', 'stats', 'saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs', 'armorProfs', 'toolProfs', 'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'proficiencyReplacements', 'feats', 'asiChoices', 'featureChoices', 'wildShapeKnown',
+// v26.151: a 2024 druid's known Beast forms (11oq)
+'spellbook', 'preparedSpells', 'spellcastingAbility', 'casterProgression', 'spellSlotsMax', 'pactSlots', 'hitDicePools', 'hitDice', 'race', 'raceProfs', 'languages', 'speeds', 'unarmoredDefense', 'halfProficiency',
 // v26.149: a 2024 species' choices and the Origin feats (11oo)
 'speciesChoices', 'originFeats', 'weapons', 'armor', 'shield', 'handsTotal', 'items', 'inventory', 'money',
 // v26.136: the maximum hit points a player's sheet writes; it was in no
@@ -14288,7 +15025,7 @@ const SHEET_LOCK_GROUPS = [{
 }, {
   id: 'levelUp',
   label: 'Level, hit dice, ASIs and feats',
-  fields: ['level', 'hitDicePools', 'hitDice', 'asiChoices', 'feats', 'featureChoices'],
+  fields: ['level', 'hitDicePools', 'hitDice', 'asiChoices', 'feats', 'featureChoices', 'wildShapeKnown'],
   locked: true
 }, {
   id: 'multiclass',
@@ -16368,6 +17105,13 @@ function adjudicateIntentCore(state, intent, ctx = {}) {
             apply: []
           };
         }
+        // v26.151 (11oq)
+        if (FEATURE_VIA_ACTION[featureId]) {
+          return {
+            result: rejectIntent(intent.intentId, `open ${FEATURE_VIA_ACTION[featureId]} from the action list`),
+            apply: []
+          };
+        }
         // v26.26: and the action or bonus action it costs (CONTRACT 11ju)
         const costKind = featureCostKind(featureId, actor);
         if (costKind) {
@@ -17603,11 +18347,17 @@ const FEATURE_ACTION_COST = {
   cleansingTouch: 'action',
   divineIntervention: 'action',
   feyPresence: 'action',
-  wholenessOfBody: 'action'
+  wholenessOfBody: 'action',
+  innateSorcery: 'bonus' // v26.151: SRD 5.2.1 Sorcerer 1 (11oq)
+};
+// v26.151: a use that does something only through its action (11oq)
+const FEATURE_VIA_ACTION = {
+  magicalCunning: 'Magical Cunning',
+  wildResurgence: 'Wild Resurgence'
 };
 function featureCostKind(featureId, entity = null) {
   // v26.43: Combat Wild Shape - a bonus action for a Circle of the Moon druid
-  if (featureId === 'wildShape' && entity && isMoonDruid(entity)) return 'featureUseBonus';
+  if (featureId === 'wildShape' && entity && wildShapeIsBonus(entity)) return 'featureUseBonus'; // v26.151 (11oq)
   const c = FEATURE_ACTION_COST[featureId];
   return c === 'action' ? 'featureUseAction' : c === 'bonus' ? 'featureUseBonus' : null;
 }
@@ -17716,6 +18466,22 @@ const FEATURE_EFFECTS = {
   },
   strokeOfLuck: {
     note: 'turn a failed D20 Test into a 20'
+  },
+  // v26.151: the 2024 casters (11oq)
+  innateSorcery: {
+    note: 'for 1 minute, +1 to your Sorcerer spell save DC and Advantage on Sorcerer spell attack rolls'
+  },
+  sorcerousRestoration: {
+    note: 'regain Sorcery Points up to half your Sorcerer level as this Short Rest ends'
+  },
+  magicalCunning: {
+    note: 'regain expended Pact Magic slots: open Magical Cunning from the action list'
+  },
+  contactPatron: {
+    note: 'cast Contact Other Plane without a slot; you succeed on its saving throw'
+  },
+  wildResurgence: {
+    note: 'trade a Wild Shape use for a level 1 spell slot: open Wild Resurgence from the action list'
   }
 };
 // Every feature resource any class can grant must have an entry, so no feature
@@ -17892,11 +18658,13 @@ function drawerOptionAvailability(state, entity, option) {
 // The drawer offered one "Channel Divinity" that opened whichever option the
 // router found first, so a paladin of Devotion could never reach a second
 // option. Each option is now its own entry. (CONTRACT 11kr)
-const CHANNEL_DIVINITY_OPTIONS = [['turnUndead', ['cleric:channel-divinity', 'cleric:channel-divinity-2', 'cleric:channel-divinity-3']], ['preserveLife', ['life:preserve-life']],
+const CHANNEL_DIVINITY_OPTIONS = [['turnUndead', ['cleric:channel-divinity', 'cleric:channel-divinity-2', 'cleric:channel-divinity-3']],
+// v26.151: a third entry, when present, is what else the option needs (11oq)
+['divineSpark', ['cleric:channel-divinity'], e => !!progressionGrantOf(e, 'divineSpark')], ['preserveLife', ['life:preserve-life']],
 // v26.50 (11ks)
 ['sacredWeapon', ['devotion:sacred-weapon']], ['turnTheUnholy', ['devotion:turn-the-unholy']], ['vowOfEnmity', ['vengeance:vow-of-enmity']], ['abjureEnemy', ['vengeance:abjure-enemy']]];
 function channelDivinityOptionsFor(entity) {
-  return CHANNEL_DIVINITY_OPTIONS.filter(([, feats]) => feats.some(f => hasPaladinFeature(entity, f))).map(([id]) => id);
+  return CHANNEL_DIVINITY_OPTIONS.filter(([, feats, needs]) => feats.some(f => hasPaladinFeature(entity, f)) && (!needs || needs(entity))).map(([id]) => id);
 }
 function drawerFeatureOptions(state, entity) {
   const out = [];
@@ -17963,6 +18731,32 @@ function drawerFeatureOptions(state, entity) {
       desc: 'Cast Mage Armor on yourself, at will, without a spell slot or material component.',
       source: 'Eldritch Invocation',
       slot: 'action',
+      workflow: 'selfOnly'
+    });
+  }
+  // v26.151: Wild Companion and Wild Resurgence's slot-for-a-use (Druid 2024);
+  // the other trade and Magical Cunning come from their resources (11oq)
+  if (hasPaladinFeature(entity, 'druid:wild-companion')) {
+    out.push({
+      id: 'druid:wildCompanion',
+      kind: 'featureUseAction',
+      section: 'feature',
+      label: 'Wild Companion',
+      desc: 'Expend a spell slot or a Wild Shape use to cast Find Familiar (a Fey spirit).',
+      source: 'Druid 2',
+      slot: 'action',
+      workflow: 'selfOnly'
+    });
+  }
+  if (hasPaladinFeature(entity, 'druid:wild-resurgence')) {
+    out.push({
+      id: 'druid:wildResurgenceUse',
+      kind: 'freeFeature',
+      section: 'feature',
+      label: 'Wild Resurgence: a slot for Wild Shape',
+      desc: 'With no Wild Shape uses left, expend a spell slot to regain one, once on each of your turns.',
+      source: 'Druid 5',
+      slot: null,
       workflow: 'selfOnly'
     });
   }
@@ -18801,6 +19595,16 @@ const FLEX_SLOT_COST = {
   4: 6,
   5: 7
 };
+// v26.151: the 2024 casters' actions (CONTRACT 11oq)
+const WILD_COMPANION_PAY = {
+  use: 'A Wild Shape use',
+  slot: 'A spell slot'
+};
+const DIVINE_SPARK_MODES = {
+  heal: 'Restore hit points',
+  necrotic: 'Necrotic damage',
+  radiant: 'Radiant damage'
+};
 const STANDARD_ACTION_DEFS = {
   dash: {
     label: 'Dash',
@@ -19164,14 +19968,14 @@ const STANDARD_ACTION_DEFS = {
     minor: true,
     label: 'Wild Shape',
     kind: 'featureUseAction',
-    kindFor: e => isMoonDruid(e) ? 'featureUseBonus' : 'featureUseAction',
+    kindFor: e => wildShapeIsBonus(e) ? 'featureUseBonus' : 'featureUseAction',
     details: [{
       id: 'form',
       label: 'Which beast?',
       kind: 'beast',
       required: true
     }],
-    confirm: (e, d, st) => `${e.name} takes the shape of a ${wildShapePreset(st, d.form)?.name || 'beast'} for up to ${wildShapeLimits(e)?.hours || 1} hour${(wildShapeLimits(e)?.hours || 1) === 1 ? '' : 's'}.`
+    confirm: (e, d, st) => `${e.name} takes the shape of a ${wildShapePreset(st, d.form)?.name || 'beast'} for up to ${wildShapeLimits(e)?.hours || 1} hour${(wildShapeLimits(e)?.hours || 1) === 1 ? '' : 's'}` + (wildShapeLimits(e)?.tempHp ? `, with ${wildShapeLimits(e).tempHp} temporary hit points.` : '.')
   },
   // v26.51: Combat Wild Shape's healing (Circle of the Moon 2): "while you
   // are transformed by Wild Shape, you can use a bonus action to expend one
@@ -19214,6 +20018,76 @@ const STANDARD_ACTION_DEFS = {
     kind: 'featureUseBonus',
     details: [],
     confirm: e => `${e.name} returns to their normal form.`
+  },
+  // v26.151: SRD 5.2.1 Druid 2, Wild Companion: "As a Magic action, you can
+  // expend a spell slot or a use of Wild Shape to cast the Find Familiar
+  // spell without Material components" (CONTRACT 11oq)
+  wildCompanion: {
+    minor: true,
+    label: 'Wild Companion',
+    kind: 'featureUseAction',
+    details: [{
+      id: 'pay',
+      label: 'Pay with',
+      kind: 'choice',
+      required: true,
+      options: [WILD_COMPANION_PAY.use, WILD_COMPANION_PAY.slot]
+    }, {
+      id: 'level',
+      label: 'Slot level (when paying with a slot)',
+      kind: 'number',
+      required: false
+    }],
+    confirm: (e, d) => `${e.name} expends ${d.pay === WILD_COMPANION_PAY.slot ? `a level ${d.level} spell slot` : 'a use of Wild Shape'} to cast Find Familiar: a Fey spirit in animal form, until the next Long Rest.`
+  },
+  // Druid 5, Wild Resurgence: both trades take no action
+  wildResurgenceUse: {
+    minor: true,
+    label: 'Wild Resurgence: a slot for Wild Shape',
+    kind: 'freeFeature',
+    details: [{
+      id: 'level',
+      label: 'Slot level',
+      kind: 'number',
+      required: true
+    }],
+    confirm: (e, d) => `${e.name} expends a level ${d.level} spell slot to regain a use of Wild Shape.`
+  },
+  wildResurgenceSlot: {
+    minor: true,
+    label: 'Wild Resurgence: Wild Shape for a slot',
+    kind: 'freeFeature',
+    details: [],
+    confirm: e => `${e.name} expends a use of Wild Shape for a level 1 spell slot.`
+  },
+  // Warlock 2, Magical Cunning (a 1-minute rite)
+  magicalCunning: {
+    minor: true,
+    label: 'Magical Cunning',
+    kind: 'freeFeature',
+    details: [],
+    confirm: e => `${e.name} performs a 1-minute rite and regains ${magicalCunningRegain(e)} Pact Magic slot${magicalCunningRegain(e) === 1 ? '' : 's'}.`
+  },
+  // Cleric 2, Channel Divinity: Divine Spark (a Magic action)
+  divineSpark: {
+    minor: true,
+    label: 'Divine Spark',
+    kind: 'featureUseAction',
+    details: [{
+      id: 'mode',
+      label: 'Heal or harm?',
+      kind: 'choice',
+      required: true,
+      options: Object.values(DIVINE_SPARK_MODES)
+    }, {
+      id: 'targetId',
+      label: 'Which creature, within 30 ft?',
+      kind: 'foe',
+      anySide: true,
+      rangeFt: 30,
+      required: true
+    }],
+    confirm: (e, d, st) => `${e.name} focuses divine energy on ${st?.entities?.[d.targetId]?.name || 'a creature'}: ${divineSparkDice(e)}d8 + ${abilityModFromScore(effectiveStat(e, 'wis'))}` + (d.mode === DIVINE_SPARK_MODES.heal ? ' hit points.' : ` ${d.mode === DIVINE_SPARK_MODES.necrotic ? 'necrotic' : 'radiant'} damage, Constitution save DC ${turnUndeadDc(e)} for half.`)
   },
   // "Stand up" routed to the movement flow, which has no way to stand: a prone
   // creature could crawl or nothing. Standing costs half its speed.
@@ -19456,6 +20330,11 @@ function validateStandardAction(state, {
     if (used >= max) return no(`no level ${lvl} spell slot left`);
   }
   if (actionId === 'revertWildShape' && !entity.wildShape) return no(`${entity.name} is not in Wild Shape`);
+  // v26.151: the 2024 casters' actions (CONTRACT 11oq)
+  if (actionId === 'wildCompanion' || actionId === 'wildResurgenceUse' || actionId === 'wildResurgenceSlot' || actionId === 'magicalCunning' || actionId === 'divineSpark') {
+    const why = casterActionProblem(state, entity, actionId, details);
+    if (why) return no(why.reason, why.detail || null);
+  }
   if (actionId === 'escapeRestraint' && !escapeRestraintFor(entity, details)) return no(`${entity.name} is held by no spell it can break free of`);
   if (actionId === 'armorOfShadows') {
     if (!invocationsKnownBy(entity).has('Armor of Shadows')) return no(`${entity.name} does not have Armor of Shadows`);
@@ -26805,20 +27684,50 @@ function isEldritchBlast(spell) {
   return spell?.customResolution === 'eldritch-blast';
 }
 function applyCasterSpellFeatures(spell, caster) {
-  if (!spell || !caster || !isEldritchBlast(spell) || !spell.dmg?.on) return spell;
-  if (!invocationsKnownBy(caster).has('Agonizing Blast')) return spell;
-  const mod = abilityModFromScore(effectiveStat(caster, 'cha'));
-  return {
-    ...spell,
-    agonizing: mod,
-    dmg: {
-      ...spell.dmg,
-      parts: spellDamageParts(spell.dmg).map((p, i) => i === 0 ? {
-        ...p,
-        flat: (Number(p.flat) || 0) + mod
-      } : p)
-    }
-  };
+  if (!spell || !caster || !spell.dmg?.on) return spell;
+  const addFlat = (sp, mod) => ({
+    ...sp.dmg,
+    parts: spellDamageParts(sp.dmg).map((p, i) => i === 0 ? {
+      ...p,
+      flat: (Number(p.flat) || 0) + mod
+    } : p)
+  });
+  let out = spell;
+  if (isEldritchBlast(spell) && invocationsKnownBy(caster).has('Agonizing Blast')) {
+    const mod = abilityModFromScore(effectiveStat(caster, 'cha'));
+    out = {
+      ...out,
+      agonizing: mod,
+      dmg: addFlat(out, mod)
+    };
+  }
+  // v26.151: SRD 5.2.1 Cleric 7 Blessed Strikes and Druid 7 Elemental Fury,
+  // Potent Spellcasting: "Add your Wisdom modifier to the damage you deal with
+  // any Cleric [Druid] cantrip." (CONTRACT 11oq)
+  const potent = potentSpellcastingClass(caster, spell);
+  if (potent) {
+    const mod = abilityModFromScore(effectiveStat(caster, 'wis'));
+    out = {
+      ...out,
+      potentSpellcasting: mod,
+      dmg: addFlat(out, mod)
+    };
+  }
+  return out;
+}
+const POTENT_SPELLCASTING_BY = {
+  blessedStrikes: 'Cleric',
+  elementalFury: 'Druid'
+};
+function potentSpellcastingClass(caster, spell) {
+  if ((Number(spell?.level) || 0) !== 0) return null;
+  const fc = caster?.featureChoices || {};
+  for (const [kind, cls] of Object.entries(POTENT_SPELLCASTING_BY)) {
+    if (!fc[kind]) continue;
+    if (!choicesKnownBy(caster, kind).has('Potent Spellcasting')) continue;
+    if ((spell.classes || []).map(String).includes(cls) && (classLevelIn(caster, cls) || 0) > 0) return cls;
+  }
+  return null;
 }
 // v26.66: the choices of one kind a character's levels grant and it has made
 // (metamagic, invocations). A choice recorded for a level it no longer has is
@@ -26828,8 +27737,10 @@ function metamagicKnownBy(e) {
 }
 // v26.67: a warlock's pact boon, and Thirsting Blade's own prerequisites
 // (5th level, Pact of the Blade) (CONTRACT 11lj)
+// v26.151: in 2024 the pacts are invocations (SRD 5.2.1 Warlock) (11oq)
+const PACT_BOONS = ['Pact of the Blade', 'Pact of the Chain', 'Pact of the Tome'];
 function pactBoonOf(e) {
-  return [...choicesKnownBy(e, 'pactBoon')][0] || null;
+  return [...choicesKnownBy(e, 'pactBoon')][0] || [...invocationsKnownBy(e)].find(n => PACT_BOONS.includes(n)) || null;
 }
 function thirstingBladeActive(e) {
   return (classLevelIn(e, 'Warlock') || 0) >= 5 && pactBoonOf(e) === 'Pact of the Blade' && invocationsKnownBy(e).has('Thirsting Blade');
@@ -26907,7 +27818,7 @@ function metamagicProblem(caster, spell, keys, castLevel, chosen = null) {
     reason: 'metamagic-unknown',
     explanation: `${caster.name} does not know ${spec.label}.`
   };
-  const cost = spec.cost(castLevel);
+  const cost = metamagicCostOf(caster, k, castLevel);
   if (sorceryPointsLeft(caster) < cost) return {
     reason: 'metamagic-points',
     explanation: `${spec.label} costs ${cost} sorcery point${cost === 1 ? '' : 's'}; ${caster.name} has ${sorceryPointsLeft(caster)}.`
@@ -26959,8 +27870,14 @@ function metamagicProblem(caster, spell, keys, castLevel, chosen = null) {
   }
   return null;
 }
-function metamagicCost(keys, castLevel) {
-  return normalizeMetamagic(keys).reduce((n, k) => n + METAMAGIC[k].cost(castLevel), 0);
+function metamagicCost(keys, castLevel, caster = null) {
+  return normalizeMetamagic(keys).reduce((n, k) => n + metamagicCostOf(caster, k, castLevel), 0);
+}
+// v26.151: SRD 5.2.1 Sorcerer, "Metamagic Options": Heightened Spell costs 2
+// Sorcery Points and Twinned Spell 1; the class record says so (11oq)
+function metamagicCostOf(caster, k, castLevel) {
+  const own = caster ? classDefOf(caster, 'Sorcerer')?.metamagicCosts?.[k] : null;
+  return own != null ? own : METAMAGIC[k].cost(castLevel);
 }
 function flexibleCastingProblem(entity, details = {}) {
   const pool = featureResource(entity, 'sorceryPoints');
@@ -26977,6 +27894,12 @@ function flexibleCastingProblem(entity, details = {}) {
     if (!cost) return {
       reason: `Flexible Casting creates slots up to 5th level`,
       detail: `not level ${level}`
+    };
+    // v26.151: SRD 5.2.1 Sorcerer 2, "Creating Spell Slots": a minimum
+    // Sorcerer level for each slot level (CONTRACT 11oq)
+    const minLvl = classDefOf(entity, 'Sorcerer')?.createSlotMinLevel?.[level];
+    if (minLvl && (classLevelIn(entity, 'Sorcerer') || 0) < minLvl) return {
+      reason: `a level ${level} slot needs Sorcerer level ${minLvl}`
     };
     const left = sorceryPointsLeft(entity);
     if (left < cost) return {
@@ -27146,9 +28069,34 @@ const WILD_SHAPE_FIELDS = ['stats', 'hp', 'ac', 'acOverride', 'armor', 'shield',
 function isMoonDruid(e) {
   return hasPaladinFeature(e, 'moon:combat-wild-shape');
 }
+// v26.151: the class record's Wild Shape rules, when it states them (11oq)
+function wildShapeRulesOf(e) {
+  try {
+    return resolveMulticlassProgression(e).grants?.wildShape || null;
+  } catch {
+    return null;
+  }
+}
 function wildShapeLimits(e) {
   const lvl = classLevelIn(e, 'Druid') || 0;
   if (lvl < 2) return null;
+  // v26.151: SRD 5.2.1 Druid, Wild Shape: the Beast Shapes table (known
+  // forms, maximum CR, a Fly Speed from 8; no swimming limit), temporary Hit
+  // Points equal to the Druid level, and a Bonus Action. (11oq)
+  const rules = wildShapeRulesOf(e);
+  if (Array.isArray(rules?.knownForms) && rules.knownForms.length) {
+    const tier = rules.knownForms.filter(t => lvl >= t.level).pop() || rules.knownForms[0];
+    const cr = isMoonDruid(e) ? lvl >= 6 ? Math.max(1, Math.floor(lvl / 3)) : 1 : tier.cr;
+    return {
+      cr,
+      swim: true,
+      fly: !!tier.fly,
+      hours: Math.max(1, Math.floor(lvl / 2)),
+      known: tier.count,
+      tempHp: rules.tempHp ? lvl : 0,
+      bonusAction: !!rules.bonusAction
+    };
+  }
   const base = lvl >= 8 ? 1 : lvl >= 4 ? 0.5 : 0.25;
   const cr = isMoonDruid(e) ? lvl >= 6 ? Math.max(1, Math.floor(lvl / 3)) : 1 : base;
   return {
@@ -27176,19 +28124,33 @@ function wildShapePresets(state) {
   return [...builtin, ...custom].filter(p => p && p.entity && isBeastPreset(p));
 }
 // Every beast, with whether this druid may take its shape and why not.
+// v26.151: with known forms, a form is one the druid knows, or one it learns
+// by taking it while it knows fewer than the table allows (11oq)
+function wildShapeKnownOf(e) {
+  const lim = wildShapeLimits(e);
+  if (!lim?.known) return [];
+  return (Array.isArray(e?.wildShapeKnown) ? e.wildShapeKnown : []).filter(Boolean).slice(0, lim.known);
+}
 function wildShapeForms(state, e) {
   const lim = wildShapeLimits(e);
   if (!lim) return [];
+  const known = wildShapeKnownOf(e);
   return wildShapePresets(state).map(p => {
     const cr = crValue(p.cr ?? p.entity.cr);
     const sp = p.entity.speeds || {};
-    const why = !Number.isFinite(cr) ? 'it has no challenge rating' : cr > lim.cr + 1e-9 ? `CR ${crText(cr)} is above your limit of ${crText(lim.cr)}` : !lim.swim && Number(sp.swim) > 0 ? 'it has a swimming speed (from Druid 4)' : !lim.fly && Number(sp.fly) > 0 ? 'it has a flying speed (from Druid 8)' : null;
+    let why = !Number.isFinite(cr) ? 'it has no challenge rating' : cr > lim.cr + 1e-9 ? `CR ${crText(cr)} is above your limit of ${crText(lim.cr)}` : !lim.swim && Number(sp.swim) > 0 ? 'it has a swimming speed (from Druid 4)' : !lim.fly && Number(sp.fly) > 0 ? 'it has a flying speed (from Druid 8)' : null;
+    const isKnown = known.includes(p.id);
+    if (!why && lim.known && !isKnown && known.length >= lim.known) why = `not one of your ${lim.known} known forms`;
     return {
       id: p.id,
       name: p.name || p.entity.name || 'Beast',
       cr: Number.isFinite(cr) ? cr : null,
       ok: !why,
-      why
+      why,
+      ...(lim.known ? {
+        known: isKnown,
+        learns: !why && !isKnown
+      } : {})
     };
   });
 }
@@ -27198,14 +28160,38 @@ function wildShapePreset(state, id) {
 function wildShapeCanCast(e) {
   return !e?.wildShape || hasPaladinFeature(e, 'druid:beast-spells');
 }
+// v26.151: Wild Shape costs a Bonus Action for a Circle of the Moon druid,
+// and for every druid whose class record says so (2024) (11oq)
+function wildShapeIsBonus(e) {
+  return isMoonDruid(e) || !!wildShapeLimits(e)?.bonusAction;
+}
+// v26.151: a 2024 form keeps the druid's own hit points (`model` 'tempHp');
+// a 2014 form's hit points are the beast's (11oq)
+function beastHpPool(e) {
+  return !!e?.wildShape && e.wildShape.model !== 'tempHp';
+}
+function wildShapeFields(ws) {
+  return ws?.model === 'tempHp' ? WILD_SHAPE_FIELDS.filter(k => k !== 'hp') : WILD_SHAPE_FIELDS;
+}
 // Pure: the druid in the beast's shape, the replaced fields kept to restore.
 function applyWildShape(e, preset, extra = {}) {
   const b = preset.entity;
   const original = {};
-  for (const k of WILD_SHAPE_FIELDS) if (e[k] !== undefined) original[k] = e[k];
+  for (const k of wildShapeFields(extra)) if (e[k] !== undefined) original[k] = e[k];
   const max = Math.max(1, Number(b.hp?.max) || Number(b.hp?.current) || 1);
   const ac = Number(b.ac) || 10;
   const walk = Number(b.speeds?.walk ?? b.speed) || 0;
+  // "you gain a number of Temporary Hit Points equal to your Druid level";
+  // temporary hit points do not add up, so the larger is kept
+  const pool = extra.model === 'tempHp' ? {
+    tempHp: Math.max(Number(e.tempHp) || 0, Number(extra.tempHp) || 0)
+  } : {
+    hp: {
+      ...(e.hp || {}),
+      current: max,
+      max
+    }
+  };
   return {
     ...e,
     stats: {
@@ -27214,11 +28200,7 @@ function applyWildShape(e, preset, extra = {}) {
       dex: Number(b.stats?.dex) || 10,
       con: Number(b.stats?.con) || 10
     },
-    hp: {
-      ...(e.hp || {}),
-      current: max,
-      max
-    },
+    ...pool,
     ac,
     acOverride: ac,
     armor: null,
@@ -27249,7 +28231,7 @@ function revertWildShape(e) {
   const out = {
     ...e
   };
-  for (const k of WILD_SHAPE_FIELDS) {
+  for (const k of wildShapeFields(ws)) {
     if (Object.prototype.hasOwnProperty.call(ws.original || {}, k)) out[k] = ws.original[k];else delete out[k];
   }
   out.wildShape = null;
@@ -27272,6 +28254,278 @@ function endWildShapeIn(state, id, why) {
       senderName: '\u{1F43E} Wild Shape',
       text: `${e.name} returns to their normal form${why ? ` (${why})` : ''}.`
     }]
+  };
+}
+// ---- v26.151: the 2024 casters' actions (CONTRACT 11oq) -------------------
+// One grant a character's class features give, by key.
+function progressionGrantOf(e, key) {
+  try {
+    return resolveMulticlassProgression(e).grants?.[key];
+  } catch {
+    return undefined;
+  }
+}
+function restoreOneUse(e, id) {
+  const r = featureResource(e, id);
+  if (!r) return e;
+  return {
+    ...e,
+    featureUses: {
+      ...e.featureUses,
+      [id]: {
+        ...r,
+        used: Math.max(0, (Number(r.used) || 0) - 1)
+      }
+    }
+  };
+}
+function spendSlotAt(e, level) {
+  return {
+    ...e,
+    spellSlotsUsed: {
+      ...(e.spellSlotsUsed || {}),
+      [level]: (Number((e.spellSlotsUsed || {})[level]) || 0) + 1
+    }
+  };
+}
+// SRD 5.2.1 Cleric 2, Divine Spark: "You roll an additional d8 when you reach
+// Cleric levels 7 (2d8), 13 (3d8), and 18 (4d8)."
+function divineSparkDice(e) {
+  const l = classLevelIn(e, 'Cleric') || 0;
+  return 1 + (l >= 7 ? 1 : 0) + (l >= 13 ? 1 : 0) + (l >= 18 ? 1 : 0);
+}
+// Warlock 2, Magical Cunning: "regain expended Pact Magic spell slots but no
+// more than a number equal to half your maximum (round up)"; Eldritch Master
+// (20): all of them.
+function magicalCunningRegain(e) {
+  const pm = pactMagicFor(e);
+  const used = Math.max(0, Number(e?.pactSlots?.used) || 0);
+  const cap = progressionGrantOf(e, 'magicalCunningAll') ? pm.slots : Math.ceil(pm.slots / 2);
+  return Math.min(used, cap);
+}
+function slotLevelProblem(e, details) {
+  const l = Math.floor(Number(details?.level));
+  if (!(l >= 1 && l <= 9)) return {
+    reason: 'missing details',
+    detail: 'still needed: Slot level'
+  };
+  if (slotsRemainingAt(e, l) < 1) return {
+    reason: `no level ${l} spell slot left`
+  };
+  return null;
+}
+function casterActionProblem(state, e, actionId, details = {}) {
+  if (actionId === 'wildCompanion') {
+    if (!hasPaladinFeature(e, 'druid:wild-companion')) return {
+      reason: `${e.name} does not have Wild Companion`
+    };
+    if (!wildShapeCanCast(e)) return {
+      reason: `${e.name} cannot cast spells in Wild Shape`
+    };
+    if (rageActive(e)) return {
+      reason: `${e.name} cannot cast spells while raging`
+    };
+    if (details.pay === WILD_COMPANION_PAY.slot) return slotLevelProblem(e, details);
+    if (details.pay !== WILD_COMPANION_PAY.use) return {
+      reason: 'missing details',
+      detail: 'still needed: Pay with'
+    };
+    if (featureUsesLeft(e, 'wildShape') < 1) return {
+      reason: 'no Wild Shape left',
+      detail: 'it returns on a rest'
+    };
+    return null;
+  }
+  if (actionId === 'wildResurgenceUse') {
+    if (!hasPaladinFeature(e, 'druid:wild-resurgence')) return {
+      reason: `${e.name} does not have Wild Resurgence`
+    };
+    if (!featureResource(e, 'wildShape')) return {
+      reason: `${e.name} has no Wild Shape`
+    };
+    if (featureUsesLeft(e, 'wildShape') > 0) return {
+      reason: 'a Wild Shape use is still left',
+      detail: 'Wild Resurgence needs none left'
+    };
+    const key = currentTurnKey(state);
+    if (key) {
+      const whose = state.initiative.entries?.[state.initiative.turn]?.entityId;
+      if (whose !== e.id) return {
+        reason: `only on ${e.name}'s own turn`
+      };
+      if (e.wildResurgenceTurn === key) return {
+        reason: 'Wild Resurgence has already traded a slot this turn'
+      };
+    }
+    return slotLevelProblem(e, details);
+  }
+  if (actionId === 'wildResurgenceSlot') {
+    if (!featureResource(e, 'wildResurgence')) return {
+      reason: `${e.name} does not have Wild Resurgence`
+    };
+    if (featureUsesLeft(e, 'wildResurgence') < 1) return {
+      reason: 'already traded for a slot',
+      detail: 'it returns on a Long Rest'
+    };
+    if (featureUsesLeft(e, 'wildShape') < 1) return {
+      reason: 'no Wild Shape left'
+    };
+    return null;
+  }
+  if (actionId === 'magicalCunning') {
+    if (!featureResource(e, 'magicalCunning')) return {
+      reason: `${e.name} does not have Magical Cunning`
+    };
+    if (featureUsesLeft(e, 'magicalCunning') < 1) return {
+      reason: 'Magical Cunning is used',
+      detail: 'it returns on a Long Rest'
+    };
+    if (magicalCunningRegain(e) < 1) return {
+      reason: 'no Pact Magic slot is expended'
+    };
+    return null;
+  }
+  if (actionId === 'divineSpark') {
+    if (!progressionGrantOf(e, 'divineSpark') || !featureResource(e, 'channelDivinity')) return {
+      reason: `${e.name} does not have Divine Spark`
+    };
+    if (featureUsesLeft(e, 'channelDivinity') < 1) return {
+      reason: 'no Channel Divinity left',
+      detail: 'one returns on a Short Rest'
+    };
+    if (!Object.values(DIVINE_SPARK_MODES).includes(details.mode)) return {
+      reason: 'missing details',
+      detail: 'still needed: Heal or harm?'
+    };
+    const t = state?.entities?.[details.targetId];
+    if (!t) return {
+      reason: 'missing details',
+      detail: 'still needed: Which creature, within 30 ft?'
+    };
+    if (t.id === e.id) return {
+      reason: 'Divine Spark points at another creature'
+    };
+    const d = entityDistanceFtOnMap(state, e.id, t.id);
+    if (d == null || d > 30) return {
+      reason: `${t.name} is not within 30 ft`,
+      detail: d == null ? 'they are not on the same map' : `${d} ft away`
+    };
+    if (!canSeeCreature(state, e.id, t.id).canSee) return {
+      reason: `${e.name} cannot see ${t.name}`
+    };
+    return null;
+  }
+  return null;
+}
+// The state after one of those actions; the caller has checked it.
+function applyCasterAction(state, entityId, actionId, details = {}, rngIn) {
+  const rng = typeof rngIn === 'function' ? rngIn : Math.random;
+  let out = state;
+  const put = ent => {
+    out = {
+      ...out,
+      entities: {
+        ...out.entities,
+        [entityId]: ent
+      }
+    };
+  };
+  const me = out.entities[entityId];
+  if (actionId === 'wildCompanion') {
+    if (details.pay === WILD_COMPANION_PAY.slot) put(spendSlotAt(me, Math.floor(Number(details.level))));else {
+      const sp = spendFeatureUse(me, 'wildShape', 1);
+      if (sp.ok) put(sp.entity);
+    }
+    return {
+      state: out,
+      note: ' The GM places the familiar; it is Fey and leaves when the druid finishes a Long Rest.'
+    };
+  }
+  if (actionId === 'wildResurgenceUse') {
+    put({
+      ...restoreOneUse(spendSlotAt(me, Math.floor(Number(details.level))), 'wildShape'),
+      wildResurgenceTurn: currentTurnKey(out)
+    });
+    return {
+      state: out,
+      note: ` ${featureUsesLeft(out.entities[entityId], 'wildShape')} Wild Shape use left.`
+    };
+  }
+  if (actionId === 'wildResurgenceSlot') {
+    const a = spendFeatureUse(me, 'wildResurgence', 1);
+    const b = a.ok ? spendFeatureUse(a.entity, 'wildShape', 1) : a;
+    if (b.ok) put({
+      ...b.entity,
+      createdSlots: {
+        ...(b.entity.createdSlots || {}),
+        1: (Number((b.entity.createdSlots || {})[1]) || 0) + 1
+      }
+    });
+    return {
+      state: out,
+      note: null
+    };
+  }
+  if (actionId === 'magicalCunning') {
+    const n = magicalCunningRegain(me);
+    const sp = spendFeatureUse(me, 'magicalCunning', 1);
+    if (sp.ok) put({
+      ...sp.entity,
+      pactSlots: {
+        ...(sp.entity.pactSlots || {}),
+        used: Math.max(0, (Number(sp.entity.pactSlots?.used) || 0) - n)
+      }
+    });
+    return {
+      state: out,
+      note: ` ${pactSlotsRemaining(out.entities[entityId])} of ${pactMagicFor(me).slots} Pact Magic slots ready.`
+    };
+  }
+  if (actionId === 'divineSpark') {
+    const sp = spendFeatureUse(me, 'channelDivinity', 1);
+    if (sp.ok) put(sp.entity);
+    const n = divineSparkDice(me);
+    let rolled = 0;
+    for (let i = 0; i < n; i++) rolled += 1 + Math.floor(rng() * 8);
+    const total = Math.max(0, rolled + abilityModFromScore(effectiveStat(me, 'wis')));
+    const t = out.entities[details.targetId];
+    if (details.mode === DIVINE_SPARK_MODES.heal) {
+      const before = Number(t.hp?.current) || 0;
+      out = reducer(out, {
+        type: 'ENTITY_HP_ADJUST',
+        id: t.id,
+        delta: total,
+        source: 'Divine Spark'
+      });
+      return {
+        state: out,
+        note: ` Rolled ${total}; ${t.name} regains ${(Number(out.entities[t.id]?.hp?.current) || 0) - before} hit points.`
+      };
+    }
+    const dc = turnUndeadDc(me);
+    const sv = resolveSaveWithConditions(out, t.id, {
+      ability: 'con',
+      dc,
+      rng: rngIn,
+      againstId: entityId
+    });
+    const dmg = sv.success ? Math.floor(total / 2) : total;
+    const type = details.mode === DIVINE_SPARK_MODES.necrotic ? 'necrotic' : 'radiant';
+    if (dmg > 0) out = reducer(out, {
+      type: 'ENTITY_HP_ADJUST',
+      id: t.id,
+      delta: -dmg,
+      dmgType: type,
+      source: 'Divine Spark'
+    });
+    return {
+      state: out,
+      note: ` Rolled ${total}. CON save DC ${dc}: ${t.name} ${sv.success ? 'succeeds' : 'fails'} (${sv.total}) and takes ${dmg} ${type} damage${sv.success ? ' (half)' : ''}.`
+    };
+  }
+  return {
+    state: out,
+    note: null
   };
 }
 // ---- v26.27: Arcane / Natural Recovery (CONTRACT 11jv) ---------------------
@@ -31277,7 +32531,7 @@ function autoMitigationForType(type, mods) {
 function effectiveMaxHp(e) {
   // v26.43: in Wild Shape the beast's hit points are the whole pool; the
   // druid's Tough feat, Aid or Amulet of Health are the druid's (CONTRACT 11kl)
-  const base = e?.wildShape ? Math.max(0, Number(e?.hp?.max) || 0) : Math.max(0, (Number(e?.hp?.max) || 0) + itemHpMaxDelta(e) + hpMaxBonusTotal(e) + featHpMaxBonus(e) + featureHpMaxBonus(e) + speciesHpMaxBonus(e)); // v26.149: Dwarven Toughness (2024) (11oo)
+  const base = beastHpPool(e) ? Math.max(0, Number(e?.hp?.max) || 0) : Math.max(0, (Number(e?.hp?.max) || 0) + itemHpMaxDelta(e) + hpMaxBonusTotal(e) + featHpMaxBonus(e) + featureHpMaxBonus(e) + speciesHpMaxBonus(e)); // v26.149: Dwarven Toughness (2024) (11oo)
   const mult = exhaustionHpMultiplier(e);
   return mult === 1 ? base : Math.max(0, Math.floor(base * mult));
 }
@@ -31295,10 +32549,38 @@ function effectiveMaxHp(e) {
 //
 //   txn: { delta (signed: -damage / +heal), type, source, crit, ignoreTempHp }
 function applyHpTransaction(entity, txn = {}) {
+  // v26.151: a 2024 form takes damage on the druid's own hit points (its
+  // temporary hit points first); at 0 the druid is Unconscious, so the form
+  // ends ("until you ... have the Incapacitated condition"). (CONTRACT 11oq)
+  if (entity?.wildShape && entity.wildShape.model === 'tempHp' && (Number(txn.delta) || 0) < 0) {
+    const r = applyHpTransaction({
+      ...entity,
+      wildShape: null
+    }, txn);
+    const kept = {
+      ...r.entity,
+      wildShape: entity.wildShape
+    };
+    if ((Number(r.entity.hp?.current) || 0) > 0) return {
+      entity: kept,
+      result: r.result
+    };
+    return {
+      entity: revertWildShape(kept),
+      result: {
+        ...r.result,
+        wildShapeEnded: {
+          form: entity.wildShape.form,
+          excess: 0,
+          druidAtZero: true
+        }
+      }
+    };
+  }
   // v26.43: damage that takes a druid's beast form to 0 ends Wild Shape, and
   // the excess carries over to the druid's own hit points ("you revert to
   // your normal form ... any excess damage carries over"). (CONTRACT 11kl)
-  if (entity?.wildShape && (Number(txn.delta) || 0) < 0) {
+  if (beastHpPool(entity) && (Number(txn.delta) || 0) < 0) {
     const beastHp = clamp(Number(entity.hp?.current) || 0, 0, effectiveMaxHp(entity));
     const temp = txn.ignoreTempHp ? 0 : Math.max(0, Number(entity.tempHp) || 0);
     const dmg = -Number(txn.delta);
@@ -34507,7 +35789,8 @@ function reducerCore(state, action) {
           ts: Date.now(),
           senderId: 'system',
           senderName: '\u{1F43E} Wild Shape',
-          text: `${e.name}'s ${result.wildShapeEnded.form} form drops to 0 hit points and they return to their normal form` + (result.wildShapeEnded.excess > 0 ? `; ${result.wildShapeEnded.excess} damage carries over.` : '.')
+          text: result.wildShapeEnded.druidAtZero ? `${e.name} drops to 0 hit points and leaves the ${result.wildShapeEnded.form} form.` // v26.151 (11oq)
+          : `${e.name}'s ${result.wildShapeEnded.form} form drops to 0 hit points and they return to their normal form` + (result.wildShapeEnded.excess > 0 ? `; ${result.wildShapeEnded.excess} damage carries over.` : '.')
         } : null;
         // v26.19: taking damage keeps a rage going (11jn)
         if (updated.rage && (result.hpLost > 0 || result.tempAbsorbed > 0)) updated.rage = {
@@ -36030,6 +37313,13 @@ function reducerCore(state, action) {
           return {
             ...state,
             chat: [...(state.chat || []), log(`${e.name}: choose a beast - Wild Shape is in the action list.`)]
+          };
+        }
+        // v26.151: features whose use does something only through their action (11oq)
+        if (FEATURE_VIA_ACTION[action.featureId]) {
+          return {
+            ...state,
+            chat: [...(state.chat || []), log(`${e.name}: ${FEATURE_VIA_ACTION[action.featureId]} is in the action list.`)]
           };
         }
         if (SLOT_RECOVERY[action.featureId] && !action.slots) {
@@ -38931,6 +40221,19 @@ function reducerCore(state, action) {
           const destroyAt = destroyUndeadCr(me);
           const results = [];
           const whose = out.initiative?.active ? out.initiative.entries?.[out.initiative.turn]?.entityId : null;
+          // v26.151: SRD 5.2.1 Cleric 2, Turn Undead: "it has the Frightened and
+          // Incapacitated conditions for 1 minute" (until it takes damage); Sear
+          // Undead (5): "roll a number of d8s equal to your Wisdom modifier
+          // (minimum of 1d8)", Radiant to each that fails, which "doesn't end the
+          // turn effect" - so it is dealt before the conditions. (CONTRACT 11oq)
+          const turnSpec = progressionGrantOf(me, 'turnUndead');
+          let sear = null;
+          if (progressionGrantOf(me, 'searUndead')) {
+            const rng = typeof action.rng === 'function' ? action.rng : Math.random;
+            const n = Math.max(1, abilityModFromScore(effectiveStat(me, 'wis')));
+            sear = 0;
+            for (let i = 0; i < n; i++) sear += 1 + Math.floor(rng() * 8);
+          }
           for (const u of turnUndeadTargets(out, entityId)) {
             const tr = turnResistanceOf(u);
             if (tr === 'immune') {
@@ -38948,6 +40251,47 @@ function reducerCore(state, action) {
             });
             if (sv.success) {
               results.push(`${u.name} resists (${sv.total})`);
+              continue;
+            }
+            if (sear != null) {
+              out = reducer(out, {
+                type: 'ENTITY_HP_ADJUST',
+                id: u.id,
+                delta: -sear,
+                dmgType: 'radiant',
+                source: 'Sear Undead'
+              });
+              if ((Number(out.entities[u.id]?.hp?.current) || 0) <= 0) {
+                results.push(`${u.name} fails (${sv.total}) and falls to ${sear} radiant damage`);
+                continue;
+              }
+            }
+            if (Array.isArray(turnSpec?.conditions)) {
+              const got = [];
+              for (const c of turnSpec.conditions) {
+                if (conditionBlockReason(out, u.id, c)) continue;
+                out = reducer(out, {
+                  type: 'ENTITY_TOGGLE_CONDITION',
+                  id: u.id,
+                  condition: c,
+                  on: true,
+                  sourceId: entityId
+                });
+                if (!(out.entities[u.id].conditions || []).includes(c)) continue;
+                const t = out.entities[u.id];
+                out = {
+                  ...out,
+                  entities: {
+                    ...out.entities,
+                    [u.id]: {
+                      ...t,
+                      conditionTimers: [...(t.conditionTimers || []).filter(x => !(x.condition === c && x.sourceId === entityId)), minuteConditionTimer(out, c, entityId, 'Turn Undead')]
+                    }
+                  }
+                };
+                got.push(c.toLowerCase());
+              }
+              results.push(`${u.name} fails (${sv.total})${sear != null ? `, takes ${sear} radiant damage,` : ''} ${got.length ? `and is ${got.join(' and ')}` : 'but is not turned (immune)'}`);
               continue;
             }
             const cr = crValue(u.cr);
@@ -39135,16 +40479,28 @@ function reducerCore(state, action) {
           const spent = spendFeatureUse(out.entities[entityId], 'wildShape', 1);
           const form = wildShapePreset(out, details.form);
           if (spent.ok && form) {
-            const hours = wildShapeLimits(spent.entity)?.hours || 1;
+            const lim = wildShapeLimits(spent.entity);
+            const hours = lim?.hours || 1;
+            // v26.151: a form taken for the first time is learned (11oq)
+            const learns = !!lim?.known && !wildShapeKnownOf(spent.entity).includes(form.id);
+            const druid = learns ? {
+              ...spent.entity,
+              wildShapeKnown: [...wildShapeKnownOf(spent.entity), form.id]
+            } : spent.entity;
             out = {
               ...out,
               entities: {
                 ...out.entities,
-                [entityId]: applyWildShape(spent.entity, form, {
-                  expiresAtHour: (Number(out.clockHours) || 0) + hours
+                [entityId]: applyWildShape(druid, form, {
+                  expiresAtHour: (Number(out.clockHours) || 0) + hours,
+                  ...(lim?.tempHp ? {
+                    model: 'tempHp',
+                    tempHp: lim.tempHp
+                  } : {})
                 })
               }
             };
+            if (learns) turnNote = ` ${form.name || 'The form'} is now one of ${druid.name}'s known forms (${druid.wildShapeKnown.length} of ${lim.known}).`;
           }
         }
         if (actionId === 'revertWildShape') {
@@ -39155,6 +40511,12 @@ function reducerCore(state, action) {
               [entityId]: revertWildShape(out.entities[entityId])
             }
           };
+        }
+        // v26.151: the 2024 casters' actions (CONTRACT 11oq)
+        if (actionId === 'wildCompanion' || actionId === 'wildResurgenceUse' || actionId === 'wildResurgenceSlot' || actionId === 'magicalCunning' || actionId === 'divineSpark') {
+          const r = applyCasterAction(out, entityId, actionId, details, action.rng);
+          out = r.state;
+          if (r.note) turnNote = r.note;
         }
         // v26.76: the check, rolled by the host; on a success the condition
         // ends (unless something else still holds it) and so does the spell's
@@ -57426,7 +58788,7 @@ function prepareSpellCast(state, req = {}) {
   }
 
   // v26.52: Twinned costs the level the spell is actually cast at
-  const mmCost = metamagicCost(mmKeys, castLevel);
+  const mmCost = metamagicCost(mmKeys, castLevel, caster);
   if (mmCost > sorceryPointsLeft(caster)) return fail('metamagic-points', `That Metamagic costs ${mmCost} sorcery points at level ${castLevel}; ${caster.name} has ${sorceryPointsLeft(caster)}.`);
 
   // (17) the scaled spell used for resolution
@@ -59590,6 +60952,12 @@ function cantripsKnownLimitOf(caster) {
   if (!rows.length) return null;
   return rows.reduce((n, r) => n + r.cantrips, 0);
 }
+// v26.151: a 2024 Bard, Sorcerer or Warlock prepares a list it changes only
+// as it gains a level; the app keeps it as the spells it knows, and calls it
+// what the class table calls it (11oq)
+function knownAsPreparedOf(entity) {
+  return classEntriesOf(entity).some(c => classDefOf(entity, c.class)?.knownAsPrepared);
+}
 function explicitKnownLimit(v) {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(v);
@@ -59638,9 +61006,15 @@ function spellbookLimitCheck(caster, next) {
   };
 }
 // A spell must be prepared (for preparers) to be cast; cantrips never are.
-function preparationCheck(caster, spell) {
+function preparationCheck(caster, spell, opts = {}) {
   if ((spell?.level || 0) === 0) return {
     ok: true
+  };
+  // v26.151: SRD 5.2.1 Wizard 1, Ritual Adept: "You needn't have the spell
+  // prepared" to cast it as a Ritual from the spellbook (CONTRACT 11oq)
+  if (opts.asRitual && spell?.ritual && progressionGrantOf(caster, 'ritualFromBook')) return {
+    ok: true,
+    note: 'Ritual Adept: cast from the spellbook'
   };
   const limit = preparedLimitOf(caster);
   if (limit == null) return {
@@ -59696,6 +61070,10 @@ function spellListEligible(caster, spell) {
   if ((caster?.extraSpellLists || []).some(c => list.includes(String(c)))) return {
     ok: true
   };
+  // v26.151: SRD 5.2.1 Bard 10, Magical Secrets (11oq)
+  if ((progressionGrantOf(caster, 'extraSpellLists') || []).some(c => list.includes(String(c)))) return {
+    ok: true
+  };
   return {
     ok: false,
     reason: 'class-list',
@@ -59715,7 +61093,7 @@ function spellRequirementsCheck(caster, spell, opts = {}) {
     notes = [];
   // v8.92: armour you are not proficient with prevents spellcasting entirely.
   const armorBlock = armorBlocksSpellcasting(caster);
-  const checks = [verbalCheck(caster, spell), somaticCheck(caster, spell), materialCheck(caster, spell), ritualCheck(caster, spell, opts), preparationCheck(caster, spell), knownCheck(caster), spellListEligible(caster, spell), armorBlock.blocked ? {
+  const checks = [verbalCheck(caster, spell), somaticCheck(caster, spell), materialCheck(caster, spell), ritualCheck(caster, spell, opts), preparationCheck(caster, spell, opts), knownCheck(caster), spellListEligible(caster, spell), armorBlock.blocked ? {
     ok: false,
     reason: 'armor-nonproficient',
     explanation: armorBlock.reason
@@ -62297,7 +63675,7 @@ function skillCheckMod(entity, skill) {
   else if (halfProficiencyApplies(entity, {
     skill
   })) mod += Math.floor(prof / 2);
-  return mod + item - exh;
+  return mod + item - exh + classOrderCheckBonus(entity, skill); // v26.151 (11oq)
 }
 // Saving throw modifier: ability mod + proficiency (if trained). A monster's
 // flat saveBonuses[ability] OVERRIDES the calculation.
@@ -62515,6 +63893,8 @@ function weaponProficient(entity, weapon) {
   const name = String(w.name || '').toLowerCase();
   const cat = String(w.category || '').toLowerCase();
   if ((wp.specific || []).some(n => String(n).toLowerCase() === name)) return true;
+  // v26.151: Protector and Warden train Martial weapons (11oq)
+  if (cat === 'martial' && classOrderGrants(entity).some(g => (g.weapons || []).includes('martial'))) return true;
   if (cat === 'simple') return !!wp.simple;
   if (cat === 'martial') return !!wp.martial;
   // unknown category with declared profs: proficient only if simple+martial both trained
@@ -64935,7 +66315,18 @@ const SHIELD_PRESETS = [{
 }];
 // Which armour categories (and shields) a class is trained in. Non-PCs, the DM,
 // or homebrew classes not in the table are treated as proficient with anything.
+// v26.151: the training a Divine Order or Primal Order gives (11oq)
 function armorProfsFor(entity) {
+  const base = armorProfsBase(entity);
+  const orders = classOrderGrants(entity);
+  if (!orders.length) return base;
+  const out = {
+    ...base
+  };
+  for (const g of orders) for (const a of g.armor || []) out[a] = true;
+  return out;
+}
+function armorProfsBase(entity) {
   // v8.13: an explicit per-entity override wins (set in the gear tab); otherwise
   // derive from class. Non-PCs / homebrew classes are treated as proficient.
   if (entity?.armorProfs) return {
@@ -67220,7 +68611,7 @@ function SpellManager({
   }, "Cantrips ", /*#__PURE__*/React.createElement("b", null, cantripCount, "/", cantripLimit), cantripCount > cantripLimit && ' (over)'), knownLimit != null && /*#__PURE__*/React.createElement("span", {
     className: `spell-stat ${knownCount > knownLimit ? 'over' : ''}`,
     title: "Leveled spells known, against the class table or the GM's limit"
-  }, "Known ", /*#__PURE__*/React.createElement("b", null, knownCount, "/", knownLimit), knownCount > knownLimit && ' (over)')), isGM && /*#__PURE__*/React.createElement("div", {
+  }, knownAsPreparedOf(entity) ? 'Prepared' : 'Known', " ", /*#__PURE__*/React.createElement("b", null, knownCount, "/", knownLimit), knownCount > knownLimit && ' (over)')), isGM && /*#__PURE__*/React.createElement("div", {
     className: "spell-limits-cfg"
   }, /*#__PURE__*/React.createElement("span", {
     className: "spell-slots-cfg-lbl"
@@ -68631,7 +70022,8 @@ function LevelUpPanel({
         onClick: () => takeFeat(p.level, draft.feat, draft.choices)
       }, "Take ", draft.feat)));
     }
-    const pool = p.kind === 'expertise' ? expertisePool : p.from || [];
+    // v26.151: an Expertise choice can name its skills (Wizard 2, Scholar) (11oq)
+    const pool = p.kind === 'expertise' ? Array.isArray(p.from) ? expertisePool.filter(x => p.from.includes(x)) : expertisePool : p.from || [];
     const made = entity.featureChoices?.[p.id];
     const chosen = Array.isArray(made) ? made : made ? [made] : [];
     return /*#__PURE__*/React.createElement("div", {
@@ -72926,6 +74318,42 @@ function classEditionNotes(entity) {
     rec
   }) => `${c.class} (${contentEditionLabel(rec)})`);
 }
+// v26.151: SRD 5.2.1 Druid, Wild Shape, "Known Forms": the forms this druid
+// knows, out of the Beast Shapes table's count. A form is learned the first
+// time the druid takes it (the Wild Shape action); here one is forgotten, to
+// make room for another after a Long Rest. (CONTRACT 11oq)
+function WildShapeFormsBlock({
+  entity,
+  state,
+  canEdit,
+  onField
+}) {
+  const lim = wildShapeLimits(entity);
+  if (!lim?.known) return null;
+  const known = wildShapeKnownOf(entity);
+  const nameOf = id => wildShapePreset(state, id)?.name || id;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block wild-shape-forms"
+  }, /*#__PURE__*/React.createElement("label", null, "Wild Shape forms ", /*#__PURE__*/React.createElement("span", {
+    className: "mono"
+  }, known.length, " / ", lim.known)), /*#__PURE__*/React.createElement("div", {
+    className: "feature-edition-note"
+  }, `Beasts up to CR ${crText(lim.cr)}${lim.fly ? ', with a Fly Speed' : ', without a Fly Speed'}. A form is learned the first time you take its shape; after a Long Rest you can replace one.`), known.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "wf-empty"
+  }, "No forms yet. Choose one from Wild Shape in the action list.") : /*#__PURE__*/React.createElement("div", {
+    className: "lvl-opts"
+  }, known.map(id => /*#__PURE__*/React.createElement("span", {
+    key: id,
+    className: "wild-shape-form"
+  }, nameOf(id), canEdit && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn xs ghost",
+    "aria-label": `Forget ${nameOf(id)}`,
+    onClick: () => onField({
+      wildShapeKnown: known.filter(x => x !== id)
+    })
+  }, "Forget")))));
+}
 function FeatureListBlock({
   entity
 }) {
@@ -76029,6 +77457,11 @@ function CharacterSheet({
     })
   })), textBlock('Proficiency notes & extra languages', 'proficiencies', 'Any extra notes: fighting styles, special training, languages beyond the list…')), (tab === 'features' || isStatblock && tab === 'biography') && /*#__PURE__*/React.createElement(React.Fragment, null, !isStatblock && /*#__PURE__*/React.createElement(FeatureListBlock, {
     entity: entity
+  }), isPC && wildShapeLimits(entity)?.known > 0 && /*#__PURE__*/React.createElement(WildShapeFormsBlock, {
+    entity: entity,
+    state: castState,
+    canEdit: writable('wildShapeKnown'),
+    onField: onField
   }), isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
   }, /*#__PURE__*/React.createElement("label", null, "Languages"), lockBar(['species']), /*#__PURE__*/React.createElement("fieldset", {
@@ -88244,7 +89677,7 @@ function MetamagicPicker({
     return {
       key: k,
       label: v.label,
-      cost: v.cost(castLevel),
+      cost: metamagicCostOf(caster, k, castLevel),
       available: !why,
       why: why?.explanation || null
     };
@@ -89006,6 +90439,31 @@ function workflowForOption(state, option, {
       actionId: 'revertWildShape'
     }
   };
+  // v26.151: the 2024 casters' actions (CONTRACT 11oq)
+  if (id === 'druid:wildCompanion') return {
+    flow: 'standard',
+    props: {
+      actionId: 'wildCompanion'
+    }
+  };
+  if (id === 'druid:wildResurgenceUse') return {
+    flow: 'standard',
+    props: {
+      actionId: 'wildResurgenceUse'
+    }
+  };
+  if (id === 'feature:wildResurgence') return {
+    flow: 'standard',
+    props: {
+      actionId: 'wildResurgenceSlot'
+    }
+  };
+  if (id === 'feature:magicalCunning') return {
+    flow: 'standard',
+    props: {
+      actionId: 'magicalCunning'
+    }
+  };
   if (id === 'invocation:armorOfShadows') return {
     flow: 'standard',
     props: {
@@ -89301,7 +90759,8 @@ function StandardActionForm({
     onChange: e => set(d.id, e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
     value: ""
-  }, "Choose…"), Object.values(state.entities || {}).filter(x => x.id !== entityId && !sameSide(state.entities[entityId], x)).filter(x => {
+  }, "Choose…"), Object.values(state.entities || {}).filter(x => x.id !== entityId && (d.anySide || !sameSide(state.entities[entityId], x))) // v26.151: Divine Spark (11oq)
+  .filter(x => {
     const f = entityDistanceFtOnMap(state, entityId, x.id);
     return f != null && f <= (d.rangeFt || 5);
   }).map(x => /*#__PURE__*/React.createElement("option", {
@@ -89355,11 +90814,11 @@ function StandardActionForm({
     onChange: e => set(d.id, e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
     value: ""
-  }, "Choose…"), wildShapeForms(state, state.entities[entityId]).sort((a, b) => b.ok - a.ok || (a.cr ?? 99) - (b.cr ?? 99) || a.name.localeCompare(b.name)).map(f => /*#__PURE__*/React.createElement("option", {
+  }, "Choose…"), wildShapeForms(state, state.entities[entityId]).sort((a, b) => b.ok - a.ok || !!b.known - !!a.known || (a.cr ?? 99) - (b.cr ?? 99) || a.name.localeCompare(b.name)).map(f => /*#__PURE__*/React.createElement("option", {
     key: f.id,
     value: f.id,
     disabled: !f.ok
-  }, `${f.name} (CR ${f.cr == null ? '?' : crText(f.cr)})${f.ok ? '' : ` - ${f.why}`}`))) : d.kind === 'ally' ? /*#__PURE__*/React.createElement("select", {
+  }, `${f.name} (CR ${f.cr == null ? '?' : crText(f.cr)})${f.ok ? f.known ? ' - known' : f.learns ? ' - learn this form' : '' : ` - ${f.why}`}`))) : d.kind === 'ally' ? /*#__PURE__*/React.createElement("select", {
     className: "wf-input",
     "aria-label": d.label,
     value: details[d.id] || '',

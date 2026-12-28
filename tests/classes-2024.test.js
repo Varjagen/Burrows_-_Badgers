@@ -45,14 +45,14 @@ const resMax = (e, id) => prog(e).resources.find(r => r.id === id)?.max;
 const column = (cls, id) => Array.from({ length: 20 }, (_, i) => resMax(pc(cls, i + 1), id) ?? 0);
 
 describe('SRD 5.2.1, Classes: six martial classes, each a 2024 record', () => {
-  test('the six, edition 2024 and source SRD 5.2.1; the casters are not here yet (R10)', () => {
-    assert.deepEqual(Object.keys(CP24).sort(), MARTIAL);
+  test('the six, edition 2024 and source SRD 5.2.1 (the casters joined them in R10)', () => {
+    assert.ok(MARTIAL.every(c => Object.keys(CP24).includes(c)));
     for (const c of MARTIAL) {
       assert.equal(edOf(CP24[c]), '2024', c);
       assert.equal(CP24[c].source, 'srd-5.2.1', c);
       assert.equal(CP24[c].subclassLevel, 3, `${c}: "Level 3: ${c} Subclass"`);
     }
-    for (const c of ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard']) assert.equal(CP24[c], undefined, c);
+    // v26.151 (R10): the casters are in tests/casters-2024.test.js (11oq)
   });
   test('every feature says what the app does and what the table does', () => {
     let auto = 0, manual = 0, partly = 0;
@@ -242,8 +242,8 @@ describe('a character reads the class record of its own ruleset', () => {
     assert.equal(resMax(s.entities.p, 'secondWind'), 1);
     assert.equal(edOf(get('classDefOf')(pc('Fighter', 10), 'Fighter')), '2024');
   });
-  test('a 2024 character\'s Wizard is the 2014 record until R10; its Fighter offers the 2014 subclasses until R11', () => {
-    assert.equal(edOf(get('classDefOf')(pc('Wizard', 1), 'Wizard')), '2014');
+  test('a 2024 character\'s Wizard is the 2024 record since R10; its Fighter offers the 2014 subclasses until R11', () => {
+    assert.equal(edOf(get('classDefOf')(pc('Wizard', 1), 'Wizard')), '2024');
     assert.ok(Object.keys(get('subclassesOf')(pc('Fighter', 3), 'Fighter')).includes('Champion'));
     const pend = prog(pc('Fighter', 3)).pending.find(p => p.kind === 'subclass');
     assert.ok(pend.from.includes('Champion'));
@@ -277,10 +277,15 @@ describe('a character reads the class record of its own ruleset', () => {
 });
 
 describe('the doors', () => {
-  test('the class picker at a 2024 table: the martial classes unlabelled, the casters labelled', () => withRender('2024', () => {
+  test('the class picker at a 2024 table: the martial classes unlabelled, a class with no 2024 record labelled', () => withRender('2024', () => {
     const html = H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} });
     assert.match(html, /<option value="Monk">Monk<\/option>/);
-    assert.match(html, /<option value="Bard">Bard \(2014 rules\)<\/option>/);
+    // v26.151 (R10): every class has a 2024 record; one is taken away to show the label (11oq)
+    const keep = CP24.Bard;
+    delete CP24.Bard;
+    try {
+      assert.match(H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }), /<option value="Bard">Bard \(2014 rules\)<\/option>/);
+    } finally { CP24.Bard = keep; }
     const own14 = H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {}, entity: pc14('Fighter', 1) });
     assert.match(own14, /<option value="Fighter">Fighter \(2014 rules\)<\/option>/, 'a 2014 character reads the 2014 Fighter');
   }));
@@ -290,8 +295,13 @@ describe('the doors', () => {
     assert.match(html, /trait-tag auto[^>]*>automatic/);
     assert.match(html, /trait-tag manual[^>]*>by hand/);
     assert.match(html, /partly automatic/);
-    const wiz = H.renderToString(get('FeatureListBlock'), { entity: get('applyLevelUp')(pc('Wizard', 2), { level: 2 }) });
-    assert.match(wiz, /Read as: Wizard \(2014 rules/);
+    // v26.151 (R10): the 2024 Wizard exists; without it the 2014 one is read, and says so (11oq)
+    const keep = CP24.Wizard;
+    delete CP24.Wizard;
+    try {
+      const wiz = H.renderToString(get('FeatureListBlock'), { entity: get('applyLevelUp')(pc('Wizard', 2), { level: 2 }) });
+      assert.match(wiz, /Read as: Wizard \(2014 rules/);
+    } finally { CP24.Wizard = keep; }
   }));
   test('the level panel lists each feature with its tag', () => withRender('2024', () => {
     const e = get('applyLevelUp')(pc('Rogue', 3), { level: 3 });
