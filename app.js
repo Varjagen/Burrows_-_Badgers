@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.149";
+const APP_VERSION = "26.150";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -1846,6 +1846,12 @@ function initiativeAdvantage(entity) {
     for (const e of conditionProfile(entity).initiative) { modes.push(e.mode); reasons.push(`${e.condition}: ${e.mode} on initiative`); }
     const s = activeRules().modules.surprise.initiative(entity);
     if (s) { modes.push(s); reasons.push(`Surprised: ${s} on initiative`); }
+    // v26.150: a class feature (2024 Feral Instinct) (11op)
+    if (entity.type === 'PC') {
+      let g = null;
+      try { g = resolveMulticlassProgression(entity).grants; } catch { g = null; }
+      if (g?.initiativeAdvantage) { modes.push('advantage'); reasons.push('Feral Instinct: advantage on initiative'); }
+    }
   }
   return { mode: combineAdvModes(modes.map(toShortAdv)), reasons };
 }
@@ -3727,6 +3733,12 @@ function senseOpsOf(entity) {
       }
     }
   }
+  // v26.150: a class feature's senses (2024 Feral Senses) (11op)
+  if (entity?.type === 'PC') {
+    let g = null;
+    try { g = resolveMulticlassProgression(entity).grants; } catch { g = null; }
+    for (const [sense, ft] of Object.entries(g?.senses || {})) push(sense, 'min', ft, 'class feature');
+  }
   // v26.149: a feat's senses (Boon of Truesight) (11oo)
   if (entity?.type === 'PC' && (entity.originFeats?.length || Object.keys(entity.asiChoices || {}).length)) {
     let feats = [];
@@ -4611,6 +4623,290 @@ const CLASS_PROGRESSION = {
 stampBuiltinContent('class', CLASS_PROGRESSION);
 for (const t of Object.values(CLASS_PROGRESSION)) stampBuiltinContent('subclass', t.subclasses || {});
 const PROGRESSION_CLASSES = Object.keys(CLASS_PROGRESSION);
+// ---- The 2024 martial classes (v26.150, CONTRACT 11op) -------------------------
+// SRD 5.2.1, "Classes": the Barbarian, Fighter, Monk, Paladin, Ranger and Rogue
+// Features tables and each feature's text (quoted in
+// tests/classes-2024.test.js). A feature keeps the 2014 id when the app applies
+// it the same way, so every pipeline that reads that id or grant works for
+// both. Each feature says what the app applies (`auto`) and what the table
+// does (`manual`); a feature with both is partly automatic. Subclasses come in
+// R11: until then a 2024 class offers its 2014 subclasses, labelled.
+// The Epic Boon at 19 is an Ability Score Improvement level: SRD 5.2.1 lets the
+// character take "an Epic Boon feat or another feat of your choice for which
+// you qualify", and the Epic Boons need level 19.
+const RAGE_USES_2024 = [2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6];
+const SECOND_WIND_USES_2024 = [2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
+const MARTIAL_ARTS_DIE_2024 = [6, 6, 6, 6, 8, 8, 8, 8, 8, 8, 10, 10, 10, 10, 10, 10, 12, 12, 12, 12];
+const FAVORED_ENEMY_USES_2024 = [2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6];
+// Paladin and Ranger: the Prepared Spells column (the two tables agree).
+const HALF_CASTER_PREPARED_2024 = [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15];
+const byLevel = (table) => (lvl) => Number(table[Math.max(1, Math.min(20, lvl)) - 1]) || 0;
+const wisUses = (lvl, e) => Math.max(1, abilityMod(e ? effectiveStat(e, 'wis') : 10));
+const epicBoon = (cls, rec) => ({ id: `${cls}:epic-boon`, name: 'Epic Boon', desc: `An Epic Boon feat or another feat you qualify for (${rec} is recommended).`,
+  auto: 'Taken in the level panel like an Ability Score Improvement; the Epic Boons need level 19.' });
+const weaponMastery2024 = (cls, n, what) => ({ id: `${cls}:weapon-mastery`, name: 'Weapon Mastery',
+  desc: `Use the mastery properties of ${n} kinds of ${what}; change ${cls === 'barbarian' || cls === 'fighter' ? 'one' : 'them'} after a Long Rest.`,
+  auto: 'Chosen on the sheet; the count follows the class table (CONTRACT 11ol).' });
+const extraAttack2024 = (cls) => ({ id: `${cls}:extra-attack`, name: 'Extra Attack', desc: 'Attack twice when you take the Attack action.',
+  grants: { extraAttacks: 1 }, auto: 'Two attacks in the Attack action.' });
+const fightingStyle2024 = (cls, choiceId, extra) => ({ id: `${cls}:fighting-style`, name: 'Fighting Style',
+  desc: `Gain a Fighting Style feat${extra ? `, or ${extra}` : ''}.`,
+  choices: [{ id: choiceId, kind: 'fightingStyle', pick: 1, from: [] }],
+  auto: 'The Fighting Style feats apply (Archery, Defense, Great Weapon Fighting, Two-Weapon Fighting).',
+  ...(extra ? { manual: `${extra}: the cantrips are added to the spellbook by hand.` } : {}) });
+const CLASS_PROGRESSION_2024 = {
+  Barbarian: {
+    subclassLevel: 3, subclassLabel: 'Barbarian Subclass', asiLevels: ASI_STANDARD,
+    levels: {
+      1: [
+        { id: 'barbarian:rage', name: 'Rage', desc: 'A Bonus Action: Resistance to Bludgeoning, Piercing and Slashing damage, Rage Damage on Strength attacks, Advantage on Strength checks and saves, no Concentration or spells. Uses by the Rages column; one comes back on a Short Rest.',
+          resource: { id: 'rage', name: 'Rage', max: byLevel(RAGE_USES_2024), recharge: 'long', shortRegain: 1 },
+          grants: { rage: true },
+          auto: 'Entering, the resistance, the damage bonus, the Strength advantage and the uses.',
+          manual: 'The 2024 duration (until the end of your next turn, extended by an attack, a forced save or a Bonus Action, up to 10 minutes) is kept by the table; the app ends it as the 2014 rule does.' },
+        { id: 'barbarian:unarmored-defense', name: 'Unarmored Defense', desc: 'With no armour, AC is 10 + DEX + CON; a Shield is allowed.',
+          grants: { unarmoredDefense: 'barbarian' }, auto: 'Armour Class.' },
+        weaponMastery2024('barbarian', 'two to four', 'Simple or Martial Melee weapons'),
+      ],
+      2: [
+        { id: 'barbarian:danger-sense', name: 'Danger Sense', desc: 'Advantage on Dexterity saving throws unless you are Incapacitated.',
+          effects: { saves: { advantage: ['dex'] } }, auto: 'Advantage on Dexterity saves.' },
+        { id: 'barbarian:reckless-attack', name: 'Reckless Attack', desc: 'On your first attack roll of a turn, gain Advantage on Strength attack rolls until your next turn; attack rolls against you have Advantage.',
+          manual: 'Declared at the table; set the advantage on the attack screen.' },
+      ],
+      3: [{ id: 'barbarian:primal-knowledge', name: 'Primal Knowledge', desc: 'One more Barbarian skill; while raging, Acrobatics, Intimidation, Perception, Stealth and Survival checks can use Strength.',
+        choices: [{ id: 'primalKnowledge', kind: 'skill', pick: 1, from: ['Animal Handling', 'Athletics', 'Intimidation', 'Nature', 'Perception', 'Survival'] }],
+        auto: 'The skill proficiency.', manual: 'Rolling those checks with Strength while raging.' }],
+      5: [extraAttack2024('barbarian'),
+        { id: 'barbarian:fast-movement', name: 'Fast Movement', desc: 'Speed +10 ft while you are not wearing Heavy armour.',
+          effects: { movement: { speedBonusFt: 10 } }, auto: 'Speed +10 ft.' }],
+      7: [{ id: 'barbarian:feral-instinct', name: 'Feral Instinct', desc: 'Advantage on Initiative rolls.',
+        grants: { initiativeAdvantage: true }, auto: 'Advantage on the initiative roll.' },
+        { id: 'barbarian:instinctive-pounce', name: 'Instinctive Pounce', desc: 'Move up to half your Speed as part of the Bonus Action that starts a Rage.',
+          manual: 'The move is made by hand.' }],
+      9: [{ id: 'barbarian:brutal-strike', name: 'Brutal Strike', desc: 'Forgo Reckless Attack\u2019s Advantage on one Strength attack: on a hit, +1d10 damage and Forceful Blow (push 15 ft) or Hamstring Blow (Speed -15 ft).',
+        manual: 'Added on the attack screen by the table.' }],
+      11: [{ id: 'barbarian:relentless-rage', name: 'Relentless Rage', desc: 'At 0 Hit Points while raging, a DC 10 Constitution save (+5 each use, reset by a rest) leaves you at twice your Barbarian level.',
+        manual: 'The save and the Hit Points are set by hand.' }],
+      13: [{ id: 'barbarian:improved-brutal-strike', name: 'Improved Brutal Strike', desc: 'Staggering Blow and Sundering Blow join the Brutal Strike options.', manual: 'As Brutal Strike.' }],
+      15: [{ id: 'barbarian:persistent-rage', name: 'Persistent Rage', desc: 'Regain all Rage uses when you roll Initiative (once per Long Rest); Rage lasts 10 minutes without extending.',
+        resource: { id: 'persistentRage', name: 'Persistent Rage', max: 1, recharge: 'long' },
+        auto: 'The once-per-Long-Rest use is tracked.', manual: 'Restoring the Rage uses when initiative is rolled.' }],
+      17: [{ id: 'barbarian:improved-brutal-strike-2', name: 'Improved Brutal Strike (2d10)', desc: 'Brutal Strike deals 2d10 and can use two different effects.', manual: 'As Brutal Strike.' }],
+      18: [{ id: 'barbarian:indomitable-might', name: 'Indomitable Might', desc: 'A Strength check or save total below your Strength score uses the score instead.',
+        manual: 'Applied by the table.' }],
+      19: [epicBoon('barbarian', 'Boon of Irresistible Offense')],
+      20: [{ id: 'barbarian:primal-champion', name: 'Primal Champion', desc: 'Strength and Constitution +4, to a maximum of 25.',
+        grants: { abilityBoost: { scores: { str: 4, con: 4 }, max: 25 } }, auto: 'Both scores, up to 25.' }],
+    },
+  },
+  Fighter: {
+    subclassLevel: 3, subclassLabel: 'Fighter Subclass', asiLevels: ASI_FIGHTER,
+    levels: {
+      1: [
+        fightingStyle2024('fighter', 'fightingStyle'),
+        { id: 'fighter:second-wind', name: 'Second Wind', desc: 'A Bonus Action: regain 1d10 + Fighter level Hit Points. Uses by the Second Wind column; one comes back on a Short Rest.',
+          resource: { id: 'secondWind', name: 'Second Wind', max: byLevel(SECOND_WIND_USES_2024), recharge: 'long', shortRegain: 1 },
+          auto: 'The healing and the uses.' },
+        weaponMastery2024('fighter', 'three to six', 'Simple or Martial weapons'),
+      ],
+      2: [
+        { id: 'fighter:action-surge', name: 'Action Surge', desc: 'One additional action on your turn, not the Magic action.',
+          resource: { id: 'actionSurge', name: 'Action Surge', max: 1, recharge: 'short' }, auto: 'The extra action and the use.' },
+        { id: 'fighter:tactical-mind', name: 'Tactical Mind', desc: 'After a failed ability check, spend a Second Wind use to add 1d10; the use is kept if the check still fails.',
+          manual: 'Rolled and spent by hand.' },
+      ],
+      5: [extraAttack2024('fighter'),
+        { id: 'fighter:tactical-shift', name: 'Tactical Shift', desc: 'Using Second Wind as a Bonus Action, move up to half your Speed without provoking Opportunity Attacks.',
+          manual: 'The move is made by hand.' }],
+      9: [{ id: 'fighter:indomitable', name: 'Indomitable', desc: 'Reroll a failed saving throw with a bonus equal to your Fighter level.',
+        resource: { id: 'indomitable', name: 'Indomitable', max: 1, recharge: 'long' }, grants: { indomitableBonus: 'fighterLevel' },
+        auto: 'The reroll and its bonus on the attack screen.' },
+        { id: 'fighter:tactical-master', name: 'Tactical Master', desc: 'With a weapon whose mastery you can use, use Push, Sap or Slow instead for that attack.',
+          manual: 'Chosen by the table.' }],
+      11: [{ id: 'fighter:extra-attack-2', name: 'Two Extra Attacks', desc: 'Attack three times.', grants: { extraAttacks: 2 }, replaces: 'fighter:extra-attack',
+        auto: 'Three attacks in the Attack action.' }],
+      13: [{ id: 'fighter:indomitable-2', name: 'Indomitable (two uses)', desc: 'Two rerolls between Long Rests.',
+        resource: { id: 'indomitable', name: 'Indomitable', max: 2, recharge: 'long' }, grants: { indomitableBonus: 'fighterLevel' }, replaces: 'fighter:indomitable', auto: 'The uses.' },
+        { id: 'fighter:studied-attacks', name: 'Studied Attacks', desc: 'After missing a creature, Advantage on your next attack roll against it before the end of your next turn.',
+          manual: 'Set the advantage on the attack screen.' }],
+      17: [{ id: 'fighter:action-surge-2', name: 'Action Surge (two uses)', desc: 'Two uses between rests, one per turn.',
+        resource: { id: 'actionSurge', name: 'Action Surge', max: 2, recharge: 'short' }, replaces: 'fighter:action-surge', auto: 'The uses.' },
+        { id: 'fighter:indomitable-3', name: 'Indomitable (three uses)', desc: 'Three rerolls between Long Rests.',
+          resource: { id: 'indomitable', name: 'Indomitable', max: 3, recharge: 'long' }, grants: { indomitableBonus: 'fighterLevel' }, replaces: 'fighter:indomitable-2', auto: 'The uses.' }],
+      19: [epicBoon('fighter', 'Boon of Combat Prowess')],
+      20: [{ id: 'fighter:extra-attack-3', name: 'Three Extra Attacks', desc: 'Attack four times.', grants: { extraAttacks: 3 }, replaces: 'fighter:extra-attack-2',
+        auto: 'Four attacks in the Attack action.' }],
+    },
+  },
+  Monk: {
+    subclassLevel: 3, subclassLabel: 'Monk Subclass', asiLevels: ASI_STANDARD,
+    levels: {
+      1: [
+        { id: 'monk:martial-arts', name: 'Martial Arts', desc: 'Unarmed or with Monk weapons and no armour or Shield: a Bonus Action Unarmed Strike, the Martial Arts die (1d6 to 1d12), and Dexterity for attacks, damage and the grapple and shove DC.',
+          grants: { martialArts: true, martialArtsDieByLevel: MARTIAL_ARTS_DIE_2024 },
+          auto: 'The die, Dexterity, and the bonus strike.', manual: 'Dexterity for the grapple and shove DC.' },
+        { id: 'monk:unarmored-defense', name: 'Unarmored Defense', desc: 'With no armour or Shield, AC is 10 + DEX + WIS.',
+          grants: { unarmoredDefense: 'monk' }, auto: 'Armour Class.' },
+      ],
+      2: [
+        { id: 'monk:ki', name: 'Monk\u2019s Focus', desc: 'Focus Points equal to your Monk level, back on a Short Rest: Flurry of Blows, Patient Defense and Step of the Wind. Save DC 8 + WIS + PB.',
+          resource: { id: 'ki', name: 'Focus Points', max: (lvl) => lvl, recharge: 'short' },
+          auto: 'The points and Flurry of Blows (two strikes for 1 point).',
+          manual: 'Patient Defense and Step of the Wind without a point (Disengage, or Dash) are taken from the action list; with a point they do both.' },
+        { id: 'monk:unarmored-movement', name: 'Unarmored Movement', desc: 'Speed +10 ft with no armour or Shield, rising to +30 ft.',
+          effects: { movement: { speedBonusFt: 10 } }, auto: 'The speed bonus.' },
+        { id: 'monk:uncanny-metabolism', name: 'Uncanny Metabolism', desc: 'When you roll Initiative, regain all Focus Points and Monk level + Martial Arts die Hit Points, once per Long Rest.',
+          resource: { id: 'uncannyMetabolism', name: 'Uncanny Metabolism', max: 1, recharge: 'long' },
+          auto: 'The use is tracked.', manual: 'The points and the healing are restored by hand.' },
+      ],
+      3: [{ id: 'monk:deflect-missiles', name: 'Deflect Attacks', desc: 'A Reaction when an attack deals Bludgeoning, Piercing or Slashing damage: reduce it by 1d10 + DEX + Monk level; at 0, spend 1 Focus Point to redirect it.',
+        auto: 'Offered on a ranged weapon attack, as 2014 Deflect Missiles.', manual: 'On a melee attack the reduction is applied by hand.' }],
+      4: [{ id: 'monk:slow-fall', name: 'Slow Fall', desc: 'A Reaction to reduce falling damage by five times your Monk level.', manual: 'Applied by hand.' }],
+      5: [extraAttack2024('monk'),
+        { id: 'monk:stunning-strike', name: 'Stunning Strike', desc: 'Once per turn on a hit, 1 Focus Point: a Constitution save or Stunned until the start of your next turn; on a success, half Speed and the next attack against it has Advantage.',
+          auto: 'Offered on the hit; the save and Stunned.', manual: 'The 2024 duration and the effect of a successful save are set by hand.' }],
+      6: [{ id: 'monk:empowered-strikes', name: 'Empowered Strikes', desc: 'Unarmed Strikes can deal Force damage.', manual: 'Chosen on the attack screen.' },
+        { id: 'monk:unarmored-movement-2', name: 'Unarmored Movement (+15 ft)', desc: 'Speed +15 ft.', effects: { movement: { speedBonusFt: 15 } }, replaces: 'monk:unarmored-movement', auto: 'The speed bonus.' }],
+      7: [{ id: 'monk:evasion', name: 'Evasion', desc: 'No damage on a successful Dexterity save for half, half on a failure.', grants: { evasion: true }, auto: 'Every Dexterity save for half damage.' }],
+      9: [{ id: 'monk:acrobatic-movement', name: 'Acrobatic Movement', desc: 'Move along vertical surfaces and across liquids on your turn.', manual: 'Moved by hand.' }],
+      10: [{ id: 'monk:heightened-focus', name: 'Heightened Focus', desc: 'Flurry of Blows makes three strikes; Patient Defense gives temporary Hit Points; Step of the Wind can carry a willing creature.', manual: 'Applied by hand.' },
+        { id: 'monk:self-restoration', name: 'Self-Restoration', desc: 'End Charmed, Frightened or Poisoned on yourself at the end of each turn; no Exhaustion from going without food and drink.', manual: 'Removed by hand.' },
+        { id: 'monk:unarmored-movement-3', name: 'Unarmored Movement (+20 ft)', desc: 'Speed +20 ft.', effects: { movement: { speedBonusFt: 20 } }, replaces: 'monk:unarmored-movement-2', auto: 'The speed bonus.' }],
+      13: [{ id: 'monk:deflect-energy', name: 'Deflect Energy', desc: 'Deflect Attacks works against any damage type.', manual: 'Applied by hand.' }],
+      14: [{ id: 'monk:disciplined-survivor', name: 'Disciplined Survivor', desc: 'Proficiency in every saving throw; 1 Focus Point rerolls a failed save.',
+        grants: { saveProficiencies: ['str', 'dex', 'con', 'int', 'wis', 'cha'] }, auto: 'Proficiency in every saving throw.', manual: 'The reroll.' },
+        { id: 'monk:unarmored-movement-4', name: 'Unarmored Movement (+25 ft)', desc: 'Speed +25 ft.', effects: { movement: { speedBonusFt: 25 } }, replaces: 'monk:unarmored-movement-3', auto: 'The speed bonus.' }],
+      15: [{ id: 'monk:perfect-focus', name: 'Perfect Focus', desc: 'Rolling Initiative without Uncanny Metabolism, regain Focus Points up to 4.', manual: 'Restored by hand.' }],
+      18: [{ id: 'monk:superior-defense', name: 'Superior Defense', desc: '3 Focus Points at the start of your turn: Resistance to all damage but Force for a minute.', manual: 'Applied by hand.' },
+        { id: 'monk:unarmored-movement-5', name: 'Unarmored Movement (+30 ft)', desc: 'Speed +30 ft.', effects: { movement: { speedBonusFt: 30 } }, replaces: 'monk:unarmored-movement-4', auto: 'The speed bonus.' }],
+      19: [epicBoon('monk', 'Boon of Irresistible Offense')],
+      20: [{ id: 'monk:body-and-mind', name: 'Body and Mind', desc: 'Dexterity and Wisdom +4, to a maximum of 25.',
+        grants: { abilityBoost: { scores: { dex: 4, wis: 4 }, max: 25 } }, auto: 'Both scores, up to 25.' }],
+    },
+  },
+  Paladin: {
+    subclassLevel: 3, subclassLabel: 'Paladin Subclass', asiLevels: ASI_STANDARD,
+    casterProgression: 'halfUp', preparedByLevel: HALF_CASTER_PREPARED_2024,
+    levels: {
+      1: [
+        { id: 'paladin:lay-on-hands', name: 'Lay On Hands', desc: 'A Bonus Action: heal from a pool of five times your Paladin level, or spend 5 to remove Poisoned.',
+          resource: { id: 'layOnHands', name: 'Lay On Hands', max: (lvl) => lvl * 5, recharge: 'long' }, auto: 'The pool and the healing.' },
+        { id: 'paladin:spellcasting', name: 'Spellcasting', desc: 'Prepared Paladin spells, Charisma; one prepared spell may change after a Long Rest.',
+          auto: 'Slots from level 1 and the Prepared Spells column.' },
+        weaponMastery2024('paladin', 'two', 'weapons you are proficient with'),
+      ],
+      2: [
+        fightingStyle2024('paladin', 'paladinFightingStyle', 'Blessed Warrior (two Cleric cantrips)'),
+        { id: 'paladin:divine-smite', name: 'Paladin\u2019s Smite', desc: 'Divine Smite is always prepared; cast it once without a slot per Long Rest.',
+          resource: { id: 'paladinsSmite', name: 'Paladin\u2019s Smite (free cast)', max: 1, recharge: 'long' },
+          auto: 'Divine Smite is offered on a melee hit and spends the slot; the free cast is tracked.', manual: 'Marking the free cast spent.' },
+      ],
+      3: [{ id: 'paladin:channel-divinity', name: 'Channel Divinity', desc: 'Two uses (three from level 11); one comes back on a Short Rest. Divine Sense: know where Celestials, Fiends and Undead are within 60 ft for 10 minutes.',
+        resource: { id: 'channelDivinity', name: 'Channel Divinity', max: (lvl) => (lvl >= 11 ? 3 : 2), recharge: 'long', shortRegain: 1 },
+        auto: 'The uses.', manual: 'Divine Sense is used by the table.' }],
+      5: [extraAttack2024('paladin'),
+        { id: 'paladin:faithful-steed', name: 'Faithful Steed', desc: 'Find Steed is always prepared; cast it once without a slot per Long Rest.',
+          resource: { id: 'faithfulSteed', name: 'Faithful Steed (free cast)', max: 1, recharge: 'long' }, auto: 'The free cast is tracked.', manual: 'The spell is added by hand.' }],
+      6: [{ id: 'paladin:aura-of-protection', name: 'Aura of Protection', desc: 'You and allies within 10 ft add your Charisma modifier (at least +1) to saving throws.',
+        auto: 'The bonus on every save of a creature in the aura (30 ft from level 18).' }],
+      9: [{ id: 'paladin:abjure-foes', name: 'Abjure Foes', desc: 'A Magic action and a Channel Divinity use: up to CHA modifier creatures within 60 ft make a Wisdom save or are Frightened for a minute.',
+        manual: 'Spend the use and set the condition by hand.' }],
+      10: [{ id: 'paladin:aura-of-courage', name: 'Aura of Courage', desc: 'You and allies in your Aura of Protection are immune to Frightened.',
+        effects: { conditionImmunities: ['Frightened'] }, auto: 'Frightened is refused or suppressed in the aura.' }],
+      11: [{ id: 'paladin:improved-divine-smite', name: 'Radiant Strikes', desc: 'A melee weapon or Unarmed Strike hit deals an extra 1d8 Radiant damage.',
+        auto: 'Added to every melee hit.' }],
+      14: [{ id: 'paladin:restoring-touch', name: 'Restoring Touch', desc: 'Lay On Hands can remove Blinded, Charmed, Deafened, Frightened, Paralyzed or Stunned for 5 points each.',
+        manual: 'Spend the pool and remove the condition by hand.' }],
+      18: [{ id: 'paladin:aura-expansion', name: 'Aura Expansion', desc: 'Your Aura of Protection is a 30-foot Emanation.', auto: 'The aura reaches 30 ft.' }],
+      19: [epicBoon('paladin', 'Boon of Truesight')],
+    },
+  },
+  Ranger: {
+    subclassLevel: 3, subclassLabel: 'Ranger Subclass', asiLevels: ASI_STANDARD,
+    casterProgression: 'halfUp', preparedByLevel: HALF_CASTER_PREPARED_2024,
+    levels: {
+      1: [
+        { id: 'ranger:spellcasting', name: 'Spellcasting', desc: 'Prepared Ranger spells, Wisdom; one prepared spell may change after a Long Rest.',
+          auto: 'Slots from level 1 and the Prepared Spells column.' },
+        { id: 'ranger:favored-enemy', name: 'Favored Enemy', desc: 'Hunter\u2019s Mark is always prepared; cast it without a slot a number of times by the Favored Enemy column.',
+          resource: { id: 'favoredEnemy', name: 'Favored Enemy (free Hunter\u2019s Mark)', max: byLevel(FAVORED_ENEMY_USES_2024), recharge: 'long' },
+          auto: 'The free casts are tracked.', manual: 'The spell is added by hand.' },
+        weaponMastery2024('ranger', 'two', 'weapons you are proficient with'),
+      ],
+      2: [
+        { id: 'ranger:deft-explorer', name: 'Deft Explorer', desc: 'Expertise in one skill you are proficient in, and two languages.',
+          choices: [{ id: 'deftExplorer', kind: 'expertise', pick: 1 }],
+          auto: 'The Expertise.', manual: 'The two languages are added on the sheet.' },
+        fightingStyle2024('ranger', 'rangerFightingStyle', 'Druidic Warrior (two Druid cantrips)'),
+      ],
+      5: [extraAttack2024('ranger')],
+      6: [{ id: 'ranger:roving', name: 'Roving', desc: 'Speed +10 ft while not in Heavy armour, and a Climb and Swim Speed equal to your Speed.',
+        effects: { movement: { speedBonusFt: 10 } }, auto: 'Speed +10 ft.', manual: 'Climbing and swimming at full speed.' }],
+      9: [{ id: 'ranger:expertise', name: 'Expertise', desc: 'Expertise in two more skills you are proficient in.',
+        choices: [{ id: 'rangerExpertise', kind: 'expertise', pick: 2 }], auto: 'The Expertise.' }],
+      10: [{ id: 'ranger:tireless', name: 'Tireless', desc: 'A Magic action: 1d8 + WIS temporary Hit Points, WIS modifier times per Long Rest; a Short Rest lowers Exhaustion by 1.',
+        resource: { id: 'tireless', name: 'Tireless', max: wisUses, recharge: 'long' },
+        auto: 'The uses.', manual: 'The temporary Hit Points and the Exhaustion.' }],
+      13: [{ id: 'ranger:relentless-hunter', name: 'Relentless Hunter', desc: 'Damage cannot break your Concentration on Hunter\u2019s Mark.', manual: 'Skip the Concentration save by hand.' }],
+      14: [{ id: 'ranger:natures-veil', name: 'Nature\u2019s Veil', desc: 'A Bonus Action: Invisible until the end of your next turn, WIS modifier times per Long Rest.',
+        resource: { id: 'naturesVeil', name: 'Nature\u2019s Veil', max: wisUses, recharge: 'long' }, auto: 'The uses.', manual: 'Set Invisible by hand.' }],
+      17: [{ id: 'ranger:precise-hunter', name: 'Precise Hunter', desc: 'Advantage on attack rolls against the creature marked by your Hunter\u2019s Mark.', manual: 'Set the advantage on the attack screen.' }],
+      18: [{ id: 'ranger:feral-senses', name: 'Feral Senses', desc: 'Blindsight 30 ft.', grants: { senses: { blindsight: 30 } }, auto: 'Blindsight in vision and targeting.' }],
+      19: [epicBoon('ranger', 'Boon of Dimensional Travel')],
+      20: [{ id: 'ranger:foe-slayer', name: 'Foe Slayer', desc: 'Hunter\u2019s Mark deals a d10 instead of a d6.', manual: 'Roll the d10 by hand.' }],
+    },
+  },
+  Rogue: {
+    subclassLevel: 3, subclassLabel: 'Rogue Subclass', asiLevels: ASI_ROGUE,
+    levels: {
+      1: [
+        { id: 'rogue:expertise', name: 'Expertise', desc: 'Expertise in two skill proficiencies (two more at level 6).',
+          choices: [{ id: 'expertise1', kind: 'expertise', pick: 2 }], auto: 'The Expertise.' },
+        { id: 'rogue:sneak-attack', name: 'Sneak Attack', desc: 'Once per turn, extra d6s on a Finesse or Ranged hit with Advantage, or with an ally next to the target.',
+          grants: { sneakAttack: true }, auto: 'The dice by the Sneak Attack column, and when they apply.' },
+        { id: 'rogue:thieves-cant', name: 'Thieves\u2019 Cant', desc: 'You know Thieves\u2019 Cant and one other language.',
+          grants: { languages: ['Thieves\u2019 Cant'] }, auto: 'Thieves\u2019 Cant.', manual: 'The other language is added on the sheet.' },
+        weaponMastery2024('rogue', 'two', 'weapons you are proficient with'),
+      ],
+      2: [{ id: 'rogue:cunning-action', name: 'Cunning Action', desc: 'Dash, Disengage or Hide as a Bonus Action.', grants: { cunningAction: true }, auto: 'In the action list.' }],
+      3: [{ id: 'rogue:steady-aim', name: 'Steady Aim', desc: 'A Bonus Action if you have not moved: Advantage on your next attack this turn, and Speed 0.',
+        manual: 'Set the advantage on the attack screen.' }],
+      5: [{ id: 'rogue:cunning-strike', name: 'Cunning Strike', desc: 'Forgo Sneak Attack dice for Poison, Trip or Withdraw (DC 8 + DEX + PB).', manual: 'Chosen and applied by the table.' },
+        { id: 'rogue:uncanny-dodge', name: 'Uncanny Dodge', desc: 'A Reaction to halve an attack\u2019s damage from an attacker you can see.', auto: 'Offered on the hit.' }],
+      6: [{ id: 'rogue:expertise-2', name: 'Expertise (2)', desc: 'Two more skills gain Expertise.',
+        choices: [{ id: 'expertise2', kind: 'expertise', pick: 2 }], auto: 'The Expertise.' }],
+      7: [{ id: 'rogue:evasion', name: 'Evasion', desc: 'No damage on a successful Dexterity save for half, half on a failure.', grants: { evasion: true }, auto: 'Every Dexterity save for half damage.' },
+        { id: 'rogue:reliable-talent', name: 'Reliable Talent', desc: 'A d20 of 9 or lower counts as 10 on a check with a skill or tool proficiency.',
+          grants: { reliableTalentFloor: 10 }, auto: 'The floor on proficient checks.' }],
+      11: [{ id: 'rogue:improved-cunning-strike', name: 'Improved Cunning Strike', desc: 'Up to two Cunning Strike effects at once.', manual: 'As Cunning Strike.' }],
+      14: [{ id: 'rogue:devious-strikes', name: 'Devious Strikes', desc: 'Daze, Knock Out and Obscure join the Cunning Strike options.', manual: 'As Cunning Strike.' }],
+      15: [{ id: 'rogue:slippery-mind', name: 'Slippery Mind', desc: 'Proficiency in Wisdom and Charisma saving throws.',
+        grants: { saveProficiencies: ['wis', 'cha'] }, auto: 'Both saves.' }],
+      18: [{ id: 'rogue:elusive', name: 'Elusive', desc: 'No attack roll has Advantage against you unless you are Incapacitated.', manual: 'Remove the advantage on the attack screen.' }],
+      19: [epicBoon('rogue', 'Boon of the Night Spirit')],
+      20: [{ id: 'rogue:stroke-of-luck', name: 'Stroke of Luck', desc: 'Turn a failed D20 Test into a 20, once per Short or Long Rest.',
+        resource: { id: 'strokeOfLuck', name: 'Stroke of Luck', max: 1, recharge: 'short' }, auto: 'The use is tracked.', manual: 'The 20 is set by hand.' }],
+    },
+  },
+};
+for (const t of Object.values(CLASS_PROGRESSION_2024)) { t.edition = '2024'; t.source = 'srd-5.2.1'; }
+stampBuiltinContent('class', CLASS_PROGRESSION_2024);
+// v26.150: the class record a character reads, in its own ruleset: the 2024
+// record when there is one, else the 2014 record (the 2024 casters arrive in
+// R10, so a 2024 character's Wizard is the 2014 one, labelled). (11op)
+function classNamed(name, rulesetId) {
+  const n = String(name || '').trim();
+  if (!n) return null;
+  const has = (map) => (Object.prototype.hasOwnProperty.call(map, n) ? map[n] : null);
+  return pickByEdition([has(CLASS_PROGRESSION), has(CLASS_PROGRESSION_2024)], rulesetId);
+}
+function classDefOf(entity, className) { return classNamed(className, characterRulesetOf(entity)); }
+// The subclasses a character's class offers: its own record's, else (a 2024
+// class until R11) the 2014 class's, labelled in the pickers.
+function subclassesOf(entity, className) {
+  return classDefOf(entity, className)?.subclasses || CLASS_PROGRESSION[className]?.subclasses || {};
+}
 
 // --- Feats --------------------------------------------------------------------
 // Taken in place of an Ability Score Improvement. Each may carry prerequisites
@@ -5018,7 +5314,7 @@ function creationLanguages2024(picks) {
 // first and the copy after, so today nothing changes; the release that takes
 // the built-ins out changes nothing for a character either.
 function subclassDefOf(entity, className, subName) {
-  return CLASS_PROGRESSION[className]?.subclasses?.[subName]
+  return subclassesOf(entity, className)[subName]
     || entity?.contentCopies?.subclass?.[className]?.[subName] || null;
 }
 function featDefOf(entity, name) {
@@ -5142,10 +5438,10 @@ function featPrereqMet(entity, featName, opts = {}) {
 // --- THE progression resolver -------------------------------------------------
 // Walks the class table (and the chosen subclass) up to the character's level.
 function classLevelOf(entity) { return Math.max(1, Math.min(20, Math.floor(Number(entity?.level) || 1))); }
-function progressionForClass(className) { return CLASS_PROGRESSION[className] || null; }
+function progressionForClass(className, entity = null) { return classDefOf(entity, className); }
 function resolveProgression(entity) {
   const lvl = classLevelOf(entity);
-  const cls = progressionForClass(entity?.class);
+  const cls = progressionForClass(entity?.class, entity);
   const out = {
     className: entity?.class || null, level: lvl, table: cls,
     features: [], featureIds: new Set(), resources: [], choices: [], pending: [],
@@ -5198,14 +5494,16 @@ function resolveProgression(entity) {
   // subclass selection
   if (cls.subclassLevel && lvl >= cls.subclassLevel && !entity?.subclass) {
     out.pending.push({ kind: 'subclass', level: cls.subclassLevel, label: cls.subclassLabel || 'Subclass',
-      from: Object.keys(cls.subclasses || {}) });
+      from: Object.keys(subclassesOf(entity, entity.class)) });
   }
   // ability score improvements / feats
   const asiLevels = (cls.asiLevels || []).filter(L => L <= lvl);
   out.asiCount = asiLevels.length;
   const taken = entity?.asiChoices || {};
   for (const L of asiLevels) {
-    if (!taken[L]) out.pending.push({ kind: 'asi', level: L, label: 'Ability Score Improvement or Feat' });
+    // v26.150: the 2024 level 19 is an Epic Boon (or another feat) (11op)
+    const boon = (cls.levels?.[L] || []).some(f => /:epic-boon$/.test(f.id || ''));
+    if (!taken[L]) out.pending.push({ kind: 'asi', level: L, label: boon ? 'Epic Boon or another feat' : 'Ability Score Improvement or Feat' });
     else if (taken[L].feat) out.feats.push({ ...(featDefOf(entity, taken[L].feat) || {}), name: taken[L].feat, level: L, key: `asi:${L}`, chosen: { ...(taken[L].choices || {}) } });
   }
   // v26.149: a 2024 character's Fighting Style is a Fighting Style feat of
@@ -5420,6 +5718,7 @@ function syncFeatureResources(entity, prog) {
   for (const r of (prog || resolveProgression(entity)).resources) {
     const prev = cur[r.id];
     out[r.id] = { id: r.id, name: r.name, max: r.max, recharge: r.recharge,
+      ...(r.shortRegain ? { shortRegain: r.shortRegain } : {}),
       used: Math.min(Number(prev?.used) || 0, r.max), ...(r.species || r.feat ? { origin: true } : {}) };
   }
   return out;
@@ -5446,14 +5745,18 @@ function restoreFeatureUses(entity, window) {
   const win = { long: 'longRest', short: 'shortRest', dawn: 'dawn' }[window] || window;
   const restores = windowRestores(win, 'periods');
   for (const [id, r] of Object.entries(uses)) {
-    out[id] = restores.includes(r.recharge) ? { ...r, used: 0 } : r;
+    // v26.150: a 2024 pool that gives back only some uses on a Short Rest
+    // (Rage, Second Wind, Channel Divinity: one) (11op)
+    const some = win === 'shortRest' && Number(r.shortRegain) > 0;
+    out[id] = restores.includes(r.recharge) ? { ...r, used: 0 }
+      : some ? { ...r, used: Math.max(0, (Number(r.used) || 0) - Number(r.shortRegain)) } : r;
   }
   return { ...entity, featureUses: out };
 }
 // Migration: a character created before v8.97 has a level and a class but no
 // progression state. Derive it without overwriting anything already set.
 function migrateProgression(entity) {
-  if (!entity || entity.type !== 'PC' || !progressionForClass(entity.class)) return entity;
+  if (!entity || entity.type !== 'PC' || !progressionForClass(entity.class, entity)) return entity;
   // v26.20: version 2 re-sizes pools whose size was wrong when they were made
   // (Bardic Inspiration was the bard's level, not its Charisma modifier). Uses
   // already spent are kept, capped at the new size. (CONTRACT 11jo)
@@ -5703,7 +6006,14 @@ function spellcastingAbilityForClass(entity, className) {
 // Prepared-spell limit, computed PER CLASS on that class's level.
 const SPELL_PREPARERS = { Cleric: 1, Druid: 1, Wizard: 1, Paladin: 2, Artificer: 2 };
 function preparedLimitForClass(entity, className) {
-  const divisor = SPELL_PREPARERS[className];
+  // v26.150: a record with a Prepared Spells column (2024 Paladin, Ranger)
+  // reads it; a 2014 record its divisor (11op)
+  const rec = classDefOf(entity, className);
+  if (Array.isArray(rec?.preparedByLevel)) {
+    const L = classLevelIn(entity, className);
+    return L ? Number(rec.preparedByLevel[Math.min(20, L) - 1]) || 0 : null;
+  }
+  const divisor = rec && classHasSpellTables(rec) ? rec.preparedDivisor : SPELL_PREPARERS[className];
   if (!divisor) return null;                       // known-casters do not prepare
   const lvl = classLevelIn(entity, className);
   if (!lvl) return null;
@@ -5714,7 +6024,7 @@ function preparedLimitForClass(entity, className) {
 // Every preparing class the character has, with its own limit.
 function preparationByClass(entity) {
   return classEntriesOf(entity)
-    .filter(c => SPELL_PREPARERS[c.class])
+    .filter(c => preparedLimitForClass(entity, c.class) != null)
     .map(c => ({ class: c.class, level: c.level, ability: spellcastingAbilityForClass(entity, c.class),
       limit: preparedLimitForClass(entity, c.class) }));
 }
@@ -5740,8 +6050,20 @@ const CANTRIPS_KNOWN_STEPS = {
 // Leveled spells this class knows at its current level, or null when the class
 // does not learn a fixed number (preparers, non-casters, non-SRD casters).
 // Features such as Additional Magical Secrets add `bonusSpellsKnown`.
+// v26.150: the tables live on each class record, of both editions; a class
+// with no record (homebrew, Artificer) reads none. (11op)
+for (const [c, row] of Object.entries(SPELLS_KNOWN_BY_LEVEL)) CLASS_PROGRESSION[c].spellsKnownByLevel = row;
+for (const [c, st] of Object.entries(CANTRIPS_KNOWN_STEPS)) {
+  CLASS_PROGRESSION[c].cantripsKnownByLevel = Array.from({ length: 20 }, (_, i) => st[i + 1 >= 10 ? 2 : i + 1 >= 4 ? 1 : 0]);
+}
+for (const [c, d] of Object.entries(SPELL_PREPARERS)) if (CLASS_PROGRESSION[c]) CLASS_PROGRESSION[c].preparedDivisor = d;
+// A record that states its spell tables (every SRD record, both editions).
+function classHasSpellTables(rec) {
+  return !!rec && (rec.spellsKnownByLevel !== undefined || rec.cantripsKnownByLevel !== undefined
+    || rec.preparedByLevel !== undefined || rec.preparedDivisor !== undefined || contentEditionOf(rec) !== RULESET_DEFAULT_ID);
+}
 function spellsKnownForClass(entity, className) {
-  const row = SPELLS_KNOWN_BY_LEVEL[className];
+  const row = classDefOf(entity, className)?.spellsKnownByLevel;
   if (!row) return null;
   const c = classEntriesOf(entity).find(e => e.class === className);
   if (!c) return null;
@@ -5749,11 +6071,11 @@ function spellsKnownForClass(entity, className) {
   return row[c.level - 1] + (Number(prog.grants.bonusSpellsKnown) || 0);
 }
 function cantripsKnownForClass(entity, className) {
-  const steps = CANTRIPS_KNOWN_STEPS[className];
-  if (!steps) return null;
+  const row = classDefOf(entity, className)?.cantripsKnownByLevel;
+  if (!row) return null;
   const lvl = classLevelIn(entity, className);
   if (!lvl) return null;
-  return steps[lvl >= 10 ? 2 : lvl >= 4 ? 1 : 0];
+  return Number(row[Math.min(20, lvl) - 1]) || 0;
 }
 // Every class the character has, with what it knows and prepares. This is
 // what the level-up panel and the spell panel show.
@@ -8511,7 +8833,7 @@ function contentMisfitsInPatch(patch, entity, state) {
     if (record && !contentFitsCharacter(state, entity, record, kind)) (out[field] = out[field] || []).push(name);
   };
   const p = patch || {};
-  if ('class' in p && p.class !== entity.class) misfit('class', p.class, CLASS_PROGRESSION[p.class], 'class');
+  if ('class' in p && p.class !== entity.class) misfit('class', p.class, classDefOf(entity, p.class), 'class');
   if ('subclass' in p && p.subclass !== entity.subclass) {
     misfit('subclass', p.subclass, subclassDefOf(entity, ('class' in p ? p.class : entity.class), p.subclass), 'subclass');
   }
@@ -8520,7 +8842,7 @@ function contentMisfitsInPatch(patch, entity, state) {
     for (const c of p.classes) {
       if (!c || !c.class) continue;
       const was = before.find(b => b.class === c.class);
-      if (!was) misfit('classes', c.class, CLASS_PROGRESSION[c.class], 'class');
+      if (!was) misfit('classes', c.class, classDefOf(entity, c.class), 'class');
       if (c.subclass && (!was || was.subclass !== c.subclass)) misfit('classes', c.subclass, subclassDefOf(entity, c.class, c.subclass), 'subclass');
     }
   }
@@ -10381,6 +10703,15 @@ const FEATURE_EFFECTS = {
     heal: (e) => classLevelIn(e, 'Monk') * 3,
     note: null,
   },
+  // v26.150: the 2024 martial classes (11op)
+  persistentRage: { note: 'regain all your Rage uses as you roll initiative' },
+  uncannyMetabolism: { note: 'regain all Focus Points and your Monk level plus a Martial Arts die of hit points as you roll initiative' },
+  paladinsSmite: { note: 'cast Divine Smite without a spell slot on this hit' },
+  faithfulSteed: { note: 'cast Find Steed without a spell slot' },
+  favoredEnemy: { note: 'cast Hunter\u2019s Mark without a spell slot' },
+  tireless: { note: 'gain 1d8 + your Wisdom modifier temporary hit points' },
+  naturesVeil: { note: 'you are Invisible until the end of your next turn' },
+  strokeOfLuck: { note: 'turn a failed D20 Test into a 20' },
 };
 // Every feature resource any class can grant must have an entry, so no feature
 // is ever a silent no-op. `featureEffectCoverage` reports the gaps, and a test
@@ -10388,12 +10719,12 @@ const FEATURE_EFFECTS = {
 // decision about what using it does.
 function featureEffectCoverage() {
   const missing = [];
-  for (const cls of PROGRESSION_CLASSES) {
-    const table = CLASS_PROGRESSION[cls];
-    const subs = Object.keys(table.subclasses || {});
+  // v26.150: in both rulesets (11op)
+  for (const [cls, ruleset] of [...PROGRESSION_CLASSES.map(c => [c, '2014']), ...Object.keys(CLASS_PROGRESSION_2024).map(c => [c, '2024'])]) {
+    const subs = Object.keys(subclassesOf({ ruleset }, cls));
     for (const sub of [null, ...subs]) {
       for (let lvl = 1; lvl <= 20; lvl++) {
-        const probe = { id: '_probe', type: 'PC', conditions: [], class: cls, subclass: sub,
+        const probe = { id: '_probe', type: 'PC', ruleset, conditions: [], class: cls, subclass: sub,
           classes: [{ class: cls, level: lvl, subclass: sub }], level: lvl, stats: {}, hp: { current: 1, max: 1 } };
         for (const r of (resolveMulticlassProgression(probe).resources || [])) {
           if (!FEATURE_EFFECTS[r.id] && !missing.includes(r.id)) missing.push(r.id);
@@ -15134,10 +15465,17 @@ function applyEvasion(entity, damage, { saved, ability = 'dex', halfOnSave = tru
   if (!isArea || !evasionApplies(ability, halfOnSave) || !hasEvasion(entity)) return dmg;
   return saved ? 0 : Math.floor(dmg / 2);
 }
+// v26.150: what a 2024 Indomitable reroll adds (the Fighter level); 0 in 2014 (11op)
+function indomitableBonusOf(entity) {
+  try { return resolveMulticlassProgression(entity).grants.indomitableBonus === 'fighterLevel' ? classLevelIn(entity, 'Fighter') : 0; } catch { return 0; }
+}
 function martialArtsDie(entity) {
   const lvl = (entity?.classes || []).filter(c => c.class === 'Monk')
     .reduce((n, c) => n + (Number(c.level) || 0), 0)
     || (entity?.class === 'Monk' ? Number(entity.level) || 1 : 0);
+  // v26.150: the class record's column (2024: 1d6 to 1d12) (11op)
+  const table = classDefOf(entity, 'Monk')?.levels?.[1]?.find(f => f.grants?.martialArtsDieByLevel)?.grants.martialArtsDieByLevel;
+  if (table && lvl) return Number(table[Math.min(20, lvl) - 1]) || 4;
   if (lvl >= 17) return 10;
   if (lvl >= 11) return 8;
   if (lvl >= 5) return 6;
@@ -15752,12 +16090,14 @@ function useAttackFeature(state, { attackId, feature, rng = Math.random, userId:
     const sr = atk.saveResult;
     const roll = 1 + Math.floor(rng() * 20);
     const mod = (Number(sr.total) || 0) - (Number(sr.roll) || 0);   // every bonus the first roll had
-    const total = roll + mod;
+    // v26.150: the 2024 reroll adds the Fighter level (11op)
+    const bonus = indomitableBonusOf(user);
+    const total = roll + mod + bonus;
     const dc = Number(sr.dc ?? atk.effect?.save?.dc) || 0;
     out = { ...out, entities: { ...out.entities, [userId]: spendFeatureUse(user, 'indomitable', 1).entity } };
     return { ...out, activeAttack: { ...atk, saveResult: { ...sr, roll, total, success: total >= dc,
       rerolled: { feature: 'Indomitable', from: sr.total } } },
-      chat: [...(out.chat || []), log(`${user.name} rerolls the save with Indomitable: ${roll} + ${mod} = ${total} vs DC ${dc}, ${total >= dc ? 'and succeeds' : 'and still fails'} (${featureUsesLeft(out.entities[userId], 'indomitable')} left).`)] };
+      chat: [...(out.chat || []), log(`${user.name} rerolls the save with Indomitable: ${roll} + ${mod}${bonus ? ` + ${bonus} (Fighter level)` : ''} = ${total} vs DC ${dc}, ${total >= dc ? 'and succeeds' : 'and still fails'} (${featureUsesLeft(out.entities[userId], 'indomitable')} left).`)] };
   }
   if (feature === 'warGodsBlessing') {
     out = { ...out, entities: { ...out.entities, [userId]: spendFeatureUse(user, 'channelDivinity', 1).entity } };
@@ -18459,8 +18799,18 @@ function itemLockBonus(e) { return (e?.items || []).reduce((s, i) => s + ((i && 
 // v8.94: a magic item may SET a score rather than add to it (Amulet of Health,
 // Potion of Giant Strength). A set score replaces the natural score plus its
 // boosts, and only when it is higher - "no effect if already 19 or higher".
+// v26.150: a capstone that raises scores (2024 Primal Champion, Body and
+// Mind: +4, to a maximum of 25). Only a level 20 character has one. (11op)
+let classAbilityBoostBusy = false;   // a pool sized by an ability reads effectiveStat while the boost is resolved
+function classAbilityBoostOf(e) {
+  if (classAbilityBoostBusy || !e || e.type !== 'PC' || totalCharacterLevel(e) < 20) return null;
+  classAbilityBoostBusy = true;
+  try { return resolveMulticlassProgression(e).grants.abilityBoost || null; } catch { return null; } finally { classAbilityBoostBusy = false; }
+}
 function effectiveStat(e, ability) {
-  const natural = (Number(e?.stats?.[ability]) || 10) + (itemStatBoosts(e)[ability] || 0);
+  let natural = (Number(e?.stats?.[ability]) || 10) + (itemStatBoosts(e)[ability] || 0);
+  const boost = classAbilityBoostOf(e);
+  if (boost && Number(boost.scores?.[ability])) natural = Math.max(natural, Math.min(Number(boost.max) || 30, natural + Number(boost.scores[ability])));
   const set = magicItemSetScores(e)[ability];
   return set ? Math.max(natural, set.value) : natural;
 }
@@ -32986,7 +33336,7 @@ function characterContentRecords(entity) {
   const out = [];
   const add = (kind, name, record) => { if (name && record) out.push({ kind, name, record }); };
   for (const c of classEntriesOf(entity)) {
-    add('class', c.class, CLASS_PROGRESSION[c.class]);
+    add('class', c.class, classDefOf(entity, c.class));
     if (c.subclass) add('subclass', c.subclass, subclassDefOf(entity, c.class, c.subclass));
   }
   add('species', entity.race, speciesOf(entity));
@@ -33000,7 +33350,7 @@ function characterContentRecords(entity) {
 function contentCounterpart(kind, name, ed) {
   const fits = (r) => r && (contentEditionOf(r) === ed || contentEditionOf(r) === 'shared');
   if (kind === 'spell') { const r = librarySpellNamed(name, ed); return fits(r) ? r : null; }
-  if (kind === 'class') return fits(CLASS_PROGRESSION[name]) ? CLASS_PROGRESSION[name] : null;
+  if (kind === 'class') return pickByEdition([CLASS_PROGRESSION[name], CLASS_PROGRESSION_2024[name]].filter(fits), ed);
   if (kind === 'subclass') {
     for (const t of Object.values(CLASS_PROGRESSION)) if (fits(t.subclasses?.[name])) return t.subclasses[name];
     return null;
@@ -34372,8 +34722,18 @@ function casterKind(cls) {
   if (THIRD_CASTER_CLASSES.includes(cls)) return 'third';
   return 'none';
 }
+// v26.150: SRD 5.2.1 Paladin and Ranger: slots from level 1 (two 1st-level),
+// then the 2014 half-caster rows; a multiclass counts half their levels
+// rounded up ("Multiclassing", Spell Slots). (11op)
+const HALF_CASTER_SLOTS_2024 = [[2, 0, 0, 0, 0], ...HALF_CASTER_SLOTS.slice(1)];
+// The caster kind a character's class has: its record's (2024 'halfUp'),
+// else the 2014 classification by name.
+function classCasterKind(entity, cls) {
+  return classDefOf(entity, cls)?.casterProgression || casterKind(cls);
+}
 function progressionTable(progression) {
   return progression === 'full' ? FULL_CASTER_SLOTS
+    : progression === 'halfUp' ? HALF_CASTER_SLOTS_2024
     : progression === 'half' ? HALF_CASTER_SLOTS
     : progression === 'artificer' ? ARTIFICER_SLOTS
     : progression === 'third' ? THIRD_CASTER_SLOTS
@@ -34386,6 +34746,7 @@ function casterLevelContribution(progression, level) {
   const l = Math.max(0, Number(level) || 0);
   if (progression === 'full') return l;
   if (progression === 'half') return Math.floor(l / 2);
+  if (progression === 'halfUp') return Math.ceil(l / 2);
   if (progression === 'artificer') return Math.ceil(l / 2);
   if (progression === 'third') return Math.floor(l / 3);
   return 0;
@@ -34399,14 +34760,14 @@ function casterClassesOf(entity) {
       // v8.99: a third-caster's progression comes from its SUBCLASS (Eldritch
       // Knight, Arcane Trickster). Without this a Fighter/Wizard lost the
       // fighter's contribution entirely.
-      progression: c.progression || subclassCasterKind(c.class, c.subclass, entity) || casterKind(c.class),
+      progression: c.progression || subclassCasterKind(c.class, c.subclass, entity) || classCasterKind(entity, c.class),
     }));
   }
   return [{
     class: entity?.class,
     level: Math.min(20, Math.max(1, Number(entity?.level) || 1)),
     progression: entity?.casterProgression
-      || subclassCasterKind(entity?.class, entity?.subclass, entity) || casterKind(entity?.class),
+      || subclassCasterKind(entity?.class, entity?.subclass, entity) || classCasterKind(entity, entity?.class),
   }];
 }
 // Derived max standard slots for a caster: {1..9: n}. A single caster class uses
@@ -36241,6 +36602,9 @@ function preparedLimitOf(caster) {
     return per.reduce((n, p) => n + (Number(p.limit) || 0), 0);
   }
   const cls = caster?.class;
+  // v26.150: the 2024 Paladin and Ranger read their Prepared Spells column (11op)
+  const table = classDefOf(caster, cls)?.preparedByLevel;
+  if (Array.isArray(table)) return Number(table[Math.min(20, Math.max(1, Number(caster?.level) || 1)) - 1]) || 0;
   const PREPARERS = ['Cleric', 'Druid', 'Wizard', 'Paladin', 'Artificer'];
   if (!PREPARERS.includes(cls)) return null; // known-casters do not prepare
   const abil = abilityModFromScore(caster?.stats?.[spellcastingAbilityOf(caster)]);
@@ -37556,7 +37920,17 @@ function skillProfLevel(entity, skill) {
   if (rec) return rec.level;
   return (direct === 'proficient' || direct === 'half') ? direct : 'none';
 }
-function saveProficient(entity, ability) { return !!entity?.saveProfs?.[String(ability).toLowerCase()]; }
+function saveProficient(entity, ability) {
+  const ab = String(ability).toLowerCase();
+  if (entity?.saveProfs?.[ab]) return true;
+  return classSaveProficiencies(entity).includes(ab);
+}
+// v26.150: saves a class feature makes proficient (2024 Slippery Mind,
+// Disciplined Survivor). Both come at level 14 or later. (11op)
+function classSaveProficiencies(entity) {
+  if (!entity || entity.type !== 'PC' || totalCharacterLevel(entity) < 14) return [];
+  try { const v = resolveMulticlassProgression(entity).grants.saveProficiencies; return Array.isArray(v) ? v : []; } catch { return []; }
+}
 
 // ============================================================================
 // THE PLAYER ROLL SURFACE (v9.76)
@@ -38273,9 +38647,11 @@ function migrateEntityProficiencies(e) {
 }
 // v7.8: roll one hit die (d-sided) for level-up HP.
 function rollHitDie(sides) { return 1 + Math.floor(Math.random() * sides); }
-function ClassSelect({ value, onCommit, className, disabled = false, 'data-field': dataField, 'aria-label': ariaLabel }) {
+function ClassSelect({ value, onCommit, className, disabled = false, entity = null, 'data-field': dataField, 'aria-label': ariaLabel }) {
   const v = value || '';
-  const showContent = useContentFilter(null, 'class'); // v26.109 (11na)
+  const showContent = useContentFilter(entity, 'class'); // v26.109 (11na)
+  // v26.150: the record of the character's ruleset, else the table's (11op)
+  const classRec = (c) => classNamed(c, entity ? characterRulesetOf(entity) : activeRules().id);
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
@@ -38291,7 +38667,7 @@ function ClassSelect({ value, onCommit, className, disabled = false, 'data-field
       onChange={(e) => { const nv = e.target.value; if (nv === '__other') setEditing(true); else onCommit(nv); }}>
       <option value="">- Class -</option>
       {v && !known && <option value={v}>{v}</option>}
-      {shownContentNames(DND_CLASSES, c => CLASS_PROGRESSION[c], showContent, v).map(c => <option key={c} value={c}>{c}{editionSuffix(CLASS_PROGRESSION[c])}</option>)}
+      {shownContentNames(DND_CLASSES, classRec, showContent, v).map(c => <option key={c} value={c}>{c}{editionSuffix(classRec(c))}</option>)}
       <option value="__other">✎ Other / homebrew…</option>
     </select>
   );
@@ -41301,7 +41677,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
                 ...(p.class === entries[0]?.class ? { subclass: e.target.value } : {}),
               })}>
               <option value="">- choose -</option>
-              {shownContentNames(p.from, n => CLASS_PROGRESSION[p.class]?.subclasses?.[n], showContent).map(s => <option key={s} value={s}>{s}{editionSuffix(CLASS_PROGRESSION[p.class]?.subclasses?.[s])}</option>)}
+              {shownContentNames(p.from, n => subclassesOf(entity, p.class)[n], showContent).map(s => <option key={s} value={s}>{s}{editionSuffix(subclassesOf(entity, p.class)[s])}</option>)}
             </select>
           </div>
         );
@@ -41391,7 +41767,7 @@ function LevelUpPanel({ entity, canEdit, onField, writeVerdict = null, onLevelUp
       <div className="lvl-features">
         <span className="bg-cap">Features</span>
         {mprog.features.map(f => (
-          <span key={f.id} className="lvl-feat" title={`${f.class} ${f.level}: ${f.desc || ''}`}>{f.name} <i>{f.class} {f.level}</i></span>
+          <span key={f.id} className="lvl-feat" title={`${f.class} ${f.level}: ${f.desc || ''}`}>{f.name} <i>{f.class} {f.level}</i> <FeatureAppTag f={f} /></span>
         ))}
         {!mprog.features.length && <span className="bg-none">-</span>}
       </div>
@@ -44135,10 +44511,10 @@ function AbilityScoreBlock({ entity, canEdit, onField }) {
         <div className="derived-list">
           {abilities.map(k => (
             <DerivedValue key={k} label={k.toUpperCase()} value={Number(saveMods[k]) || 0}
-              className={entity.saveProfs?.[k] ? 'prof' : ''}
+              className={saveProficient(entity, k) ? 'prof' : ''}
               sources={[
                 `${k.toUpperCase()} ${abilityMod(entity.stats?.[k]) >= 0 ? '+' : ''}${abilityMod(entity.stats?.[k])}`,
-                entity.saveProfs?.[k] ? `proficient +${prof}` : null,
+                saveProficient(entity, k) ? `proficient +${prof}` : null,
               ]} />
           ))}
         </div>
@@ -44164,6 +44540,21 @@ function AbilityScoreBlock({ entity, canEdit, onField }) {
 }
 // v9.56: the features a character ACTUALLY has, from the progression - not a
 // free-text box a player has to keep in step with their own level-ups by hand.
+// v26.150: what the app does for a feature that says so (the 2024 classes,
+// species and feats): automatic, partly automatic, or by hand (11op)
+function FeatureAppTag({ f }) {
+  if (!f || (!f.auto && !f.manual)) return null;
+  const label = f.auto && f.manual ? 'partly automatic' : f.auto ? 'automatic' : 'by hand';
+  const title = [f.auto ? `App: ${f.auto}` : '', f.manual ? `Table: ${f.manual}` : ''].filter(Boolean).join(' ');
+  return <span className={`trait-tag ${f.auto ? 'auto' : 'manual'}`} title={title}>{label}</span>;
+}
+// v26.150: the classes a character's sheet reads from another edition (a
+// 2024 character's Wizard until R10), labelled (11op)
+function classEditionNotes(entity) {
+  return classEntriesOf(entity).map(c => ({ c, rec: classDefOf(entity, c.class) }))
+    .filter(({ rec }) => rec && contentEditionOf(rec) !== 'shared' && contentEditionOf(rec) !== characterRulesetOf(entity))
+    .map(({ c, rec }) => `${c.class} (${contentEditionLabel(rec)})`);
+}
 function FeatureListBlock({ entity }) {
   const prog = (() => { try { return resolveMulticlassProgression(entity); } catch { return null; } })();
   const features = prog?.features || [];
@@ -44180,6 +44571,7 @@ function FeatureListBlock({ entity }) {
   return (
     <div className="csheet-block">
       <label>Class Features</label>
+      {classEditionNotes(entity).length > 0 && <div className="feature-edition-note">Read as: {classEditionNotes(entity).join(', ')}</div>}
       {[...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([lv, fs]) => (
         <div key={lv} className="feature-level">
           <div className="feature-level-head mono">Level {lv}</div>
@@ -44187,7 +44579,8 @@ function FeatureListBlock({ entity }) {
             const uses = (() => { try { return featureResource(entity, f.id); } catch { return null; } })();
             return (
               <div key={f.id || f.name || i} className="feature-row">
-                <span className="feature-name">{f.name}</span>
+                <span className="feature-name" title={f.desc || ''}>{f.name}</span>
+                <FeatureAppTag f={f} />
                 {uses && (
                   <span className="mono feature-uses" title={`Returns on a ${uses.recharge || 'long'} rest`}>
                     {featureUsesLeft(entity, f.id)} / {uses.max}
@@ -45500,7 +45893,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
                   {/* v26.132: picking a class or species writes the name, then
                       offers what it sets as a ticked list; nothing else
                       changes until Apply (CONTRACT 11nx) */}
-                  <div className="csheet-field grow"><label>Class</label><ClassSelect value={entity.class || ''} onCommit={(v) => {
+                  <div className="csheet-field grow"><label>Class</label><ClassSelect entity={isPC ? entity : null} value={entity.class || ''} onCommit={(v) => {
                     const rows = isPC ? characterDefaultsFor(workingEntity, { cls: v }, rulesetIdOfState(campaignState || castState)) : [];
                     onField({ class: v });
                     setDefaultsOffer(rows.length ? { kind: 'class', name: v, rows } : null);
@@ -46912,7 +47305,7 @@ function NewCharacterBuilder({ playerName, busy, onCancel, onCreate, onRoll, sta
             <select aria-label="Class" className="class-select" value={cls} disabled={classLocked}
               onChange={e => setCls(e.target.value)}>
               <option value="">- Choose a class -</option>
-              {shownContentNames(DND_CLASSES, c => CLASS_PROGRESSION[c], showBuilderContent, cls).map(c => <option key={c} value={c}>{c}{editionSuffix(CLASS_PROGRESSION[c])}</option>)}
+              {shownContentNames(DND_CLASSES, c => classNamed(c, rid), showBuilderContent, cls).map(c => <option key={c} value={c}>{c}{editionSuffix(classNamed(c, rid))}</option>)}
             </select>
           </div>
           {cls && CLASS_INFO[cls] && (

@@ -308,6 +308,52 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11op. The 2024 martial classes (v26.150)
+
+Ruleset plan R9. Checked against SRD 5.2.1, quoted in
+`tests/classes-2024.test.js`: Classes (the Barbarian, Fighter, Monk,
+Paladin, Ranger and Rogue: each Features table and feature text), and
+Character Creation, "Multiclassing" (Spell Slots: "Half your levels (round
+up) in the Paladin and Ranger classes").
+
+- **Data.** `CLASS_PROGRESSION_2024` holds the six classes (edition 2024,
+  source SRD 5.2.1). A feature keeps the 2014 id when the app applies it the
+  same way (Rage, Sneak Attack, Second Wind, Lay On Hands, Divine Smite,
+  Aura of Protection, Evasion, Reliable Talent, Uncanny Dodge, Stunning
+  Strike, Deflect Missiles), so every pipeline that reads the id or grant
+  works for both. Each feature has `auto` (what the app does) and/or
+  `manual` (what the table does). Columns: `RAGE_USES_2024`,
+  `SECOND_WIND_USES_2024`, `MARTIAL_ARTS_DIE_2024`, `FAVORED_ENEMY_USES_2024`,
+  `HALF_CASTER_PREPARED_2024`. The Epic Boon at 19 is an ASI level whose
+  pending choice reads "Epic Boon or another feat".
+- **Lookup.** `classNamed(name, rulesetId)` and `classDefOf(entity, name)`
+  read the record of the character's ruleset (`pickByEdition`), then the
+  other. `progressionForClass`, `subclassDefOf`, `contentMisfitsInPatch`,
+  `characterContentRecords`, `contentCounterpart` and the class pickers use
+  it. `subclassesOf` gives a 2024 class its 2014 subclasses until R11.
+  `contentFallbackEdition` keeps the class and subclass fallback while the
+  table's `contentPending` names `classes` (`CONTENT_KIND_PENDING_GROUP`).
+- **Engine.** A resource with `shortRegain` gives back that many uses on a
+  Short Rest (`restoreFeatureUses`). `martialArtsDie` reads
+  `martialArtsDieByLevel`. `indomitableBonusOf` adds the Fighter level to
+  the reroll. `classAbilityBoostOf` (level 20 only) raises scores in
+  `effectiveStat` to the grant's cap. `initiativeAdvantage` reads
+  `initiativeAdvantage`; `senseOpsOf` reads class `senses`;
+  `saveProficient` reads `saveProficiencies` (level 14 and up).
+- **Spellcasting.** `casterProgression: 'halfUp'` on the 2024 Paladin and
+  Ranger: `HALF_CASTER_SLOTS_2024` (two 1st-level slots at level 1) and
+  `Math.ceil` in a multiclass (`classCasterKind`). The spell tables are on
+  the class records: `spellsKnownByLevel`, `cantripsKnownByLevel` and
+  `preparedDivisor` (2014, from the old tables) and `preparedByLevel` (2024).
+- **Coverage.** `featureEffectCoverage` probes both rulesets; eight new
+  `FEATURE_EFFECTS` entries.
+- **Doors.** The class pickers (`ClassSelect` with `entity`, the builder)
+  list the record of the character's or table's ruleset; `FeatureListBlock`
+  and the level panel tag each feature with `FeatureAppTag` and name a class
+  read from the other edition.
+- **Not modelled.** See REMAINING-ISSUES "The 2024 martial classes: what is
+  left".
+
 ## 11oo. Character origins (v26.149)
 
 Ruleset plan R8. Checked against SRD 5.2.1, quoted in

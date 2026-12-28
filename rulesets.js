@@ -229,9 +229,15 @@ function builtinsHaveEdition(kind, ed) {
   }
   return false;
 }
+// v26.150: a kind whose content group is still pending keeps the fallback
+// after its first built-ins arrive: the 2024 martial classes (R9) do not end
+// the 2014 casters (R10) or subclasses (R11) at a 2024 table. (11op)
+var CONTENT_KIND_PENDING_GROUP = { class: 'classes', subclass: 'classes' };
 function contentFallbackEdition(kind, tableId) {
   var table = normalizeRulesetId(tableId) || defaultRulesetId();
   if (!kind || table === RULESET_DEFAULT_ID) return null;
+  var group = CONTENT_KIND_PENDING_GROUP[kind];
+  if (group && (rulesetById(table).contentPending || []).indexOf(group) >= 0) return RULESET_DEFAULT_ID;
   return builtinsHaveEdition(kind, table) ? null : RULESET_DEFAULT_ID;
 }
 // The kinds that list the 2014 records at a table of `tableId`.

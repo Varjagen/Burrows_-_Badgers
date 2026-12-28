@@ -31,7 +31,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 11. Action economy | Automated | One spell slot per turn since v26.118 (`inspiration-slot-per-turn`); the 2024 actions since v26.143: Unarmed Strike grapple and shove as saves, Hide at DC 15 with Invisible, Search, Study, Influence, Help with a proficiency, Magic and Utilize (`actions-2024`) |
 | 12. Weapons | Automated | 2014 records until R7 and R12 |
 | 13. Armour and AC | Automated | Shared |
-| 14. Spell slots | Automated | 2014 tables until R9 and R10 |
+| 14. Spell slots | Automated | The 2024 Paladin and Ranger since v26.150 (slots from level 1, multiclass rounds up); the full casters until R10 |
 | 15. Pact Magic | Automated | Shared until R10 |
 | 16. Spellcasting restrictions | Automated | Automated since v26.118: one spell slot per turn, any turn, replaces the bonus-action rule; cantrips, rituals and feature casts are not limited (`inspiration-slot-per-turn`) |
 | 16b. Spell target limits | Automated | Shared |
@@ -45,9 +45,9 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 18f. Counterspell and Produce Flame held | Automated | Shared (v26.142): 2014 spell records cast as written at both tables |
 | 18g. Spell light and zone clauses | Automated | Shared (v26.148): 2014 spell records cast as written at both tables |
 | 18b. Lingering spell effects | Automated | Shared (v26.137): repeat saves, overlays; Haste's aftermath uses the SRD 5.2.1 wording at both tables |
-| 19. Character progression | Automated | 2014 class tables until R9 to R11; feats, Fighting Style feats and the Ability Score Improvement as +2, +1/+1 or a feat since v26.149 (`origins-2024`) |
+| 19. Character progression | Automated | The six martial classes since v26.150 (`classes-2024`; see 19e); the casters until R10, subclasses until R11; feats, Fighting Style feats and the Ability Score Improvement as +2, +1/+1 or a feat since v26.149 (`origins-2024`) |
 | 19b. Character creation by hand | Automated | Automated since v26.149: 2024 species, backgrounds, Origin feats and languages in the builder (`origins-2024`); see 19d |
-| 20. Multiclassing | Automated | 2014 until R9 |
+| 20. Multiclassing | Automated | 2024 spell slots (Paladin and Ranger round up) since v26.150; multiclass proficiencies and prerequisites still 2014 |
 | 21. Monsters | Automated | 2014 stat blocks until R12 |
 | 22. Vision | Automated | Shared |
 | 23. Environmental rules | Automated | Exhaustion a hazard gives means the 2024 levels since v26.116; travel data later |
@@ -74,7 +74,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 
 | Content | 2014 (SRD 5.1) | 2024 (SRD 5.2.1) |
 | --- | --- | --- |
-| Classes | 12, SRD 5.1 | none yet (R9, R10) |
+| Classes | 12, SRD 5.1 | 6, SRD 5.2.1: the martial classes (v26.150); the casters in R10 |
 | Subclasses | 12 SRD 5.1; 12 not in either SRD, copied into each character that uses one | none yet (R11) |
 | Species | 9, SRD 5.1, with type, senses, languages, skills, resistances and traits as data (v26.130) | 9, SRD 5.2.1, with lineages and traits (v26.149) |
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | 4, SRD 5.2.1 (v26.149); the Burrows & Badgers ones are hidden unless the GM shows the other edition |
@@ -471,6 +471,17 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Manual** | Species: Draconic Flight, Stonecunning, Fey Ancestry, Trance, Large Form, Powerful Build, Brave, Halfling Nimbleness, Luck, Naturally Stealthy, Otherworldly Presence. Feats: Alert's Initiative Swap, Magic Initiate's spells, Savage Attacker, Grappler's three parts, and the Epic Boon parts that act on a roll (Peerless Aim, Blink Steps, Improve Fate, Overcome Defenses, Overwhelming Strike, Free Casting, Merge with Shadows, Shadowy Form). |
 | **Limitation** | See REMAINING-ISSUES "Character origins: what is left". |
 | **GM override** | The GM writes `speciesChoices`, `originFeats`, the feats list and any score directly; the build lock group decides what a player may change. |
+
+## 19e. The 2024 martial classes
+
+| | |
+| --- | --- |
+| **Implemented** | Since v26.150 (CONTRACT 11op), a 2024 character's Barbarian, Fighter, Monk, Paladin, Ranger and Rogue follow SRD 5.2.1: the features and columns of each Features table, Ability Score Improvements with the Epic Boon at 19, weapon mastery (11ol), Fighting Style feats (11oo), Paladin and Ranger spell slots from level 1 and their Prepared Spells column. **Counts:** 105 features; 55 automated, 21 partly, 29 by the table (Barbarian 8/3/7, Fighter 12/0/4, Monk 10/6/8, Paladin 9/4/2, Ranger 6/6/3, Rogue 10/2/5). Each is labelled on the sheet and in the level panel. |
+| **Source** | `CLASS_PROGRESSION_2024`, `classDefOf`, `subclassesOf`, `restoreFeatureUses` (`shortRegain`), `martialArtsDie`, `indomitableBonusOf`, `classAbilityBoostOf`, `initiativeAdvantage`, `senseOpsOf`, `saveProficient`, `classCasterKind`, `HALF_CASTER_SLOTS_2024`, `preparedLimitForClass`, `FeatureAppTag` |
+| **Tests** | `classes-2024` (32; also in the shared 2024 run), `ruleset-switch`, `content-editions` |
+| **Manual** | Barbarian: Reckless Attack, Instinctive Pounce, Brutal Strike and its improvements, Relentless Rage, Indomitable Might; the 2024 Rage duration. Fighter: Tactical Mind, Tactical Shift, Tactical Master, Studied Attacks. Monk: Slow Fall, Empowered Strikes, Acrobatic Movement, Heightened Focus, Self-Restoration, Deflect Energy, Perfect Focus, Superior Defense; Patient Defense and Step of the Wind without a point; the 2024 Stunning Strike duration. Paladin: Abjure Foes, Restoring Touch, Divine Sense, Blessed Warrior. Ranger: Relentless Hunter, Precise Hunter, Foe Slayer, Druidic Warrior, the Deft Explorer languages. Rogue: Steady Aim, Cunning Strike and its improvements, Elusive. |
+| **Limitation** | See REMAINING-ISSUES "The 2024 martial classes: what is left". |
+| **GM override** | Every pool, score and choice can be set on the sheet; `spellSlotsMax`, `preparedLimit` and `knownLimit` override the tables. |
 
 ## 20. Multiclassing
 

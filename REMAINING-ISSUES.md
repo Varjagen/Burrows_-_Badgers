@@ -1,4 +1,4 @@
-# Remaining issues (v26.149)
+# Remaining issues (v26.150)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -12,9 +12,10 @@ Each has a manual path a GM can use today.
   actions: grapple and shove, hiding, Search, Study, Influence, Help, Magic
   and Utilize (11oi), and since v26.146 weapon mastery (11ol). Every 2024
   procedure is now built. Since v26.149 the 2024 species, backgrounds and
-  feats are built in (11oo). No 2024 class, spell, item or monster is built
-  in yet, so those pickers list the 2014 records, labelled, and Settings
-  lists those groups as still on 2014. R9 onwards bring each one.
+  feats are built in (11oo), and since v26.150 the six martial classes
+  (11op). No 2024 caster class, subclass, spell, item or monster is built in
+  yet, so those pickers list the 2014 records, labelled, and Settings lists
+  those groups as still on 2014. R10 onwards bring each one.
   New tables stay on 2014 until R13.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
@@ -33,6 +34,18 @@ Each has a manual path a GM can use today.
   Attacks) and feats that grant it come with the 2024 classes and feats
   (R9 onwards). Cleave measures "within 5 feet" edge to edge, as every reach
   check in the app does.
+- **The 2024 martial classes: what is left (v26.150, 11op).** 29 features
+  are the table's and 21 partly (RULES-MATRIX 19e lists them). Rage still
+  ends by the 2014 rule (a turn without attacking or taking damage); the
+  2024 extension by a forced save or a Bonus Action, and the 10-minute cap,
+  are the table's. Stunning Strike keeps the 2014 duration and gives nothing
+  on a success. Deflect Attacks is offered on a ranged weapon attack only.
+  Patient Defense and Step of the Wind still cost a point for one action.
+  Multiclass proficiencies and prerequisites follow the 2014 tables. The
+  2024 classes offer their 2014 subclasses until R11, and a 2024 caster is
+  the 2014 class until R10. Found on the way, not changed (2014 stays as it
+  is): the 2014 Primal Champion and Diamond Soul grants are not read, and
+  the 2014 Fighter has no third Indomitable use at 17.
 - **Character origins: what is left (v26.149, 11oo).** 11 species traits
   and 15 feat parts are labelled for the table (RULES-MATRIX 19d lists
   them). Advantage on a save against a condition (Fey Ancestry, Brave,
