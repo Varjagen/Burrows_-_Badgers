@@ -456,7 +456,7 @@ var RULESET_2024 = {
   pending: [],
   // and the content still read as 2014, listed until the release that brings
   // it: origins (R8), classes (R9 to R11), monsters and items (R12)
-  contentPending: ['classes', 'monstersItems'],   // v26.149: origins are 2024 now (R8, 11oo)
+  contentPending: ['monstersItems'],   // v26.149: origins are 2024 now (R8, 11oo); v26.152: classes and subclasses (R11, 11or)
   modules: Object.assign({}, RULESET_2014.modules, {
     // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
     // against the SRD 5.2.1 text; the section is named beside it.

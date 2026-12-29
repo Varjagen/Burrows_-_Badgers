@@ -1,4 +1,4 @@
-# Remaining issues (v26.151)
+# Remaining issues (v26.152)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -13,10 +13,10 @@ Each has a manual path a GM can use today.
   and Utilize (11oi), and since v26.146 weapon mastery (11ol). Every 2024
   procedure is now built. Since v26.149 the 2024 species, backgrounds and
   feats are built in (11oo), since v26.150 the six martial classes
-  (11op), and since v26.151 the six casters (11oq). No 2024 subclass,
-  spell, item or monster is built in yet, so those pickers list the 2014
-  records, labelled, and Settings lists those groups as still on 2014. R11
-  onwards bring each one.
+  (11op), since v26.151 the six casters (11oq), and since v26.152 the
+  twelve SRD subclasses (11or). No 2024 spell, item or monster is built in
+  yet, so those pickers list the 2014 records, labelled, and Settings lists
+  monsters and items as still on 2014. Spell 9 onwards and R12 bring them.
   New tables stay on 2014 until R13.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
@@ -43,7 +43,7 @@ Each has a manual path a GM can use today.
   on a success. Deflect Attacks is offered on a ranged weapon attack only.
   Patient Defense and Step of the Wind still cost a point for one action.
   Multiclass proficiencies and prerequisites follow the 2014 tables. The
-  2024 classes offer their 2014 subclasses until R11. Found on the way, not changed (2014 stays as it
+  2024 classes offered their 2014 subclasses until v26.152 (11or). Found on the way, not changed (2014 stays as it
   is): the 2014 Primal Champion and Diamond Soul grants are not read, and
   the 2014 Fighter has no third Indomitable use at 17.
 - **The 2024 caster classes: what is left (v26.151, 11oq).** 12 features
@@ -58,8 +58,21 @@ Each has a manual path a GM can use today.
   Turn Undead reaches every Undead within 30 ft that sees or hears the
   cleric, as in 2014. A 2024 Wizard's spellbook has no count of two spells a
   level. Wild Resurgence's slot outlives the turn but ends with the Long
-  Rest, as created slots do. A 2024 class offers its 2014 subclasses until
-  R11; a 2014 subclass chosen at 3 gives its earlier features at once.
+  Rest, as created slots do. Since v26.152 a 2024 class offers its 2024
+  subclass; a 2014 subclass taken before then is kept and read from the
+  2014 record, and gives its earlier features at once.
+- **The 2024 subclasses: what is left (v26.152, 11or).** 26 of 58
+  features are the table's and 11 partly (RULES-MATRIX 19g lists them).
+  By the table: Disciple of Life, Blessed Healer and Supreme Healing; the
+  free circle spell and Nature's Sanctuary; the Champion's Athletics
+  Advantage; Frenzy and Retaliation; Open Hand Technique; the Hunter's
+  options; Potent Cantrip, Sculpt Spells and Overchannel; Dark One's
+  Blessing. Land's Aid has no point picker: the GM ticks the creatures in
+  the 10-foot-radius sphere. The heroic reroll does not apply Improved
+  Critical. Druidic, Contact Patron and Words of Creation, which say
+  "always prepared", are still added by hand. Found on the way, not changed
+  (2014 stays as it is): the 2014 Champion's `critRange` grant is not read,
+  so a 2014 Champion's 19 is not a critical hit.
 - **Character origins: what is left (v26.149, 11oo).** 11 species traits
   and 15 feat parts are labelled for the table (RULES-MATRIX 19d lists
   them). Advantage on a save against a condition (Fey Ancestry, Brave,

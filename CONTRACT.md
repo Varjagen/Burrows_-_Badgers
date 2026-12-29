@@ -308,6 +308,72 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11or. The 2024 subclasses (v26.152)
+
+Ruleset plan R11. Checked against SRD 5.2.1, quoted in
+`tests/subclasses-2024.test.js`: Classes, the subclass section of each
+class (Path of the Berserker, College of Lore, Life Domain, Circle of the
+Land with its four land tables and the Nature's Ward table, Champion,
+Warrior of the Open Hand, Oath of Devotion, Hunter, Thief, Draconic
+Sorcery, Fiend Patron, Evoker).
+
+- **Data.** `SUBCLASSES_2024`, one subclass per class (edition 2024, source
+  SRD 5.2.1), set as each `CLASS_PROGRESSION_2024` record's `subclasses`.
+  `subclassesOf` therefore offers a 2024 character the 2024 subclass;
+  `subclassDefOf` falls back to the 2014 record of that name, so a 2024
+  character that took a 2014 subclass before R11 keeps it.
+  `contentCounterpart('subclass')` reads both editions. 2014 ids are reused
+  where the engine reads them: `life:preserve-life` (Preserve Life: the
+  half-maximum cap already leaves out a creature that is not Bloodied),
+  `devotion:sacred-weapon`, `land:natural-recovery` (the `naturalRecovery`
+  pool and action, now at Druid 6).
+- **Always-prepared spells.** A feature's `alwaysPrepared` (by class level)
+  or `alwaysPreparedByLand` (by the land in `restChoices.circleLand`) feed
+  `alwaysPreparedOf`. Such a spell is left out of `preparedCountOf` and
+  `knownCountOf`, passes `preparationCheck` and `spellListEligible`. Door:
+  `AlwaysPreparedBlock` on the Spells tab (in the spellbook, Add from the
+  library, or not in the library yet).
+- **Choices after a rest.** `restChoices` (`circleLand`,
+  `fiendishResilience`), a player-visible build field in the
+  spellPreparation lock group, so it is set like prepared spells. Door:
+  `RestChoicesBlock` on the Features tab (`REST_CHOICE_SPECS`).
+- **Defences.** `featureConditionImmunities` (a feature's
+  `conditionImmunity`, optionally `whileRaging`) in `conditionImmunitiesOf`;
+  `featureDamageResistances` (`resistByLand`, `resistChoice`, the
+  `elementalAffinity` choice) in `damageModsOf`. Both skip the progression
+  for anyone without one of `SUBCLASS_DEFENCE_NAMES`. Entering a Rage ends
+  Charmed and Frightened for Mindless Rage.
+- **Land's Aid.** `landsAid` standard action (a `creatures` detail, a heal
+  target): a Wild Shape use, `landsAidDice`, a Constitution save against the
+  spell save DC for each, half on a success. No point picker: each creature
+  within `LANDS_AID_REACH_FT` and any two within `LANDS_AID_SPAN_FT`. In the
+  action list (`druid:landsAid`).
+- **Attacks and turns.** `critMin` (Improved and Superior Critical) in
+  `prepareWeaponAttack`, on the natural die; the 2014 `critRange` grant is
+  still not read. `championTurnStart` (Heroic Warrior, Heroic Rally with
+  `isBloodied`) in `INIT_ADVANCE`; Defy Death in `applyDeathSave`. The
+  initiative reason names its feature.
+- **Other grants.** A resource's `cost` in `featureCostKind`
+  (`progressionResourceCost`; Wholeness of Body, Intimidating Presence,
+  Holy Nimbus, Dragon Wings). `wholenessOfBodyDie` in the Wholeness of
+  Body heal. `sacredWeapon { minutes, free }` (`sacredWeaponMinutes`, a
+  `kindFor` on the action and in the Channel Divinity drawer options).
+  The `draconicSorcery` AC formula and `featureHpMaxBonus`. `climbEqualsWalk`,
+  `jumpAbility` and `attunementLimit` through `subclassGrantOf`.
+  `empoweredEvocation` and Elemental Affinity in
+  `applyCasterSpellFeatures`. `magicalDiscoveries` in
+  `magicalDiscoveryAllows`.
+- **No class fallback.** `RULESETS['2024'].contentPending` is
+  `['monstersItems']`: Settings and the switch dialog no longer list
+  classes and subclasses as still on 2014, and `contentFallbackEdition`
+  returns null for class and subclass, so a 2024 character's player is
+  refused a 2014-only class or subclass (the GM is not). Pinned tests that
+  read the old list were updated: `ruleset-switch`, `classes-2024`,
+  `origins-2024`.
+- **Coverage.** Five new `FEATURE_EFFECTS` entries.
+- **Not modelled.** See REMAINING-ISSUES "The 2024 subclasses: what is
+  left".
+
 ## 11oq. The 2024 caster classes (v26.151)
 
 Ruleset plan R10. Checked against SRD 5.2.1, quoted in

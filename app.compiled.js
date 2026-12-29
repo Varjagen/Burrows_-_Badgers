@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.151";
+const APP_VERSION = "26.152";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -1715,7 +1715,20 @@ function swimSpeedOf(e) {
   return Math.max(0, Number(e?.speeds?.swim) || 0);
 }
 function climbSpeedOf(e) {
-  return Math.max(0, Number(e?.speeds?.climb) || 0);
+  const own = Math.max(0, Number(e?.speeds?.climb) || 0);
+  // v26.152: SRD 5.2.1 Thief 3, Second-Story Work: "You gain a Climb Speed
+  // equal to your Speed." (11or)
+  return own || (subclassGrantOf(e, 'Thief', 'climbEqualsWalk') ? walkSpeedOf(e) : 0);
+}
+// A grant of a named subclass; anyone without that subclass skips resolving
+// the progression (movement and attunement are hot paths) (11or).
+function subclassGrantOf(e, subclass, key) {
+  if (!e || e.type !== 'PC') return undefined;
+  const entries = Array.isArray(e.classes) && e.classes.length ? e.classes : [{
+    subclass: e.subclass
+  }];
+  if (!entries.some(c => c && c.subclass === subclass)) return undefined;
+  return progressionGrantOf(e, key);
 }
 function burrowSpeedOf(e) {
   return Math.max(0, Number(e?.speeds?.burrow) || 0);
@@ -1899,7 +1912,9 @@ function abilityModFromScore(score) {
 }
 function jumpDistances(entity, opts = {}) {
   const running = opts.running !== false; // default: a running start
-  const str = Number(entity?.stats?.str) || 10;
+  // v26.152: Second-Story Work, Jumper: "using your Dexterity rather than your Strength" (11or)
+  const jumpAbility = subclassGrantOf(entity, 'Thief', 'jumpAbility') === 'dex' ? 'dex' : 'str';
+  const str = Number(entity?.stats?.[jumpAbility]) || 10;
   const strMod = abilityModFromScore(str);
   let longJump = running ? str : Math.floor(str / 2); // feet
   const highBase = Math.max(0, 3 + strMod);
@@ -2367,6 +2382,56 @@ function conditionImmunitiesOf(entity) {
   for (const n of conditionClosure(entity?.conditions || [])) {
     for (const imm of conditionRule(n)?.immuneConditions || []) out.add(imm);
   }
+  // v26.152: a class feature's (Mindless Rage, Aura of Devotion, Nature's Ward) (11or)
+  for (const imm of featureConditionImmunities(entity)) out.add(imm);
+  return out;
+}
+// The subclasses whose features grant a condition immunity or a resistance;
+// anyone else skips resolving the progression on this hot path (11or).
+const SUBCLASS_DEFENCE_NAMES = new Set(['Path of the Berserker', 'Oath of Devotion', 'Circle of the Land', 'Draconic Sorcery', 'Fiend Patron']);
+function featureDefenceFeatures(entity) {
+  if (!entity || entity.type !== 'PC') return [];
+  const entries = Array.isArray(entity.classes) && entity.classes.length ? entity.classes : [{
+    subclass: entity.subclass
+  }];
+  if (!entries.some(c => c && SUBCLASS_DEFENCE_NAMES.has(c.subclass))) return [];
+  try {
+    return resolveMulticlassProgression(entity).features || [];
+  } catch {
+    return [];
+  }
+}
+function featureConditionImmunities(entity, {
+  whileRagingOnly = false
+} = {}) {
+  const out = [];
+  for (const f of featureDefenceFeatures(entity)) {
+    const g = f.grants?.conditionImmunity;
+    if (!g || g.whileRaging && !rageActive(entity) || whileRagingOnly && !g.whileRaging) continue;
+    out.push(...g.conditions);
+  }
+  return out;
+}
+// Damage types a class feature resists: Nature's Ward (the land), Elemental
+// Affinity (the type chosen at 6), Fiendish Resilience (chosen after a rest).
+function featureDamageResistances(entity) {
+  const out = [];
+  for (const f of featureDefenceFeatures(entity)) {
+    const g = f.grants || {};
+    if (g.resistByLand) {
+      const t = g.resistByLand[circleLandOf(entity)];
+      if (t) out.push(t);
+    }
+    if (g.resistChoice) {
+      const t = restChoiceOf(entity, g.resistChoice, FIENDISH_RESILIENCE_TYPES);
+      if (t) out.push(t);
+    }
+    for (const c of f.choices || []) {
+      if (c.id !== 'elementalAffinity') continue;
+      const v = [].concat(entity.featureChoices?.[c.id] || [])[0];
+      if (ELEMENTAL_AFFINITY_TYPES.includes(v)) out.push(v.toLowerCase());
+    }
+  }
   return out;
 }
 // The creature's effective condition set: declared + implied, minus anything it
@@ -2638,9 +2703,11 @@ function initiativeAdvantage(entity) {
       } catch {
         g = null;
       }
+      // v26.152: and Remarkable Athlete (2024 Champion 3), named by its feature (11or)
       if (g?.initiativeAdvantage) {
+        const src = (resolveMulticlassProgression(entity).features || []).find(f => f.grants?.initiativeAdvantage)?.name || 'Feral Instinct';
         modes.push('advantage');
-        reasons.push('Feral Instinct: advantage on initiative');
+        reasons.push(`${src}: advantage on initiative`);
       }
     }
   }
@@ -4244,6 +4311,32 @@ const AC_FORMULAS = [{
     };
   },
   allowsShield: true
+},
+// v26.152: SRD 5.2.1 Draconic Sorcery 3, Draconic Resilience: "While you
+// aren't wearing armor, your base Armor Class equals 10 plus your Dexterity
+// and Charisma modifiers." A shield still adds (11or)
+{
+  id: 'draconicSorcery',
+  label: 'Draconic Resilience',
+  appliesTo: e => !isWearingArmor(e) && classLevelIn(e, 'Sorcerer') > 0 && hasPaladinFeature(e, 'draconic-sorcery:resilience'),
+  compute: e => {
+    const dex = acDexMod(e);
+    const cha = abilityModFromScore(effectiveStat(e, 'cha'));
+    return {
+      value: 10 + dex + cha,
+      parts: [{
+        label: 'base',
+        value: 10
+      }, {
+        label: 'DEX',
+        value: dex
+      }, {
+        label: 'CHA',
+        value: cha
+      }]
+    };
+  },
+  allowsShield: true
 }, {
   id: 'unarmored',
   label: 'Unarmoured',
@@ -4660,7 +4753,8 @@ function magicItemDef(item) {
 // --- Attunement ---------------------------------------------------------------
 function attunementLimitOf(entity) {
   const n = Number(entity?.attunementLimit);
-  return Number.isFinite(n) && n >= 0 ? n : ATTUNEMENT_LIMIT_DEFAULT;
+  // v26.152: SRD 5.2.1 Thief 13, Use Magic Device: "attune to up to four magic items" (11or)
+  return Number.isFinite(n) && n >= 0 ? n : Number(subclassGrantOf(entity, 'Thief', 'attunementLimit')) || ATTUNEMENT_LIMIT_DEFAULT;
 }
 function itemRequiresAttunement(item) {
   const def = magicItemDef(item);
@@ -9097,6 +9191,647 @@ for (const t of Object.values(CLASS_PROGRESSION_2024)) {
   t.edition = '2024';
   t.source = 'srd-5.2.1';
 }
+// ---- R11: the 2024 subclasses (v26.152, CONTRACT 11or) ----------------------
+// SRD 5.2.1, "Classes": the one subclass each class section gives (quoted in
+// tests/subclasses-2024.test.js). A feature the app already applies the same
+// way keeps the 2014 id (Preserve Life, Sacred Weapon, Natural Recovery), so
+// the live path serves both. `alwaysPrepared` lists the spells a feature keeps
+// prepared, by class level; `alwaysPreparedByLand` the Circle of the Land's,
+// by the land chosen after a Long Rest. Each feature says what the app applies
+// (`auto`) and what the table does (`manual`).
+const CIRCLE_LANDS_2024 = ['Arid', 'Polar', 'Temperate', 'Tropical'];
+// "Table: Nature's Ward": the land's damage type
+const NATURES_WARD_2024 = {
+  Arid: 'fire',
+  Polar: 'cold',
+  Temperate: 'lightning',
+  Tropical: 'poison'
+};
+const FIENDISH_RESILIENCE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
+const ELEMENTAL_AFFINITY_TYPES = ['Acid', 'Cold', 'Fire', 'Lightning', 'Poison'];
+const SUBCLASSES_2024 = {
+  Barbarian: {
+    'Path of the Berserker': {
+      levels: {
+        3: [{
+          id: 'berserker:frenzy',
+          name: 'Frenzy',
+          desc: 'Using Reckless Attack while your Rage is active, the first target you hit on your turn with a Strength-based attack takes extra damage: your Rage Damage bonus in d6s.',
+          manual: 'The d6s are added on the attack screen.'
+        }],
+        6: [{
+          id: 'berserker:mindless-rage',
+          name: 'Mindless Rage',
+          desc: 'Immunity to the Charmed and Frightened conditions while your Rage is active; entering your Rage ends them.',
+          grants: {
+            conditionImmunity: {
+              conditions: ['Charmed', 'Frightened'],
+              whileRaging: true
+            }
+          },
+          auto: 'Both conditions are ignored while Raging, and entering the Rage ends them.'
+        }],
+        10: [{
+          id: 'berserker:retaliation',
+          name: 'Retaliation',
+          desc: 'When a creature within 5 feet damages you, take a Reaction to make one melee attack against it.',
+          manual: 'The attack is made from the attack screen with the Reaction.'
+        }],
+        14: [{
+          id: 'berserker:intimidating-presence',
+          name: 'Intimidating Presence',
+          desc: 'A Bonus Action: each creature you choose in a 30-foot Emanation makes a Wisdom save (DC 8 + Strength modifier + Proficiency Bonus) or is Frightened for 1 minute, repeating the save at the end of each of its turns. Once per Long Rest, or restore it with a Rage use.',
+          resource: {
+            id: 'intimidatingPresence',
+            name: 'Intimidating Presence',
+            max: 1,
+            recharge: 'long',
+            cost: 'bonus'
+          },
+          auto: 'The use and its Bonus Action.',
+          manual: 'The saves, and restoring the use with a Rage use, are the table\u2019s.'
+        }]
+      }
+    }
+  },
+  Bard: {
+    'College of Lore': {
+      levels: {
+        3: [{
+          id: 'lore:bonus-proficiencies',
+          name: 'Bonus Proficiencies',
+          desc: 'Proficiency with three skills of your choice.',
+          choices: [{
+            id: 'loreSkills',
+            kind: 'skill',
+            pick: 3,
+            from: 'any'
+          }],
+          auto: 'The three skills.'
+        }, {
+          id: 'lore:cutting-words',
+          name: 'Cutting Words',
+          desc: 'When a creature you can see within 60 feet makes a damage roll or succeeds on an ability check or attack roll, take a Reaction and expend a Bardic Inspiration use to subtract its die from the roll.',
+          manual: 'The die is subtracted by the GM.'
+        }],
+        6: [{
+          id: 'lore:magical-discoveries',
+          name: 'Magical Discoveries',
+          desc: 'Learn two spells from the Cleric, Druid or Wizard lists (cantrips or levels you have slots for). They are always prepared; replace one when you gain a Bard level.',
+          grants: {
+            bonusSpellsKnown: 2,
+            magicalDiscoveries: {
+              lists: ['Cleric', 'Druid', 'Wizard'],
+              count: 2
+            }
+          },
+          auto: 'Two more spells known, and two spells from those lists pass the class list check.'
+        }],
+        14: [{
+          id: 'lore:peerless-skill',
+          name: 'Peerless Skill',
+          desc: 'When you fail an ability check or attack roll, expend a Bardic Inspiration use and add its die to the d20; on a failure the use is not expended.',
+          manual: 'Added by hand.'
+        }]
+      }
+    }
+  },
+  Cleric: {
+    'Life Domain': {
+      levels: {
+        3: [{
+          id: 'life:disciple-of-life',
+          name: 'Disciple of Life',
+          desc: 'When a spell you cast with a slot restores Hit Points, the creature regains 2 + the slot\u2019s level more.',
+          manual: 'The extra Hit Points are added on the healing screen.'
+        }, {
+          id: 'life:domain-spells',
+          name: 'Life Domain Spells',
+          desc: 'Always prepared: Aid, Bless, Cure Wounds, Lesser Restoration (3); Mass Healing Word, Revivify (5); Aura of Life, Death Ward (7); Greater Restoration, Mass Cure Wounds (9).',
+          alwaysPrepared: {
+            3: ['Aid', 'Bless', 'Cure Wounds', 'Lesser Restoration'],
+            5: ['Mass Healing Word', 'Revivify'],
+            7: ['Aura of Life', 'Death Ward'],
+            9: ['Greater Restoration', 'Mass Cure Wounds']
+          },
+          auto: 'Prepared without counting against the Prepared Spells column; the Spells tab adds them.'
+        }, {
+          id: 'life:preserve-life',
+          name: 'Channel Divinity: Preserve Life',
+          desc: 'A Magic action and a Channel Divinity use: restore five times your Cleric level in Hit Points, divided among Bloodied creatures within 30 feet, none above half its Hit Point maximum.',
+          auto: 'From the action list; the half-maximum cap leaves out anyone not Bloodied.'
+        }],
+        6: [{
+          id: 'life:blessed-healer',
+          name: 'Blessed Healer',
+          desc: 'After you cast a spell with a slot that heals others, you regain 2 + the slot\u2019s level in Hit Points.',
+          manual: 'Healed by hand.'
+        }],
+        17: [{
+          id: 'life:supreme-healing',
+          name: 'Supreme Healing',
+          desc: 'Healing dice from your spells and Channel Divinity use their highest number instead of being rolled.',
+          manual: 'The maximum is entered on the healing screen.'
+        }]
+      }
+    }
+  },
+  Druid: {
+    'Circle of the Land': {
+      levels: {
+        3: [{
+          id: 'land:circle-spells',
+          name: 'Circle of the Land Spells',
+          desc: 'After each Long Rest choose arid, polar, temperate or tropical land; that land\u2019s spells for your Druid level and lower are prepared.',
+          alwaysPreparedByLand: {
+            Arid: {
+              3: ['Blur', 'Burning Hands', 'Fire Bolt'],
+              5: ['Fireball'],
+              7: ['Blight'],
+              9: ['Wall of Stone']
+            },
+            Polar: {
+              3: ['Fog Cloud', 'Hold Person', 'Ray of Frost'],
+              5: ['Sleet Storm'],
+              7: ['Ice Storm'],
+              9: ['Cone of Cold']
+            },
+            Temperate: {
+              3: ['Misty Step', 'Shocking Grasp', 'Sleep'],
+              5: ['Lightning Bolt'],
+              7: ['Freedom of Movement'],
+              9: ['Tree Stride']
+            },
+            Tropical: {
+              3: ['Acid Splash', 'Ray of Sickness', 'Web'],
+              5: ['Stinking Cloud'],
+              7: ['Polymorph'],
+              9: ['Insect Plague']
+            }
+          },
+          auto: 'The land is chosen on the Features tab; its spells are prepared without counting against the column, and the Spells tab adds them.'
+        }, {
+          id: 'land:lands-aid',
+          name: 'Land\u2019s Aid',
+          desc: 'A Magic action and a Wild Shape use: creatures you choose in a 10-foot-radius Sphere within 60 feet make a Constitution save against your spell save DC, taking 2d6 Necrotic damage (half on a success); one creature there regains 2d6 Hit Points. 3d6 at Druid 10, 4d6 at 14.',
+          grants: {
+            landsAid: true
+          },
+          auto: 'From the action list: the use, the saves, the damage and the healing.',
+          manual: 'The GM checks that the chosen creatures fit the Sphere.'
+        }],
+        6: [{
+          id: 'land:natural-recovery',
+          name: 'Natural Recovery',
+          desc: 'Once per Long Rest, cast a level 1+ circle spell you have prepared without a slot. Once per Long Rest, when a Short Rest ends, recover spell slots of combined level up to half your Druid level (round up), none of level 6+.',
+          resource: {
+            id: 'naturalRecovery',
+            name: 'Natural Recovery',
+            max: 1,
+            recharge: 'long'
+          },
+          auto: 'The slot recovery, from the action list.',
+          manual: 'The free circle spell is cast with the GM override.'
+        }],
+        10: [{
+          id: 'land:natures-ward',
+          name: 'Nature\u2019s Ward',
+          desc: 'Immunity to the Poisoned condition, and Resistance to your land\u2019s damage type: Fire (arid), Cold (polar), Lightning (temperate) or Poison (tropical).',
+          grants: {
+            conditionImmunity: {
+              conditions: ['Poisoned']
+            },
+            resistByLand: NATURES_WARD_2024
+          },
+          auto: 'The immunity and the land\u2019s Resistance.'
+        }],
+        14: [{
+          id: 'land:natures-sanctuary',
+          name: 'Nature\u2019s Sanctuary',
+          desc: 'A Magic action and a Wild Shape use: spectral trees fill a 15-foot Cube within 120 feet for 1 minute; you and your allies have Half Cover there, and your allies gain your Nature\u2019s Ward Resistance. A Bonus Action moves it 60 feet.',
+          manual: 'The use is spent and the Cube placed by hand.'
+        }]
+      }
+    }
+  },
+  Fighter: {
+    Champion: {
+      levels: {
+        3: [{
+          id: 'champion:improved-critical',
+          name: 'Improved Critical',
+          desc: 'Attack rolls with weapons and Unarmed Strikes score a Critical Hit on a 19 or 20.',
+          grants: {
+            critMin: 19
+          },
+          auto: 'A 19 is a Critical Hit.'
+        }, {
+          id: 'champion:remarkable-athlete',
+          name: 'Remarkable Athlete',
+          desc: 'Advantage on Initiative rolls and Strength (Athletics) checks; after a Critical Hit, move up to half your Speed without provoking Opportunity Attacks.',
+          grants: {
+            initiativeAdvantage: true
+          },
+          auto: 'Advantage on Initiative.',
+          manual: 'Athletics Advantage and the move are the table\u2019s.'
+        }],
+        7: [{
+          id: 'champion:additional-fighting-style',
+          name: 'Additional Fighting Style',
+          desc: 'Another Fighting Style feat of your choice.',
+          choices: [{
+            id: 'championFightingStyle',
+            kind: 'fightingStyle',
+            pick: 1,
+            from: []
+          }],
+          auto: 'The feat applies like the first.'
+        }],
+        10: [{
+          id: 'champion:heroic-warrior',
+          name: 'Heroic Warrior',
+          desc: 'During combat, give yourself Heroic Inspiration whenever you start your turn without it.',
+          grants: {
+            heroicWarrior: true
+          },
+          auto: 'Given at the start of each of your turns in combat.'
+        }],
+        15: [{
+          id: 'champion:superior-critical',
+          name: 'Superior Critical',
+          desc: 'Critical Hits on an 18 to 20.',
+          grants: {
+            critMin: 18
+          },
+          replaces: 'champion:improved-critical',
+          auto: 'An 18 or 19 is a Critical Hit.'
+        }],
+        18: [{
+          id: 'champion:survivor',
+          name: 'Survivor',
+          desc: 'Defy Death: Advantage on Death Saving Throws, and an 18 to 20 counts as a 20. Heroic Rally: at the start of each turn, regain 5 + Constitution modifier Hit Points while Bloodied with at least 1.',
+          grants: {
+            defyDeath: true,
+            heroicRally: true
+          },
+          auto: 'Both, at the start of the turn and on the death save.'
+        }]
+      }
+    }
+  },
+  Monk: {
+    'Warrior of the Open Hand': {
+      levels: {
+        3: [{
+          id: 'ooh:open-hand',
+          name: 'Open Hand Technique',
+          desc: 'A Flurry of Blows hit can Addle (no Opportunity Attacks until its next turn), Push (Strength save or 15 feet away) or Topple (Dexterity save or Prone).',
+          manual: 'Chosen and resolved on the attack screen.'
+        }],
+        6: [{
+          id: 'ooh:wholeness-of-body',
+          name: 'Wholeness of Body',
+          desc: 'A Bonus Action: regain a Martial Arts die + Wisdom modifier in Hit Points (at least 1). Uses equal your Wisdom modifier (at least 1), back on a Long Rest.',
+          resource: {
+            id: 'wholenessOfBody',
+            name: 'Wholeness of Body',
+            max: wisUses,
+            recharge: 'long',
+            cost: 'bonus'
+          },
+          grants: {
+            wholenessOfBodyDie: true
+          },
+          auto: 'The uses, the Bonus Action and the healing.'
+        }],
+        11: [{
+          id: 'ooh:fleet-step',
+          name: 'Fleet Step',
+          desc: 'After a Bonus Action other than Step of the Wind, use Step of the Wind too.',
+          manual: 'Taken by hand.'
+        }],
+        17: [{
+          id: 'ooh:quivering-palm',
+          name: 'Quivering Palm',
+          desc: 'Spend 4 Focus Points on an Unarmed Strike hit to start vibrations for your Monk level in days; end them with an action or a forgone attack: Constitution save, 10d12 Force damage (half on a success).',
+          manual: 'Resolved by the table.'
+        }]
+      }
+    }
+  },
+  Paladin: {
+    'Oath of Devotion': {
+      levels: {
+        3: [{
+          id: 'devotion:oath-spells',
+          name: 'Oath of Devotion Spells',
+          desc: 'Always prepared: Protection from Evil and Good, Shield of Faith (3); Aid, Zone of Truth (5); Beacon of Hope, Dispel Magic (9); Freedom of Movement, Guardian of Faith (13); Commune, Flame Strike (17).',
+          alwaysPrepared: {
+            3: ['Protection from Evil and Good', 'Shield of Faith'],
+            5: ['Aid', 'Zone of Truth'],
+            9: ['Beacon of Hope', 'Dispel Magic'],
+            13: ['Freedom of Movement', 'Guardian of Faith'],
+            17: ['Commune', 'Flame Strike']
+          },
+          auto: 'Prepared without counting against the column; the Spells tab adds them.'
+        }, {
+          id: 'devotion:sacred-weapon',
+          name: 'Channel Divinity: Sacred Weapon',
+          desc: 'When you take the Attack action, expend a Channel Divinity use: for 10 minutes add your Charisma modifier (at least +1) to attack rolls with a Melee weapon you hold, which can deal Radiant damage and sheds light.',
+          grants: {
+            sacredWeapon: {
+              minutes: 10,
+              free: true
+            }
+          },
+          auto: 'From the action list, at no action cost, for 10 minutes; the bonus applies to attack rolls.',
+          manual: 'The Radiant damage type and the light are set by hand.'
+        }],
+        7: [{
+          id: 'devotion:aura-of-devotion',
+          name: 'Aura of Devotion',
+          desc: 'You and your allies in your Aura of Protection have Immunity to the Charmed condition.',
+          grants: {
+            conditionImmunity: {
+              conditions: ['Charmed']
+            }
+          },
+          auto: 'Your own immunity.',
+          manual: 'Allies in the aura are set by hand.'
+        }],
+        15: [{
+          id: 'devotion:smite-of-protection',
+          name: 'Smite of Protection',
+          desc: 'When you cast Divine Smite, you and your allies in your Aura of Protection have Half Cover until the start of your next turn.',
+          manual: 'Cover is set on the attack screen.'
+        }],
+        20: [{
+          id: 'devotion:holy-nimbus',
+          name: 'Holy Nimbus',
+          desc: 'A Bonus Action for 10 minutes: Advantage on saves forced by Fiends or Undead, an enemy starting its turn in your aura takes Radiant damage equal to your Charisma modifier + Proficiency Bonus, and the aura is sunlight. Once per Long Rest, or restore it with a level 5 slot.',
+          resource: {
+            id: 'holyNimbus',
+            name: 'Holy Nimbus',
+            max: 1,
+            recharge: 'long',
+            cost: 'bonus'
+          },
+          auto: 'The use and its Bonus Action.',
+          manual: 'The effects are applied by the table.'
+        }]
+      }
+    }
+  },
+  Ranger: {
+    Hunter: {
+      levels: {
+        3: [{
+          id: 'hunter:hunters-lore',
+          name: 'Hunter\u2019s Lore',
+          desc: 'While a creature is marked by your Hunter\u2019s Mark, you know its Immunities, Resistances and Vulnerabilities.',
+          manual: 'The GM tells you.'
+        }, {
+          id: 'hunter:hunters-prey',
+          name: 'Hunter\u2019s Prey',
+          desc: 'Colossus Slayer (once per turn, 1d8 extra weapon damage to a creature missing Hit Points) or Horde Breaker (once per turn, another attack against a different creature within 5 feet of the first). Swap after a Short or Long Rest.',
+          choices: [{
+            id: 'huntersPrey2024',
+            kind: 'featureOption',
+            pick: 1,
+            from: ['Colossus Slayer', 'Horde Breaker']
+          }],
+          manual: 'The extra damage or attack is added on the attack screen.'
+        }],
+        7: [{
+          id: 'hunter:defensive-tactics',
+          name: 'Defensive Tactics',
+          desc: 'Escape the Horde (Opportunity Attacks against you have Disadvantage) or Multiattack Defense (a creature that hits you has Disadvantage on its other attacks against you this turn). Swap after a Short or Long Rest.',
+          choices: [{
+            id: 'defensiveTactics2024',
+            kind: 'featureOption',
+            pick: 1,
+            from: ['Escape the Horde', 'Multiattack Defense']
+          }],
+          manual: 'Disadvantage is set on the attack screen.'
+        }],
+        11: [{
+          id: 'hunter:superior-hunters-prey',
+          name: 'Superior Hunter\u2019s Prey',
+          desc: 'Once per turn when you damage a creature marked by Hunter\u2019s Mark, deal the spell\u2019s extra damage to another creature you see within 30 feet of it.',
+          manual: 'Added by hand.'
+        }],
+        15: [{
+          id: 'hunter:superior-hunters-defense',
+          name: 'Superior Hunter\u2019s Defense',
+          desc: 'When you take damage, take a Reaction for Resistance to that damage type until the end of the turn.',
+          manual: 'Resistance is set on the damage screen.'
+        }]
+      }
+    }
+  },
+  Rogue: {
+    Thief: {
+      levels: {
+        3: [{
+          id: 'thief:fast-hands',
+          name: 'Fast Hands',
+          desc: 'A Bonus Action: a Sleight of Hand check (a lock, a trap, a pocket), or the Utilize action, or the Magic action to use a magic item.',
+          manual: 'Taken from the action list with the Bonus Action.'
+        }, {
+          id: 'thief:second-story-work',
+          name: 'Second-Story Work',
+          desc: 'Climber: a Climb Speed equal to your Speed. Jumper: your jump distance uses Dexterity instead of Strength.',
+          grants: {
+            climbEqualsWalk: true,
+            jumpAbility: 'dex'
+          },
+          auto: 'The Climb Speed and the jump distance.'
+        }],
+        9: [{
+          id: 'thief:supreme-sneak',
+          name: 'Supreme Sneak',
+          desc: 'Cunning Strike option, Stealth Attack (1d6): the Hide action\u2019s Invisible condition is not ended by this attack if you end the turn behind Three-Quarters or Total Cover.',
+          manual: 'Kept by the table.'
+        }],
+        13: [{
+          id: 'thief:use-magic-device',
+          name: 'Use Magic Device',
+          desc: 'Attune to up to four magic items; on a 6 on a d6 a charge is not expended; use any Spell Scroll with Intelligence (higher than level 1: an Arcana check, DC 10 + the spell\u2019s level).',
+          grants: {
+            attunementLimit: 4
+          },
+          auto: 'Four attunement slots.',
+          manual: 'Charges and scrolls are the table\u2019s.'
+        }],
+        17: [{
+          id: 'thief:thiefs-reflexes',
+          name: 'Thief\u2019s Reflexes',
+          desc: 'Two turns in the first round of any combat: at your Initiative and at your Initiative minus 10.',
+          manual: 'The GM adds the second turn to the order.'
+        }]
+      }
+    }
+  },
+  Sorcerer: {
+    'Draconic Sorcery': {
+      levels: {
+        3: [{
+          id: 'draconic-sorcery:resilience',
+          name: 'Draconic Resilience',
+          desc: 'Your Hit Point maximum increases by 3, and by 1 for each Sorcerer level after; without armor your base AC is 10 + Dexterity and Charisma modifiers.',
+          auto: 'The Hit Points and the Armor Class.'
+        }, {
+          id: 'draconic-sorcery:spells',
+          name: 'Draconic Spells',
+          desc: 'Always prepared: Alter Self, Chromatic Orb, Command, Dragon\u2019s Breath (3); Fear, Fly (5); Arcane Eye, Charm Monster (7); Legend Lore, Summon Dragon (9).',
+          alwaysPrepared: {
+            3: ['Alter Self', 'Chromatic Orb', 'Command', 'Dragon\u2019s Breath'],
+            5: ['Fear', 'Fly'],
+            7: ['Arcane Eye', 'Charm Monster'],
+            9: ['Legend Lore', 'Summon Dragon']
+          },
+          auto: 'Known without counting against the Prepared Spells column; the Spells tab adds them.'
+        }],
+        6: [{
+          id: 'draconic-sorcery:elemental-affinity',
+          name: 'Elemental Affinity',
+          desc: 'Choose Acid, Cold, Fire, Lightning or Poison: Resistance to it, and your Charisma modifier on one damage roll of a spell that deals it.',
+          choices: [{
+            id: 'elementalAffinity',
+            kind: 'featureOption',
+            pick: 1,
+            from: ELEMENTAL_AFFINITY_TYPES
+          }],
+          auto: 'The Resistance and the Charisma modifier on that spell damage.'
+        }],
+        14: [{
+          id: 'draconic-sorcery:dragon-wings',
+          name: 'Dragon Wings',
+          desc: 'A Bonus Action: wings for 1 hour give a Fly Speed of 60 feet. Once per Long Rest, or restore it with 3 Sorcery Points.',
+          resource: {
+            id: 'dragonWings',
+            name: 'Dragon Wings',
+            max: 1,
+            recharge: 'long',
+            cost: 'bonus'
+          },
+          auto: 'The use and its Bonus Action.',
+          manual: 'The Fly Speed is set on the sheet; restoring the use is done by hand.'
+        }],
+        18: [{
+          id: 'draconic-sorcery:dragon-companion',
+          name: 'Dragon Companion',
+          desc: 'Cast Summon Dragon without a Material component, once per Long Rest without a slot, and without Concentration for a 1-minute duration.',
+          manual: 'Cast with the GM override.'
+        }]
+      }
+    }
+  },
+  Warlock: {
+    'Fiend Patron': {
+      levels: {
+        3: [{
+          id: 'fiend:dark-ones-blessing',
+          name: 'Dark One\u2019s Blessing',
+          desc: 'When you reduce an enemy to 0 Hit Points, or another creature does within 10 feet of you, gain Charisma modifier + Warlock level Temporary Hit Points (at least 1).',
+          manual: 'Given on the HP screen.'
+        }, {
+          id: 'fiend:spells',
+          name: 'Fiend Spells',
+          desc: 'Always prepared: Burning Hands, Command, Scorching Ray, Suggestion (3); Fireball, Stinking Cloud (5); Fire Shield, Wall of Fire (7); Geas, Insect Plague (9).',
+          alwaysPrepared: {
+            3: ['Burning Hands', 'Command', 'Scorching Ray', 'Suggestion'],
+            5: ['Fireball', 'Stinking Cloud'],
+            7: ['Fire Shield', 'Wall of Fire'],
+            9: ['Geas', 'Insect Plague']
+          },
+          auto: 'Known without counting against the Prepared Spells column; the Spells tab adds them.'
+        }],
+        6: [{
+          id: 'fiend:dark-ones-own-luck',
+          name: 'Dark One\u2019s Own Luck',
+          desc: 'Add 1d10 to an ability check or saving throw after seeing the roll. Uses equal your Charisma modifier (at least 1), back on a Long Rest.',
+          resource: {
+            id: 'darkOnesOwnLuck',
+            name: 'Dark One\u2019s Own Luck',
+            max: chaUses,
+            recharge: 'long'
+          },
+          auto: 'The uses.',
+          manual: 'The d10 is added by hand.'
+        }],
+        10: [{
+          id: 'fiend:fiendish-resilience',
+          name: 'Fiendish Resilience',
+          desc: 'After each Short or Long Rest choose one damage type other than Force: Resistance to it until you choose another.',
+          grants: {
+            resistChoice: 'fiendishResilience'
+          },
+          auto: 'The type is chosen on the Features tab and resisted.'
+        }],
+        14: [{
+          id: 'fiend:hurl-through-hell',
+          name: 'Hurl Through Hell',
+          desc: 'Once per turn on an attack hit: a Charisma save against your spell save DC, or 8d10 Psychic damage (not a Fiend) and Incapacitated until the end of your next turn. Once per Long Rest, or restore it with a Pact Magic slot.',
+          resource: {
+            id: 'hurlThroughHell',
+            name: 'Hurl Through Hell',
+            max: 1,
+            recharge: 'long'
+          },
+          auto: 'The use.',
+          manual: 'The save and damage are the table\u2019s.'
+        }]
+      }
+    }
+  },
+  Wizard: {
+    Evoker: {
+      levels: {
+        3: [{
+          id: 'evoker:evocation-savant',
+          name: 'Evocation Savant',
+          desc: 'Add two Wizard Evocation spells of level 2 or lower to your spellbook for free, and one more each time you gain a new level of spell slots.',
+          manual: 'Added to the spellbook from the library.'
+        }, {
+          id: 'evoker:potent-cantrip',
+          name: 'Potent Cantrip',
+          desc: 'A cantrip that misses or is saved against still deals half its damage, with no other effect.',
+          manual: 'Halved on the damage screen.'
+        }],
+        6: [{
+          id: 'evoker:sculpt-spells',
+          name: 'Sculpt Spells',
+          desc: 'For an Evocation spell, choose 1 + the spell\u2019s level creatures you can see: they succeed on their saves and take no damage instead of half.',
+          manual: 'Chosen on the spell\u2019s save screen.'
+        }],
+        10: [{
+          id: 'evoker:empowered-evocation',
+          name: 'Empowered Evocation',
+          desc: 'Add your Intelligence modifier to one damage roll of a Wizard Evocation spell.',
+          grants: {
+            empoweredEvocation: true
+          },
+          auto: 'Added to the spell\u2019s damage.'
+        }],
+        14: [{
+          id: 'evoker:overchannel',
+          name: 'Overchannel',
+          desc: 'A Wizard spell of levels 1 to 5 that deals damage deals maximum damage; again before a Long Rest, you take 2d12 Necrotic per slot level (1d12 more each time), ignoring Resistance and Immunity.',
+          manual: 'The maximum and the Necrotic damage are entered by hand.'
+        }]
+      }
+    }
+  }
+};
+for (const [cls, subs] of Object.entries(SUBCLASSES_2024)) {
+  for (const s of Object.values(subs)) {
+    s.edition = '2024';
+    s.source = 'srd-5.2.1';
+  }
+  CLASS_PROGRESSION_2024[cls].subclasses = subs;
+  stampBuiltinContent('subclass', subs);
+}
 stampBuiltinContent('class', CLASS_PROGRESSION_2024);
 // v26.150: the class record a character reads, in its own ruleset: the 2024
 // record when there is one, else the 2014 record, labelled. Since v26.151
@@ -9110,8 +9845,9 @@ function classNamed(name, rulesetId) {
 function classDefOf(entity, className) {
   return classNamed(className, characterRulesetOf(entity));
 }
-// The subclasses a character's class offers: its own record's, else (a 2024
-// class until R11) the 2014 class's, labelled in the pickers.
+// The subclasses a character's class offers: its own record's, else the 2014
+// class's, labelled in the pickers. Since v26.152 (R11) every SRD class has
+// its 2024 subclass (11or).
 function subclassesOf(entity, className) {
   return classDefOf(entity, className)?.subclasses || CLASS_PROGRESSION[className]?.subclasses || {};
 }
@@ -9810,8 +10546,10 @@ function creationLanguages2024(picks) {
 // (the reducer), never overwritten once made. Every lookup reads the built-in
 // first and the copy after, so today nothing changes; the release that takes
 // the built-ins out changes nothing for a character either.
+// v26.152: a 2024 character that took a 2014 subclass before its class had a
+// 2024 one keeps it, read as the 2014 record (11or)
 function subclassDefOf(entity, className, subName) {
-  return subclassesOf(entity, className)[subName] || entity?.contentCopies?.subclass?.[className]?.[subName] || null;
+  return subclassesOf(entity, className)[subName] || entity?.contentCopies?.subclass?.[className]?.[subName] || CLASS_PROGRESSION[className]?.subclasses?.[subName] || null;
 }
 function featDefOf(entity, name) {
   // v26.149: the record of the character's own ruleset (11oo)
@@ -10240,7 +10978,9 @@ function featHpMaxBonus(entity) {
 function featureHpMaxBonus(entity) {
   // only a sorcerer can have it; the progression is not resolved for anyone else
   if (!classLevelIn(entity, 'Sorcerer')) return 0;
-  return hasPaladinFeature(entity, 'draconic:resilience') ? classLevelIn(entity, 'Sorcerer') || 0 : 0;
+  // v26.152: the 2024 one is 3 at Sorcerer 3 and 1 a level after: the same
+  // Sorcerer level (SRD 5.2.1, Draconic Sorcery) (11or)
+  return hasPaladinFeature(entity, 'draconic:resilience') || hasPaladinFeature(entity, 'draconic-sorcery:resilience') ? classLevelIn(entity, 'Sorcerer') || 0 : 0;
 }
 function featInitiativeBonus(entity) {
   // v26.149: Alert (2024) adds the Proficiency Bonus (SRD 5.2.1, Feats, Alert) (11oo)
@@ -14896,6 +15636,8 @@ const LIVE_FIELDS = {
 // --- BUILD: character construction, edit mode only ---------------------------
 const BUILD_FIELDS = new Set(['classes', 'class', 'subclass', 'level', 'stats', 'saveProfs', 'skillProfs', 'expertise', 'toolExpertise', 'weaponProfs', 'armorProfs', 'toolProfs', 'background', 'customBackground', 'backgroundSkillChoices', 'backgroundToolChoices', 'backgroundLanguageChoices', 'proficiencyReplacements', 'feats', 'asiChoices', 'featureChoices', 'wildShapeKnown',
 // v26.151: a 2024 druid's known Beast forms (11oq)
+'restChoices',
+// v26.152: what a subclass chooses after a rest (11or)
 'spellbook', 'preparedSpells', 'spellcastingAbility', 'casterProgression', 'spellSlotsMax', 'pactSlots', 'hitDicePools', 'hitDice', 'race', 'raceProfs', 'languages', 'speeds', 'unarmoredDefense', 'halfProficiency',
 // v26.149: a 2024 species' choices and the Origin feats (11oo)
 'speciesChoices', 'originFeats', 'weapons', 'armor', 'shield', 'handsTotal', 'items', 'inventory', 'money',
@@ -15082,7 +15824,7 @@ const SHEET_LOCK_GROUPS = [{
 }, {
   id: 'spellPreparation',
   label: 'Prepared spells',
-  fields: ['preparedSpells'],
+  fields: ['preparedSpells', 'restChoices'],
   locked: false
 }, {
   id: 'identity',
@@ -18358,8 +19100,17 @@ const FEATURE_VIA_ACTION = {
 function featureCostKind(featureId, entity = null) {
   // v26.43: Combat Wild Shape - a bonus action for a Circle of the Moon druid
   if (featureId === 'wildShape' && entity && wildShapeIsBonus(entity)) return 'featureUseBonus'; // v26.151 (11oq)
-  const c = FEATURE_ACTION_COST[featureId];
+  // v26.152: a resource may state its own cost (the 2024 Wholeness of Body is a Bonus Action) (11or)
+  const own = entity ? progressionResourceCost(entity, featureId) : null;
+  const c = own || FEATURE_ACTION_COST[featureId];
   return c === 'action' ? 'featureUseAction' : c === 'bonus' ? 'featureUseBonus' : null;
+}
+function progressionResourceCost(entity, featureId) {
+  try {
+    return (resolveMulticlassProgression(entity).resources || []).find(r => r.id === featureId)?.cost || null;
+  } catch {
+    return null;
+  }
 }
 const FEATURE_EFFECTS = {
   secondWind: {
@@ -18438,9 +19189,33 @@ const FEATURE_EFFECTS = {
   feyPresence: {
     note: 'each creature in a 10-foot cube makes a Wisdom save or is charmed or frightened'
   },
+  // v26.152: the 2024 Warrior of the Open Hand: "roll your Martial Arts die.
+  // You regain a number of Hit Points equal to the number rolled plus your
+  // Wisdom modifier (minimum of 1 Hit Point regained)" (11or)
   wholenessOfBody: {
-    heal: e => classLevelIn(e, 'Monk') * 3,
+    heal: (e, a) => {
+      if (!progressionGrantOf(e, 'wholenessOfBodyDie')) return classLevelIn(e, 'Monk') * 3;
+      const rng = typeof a?.rng === 'function' ? a.rng : Math.random;
+      const sides = MARTIAL_ARTS_DIE_2024[Math.max(1, Math.min(20, classLevelIn(e, 'Monk') || 1)) - 1];
+      return Math.max(1, 1 + Math.floor(rng() * sides) + abilityModFromScore(effectiveStat(e, 'wis')));
+    },
     note: null
+  },
+  // v26.152: the 2024 subclasses (11or)
+  intimidatingPresence: {
+    note: 'each creature you choose in a 30-foot Emanation makes a Wisdom save or is Frightened for 1 minute'
+  },
+  holyNimbus: {
+    note: 'for 10 minutes your Aura of Protection is sunlight and burns enemies who start their turn in it'
+  },
+  dragonWings: {
+    note: 'a Fly Speed of 60 feet for 1 hour'
+  },
+  darkOnesOwnLuck: {
+    note: 'add 1d10 to the ability check or saving throw'
+  },
+  hurlThroughHell: {
+    note: 'the creature you hit makes a Charisma save or is hurled through the Lower Planes'
   },
   // v26.150: the 2024 martial classes (11op)
   persistentRage: {
@@ -18674,15 +19449,17 @@ function drawerFeatureOptions(state, entity) {
     if (r.id === 'channelDivinity' && channelDivinityOptionsFor(entity).length) {
       for (const actionId of channelDivinityOptionsFor(entity)) {
         const spec = STANDARD_ACTION_DEFS[actionId];
+        // v26.152: an option whose cost depends on the record (Sacred Weapon) (11or)
+        const kind = typeof spec.kindFor === 'function' ? spec.kindFor(entity) : spec.kind;
         out.push({
           id: `channel:${actionId}`,
-          kind: spec.kind,
+          kind,
           section: 'feature',
           label: `Channel Divinity: ${spec.label}`,
           desc: prog.features.find(f => f.name === `Channel Divinity: ${spec.label}`)?.desc || null,
           source: r.class ? `${r.class}` : 'feature',
           resourceId: 'channelDivinity',
-          slot: ACTION_KINDS[spec.kind].slot,
+          slot: ACTION_KINDS[kind].slot,
           workflow: 'selfOnly'
         });
       }
@@ -18736,6 +19513,17 @@ function drawerFeatureOptions(state, entity) {
   }
   // v26.151: Wild Companion and Wild Resurgence's slot-for-a-use (Druid 2024);
   // the other trade and Magical Cunning come from their resources (11oq)
+  // v26.152 (11or)
+  if (progressionGrantOf(entity, 'landsAid')) out.push({
+    id: 'druid:landsAid',
+    kind: 'featureUseAction',
+    section: 'feature',
+    label: 'Land\u2019s Aid',
+    desc: 'Expend a Wild Shape use: creatures in a 10-foot Sphere save against necrotic damage, and one there regains hit points.',
+    source: 'Circle of the Land 3',
+    slot: 'action',
+    workflow: 'selfOnly'
+  });
   if (hasPaladinFeature(entity, 'druid:wild-companion')) {
     out.push({
       id: 'druid:wildCompanion',
@@ -19596,6 +20384,9 @@ const FLEX_SLOT_COST = {
   5: 7
 };
 // v26.151: the 2024 casters' actions (CONTRACT 11oq)
+// v26.152: Land's Aid's reach and span (see landsAidDice) (11or)
+const LANDS_AID_REACH_FT = 70;
+const LANDS_AID_SPAN_FT = 20;
 const WILD_COMPANION_PAY = {
   use: 'A Wild Shape use',
   slot: 'A spell slot'
@@ -19882,7 +20673,10 @@ const STANDARD_ACTION_DEFS = {
     label: 'Sacred Weapon',
     kind: 'featureUseAction',
     details: [],
-    confirm: e => `${e.name} imbues a weapon with positive energy: +${sacredWeaponBonus(e)} to attack rolls with weapons for 1 minute.`
+    // v26.152: SRD 5.2.1 Oath of Devotion 3: "When you take the Attack action,
+    // you can expend one use of your Channel Divinity", for 10 minutes (11or)
+    kindFor: e => progressionGrantOf(e, 'sacredWeapon')?.free ? 'freeFeature' : 'featureUseAction',
+    confirm: e => `${e.name} imbues a weapon with positive energy: +${sacredWeaponBonus(e)} to attack rolls with weapons for ${sacredWeaponMinutes(e) === 1 ? '1 minute' : `${sacredWeaponMinutes(e)} minutes`}.`
   },
   vowOfEnmity: {
     minor: true,
@@ -20088,6 +20882,32 @@ const STANDARD_ACTION_DEFS = {
       required: true
     }],
     confirm: (e, d, st) => `${e.name} focuses divine energy on ${st?.entities?.[d.targetId]?.name || 'a creature'}: ${divineSparkDice(e)}d8 + ${abilityModFromScore(effectiveStat(e, 'wis'))}` + (d.mode === DIVINE_SPARK_MODES.heal ? ' hit points.' : ` ${d.mode === DIVINE_SPARK_MODES.necrotic ? 'necrotic' : 'radiant'} damage, Constitution save DC ${turnUndeadDc(e)} for half.`)
+  },
+  // v26.152: SRD 5.2.1 Circle of the Land 3, Land's Aid (a Magic action) (11or)
+  landsAid: {
+    minor: true,
+    label: 'Land\u2019s Aid',
+    kind: 'featureUseAction',
+    details: [{
+      id: 'targets',
+      label: 'Creatures in the Sphere that save',
+      kind: 'creatures',
+      rangeFt: LANDS_AID_REACH_FT,
+      required: false
+    }, {
+      id: 'healId',
+      label: 'One creature there that regains Hit Points',
+      kind: 'foe',
+      anySide: true,
+      rangeFt: LANDS_AID_REACH_FT,
+      required: false
+    }],
+    confirm: (e, d, st) => {
+      const n = landsAidDice(e);
+      const who = (d.targets || []).map(id => st?.entities?.[id]?.name).filter(Boolean);
+      const heal = st?.entities?.[d.healId]?.name;
+      return `${e.name} expends a use of Wild Shape: ${who.length ? `${who.join(', ')} make${who.length === 1 ? 's' : ''} a Constitution save (DC ${spellSaveDcOf(e)}) against ${n}d6 necrotic damage` : 'no creature saves'}` + (heal ? `, and ${heal} regains ${n}d6 hit points.` : '.');
+    }
   },
   // "Stand up" routed to the movement flow, which has no way to stand: a prone
   // creature could crawl or nothing. Standing costs half its speed.
@@ -20331,7 +21151,7 @@ function validateStandardAction(state, {
   }
   if (actionId === 'revertWildShape' && !entity.wildShape) return no(`${entity.name} is not in Wild Shape`);
   // v26.151: the 2024 casters' actions (CONTRACT 11oq)
-  if (actionId === 'wildCompanion' || actionId === 'wildResurgenceUse' || actionId === 'wildResurgenceSlot' || actionId === 'magicalCunning' || actionId === 'divineSpark') {
+  if (actionId === 'wildCompanion' || actionId === 'wildResurgenceUse' || actionId === 'wildResurgenceSlot' || actionId === 'magicalCunning' || actionId === 'divineSpark' || actionId === 'landsAid') {
     const why = casterActionProblem(state, entity, actionId, details);
     if (why) return no(why.reason, why.detail || null);
   }
@@ -27713,7 +28533,43 @@ function applyCasterSpellFeatures(spell, caster) {
       dmg: addFlat(out, mod)
     };
   }
+  // v26.152: SRD 5.2.1 Evoker 10, Empowered Evocation: "Whenever you cast a
+  // Wizard spell from the Evocation school, you can add your Intelligence
+  // modifier to one damage roll of that spell." Draconic Sorcery 6, Elemental
+  // Affinity: "when you cast a spell that deals damage of that type, you can
+  // add your Charisma modifier to one damage roll of that spell." (11or)
+  const addFlatTo = (sp, idx, mod) => ({
+    ...sp.dmg,
+    parts: spellDamageParts(sp.dmg).map((p, i) => i === idx ? {
+      ...p,
+      flat: (Number(p.flat) || 0) + mod
+    } : p)
+  });
+  if (caster.type === 'PC' && String(spell.school || '').toLowerCase() === 'evocation' && (spell.classes || []).map(String).includes('Wizard') && (classLevelIn(caster, 'Wizard') || 0) > 0 && subclassGrantOf(caster, 'Evoker', 'empoweredEvocation')) {
+    const mod = abilityModFromScore(effectiveStat(caster, 'int'));
+    if (mod) out = {
+      ...out,
+      empoweredEvocation: mod,
+      dmg: addFlatTo(out, 0, mod)
+    };
+  }
+  const affinity = caster.type === 'PC' && subclassAffinityOf(caster);
+  if (affinity) {
+    const idx = spellDamageParts(out.dmg).findIndex(p => String(p.type || '').toLowerCase() === affinity.toLowerCase());
+    const mod = abilityModFromScore(effectiveStat(caster, 'cha'));
+    if (idx >= 0 && mod) out = {
+      ...out,
+      elementalAffinity: mod,
+      dmg: addFlatTo(out, idx, mod)
+    };
+  }
   return out;
+}
+function subclassAffinityOf(caster) {
+  if (!classEntriesOf(caster).some(c => c.subclass === 'Draconic Sorcery')) return null;
+  if (!hasPaladinFeature(caster, 'draconic-sorcery:elemental-affinity')) return null;
+  const v = [].concat(caster.featureChoices?.elementalAffinity || [])[0];
+  return ELEMENTAL_AFFINITY_TYPES.includes(v) ? v : null;
 }
 const POTENT_SPELLCASTING_BY = {
   blessedStrikes: 'Cleric',
@@ -28001,6 +28857,9 @@ function minuteConditionTimer(state, condition, sourceId, label) {
 }
 function sacredWeaponBonus(e) {
   return Math.max(1, abilityModFromScore(effectiveStat(e, 'cha')));
+}
+function sacredWeaponMinutes(e) {
+  return Number(progressionGrantOf(e, 'sacredWeapon')?.minutes) || 1;
 }
 // ---- v26.30: Turn Undead / Destroy Undead (CONTRACT 11jy) -----------------
 // "Each undead that can see or hear you within 30 feet of you must make a
@@ -28290,6 +29149,15 @@ function spendSlotAt(e, level) {
 }
 // SRD 5.2.1 Cleric 2, Divine Spark: "You roll an additional d8 when you reach
 // Cleric levels 7 (2d8), 13 (3d8), and 18 (4d8)."
+// SRD 5.2.1 Circle of the Land 3, Land's Aid: "choose a point within 60 feet
+// of yourself ... a 10-foot-radius Sphere centered on that point ... The damage
+// and healing increase by 1d6 when you reach Druid levels 10 (3d6) and 14 (4d6)."
+// The app has no point picker: a chosen creature must be within 70 feet, and
+// any two chosen within 20 feet of each other, as a Sphere's would be (11or).
+function landsAidDice(e) {
+  const l = classLevelIn(e, 'Druid') || 0;
+  return l >= 14 ? 4 : l >= 10 ? 3 : 2;
+}
 function divineSparkDice(e) {
   const l = classLevelIn(e, 'Cleric') || 0;
   return 1 + (l >= 7 ? 1 : 0) + (l >= 13 ? 1 : 0) + (l >= 18 ? 1 : 0);
@@ -28383,6 +29251,39 @@ function casterActionProblem(state, e, actionId, details = {}) {
     if (magicalCunningRegain(e) < 1) return {
       reason: 'no Pact Magic slot is expended'
     };
+    return null;
+  }
+  if (actionId === 'landsAid') {
+    if (!progressionGrantOf(e, 'landsAid')) return {
+      reason: `${e.name} does not have Land\u2019s Aid`
+    };
+    if (featureUsesLeft(e, 'wildShape') < 1) return {
+      reason: 'no Wild Shape left',
+      detail: 'one returns on a Short Rest'
+    };
+    const ids = [...new Set([...(Array.isArray(details.targets) ? details.targets : []), ...(details.healId ? [details.healId] : [])])];
+    if (!ids.length) return {
+      reason: 'missing details',
+      detail: 'choose the creatures in the Sphere'
+    };
+    for (const id of ids) {
+      const t = state?.entities?.[id];
+      if (!t) return {
+        reason: 'no such creature'
+      };
+      const d = id === e.id ? 0 : entityDistanceFtOnMap(state, e.id, id);
+      if (d == null || d > LANDS_AID_REACH_FT) return {
+        reason: `${t.name} is out of reach`,
+        detail: d == null ? 'not on the same map' : `the Sphere reaches ${LANDS_AID_REACH_FT} ft; ${t.name} is ${d} ft away`
+      };
+    }
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const d = entityDistanceFtOnMap(state, ids[i], ids[j]);
+      if (d == null || d > LANDS_AID_SPAN_FT) return {
+        reason: 'they do not fit one 10-foot-radius Sphere',
+        detail: `${state.entities[ids[i]].name} and ${state.entities[ids[j]].name} are ${d == null ? 'apart' : `${d} ft apart`}`
+      };
+    }
     return null;
   }
   if (actionId === 'divineSpark') {
@@ -28479,6 +29380,55 @@ function applyCasterAction(state, entityId, actionId, details = {}, rngIn) {
     return {
       state: out,
       note: ` ${pactSlotsRemaining(out.entities[entityId])} of ${pactMagicFor(me).slots} Pact Magic slots ready.`
+    };
+  }
+  if (actionId === 'landsAid') {
+    const sp = spendFeatureUse(me, 'wildShape', 1);
+    if (sp.ok) put(sp.entity);
+    const n = landsAidDice(me);
+    const roll = () => {
+      let t = 0;
+      for (let i = 0; i < n; i++) t += 1 + Math.floor(rng() * 6);
+      return t;
+    };
+    const dmg = roll();
+    const dc = spellSaveDcOf(me);
+    const parts = [];
+    for (const id of [...new Set(Array.isArray(details.targets) ? details.targets : [])]) {
+      const t = out.entities[id];
+      if (!t) continue;
+      const sv = resolveSaveWithConditions(out, id, {
+        ability: 'con',
+        dc,
+        rng: rngIn,
+        againstId: entityId
+      });
+      const took = sv.success ? Math.floor(dmg / 2) : dmg;
+      if (took > 0) out = reducer(out, {
+        type: 'ENTITY_HP_ADJUST',
+        id,
+        delta: -took,
+        dmgType: 'necrotic',
+        source: 'Land\u2019s Aid'
+      });
+      parts.push(`${t.name} ${sv.success ? 'succeeds' : 'fails'} (${sv.total}) and takes ${took}`);
+    }
+    let healNote = '';
+    const h = details.healId ? out.entities[details.healId] : null;
+    if (h) {
+      const amount = roll();
+      const before = Number(h.hp?.current) || 0;
+      out = reducer(out, {
+        type: 'ENTITY_HP_ADJUST',
+        id: h.id,
+        delta: amount,
+        source: 'Land\u2019s Aid'
+      });
+      healNote = ` ${h.name} regains ${(Number(out.entities[h.id]?.hp?.current) || 0) - before} hit points (rolled ${amount}).`;
+    }
+    return {
+      state: out,
+      note: ` ${parts.length ? `Necrotic ${dmg}, CON save DC ${dc}: ${parts.join('; ')}.` : ''}${healNote}`
     };
   }
   if (actionId === 'divineSpark') {
@@ -28705,6 +29655,44 @@ function inspirationPass() {
 }
 function hasInspiration(entity) {
   return !!entity && entity.inspiration === true;
+}
+// v26.152: SRD 5.2.1 Champion 10, Heroic Warrior: "During combat, you can give
+// yourself Heroic Inspiration whenever you start your turn without it." Champion
+// 18, Survivor, Heroic Rally: "At the start of each of your turns, you regain
+// Hit Points equal to 5 plus your Constitution modifier if you are Bloodied and
+// have at least 1 Hit Point." Called as a turn begins in initiative (11or).
+function isBloodied(e) {
+  const cur = Number(e?.hp?.current) || 0;
+  return cur <= Math.floor(effectiveMaxHp(e) / 2);
+}
+function championTurnStart(e) {
+  const lines = [];
+  if (!e || e.type !== 'PC' || !classEntriesOf(e).some(c => c.subclass === 'Champion')) return {
+    entity: e,
+    lines
+  };
+  let out = e;
+  if (progressionGrantOf(e, 'heroicWarrior') && !hasInspiration(out)) {
+    out = {
+      ...out,
+      inspiration: true
+    };
+    lines.push(`${e.name} starts the turn with Heroic Inspiration (Heroic Warrior).`);
+  }
+  const cur = Number(out.hp?.current) || 0;
+  if (progressionGrantOf(e, 'heroicRally') && cur >= 1 && isBloodied(out) && !out.wildShape) {
+    const amount = 5 + abilityModFromScore(effectiveStat(out, 'con'));
+    const r = applyHpTransaction(out, {
+      delta: Math.max(0, amount),
+      source: 'Heroic Rally'
+    });
+    out = r.entity;
+    lines.push(`${e.name} regains ${r.result.hpRestored} hit points (Heroic Rally).`);
+  }
+  return {
+    entity: out,
+    lines
+  };
 }
 const INSPIRATION_MOD_PREFIX = 'inspiration:';
 function inspirationModifierId(entityId) {
@@ -29251,6 +30239,20 @@ function prepareWeaponAttack(state, req = {}) {
     attack.conditionCrit = cond.criticalReason;
     attack.audit = [...(attack.audit || []), {
       label: cond.criticalReason,
+      value: 0
+    }];
+  }
+  // v26.152: SRD 5.2.1 Champion 3 and 15, Improved and Superior Critical: "a
+  // Critical Hit on a roll of 19 or 20" (18-20). The natural die, after
+  // advantage, against the feature's floor (11or)
+  const critMin = attacker.type === 'PC' ? Number(progressionGrantOf(attacker, 'critMin')) || 0 : 0;
+  if (critMin && !attack.nat20 && !underwater?.autoMiss && Number(attack.nat) >= critMin && Number(attack.nat) < 20) {
+    attack.nat20 = true;
+    attack.auto = 'success';
+    attack.success = true;
+    attack.critRange = critMin;
+    attack.audit = [...(attack.audit || []), {
+      label: `a Critical Hit on ${critMin}-20 (${critMin === 18 ? 'Superior' : 'Improved'} Critical)`,
       value: 0
     }];
   }
@@ -32503,6 +33505,8 @@ function damageModsOf(e) {
   if (cm.resistAll) m.resistAll = true;
   // v26.19: Rage - resistance to bludgeoning, piercing and slashing
   if (rageActive(e)) for (const t of ['bludgeoning', 'piercing', 'slashing']) m.resist.add(t);
+  // v26.152: a subclass feature's (11or)
+  for (const t of featureDamageResistances(e)) m.resist.add(t);
   return m;
 }
 // v8.35/8.46: the mitigation a target applies to a given damage type by default.
@@ -32865,7 +33869,13 @@ function entityUsesDeathSaves(entity) {
 // success, else a failure. Three successes stabilizes; three failures kills. An
 // injected `d20` allows deterministic replay/animation. Pure.
 function applyDeathSave(entity, d20) {
-  const roll = Number.isFinite(d20) ? d20 : 1 + Math.floor(Math.random() * 20);
+  // v26.152: SRD 5.2.1 Champion 18, Survivor, Defy Death: "Advantage on Death
+  // Saving Throws. Moreover, when you roll 18-20 on a Death Saving Throw, you
+  // gain the benefit of rolling a 20 on it." (11or)
+  const defy = entity?.type === 'PC' && classEntriesOf(entity).some(c => c.subclass === 'Champion') && !!progressionGrantOf(entity, 'defyDeath');
+  const die = () => 1 + Math.floor(Math.random() * 20);
+  const rolled = Number.isFinite(d20) ? d20 : defy ? Math.max(die(), die()) : die();
+  const roll = defy && rolled >= 18 ? 20 : rolled;
   let successes = Math.max(0, Number(entity?.deathSaves?.successes) || 0);
   let failures = Math.max(0, Number(entity?.deathSaves?.failures) || 0);
   let conditions = [...(entity?.conditions || [])];
@@ -32884,6 +33894,10 @@ function applyDeathSave(entity, d20) {
     stabilized: false,
     died: false
   };
+  if (roll !== rolled) {
+    result.rolled = rolled;
+    result.defyDeath = true;
+  }
   if (roll === 20) {
     hp.current = 1; // regain 1 HP and become conscious
     conditions = conditions.filter(c => !['Unconscious', 'Stable', 'Dead'].includes(c));
@@ -37400,6 +38414,25 @@ function reducerCore(state, action) {
               }
             }
           };
+          // v26.152: SRD 5.2.1 Berserker 6, Mindless Rage: "If you're Charmed or
+          // Frightened when you enter your Rage, the condition ends on you." (11or)
+          const ends = featureConditionImmunities(next.entities[action.id], {
+            whileRagingOnly: true
+          }).filter(c => (next.entities[action.id].conditions || []).includes(c));
+          if (ends.length) {
+            const cur = next.entities[action.id];
+            next = {
+              ...next,
+              entities: {
+                ...next.entities,
+                [action.id]: {
+                  ...cur,
+                  conditions: (cur.conditions || []).filter(c => !ends.includes(c))
+                }
+              }
+            };
+            extra += ` - ${ends.join(' and ')} end${ends.length === 1 ? 's' : ''} (Mindless Rage)`;
+          }
           if (out.concentratingOn) {
             const spell = concentrationName(out.concentratingOn);
             next = endConcentration(next, action.id);
@@ -38862,6 +39895,13 @@ function reducerCore(state, action) {
             }
           };
           for (const line of wr.lines) rechargeNotes.push(`${before.name}: ${line}.`);
+          // v26.152: the Champion's turn-start features (11or)
+          const ts = championTurnStart(entities[nextId]);
+          if (ts.entity !== entities[nextId]) entities = {
+            ...entities,
+            [nextId]: ts.entity
+          };
+          rechargeNotes.push(...ts.lines);
         }
         // v13.4: AURAS. A creature gets what it is standing in when its turn
         // BEGINS - which is how these effects are worded, and which means moving
@@ -39125,7 +40165,7 @@ function reducerCore(state, action) {
         // v8.52: log the turn-start death save (if one was rolled).
         if (deathSaveLog) {
           const r = deathSaveLog.result;
-          const verb = r.revived ? `rolls a natural 20 and regains 1 HP` : r.died ? `rolls a ${r.roll} and DIES (3rd failure)` : r.stabilized ? `rolls a ${r.roll} - a 3rd success: STABLE` : r.nat1 ? `rolls a natural 1 - two failures (${r.successes}✓ / ${r.failures}✗)` : `rolls ${r.roll}: ${r.outcome} (${r.successes}✓ / ${r.failures}✗)`;
+          const verb = r.revived ? r.defyDeath ? `rolls a ${r.rolled}, which Defy Death counts as a 20, and regains 1 HP` : `rolls a natural 20 and regains 1 HP` : r.died ? `rolls a ${r.roll} and DIES (3rd failure)` : r.stabilized ? `rolls a ${r.roll} - a 3rd success: STABLE` : r.nat1 ? `rolls a natural 1 - two failures (${r.successes}✓ / ${r.failures}✗)` : `rolls ${r.roll}: ${r.outcome} (${r.successes}✓ / ${r.failures}✗)`;
           const msg = {
             id: uid('msg_'),
             ts: Date.now(),
@@ -40173,7 +41213,7 @@ function reducerCore(state, action) {
                 [entityId]: spent.entity
               }
             };
-            const until = minutesExpiry(out, 1); // v26.32: either clock (11ka)
+            const until = minutesExpiry(out, actionId === 'sacredWeapon' ? sacredWeaponMinutes(e) : 1); // v26.32: either clock (11ka)
             const mod = actionId === 'sacredWeapon' ? makeRollModifier({
               sourceId: `sacredWeapon:${entityId}`,
               sourceName: 'Sacred Weapon',
@@ -40513,7 +41553,7 @@ function reducerCore(state, action) {
           };
         }
         // v26.151: the 2024 casters' actions (CONTRACT 11oq)
-        if (actionId === 'wildCompanion' || actionId === 'wildResurgenceUse' || actionId === 'wildResurgenceSlot' || actionId === 'magicalCunning' || actionId === 'divineSpark') {
+        if (actionId === 'wildCompanion' || actionId === 'wildResurgenceUse' || actionId === 'wildResurgenceSlot' || actionId === 'magicalCunning' || actionId === 'divineSpark' || actionId === 'landsAid') {
           const r = applyCasterAction(out, entityId, actionId, details, action.rng);
           out = r.state;
           if (r.note) turnNote = r.note;
@@ -56213,7 +57253,8 @@ function contentCounterpart(kind, name, ed) {
   }
   if (kind === 'class') return pickByEdition([CLASS_PROGRESSION[name], CLASS_PROGRESSION_2024[name]].filter(fits), ed);
   if (kind === 'subclass') {
-    for (const t of Object.values(CLASS_PROGRESSION)) if (fits(t.subclasses?.[name])) return t.subclasses[name];
+    // v26.152: and the 2024 classes' (11or)
+    for (const t of [...Object.values(CLASS_PROGRESSION), ...Object.values(CLASS_PROGRESSION_2024)]) if (fits(t.subclasses?.[name])) return t.subclasses[name];
     return null;
   }
   // v26.149: either edition's record of that name (11oo)
@@ -60963,11 +62004,58 @@ function explicitKnownLimit(v) {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 }
+// ---- v26.152: spells a feature keeps prepared (CONTRACT 11or) --------------
+// SRD 5.2.1: the Life Domain, Circle of the Land, Oath of Devotion, Draconic
+// and Fiend spells. A feature lists them by the level of the class that grants
+// it; the Circle of the Land's by the land chosen after a Long Rest. They are
+// prepared, count against no column, and are on the character's spell list.
+function spellNameKey(n) {
+  return String(n || '').toLowerCase().replace(/[\u2019']/g, "'").replace(/\s+/g, ' ').trim();
+}
+function restChoiceOf(entity, key, allowed) {
+  const v = entity?.restChoices?.[key];
+  return allowed.includes(v) ? v : null;
+}
+function circleLandOf(entity) {
+  return restChoiceOf(entity, 'circleLand', CIRCLE_LANDS_2024);
+}
+function alwaysPreparedOf(entity) {
+  if (!entity || entity.type !== 'PC') return [];
+  let prog;
+  try {
+    prog = resolveMulticlassProgression(entity);
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const f of prog.features || []) {
+    const table = f.alwaysPreparedByLand ? f.alwaysPreparedByLand[circleLandOf(entity)] : f.alwaysPrepared;
+    if (!table) continue;
+    const lvl = classLevelIn(entity, f.class) || 0;
+    for (const [at, names] of Object.entries(table)) {
+      if (lvl < Number(at)) continue;
+      for (const name of names) if (!out.some(x => spellNameKey(x.name) === spellNameKey(name))) out.push({
+        name,
+        from: f.name,
+        level: Number(at)
+      });
+    }
+  }
+  return out;
+}
+function alwaysPreparedKeys(entity) {
+  return new Set(alwaysPreparedOf(entity).map(x => spellNameKey(x.name)));
+}
+function isAlwaysPrepared(entity, spell, keys = null) {
+  return !!spell?.name && (keys || alwaysPreparedKeys(entity)).has(spellNameKey(spell.name));
+}
 function preparedCountOf(caster) {
-  return (caster?.spellbook || []).filter(s => s && s.prepared && (s.level || 0) > 0).length;
+  const keys = alwaysPreparedKeys(caster);
+  return (caster?.spellbook || []).filter(s => s && s.prepared && (s.level || 0) > 0 && !isAlwaysPrepared(caster, s, keys)).length;
 }
 function knownCountOf(caster) {
-  return (caster?.spellbook || []).filter(s => s && (s.level || 0) > 0).length;
+  const keys = alwaysPreparedKeys(caster);
+  return (caster?.spellbook || []).filter(s => s && (s.level || 0) > 0 && !isAlwaysPrepared(caster, s, keys)).length;
 }
 function cantripCountOf(caster) {
   return (caster?.spellbook || []).filter(s => s && (s.level || 0) === 0).length;
@@ -61020,6 +62108,11 @@ function preparationCheck(caster, spell, opts = {}) {
   if (limit == null) return {
     ok: true
   }; // known-caster: everything known is castable
+  // v26.152: a feature keeps it prepared (11or)
+  if (isAlwaysPrepared(caster, spell)) return {
+    ok: true,
+    note: 'always prepared'
+  };
   if (!spell.prepared) return {
     ok: false,
     reason: 'not-prepared',
@@ -61074,11 +62167,34 @@ function spellListEligible(caster, spell) {
   if ((progressionGrantOf(caster, 'extraSpellLists') || []).some(c => list.includes(String(c)))) return {
     ok: true
   };
+  // v26.152: a feature's always-prepared spells, and the College of Lore's
+  // Magical Discoveries: two spells from the Cleric, Druid or Wizard lists (11or)
+  if (isAlwaysPrepared(caster, spell)) return {
+    ok: true
+  };
+  if (magicalDiscoveryAllows(caster, spell)) return {
+    ok: true
+  };
   return {
     ok: false,
     reason: 'class-list',
     explanation: `${spell?.name || 'This spell'} is not on ${classes.join('/') || 'this caster'}'s spell list.`
   };
+}
+function magicalDiscoveryAllows(caster, spell) {
+  const md = progressionGrantOf(caster, 'magicalDiscoveries');
+  if (!md || !spell?.name) return false;
+  const lists = (md.lists || []).map(String);
+  const own = casterClassesOf(caster).map(c => String(c.class));
+  const offList = s => {
+    const l = [...(s?.classes || [])].map(String);
+    return !l.some(c => own.includes(c)) && l.some(c => lists.includes(c));
+  };
+  if (!offList(spell)) return false;
+  // the first `count` such spells in the spellbook are the discoveries
+  const found = (caster.spellbook || []).filter(offList).map(s => spellNameKey(s.name));
+  const i = found.indexOf(spellNameKey(spell.name));
+  return i >= 0 ? i < (Number(md.count) || 0) : found.length < (Number(md.count) || 0);
 }
 // Aggregate requirement check. Returns { ok, failures:[{reason,explanation}],
 // notes:[], consumesItem }. `opts.override` (GM) passes everything.
@@ -68611,7 +69727,12 @@ function SpellManager({
   }, "Cantrips ", /*#__PURE__*/React.createElement("b", null, cantripCount, "/", cantripLimit), cantripCount > cantripLimit && ' (over)'), knownLimit != null && /*#__PURE__*/React.createElement("span", {
     className: `spell-stat ${knownCount > knownLimit ? 'over' : ''}`,
     title: "Leveled spells known, against the class table or the GM's limit"
-  }, knownAsPreparedOf(entity) ? 'Prepared' : 'Known', " ", /*#__PURE__*/React.createElement("b", null, knownCount, "/", knownLimit), knownCount > knownLimit && ' (over)')), isGM && /*#__PURE__*/React.createElement("div", {
+  }, knownAsPreparedOf(entity) ? 'Prepared' : 'Known', " ", /*#__PURE__*/React.createElement("b", null, knownCount, "/", knownLimit), knownCount > knownLimit && ' (over)')), /*#__PURE__*/React.createElement(AlwaysPreparedBlock, {
+    entity: entity,
+    spells: spells,
+    canAdd: canEdit && canWriteSpells,
+    onAdd: addFromLibrary
+  }), isGM && /*#__PURE__*/React.createElement("div", {
     className: "spell-limits-cfg"
   }, /*#__PURE__*/React.createElement("span", {
     className: "spell-slots-cfg-lbl"
@@ -74322,6 +75443,97 @@ function classEditionNotes(entity) {
 // knows, out of the Beast Shapes table's count. A form is learned the first
 // time the druid takes it (the Wild Shape action); here one is forgotten, to
 // make room for another after a Long Rest. (CONTRACT 11oq)
+// v26.152: the spells a feature keeps prepared, each in the spellbook or with
+// an Add from the library (SRD 5.2.1 subclass spell tables) (11or)
+function libraryRecordForName(name, rulesetId) {
+  const key = spellNameKey(name);
+  const lib = typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : [];
+  return pickByEdition(lib.filter(s => s && spellNameKey(s.name) === key), rulesetId);
+}
+function AlwaysPreparedBlock({
+  entity,
+  spells,
+  canAdd,
+  onAdd
+}) {
+  const list = alwaysPreparedOf(entity);
+  if (!list.length) return null;
+  const inBook = new Set((spells || []).map(s => spellNameKey(s?.name)));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "always-prepared"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "spell-slots-cfg-lbl"
+  }, "Always prepared, counted against no limit"), /*#__PURE__*/React.createElement("div", {
+    className: "lvl-opts"
+  }, list.map(a => {
+    const have = inBook.has(spellNameKey(a.name));
+    const lib = have ? null : libraryRecordForName(a.name, characterRulesetOf(entity));
+    return /*#__PURE__*/React.createElement("span", {
+      key: a.name,
+      className: "always-prepared-spell",
+      title: a.from
+    }, a.name, lib ? editionSuffix(lib) : '', have ? /*#__PURE__*/React.createElement("span", {
+      className: "always-prepared-note"
+    }, "in the spellbook") : lib ? canAdd && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn xs",
+      "aria-label": `Add ${a.name} to the spellbook`,
+      onClick: () => onAdd(lib)
+    }, "Add") : /*#__PURE__*/React.createElement("span", {
+      className: "always-prepared-note"
+    }, "not in the spell library yet"));
+  })));
+}
+// v26.152: what a subclass chooses after a rest: the Circle of the Land's land,
+// Fiendish Resilience's damage type (11or)
+const REST_CHOICE_SPECS = [{
+  key: 'circleLand',
+  feature: 'land:circle-spells',
+  label: 'Circle of the Land',
+  options: CIRCLE_LANDS_2024,
+  note: 'Choose after each Long Rest. The land sets your circle spells and, from Druid 10, your Nature\u2019s Ward Resistance.'
+}, {
+  key: 'fiendishResilience',
+  feature: 'fiend:fiendish-resilience',
+  label: 'Fiendish Resilience',
+  options: FIENDISH_RESILIENCE_TYPES,
+  note: 'Choose after each Short or Long Rest: Resistance to that damage type.'
+}];
+function restChoiceSpecsFor(entity) {
+  return REST_CHOICE_SPECS.filter(sp => hasPaladinFeature(entity, sp.feature));
+}
+function RestChoicesBlock({
+  entity,
+  canEdit,
+  onField
+}) {
+  const specs = restChoiceSpecsFor(entity);
+  if (!specs.length) return null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "csheet-block rest-choices"
+  }, specs.map(sp => /*#__PURE__*/React.createElement("label", {
+    key: sp.key,
+    className: "rest-choice"
+  }, /*#__PURE__*/React.createElement("span", null, sp.label), /*#__PURE__*/React.createElement("select", {
+    className: "bg-select sm",
+    "aria-label": sp.label,
+    disabled: !canEdit,
+    value: restChoiceOf(entity, sp.key, sp.options) || '',
+    onChange: e => onField({
+      restChoices: {
+        ...(entity.restChoices || {}),
+        [sp.key]: e.target.value || null
+      }
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "- choose -"), sp.options.map(o => /*#__PURE__*/React.createElement("option", {
+    key: o,
+    value: o
+  }, o.charAt(0).toUpperCase() + o.slice(1)))), /*#__PURE__*/React.createElement("span", {
+    className: "feature-edition-note"
+  }, sp.note))));
+}
 function WildShapeFormsBlock({
   entity,
   state,
@@ -77461,6 +78673,10 @@ function CharacterSheet({
     entity: entity,
     state: castState,
     canEdit: writable('wildShapeKnown'),
+    onField: onField
+  }), isPC && /*#__PURE__*/React.createElement(RestChoicesBlock, {
+    entity: entity,
+    canEdit: writable('restChoices'),
     onField: onField
   }), isPC && /*#__PURE__*/React.createElement("div", {
     className: "csheet-block"
@@ -90446,6 +91662,12 @@ function workflowForOption(state, option, {
       actionId: 'wildCompanion'
     }
   };
+  if (id === 'druid:landsAid') return {
+    flow: 'standard',
+    props: {
+      actionId: 'landsAid'
+    }
+  }; // v26.152 (11or)
   if (id === 'druid:wildResurgenceUse') return {
     flow: 'standard',
     props: {
@@ -90766,7 +91988,27 @@ function StandardActionForm({
   }).map(x => /*#__PURE__*/React.createElement("option", {
     key: x.id,
     value: x.id
-  }, x.name))) : d.kind === 'slotCounts' ? /*#__PURE__*/React.createElement("span", {
+  }, x.name))) : d.kind === 'creatures' ?
+  /*#__PURE__*/
+  // v26.152: several creatures at once (Land's Aid) (11or)
+  React.createElement("span", {
+    className: "wf-slot-counts"
+  }, Object.values(state.entities || {}).filter(x => x.type !== 'Object' && x.type !== 'Label').filter(x => {
+    if (x.id === entityId) return true;
+    const f = entityDistanceFtOnMap(state, entityId, x.id);
+    return f != null && f <= (d.rangeFt || 5);
+  }).map(x => {
+    const on = (details[d.id] || []).includes(x.id);
+    return /*#__PURE__*/React.createElement("label", {
+      key: x.id,
+      className: "wf-check"
+    }, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      checked: on,
+      "aria-label": x.id === entityId ? `${x.name} (yourself)` : x.name,
+      onChange: () => set(d.id, on ? (details[d.id] || []).filter(i => i !== x.id) : [...(details[d.id] || []), x.id])
+    }), x.id === entityId ? `${x.name} (yourself)` : x.name);
+  })) : d.kind === 'slotCounts' ? /*#__PURE__*/React.createElement("span", {
     className: "wf-slot-counts"
   }, [1, 2, 3, 4, 5].filter(l => (Number((state.entities[entityId]?.spellSlotsUsed || {})[l]) || 0) > 0).map(l => /*#__PURE__*/React.createElement("input", {
     key: l,

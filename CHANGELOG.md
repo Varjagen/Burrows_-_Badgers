@@ -3,6 +3,48 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.152 - The 2024 subclasses
+
+Ruleset plan R11. Detail in CONTRACT 11or. Checked against SRD 5.2.1,
+Classes (the subclass of each class section), quoted in
+`tests/subclasses-2024.test.js`.
+
+### Added
+- **The 12 SRD 5.2.1 subclasses.** Path of the Berserker, College of Lore,
+  Life Domain, Circle of the Land, Champion, Warrior of the Open Hand, Oath
+  of Devotion, Hunter, Thief, Draconic Sorcery, Fiend Patron and Evoker, at
+  level 3 for a 2024 character. Of 58 features, 21 are applied by the app,
+  11 partly and 26 by the table; each is labelled on the sheet.
+- **Always-prepared spells.** The Life Domain, Oath of Devotion, Draconic
+  and Fiend spell tables, by class level. They count against no column,
+  need no preparing, and are on the character's spell list. The Spells tab
+  lists them, each with Add when the library has it.
+- **Circle of the Land.** The land (arid, polar, temperate or tropical) is
+  chosen on the Features tab after a Long Rest; it sets the circle spells
+  and, from Druid 10, Nature's Ward's Resistance (with immunity to
+  Poisoned). Land's Aid is in the action list: a Wild Shape use, a
+  Constitution save against 2d6 necrotic damage for the creatures chosen,
+  and 2d6 hit points for one of them (3d6 at Druid 10, 4d6 at 14). Natural
+  Recovery comes at Druid 6 and recovers slots from the action list.
+- **Other rules the app applies:** Improved and Superior Critical (19 and
+  18), Remarkable Athlete's Initiative Advantage, Additional Fighting
+  Style, Heroic Warrior and Heroic Rally at the start of the turn, Defy
+  Death, Mindless Rage and Aura of Devotion's immunities, Sacred Weapon with
+  the Attack action for 10 minutes, Wholeness of Body as a Bonus Action
+  with the Martial Arts die, Draconic Resilience (10 + DEX + CHA, the
+  Sorcerer level in hit points), Elemental Affinity, Fiendish Resilience
+  (chosen on the Features tab), Second-Story Work, four attunement slots,
+  Empowered Evocation and Magical Discoveries.
+
+### Changed
+- A 2024 class offers its 2024 subclass instead of the 2014 ones. A 2024
+  character that took a 2014 subclass before keeps it, read as the 2014
+  record.
+- A 2014 character keeps the 2014 subclasses at any table.
+- Settings and the switch dialog no longer list classes and subclasses as
+  still on 2014. A player of a 2024 character is refused a 2014-only class
+  or subclass; the GM is not.
+
 ## v26.151 - The 2024 caster classes
 
 Ruleset plan R10. Detail in CONTRACT 11oq. Checked against SRD 5.2.1,

@@ -242,13 +242,17 @@ describe('a character reads the class record of its own ruleset', () => {
     assert.equal(resMax(s.entities.p, 'secondWind'), 1);
     assert.equal(edOf(get('classDefOf')(pc('Fighter', 10), 'Fighter')), '2024');
   });
-  test('a 2024 character\'s Wizard is the 2024 record since R10; its Fighter offers the 2014 subclasses until R11', () => {
+  test('a 2024 character\'s Wizard is the 2024 record since R10; its Fighter offers the 2024 Champion since R11', () => {
     assert.equal(edOf(get('classDefOf')(pc('Wizard', 1), 'Wizard')), '2024');
-    assert.ok(Object.keys(get('subclassesOf')(pc('Fighter', 3), 'Fighter')).includes('Champion'));
+    // v26.152 (R11): the 2024 subclass only (11or)
+    assert.deepEqual(J(Object.keys(get('subclassesOf')(pc('Fighter', 3), 'Fighter'))), ['Champion']);
     const pend = prog(pc('Fighter', 3)).pending.find(p => p.kind === 'subclass');
     assert.ok(pend.from.includes('Champion'));
     const champ = prog({ ...pc('Fighter', 3), subclass: 'Champion', classes: [{ class: 'Fighter', level: 3, subclass: 'Champion' }] });
-    assert.equal(champ.grants.critRange, 19, 'the 2014 Champion applies');
+    assert.equal(champ.grants.critMin, 19, 'the 2024 Champion applies');
+    // one taken before R11 is still read, as the 2014 record
+    const ek = prog({ ...pc('Fighter', 3), subclass: 'Eldritch Knight', classes: [{ class: 'Fighter', level: 3, subclass: 'Eldritch Knight' }] });
+    assert.equal(ek.grants.casterProgression, 'third', 'the 2014 Eldritch Knight applies');
   });
   test('the host: a 2024 character takes a 2024 class, or a 2014 caster while there is none', () => {
     const ent = pc('Fighter', 1, { class: '', classes: [] });
@@ -258,7 +262,7 @@ describe('a character reads the class record of its own ruleset', () => {
       const v = get('filterPlayerPatch')({ class: cls }, ctx);
       assert.ok('class' in v.allowed, cls);
     }
-    assert.equal(get('contentFallbackEdition')('class', '2024'), '2014', 'the casters still fall back');
+    assert.equal(get('contentFallbackEdition')('class', '2024'), null, 'v26.152 (R11): no class falls back (11or)');
     // a 2014 character at a 2014 table takes the 2014 Fighter: the name is read in its own ruleset
     const s14 = migrateState({ ...world('dnd5e-2014', { p: pc14('Fighter', 1, { class: '', classes: [] }) }), playerPermissions: { multiclass: 'allow' } });
     const v14 = get('filterPlayerPatch')({ class: 'Fighter' }, { isDM: false, owns: true, sheetMode: 'edit', state: s14, entity: s14.entities.p });
@@ -281,10 +285,11 @@ describe('the doors', () => {
     const html = H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} });
     assert.match(html, /<option value="Monk">Monk<\/option>/);
     // v26.151 (R10): every class has a 2024 record; one is taken away to show the label (11oq)
+    // v26.152 (R11): classes no longer fall back, so one without a 2024 record is not offered (11or)
     const keep = CP24.Bard;
     delete CP24.Bard;
     try {
-      assert.match(H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }), /<option value="Bard">Bard \(2014 rules\)<\/option>/);
+      assert.doesNotMatch(H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {} }), /<option value="Bard">/);
     } finally { CP24.Bard = keep; }
     const own14 = H.renderToString(get('ClassSelect'), { value: '', onCommit: () => {}, entity: pc14('Fighter', 1) });
     assert.match(own14, /<option value="Fighter">Fighter \(2014 rules\)<\/option>/, 'a 2014 character reads the 2014 Fighter');
