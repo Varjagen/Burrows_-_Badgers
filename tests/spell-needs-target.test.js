@@ -131,7 +131,7 @@ describe('Which spells cannot resolve without a target', () => {
     // matter will always be one entry short. `targetType` already answers it.
     const missed = [...SPELLS]
       .filter(s => s.targetType === 'creature')
-      .filter(s => !needs(fromLib(s.name)))
+      .filter(s => !needs(get('spellFromLibrary')(s)))   // v26.154: the record itself; a name has a record per edition (11ot)
       .map(s => s.name);
     assert.equal(missed.length, 0, `these still cast into the void: ${missed.join(', ')}`);
   });
@@ -139,7 +139,7 @@ describe('Which spells cannot resolve without a target', () => {
   test('and nothing that self-resolves was swept up with them', () => {
     const wrong = [...SPELLS]
       .filter(s => s.targetType === 'self' || s.targetType === 'area')
-      .filter(s => needs(fromLib(s.name)))
+      .filter(s => needs(get('spellFromLibrary')(s)))   // v26.154 (11ot)
       .map(s => s.name);
     assert.equal(wrong.length, 0, `${wrong.join(', ')} would be sent to target picking`);
   });

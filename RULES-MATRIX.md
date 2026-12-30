@@ -38,7 +38,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 16c. Areas of effect | Automated | Shared (emanations, rings, drifting and movable zones since v26.110; the 2014 spell records until spell coverage) |
 | 17. Spell scaling | Automated | Shared |
 | 17b. Roll modifiers from spells | Automated | 2014 spell records until spell coverage |
-| 18. Corrected spells | Automated | 2014 spell records until spell coverage; the spell editor sets a spell's edition and makes the other ruleset's version since v26.153 (`spell-editor`); SRD 5.2.1 target 265 of 339 |
+| 18. Corrected spells | Automated | Cantrips and 1st level in both editions since v26.154, each checked against its SRD entry (`srd-spells-text`, `spells-10a`); levels 2 and up still the 2014 records; the spell editor sets a spell's edition and makes the other ruleset's version since v26.153 (`spell-editor`); SRD 5.2.1 target 265 of 339 |
 | 18c. Delayed Blast Fireball | Automated | Shared (v26.139) |
 | 18d. Repeat attacks and spell riders | Automated | Shared (v26.140): 2014 spell records cast as written at both tables |
 | 18e. Dispel Magic and Blight's plants | Automated | Shared (v26.141): 2014 spell records cast as written at both tables |
@@ -66,7 +66,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | One spell slot per turn | Automated (bonus-action rule) | Automated (v26.118) | Settings, Procedures |
 | Long-rest recovery | Automated | Automated (v26.116) | Settings, Procedures |
 | A spell from the other edition | Refused at the cast | Flagged on its row, casts as written | n/a |
-| Pickers while partial | n/a | each kind with no 2024 built-ins lists the 2014 ones, labelled "(2014 rules)"; a player may add them | n/a |
+| Pickers while partial | n/a | each kind with no 2024 built-ins lists the 2014 ones, labelled "(2014 rules)"; a player may add them. Spells since v26.154: one record per name, and the 2014 ones of the levels not yet written | n/a |
 
 Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one that does not checks that 2014 is the default), `rulesets`, `content-editions`.
 
@@ -79,7 +79,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | Species | 9, SRD 5.1, with type, senses, languages, skills, resistances and traits as data (v26.130) | 9, SRD 5.2.1, with lineages and traits (v26.149) |
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | 4, SRD 5.2.1 (v26.149); the Burrows & Badgers ones are hidden unless the GM shows the other edition |
 | Feats | 5, none in SRD 5.1, copied | 17, SRD 5.2.1, in four categories (v26.149) |
-| Spells | 52, SRD 5.1 | none yet (spell coverage); the 2014 ones list, labelled, and cast as written |
+| Spells | 100 of 319, SRD 5.1: 52 before, and every cantrip and 1st level spell (v26.154); 33 are one record for both | 84 of 339, SRD 5.2.1: every cantrip and 1st level spell (v26.154); levels 2 and up list the 2014 ones, labelled, and cast as written |
 | Items, weapons, armour | SRD 5.1; Burrows & Badgers gear fits both | none yet (R7, R12) |
 | Monsters | SRD 5.1; Burrows & Badgers creatures fit both | none yet (R12) |
 | Conditions | SRD 5.1; this app's extra states fit both | Grappled, Incapacitated, Invisible from SRD 5.2.1 (v26.116); the other twelve read as SRD 5.1 |

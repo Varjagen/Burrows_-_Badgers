@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.153";
+const APP_VERSION = "26.154";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -44067,6 +44067,7 @@ function reducerCore(state, action) {
             // for diagnostics. Two branches of one action answering "what just
             // happened?" differently is the duplication this file keeps paying
             // for. (CONTRACT 11ip)
+            const gmDone = !res.reused ? spellGmStepsNote(castSpellRecord(state, res.plan), done.state.entities?.[res.plan?.casterId]?.name) : null; // v26.154 (11ot)
             return {
               ...done.state,
               lastCastResult: {
@@ -44075,7 +44076,11 @@ function reducerCore(state, action) {
                 audit: res.audit,
                 reused: !!res.reused
               },
-              chat: [...(done.state.chat || []), ...(done.notes || [])]
+              chat: [...(done.state.chat || []), ...(done.notes || []), ...(gmDone ? [{
+                ...log(gmDone),
+                whisperTo: 'dm',
+                whisperToName: 'DM'
+              }] : [])]
             };
           }
         }
@@ -44133,6 +44138,30 @@ function reducerCore(state, action) {
             instanceId: res.plan?.transactionId || null
           });
         }
+        // v26.154: temporary hit points (False Life) and stabilising (Spare the
+        // Dying), on the caster when the spell is aimed at nobody, else on the
+        // targets (Spell plan PR 10a, CONTRACT 11ot)
+        if (!res.reused && (overlaySpell?.grantsTempHp || overlaySpell?.stabilizes)) {
+          const casterId = res.plan?.casterId || action.request?.casterId;
+          out = spellCastAftermath(out, {
+            spell: overlaySpell,
+            casterId,
+            targetIds: targetIds.length ? targetIds : [casterId],
+            castLevel: Number(res.plan?.castLevel) || Number(overlaySpell.level) || 0,
+            rng: typeof action.rng === 'function' ? action.rng : Math.random,
+            log
+          });
+        }
+        // v26.154: the spell's steps for the GM, to the GM (11ot)
+        const gmSteps = !res.reused ? spellGmStepsNote(castSpellRecord(state, res.plan), out.entities?.[res.plan?.casterId]?.name) : null;
+        if (gmSteps) out = {
+          ...out,
+          chat: [...(out.chat || []), {
+            ...log(gmSteps),
+            whisperTo: 'dm',
+            whisperToName: 'DM'
+          }]
+        };
         return {
           ...out,
           lastCastResult: {
@@ -47560,6 +47589,7 @@ function useContentFilter(entity = null, kind = null) {
   const ctx = useContext(EditionViewContext);
   const view = contentViewOf(activeRules().id, entity, ctx.isGM && ctx.showOther, kind);
   const show = record => contentShownFor(view, record);
+  show.view = view;
   show.key = `${view.table}|${view.character || ''}|${view.showOther ? 1 : 0}|${view.fallback || ''}`; // for memo dependencies
   return show;
 }
@@ -61292,9 +61322,17 @@ function migrateSpellV2Fill(legacy, libraryIndex) {
   return out;
 }
 // Build a name -> record index over the standard library for migration lookups.
+// v26.154: a 2024 record is never in it: the records it migrates are from
+// before v8.43, all of them 2014, and a 2024 record of the same name would
+// fill one with the wrong edition's values (11ot)
 function spellLibraryIndex(library) {
   const idx = {};
-  for (const s of library || []) if (s && s.name) idx[String(s.name).toLowerCase()] = s;
+  for (const s of library || []) {
+    if (!s || !s.name || !sameContentEdition(s, {
+      edition: RULESET_DEFAULT_ID
+    }) && contentEditionOf(s) !== 'shared') continue;
+    idx[String(s.name).toLowerCase()] = s;
+  }
   return idx;
 }
 // v26.107: every record of a spellbook to schema v3 (CONTRACT 11my). Run by
@@ -61909,6 +61947,28 @@ function somaticCheck(caster, spell) {
 // Material: a component pouch or a focus substitutes for any material WITHOUT a
 // gold cost. A costly material must be carried specifically, and a consumed
 // material is used up by the cast.
+// v26.154: the costly components the built-in spells name, for the item
+// builder's "Spell component" field: an item marked with one, worth enough,
+// is what `materialCheck` accepts (11ot). `keep` keeps an item's own key.
+function spellMaterialKeys(keep = null) {
+  const seen = new Map();
+  for (const s of typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []) {
+    const k = s?.components?.materialItem?.key;
+    if (k && !seen.has(k)) seen.set(k, {
+      key: k,
+      label: k.replace(/-/g, ' ').replace(/^./, c => c.toUpperCase())
+    });
+  }
+  if (keep && !seen.has(keep)) seen.set(keep, {
+    key: keep,
+    label: String(keep)
+  });
+  return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label));
+}
+function spellMaterialHint(key) {
+  const uses = (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []).filter(s => s?.components?.materialItem?.key === key).map(s => `${s.name}${editionSuffix(s)}, ${s.components.materialItem.value} gp`);
+  return uses.length ? `Needed by ${[...new Set(uses)].join('; ')}` : null;
+}
 function materialCheck(caster, spell) {
   const comp = spellComponents(spell);
   if (!comp.material) return {
@@ -66100,6 +66160,74 @@ function spellLingeringRiders(spell, opts = {}) {
 // save engine. A dice bonus (Guidance) is a roll modifier, not an overlay,
 // and an extra action is the GM's to rule: it is carried as a label only.
 // Null when there is nothing to overlay or nothing would ever end it.
+// v26.154: what a cast leaves on a creature beyond the roll (Spell plan PR
+// 10a, CONTRACT 11ot). `grantsTempHp` { count, sides, flat, perSlotFlat }:
+// SRD 5.1 and SRD 5.2.1, Spells, "False Life"; the pool is the larger of the
+// creature's and the new one (temporary hit points do not stack, Rules
+// Glossary). `stabilizes`: SRD 5.1 and SRD 5.2.1, Spells, "Spare the Dying",
+// a creature at 0 hit points that is not dead becomes stable. Pure.
+function spellTempHpRoll(spec, castLevel, baseLevel, rng = Math.random) {
+  if (!spec || typeof spec !== 'object') return null;
+  const count = Math.max(0, Math.min(100, Math.floor(Number(spec.count) || 0)));
+  const sides = Math.max(0, Math.min(100, Math.floor(Number(spec.sides) || 0)));
+  const rolls = [];
+  for (let i = 0; i < count && sides > 0; i++) rolls.push(1 + Math.floor(rng() * sides));
+  const above = Math.max(0, (Number(castLevel) || 0) - (Number(baseLevel) || 0));
+  const total = rolls.reduce((a, b) => a + b, 0) + (Number(spec.flat) || 0) + above * (Number(spec.perSlotFlat) || 0);
+  return {
+    total: Math.max(0, total),
+    rolls,
+    above
+  };
+}
+function spellCastAftermath(state, {
+  spell,
+  casterId,
+  targetIds,
+  castLevel,
+  rng = Math.random,
+  log
+}) {
+  let out = state;
+  const notes = [];
+  const say = t => notes.push(log ? log(t) : {
+    id: uid('msg_'),
+    ts: Date.now(),
+    senderId: 'system',
+    senderName: '\u2726 Cast',
+    text: t
+  });
+  for (const id of targetIds || []) {
+    let ent = out.entities?.[id];
+    if (!ent) continue;
+    if (spell?.grantsTempHp) {
+      const r = spellTempHpRoll(spell.grantsTempHp, castLevel, spell.level, rng);
+      if (r) {
+        const g = grantTempHp(ent, r.total);
+        ent = g.entity;
+        say(`${ent.name} gains ${r.total} temporary hit points from ${spell.name || 'the spell'}${r.rolls.length ? ` (${r.rolls.join(' + ')} rolled)` : ''}` + (g.result.keptExisting ? `, but keeps the ${g.result.previousTempHp} it had, which is more.` : '.'));
+      }
+    }
+    if (spell?.stabilizes) {
+      const dead = (ent.conditions || []).includes('Dead');
+      if (!dead && (Number(ent.hp?.current) || 0) === 0) {
+        ent = stabilizeCreature(ent);
+        say(`${ent.name} is stable.`);
+      } else say(`${spell.name || 'The spell'} has no effect on ${ent.name}: it ${dead ? 'is dead' : 'is not at 0 hit points'}.`);
+    }
+    out = {
+      ...out,
+      entities: {
+        ...out.entities,
+        [id]: ent
+      }
+    };
+  }
+  return notes.length ? {
+    ...out,
+    chat: [...(out.chat || []), ...notes]
+  } : out;
+}
 function spellOverlayRecord(spell, opts = {}) {
   const b = spell?.grantsBonus;
   if (!b || typeof b !== 'object') return null;
@@ -67884,7 +68012,19 @@ function spellFromLibrary(lib) {
     ...base.scaling,
     ...(lib.scaling || {})
   };
-  return spellRecordFromV2(s);
+  // v26.154: a built-in for both rulesets stays one for both in the
+  // spellbook; its `rulesVersion` alias can only say 2014 (11ot)
+  if (contentEditionOf(lib) === 'shared') s.edition = 'shared';
+  // v26.154: and its plain steps for the GM, which have no field in the
+  // compiled record, so the copy is cast with them (11ot)
+  const rec = spellRecordFromV2(s);
+  const gm = (Array.isArray(lib.effects) ? lib.effects : []).filter(e => e?.kind === 'text' && !e.legacy);
+  return gm.length ? {
+    ...rec,
+    effects: [...(rec.effects || []), ...gm.map(e => ({
+      ...e
+    }))]
+  } : rec;
 }
 // v8.12: DM resolves an area spell centered on a token - finds every token in
 // the shape, rolls the spell per target (save-for-half, condition on failure),
@@ -68366,7 +68506,7 @@ function migrateSpellZones(e) {
   let changed = false;
   const next = book.map(sp => {
     if (!sp || typeof sp !== 'object' || 'zone' in sp) return sp;
-    const l = lib.find(x => x?.zone && String(x.name).toLowerCase() === String(sp.name || '').toLowerCase() && sameContentEdition(x, sp));
+    const l = lib.find(x => x?.zone && String(x.name).toLowerCase() === String(sp.name || '').toLowerCase() && contentEditionServes(x, sp));
     if (!l) return sp;
     changed = true;
     return {
@@ -68433,7 +68573,7 @@ function migrateSpellAreas(e) {
     const fix = SPELL_AREA_CORRECTIONS[key];
     const a = sp?.area;
     if (!fix || !a || a.shape !== fix.was.shape || Number(a.size) !== fix.was.size || 'width' in a || 'height' in a || 'anchor' in a) return sp;
-    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && contentEditionServes(x, sp));
     if (!l?.area) return sp;
     changed = true;
     const {
@@ -68533,7 +68673,7 @@ function spellAreaOptionUpgrade(sp0) {
   const up = SPELL_AREA_OPTION_UPGRADES[key];
   const a = sp.area;
   if (up && a && a.shape === up.was.shape && Number(a.size) === up.was.size && !(up.missing in a)) {
-    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && contentEditionServes(x, sp));
     if (l?.area?.[up.missing] !== undefined) sp = {
       ...sp,
       area: {
@@ -68543,7 +68683,7 @@ function spellAreaOptionUpgrade(sp0) {
     };
   }
   if (key === 'blight' && sp.targetExcludeTypes === undefined) {
-    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && contentEditionServes(x, sp));
     if (Array.isArray(l?.targetExcludeTypes)) sp = {
       ...sp,
       targetExcludeTypes: [...l.targetExcludeTypes]
@@ -68551,7 +68691,7 @@ function spellAreaOptionUpgrade(sp0) {
   }
   // its plant clause was silent before v26.110; now a GM step (PR 6 rules it)
   if (key === 'blight' && sp.plantRider === undefined) {
-    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && contentEditionServes(x, sp));
     if (l?.plantRider === true) sp = {
       ...sp,
       plantRider: true
@@ -68563,7 +68703,7 @@ function spellAreaOptionUpgrade(sp0) {
   // Only a clause the copy does not have; one the user changed stays.
   // A trigger list the zone carries out is no longer a GM step. (11on)
   if (SPELL_CLAUSE_UPGRADES_V26_148.includes(key)) {
-    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && sameContentEdition(x, sp));
+    const l = lib.find(x => String(x?.name || '').toLowerCase() === key && contentEditionServes(x, sp));
     if (l) {
       const copy = v => JSON.parse(JSON.stringify(v));
       if (sp.light === undefined && l.light) sp = {
@@ -69722,6 +69862,18 @@ function spellTextEffectRole(e) {
   // a clause from data that does not hand itself to the GM is applied
   if (keys.length && !/\bGM\b/.test(e.text || '')) return 'engine';
   return 'gm';
+}
+// v26.154: a cast's steps for the GM, one line for the GM's log: the text
+// effects the engine does not apply (Spell plan PR 10a, CONTRACT 11ot). Null
+// when there are none.
+// the spellbook record a cast plan is of (its v3 blocks hold the steps)
+function castSpellRecord(state, plan) {
+  return (state?.entities?.[plan?.casterId]?.spellbook || []).find(sp => sp && sp.id === plan?.spellId) || null;
+}
+function spellGmStepsNote(spell, casterName) {
+  const steps = (Array.isArray(spell?.effects) ? spell.effects : []).filter(e => e?.kind === 'text' && spellTextEffectRole(e) === 'gm' && String(e.text || '').trim()).map(e => String(e.text).trim().replace(/\s*The GM applies it\.$/, '').replace(/([^.!?])$/, '$1.'));
+  if (!steps.length) return null;
+  return `For the GM, ${casterName ? `${casterName}’s ` : ''}${spell.name || 'spell'}: ${steps.join(' ')}`;
 }
 // One line, in the words of the summary, for an effect row.
 function spellDiceText(d) {
@@ -72173,7 +72325,9 @@ function SpellLibraryModal({
   });
   // v10.5: the table's enabled worlds gate the catalogue BEFORE search and
   // facets, so no query can reach a world the GM has switched off.
-  const lib = spellsForWorlds(typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : [], worlds).filter(showContent);
+  // v26.154: one record per name, the one the character's ruleset (else the
+  // table's) reads, unless the GM shows the other edition too (11ot)
+  const lib = contentOnePerName(spellsForWorlds(typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : [], worlds).filter(showContent), showContent.view);
   const knownNames = new Set((known || []).map(s => (s.name || '').toLowerCase()));
   const filtered = filterCatalog(lib, {
     query: q,
@@ -75038,7 +75192,21 @@ function ItemBuilder({
     onChange: v => set({
       edition: v
     })
-  }))), field('Description', /*#__PURE__*/React.createElement("textarea", {
+  })), field('Spell component', /*#__PURE__*/React.createElement("select", {
+    value: draft.materialKey || '',
+    onChange: e => set({
+      materialKey: e.target.value || undefined
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Not a costly component"), spellMaterialKeys(draft.materialKey).map(m => /*#__PURE__*/React.createElement("option", {
+    key: m.key,
+    value: m.key
+  }, m.label))), draft.materialKey ? spellMaterialHint(draft.materialKey) : null), draft.materialKey ? field('Worth (gp each)', num(draft.value ?? 0, v => set({
+    value: Math.max(0, v)
+  }), {
+    min: 0
+  })) : null), field('Description', /*#__PURE__*/React.createElement("textarea", {
     rows: "2",
     value: draft.note || '',
     onChange: e => set({
@@ -91039,7 +91207,9 @@ function spellListModel(state, entityId, {
     // v9.89: display-ready, because the panel was rendering the raw values.
     // A spell with no range printed "null ft"; the casting time printed the
     // bare key "bonus".
-    castingTimeLabel: {
+    // v26.154: a spell of a minute or more said "action" (Identify, Alarm,
+    // Find Familiar); it says its time (11ot)
+    castingTimeLabel: sp.castingTime?.type === 'time' ? `${Number(sp.castingTime.amount) || 1} ${sp.castingTime.unit || 'minute'}` : {
       bonus: 'bonus action',
       reaction: 'reaction'
     }[sp.castingTime?.type] || 'action',

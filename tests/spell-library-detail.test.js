@@ -114,9 +114,11 @@ describe('The awkward shapes render', () => {
     assert.equal(rowsOf(card(m)).Range, 'Touch');
   });
 
-  test('a badge that appears on three quarters of the list is not shown', () => {
+  // v26.154: with the utility spells of Spell plan PR 10a it is 68 of 151;
+  // still on a large part of the list, so still noise (11ot)
+  test('a badge that appears on most of the list is not shown', () => {
     const withSight = SPELLS.filter(s => s.requiresSight).length;
-    assert.ok(withSight > SPELLS.length / 2, 'the data changed; re-check the tag');
+    assert.ok(withSight > SPELLS.length * 0.4, 'the data changed; re-check the tag');
     // .filter on a sandbox array returns a sandbox array, which deepEqual
     // rejects on prototype alone - assert on the contents
     const tagged = [...SPELLS].filter(s => card(s).tags.some(t => /sight/i.test(t)));

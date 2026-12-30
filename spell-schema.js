@@ -84,10 +84,14 @@ var SPELL_TEXT_FIELDS = {
   // v26.140: what happens to a creature the spell hits or fells (11of)
   riders: function (v) { return (Array.isArray(v) ? v : []).map(spellRiderText).filter(Boolean).join(' '); },
   // v26.142: a spell held until used, from the cast panel (11oh)
-  heldAction: function (v) { return 'It stays in the caster\u2019s hand for ' + ((v && v.minutes) || 10) + ' minutes. ' + ((v && v.label) || 'Use it') + ' from the cast panel at a creature within ' + ((v && v.rangeFt) || 30) + ' ft: a ranged spell attack, which ends the spell.' + ((v && v.sameTurnFree) ? ' In the turn it is cast, hurling it is part of the casting.' : ''); },
+  heldAction: function (v) { return 'It stays in the caster\u2019s hand for ' + ((v && v.minutes) || 10) + ' minutes. ' + ((v && v.label) || 'Use it') + ' from the cast panel at a creature within ' + ((v && v.rangeFt) || 30) + ' ft: a ranged spell attack, ' + ((v && v.endsOnUse === false) ? 'taking an action each time; using it does not end the spell.' : 'which ends the spell.') + ((v && v.sameTurnFree) ? ' In the turn it is cast, hurling it is part of the casting.' : ''); },
   metalAdvantage: function () { return 'The caster has advantage on the attack roll against a target wearing metal armour. The GM applies it.'; },
   // v26.141: the plant creature clause is applied when cast (11og)
   plantRider: function () { return 'A plant creature has disadvantage on the save and takes the maximum damage, applied when cast. A nonmagical plant that is not a creature withers and dies; the GM applies that.'; },
+  // v26.154: applied when cast (Spell plan PR 10a, CONTRACT 11ot)
+  grantsTempHp: function (v) { return 'Grants ' + ((v && v.count) ? v.count + 'd' + v.sides + ' + ' : '') + ((v && v.flat) || 0) + ' temporary hit points'
+    + ((v && v.perSlotFlat) ? ', ' + v.perSlotFlat + ' more per slot level above the spell\u2019s' : '') + '. Applied when cast.'; },
+  stabilizes: function () { return 'A creature at 0 hit points that is not dead becomes stable. Applied when cast.'; },
   movableByAction: null, moveRangeFt: null, // area fields, below
 };
 function spellLightText(v) {
@@ -112,7 +116,7 @@ function spellBonusText(b) {
   if (!b || typeof b !== 'object') return 'Grants a bonus. The GM applies it.';
   var bits = [];
   if (b.stat === 'ac' && b.value) bits.push('+' + b.value + ' AC');
-  if (b.dice) bits.push('+' + (b.dice.count || 1) + 'd' + (b.dice.sides || 4) + ' to ' + (b.applies === 'check' ? 'one ability check' : 'a roll'));
+  if (b.dice) bits.push('+' + (b.dice.count || 1) + 'd' + (b.dice.sides || 4) + ' to ' + (b.applies === 'check' ? 'one ability check' : b.applies === 'save' ? 'one saving throw' : 'a roll'));
   if (b.speedMultiplier) bits.push('speed x' + b.speedMultiplier);
   if (b.extraAction) bits.push('one extra ' + b.extraAction + ' action');
   if (b.saveAdv && b.saveAdv.ability) bits.push('advantage on ' + String(b.saveAdv.ability).toUpperCase() + ' saves');

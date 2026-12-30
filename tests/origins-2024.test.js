@@ -415,7 +415,7 @@ describe('the host and the editions', () => {
     assert.equal(get('buildRules')(pc({ ruleset: '2014' })).originFeats, false);
     assert.equal(get('buildRules')(pc({ ruleset: '2024' })).originFeats, true);
     assert.ok(!get('RULE_MODULE_OVERRIDES').includes('origins'));
-    assert.deepEqual(J(get('rulesetById')('2024').contentPending), ['monstersItems']);   // v26.152: the classes are 2024 (R11, 11or)
+    assert.deepEqual(J(get('rulesetById')('2024').contentPending), ['spells', 'monstersItems']);   // v26.152: the classes are 2024 (R11, 11or); v26.154: spells pending (11ot)
   });
   test('a 2014 character at a 2024 table keeps its build (Alert +5, the 2014 Acolyte, the reroll)', () => {
     const e = pc({ ruleset: '2014', background: 'Acolyte', level: 4, classes: [{ class: 'Fighter', level: 4 }], asiChoices: { 4: { feat: 'Alert' } } });

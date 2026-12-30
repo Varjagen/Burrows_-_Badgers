@@ -104,7 +104,9 @@ describe('every built-in record carries its edition and source', () => {
     assert.equal(srcOf(conds.Blinded), 'srd-5.1');
   });
   test('a source and an edition read the same on a badge', () => {
-    assert.equal(get('contentSourceLabel')(STANDARD_SPELLS[0]), 'SRD 5.1');
+    // v26.154: the first built-in, Fog Cloud, is one record for both SRDs now (11ot)
+    assert.equal(get('contentSourceLabel')(STANDARD_SPELLS.find(s => s.name === 'Darkness')), 'SRD 5.1');
+    assert.equal(get('contentSourceLabel')(STANDARD_SPELLS[0]), 'SRD 5.1 and 5.2.1');
     assert.equal(get('contentSourceLabel')({ name: 'Mine' }), 'Homebrew');
     assert.equal(get('contentEditionLabel')({ edition: 'shared' }), 'Both rulesets');
     assert.equal(get('contentEditionLabel')({ edition: '2024' }), '2024 rules');
@@ -113,8 +115,10 @@ describe('every built-in record carries its edition and source', () => {
 
 describe('the spell record names its edition', () => {
   test('migrateState writes `edition` on every spellbook spell, from its old rulesVersion; rulesVersion stays as an alias', () => {
-    const lib = get('spellFromLibrary')(STANDARD_SPELLS.find(s => s.name === 'Fog Cloud'));
+    // v26.154: Cure Wounds, a 2014 record (Fog Cloud is one for both now, 11ot)
+    const lib = get('spellFromLibrary')(STANDARD_SPELLS.find(s => s.name === 'Cure Wounds' && edOf(s) === '2014'));
     const old24 = { ...lib, id: 'b', rulesVersion: '2024' };
+    assert.equal(get('spellFromLibrary')(STANDARD_SPELLS.find(s => s.name === 'Fog Cloud')).edition, 'shared', 'a copy of one for both stays one for both');
     const s = get('migrateState')(world('dnd5e-2014', { p: pc({ spellbook: [lib, old24] }) }));
     const [a, b] = s.entities.p.spellbook;
     assert.equal(edOf(a), '2014'); assert.ok(Object.keys(a).includes('edition'));
@@ -136,26 +140,34 @@ describe('the spell record names its edition', () => {
 });
 
 describe('the spell index by id holds both editions of a spell', () => {
-  const fog = () => STANDARD_SPELLS.find(s => s.name === 'Fog Cloud');
+  // v26.154: Fog Cloud is one record for both rulesets now; Cure Wounds has
+  // one record per edition (Spell plan PR 10a, 11ot)
+  const fog = () => STANDARD_SPELLS.find(s => s.name === 'Cure Wounds' && get('contentEditionOf')(s) === '2014');
   const fog24 = () => ({ ...fog(), edition: '2024', source: 'srd-5.2.1', description: '2024 text' });
   test('a built-in spell\'s id carries its edition', () => {
-    assert.equal(get('contentIdOf')('spell', fog()), 'spell:2014:fog-cloud');
-    assert.equal(get('contentIdOf')('spell', fog24()), 'spell:2024:fog-cloud');
-    assert.equal(get('standardSpellsById')()['spell:2014:fog-cloud'], fog());
+    assert.equal(get('contentIdOf')('spell', fog()), 'spell:2014:cure-wounds');
+    assert.equal(get('contentIdOf')('spell', fog24()), 'spell:2024:cure-wounds');
+    assert.equal(get('standardSpellsById')()['spell:2014:cure-wounds'], fog());
+    const real24 = get('standardSpellsById')()['spell:2024:cure-wounds'];
+    assert.ok(real24 && real24 !== fog() && get('contentEditionOf')(real24) === '2024', 'and the built-in 2024 record beside it');
+    assert.equal(get('contentIdOf')('spell', STANDARD_SPELLS.find(s => s.name === 'Fog Cloud')), 'spell:shared:fog-cloud');
   });
   test('by name: the table\'s edition first, then one for both, then the other', () => {
     const shared = { ...fog(), edition: 'shared', description: 'both' };
     const lib = [fog(), fog24()];
     const named = get('librarySpellNamed');
-    assert.equal(named('Fog Cloud', '2014', lib), fog());
-    assert.equal(named('fog cloud', '2024', lib).description, '2024 text');
-    assert.equal(named('Fog Cloud', '2024', [fog(), shared]).description, 'both');
-    assert.equal(named('Fog Cloud', '2024', [fog()]), fog(), 'the other edition when it is all there is');
+    assert.equal(named('Cure Wounds', '2014', lib), fog());
+    assert.equal(named('cure wounds', '2024', lib).description, '2024 text');
+    assert.equal(named('Cure Wounds', '2024', [fog(), shared]).description, 'both');
+    assert.equal(named('Cure Wounds', '2024', [fog()]), fog(), 'the other edition when it is all there is');
     assert.equal(named('Nothing', '2014', lib), null);
   });
   test('the 2014 corrections to a library spell read the 2014 record, not a 2024 one with the same name', () => {
-    assert.match(SRC, /x\?\.zone && String\(x\.name\)\.toLowerCase\(\) === String\(sp\.name \|\| ''\)\.toLowerCase\(\) && sameContentEdition\(x, sp\)/);
-    assert.match(SRC, /=== key && sameContentEdition\(x, sp\)\);/);
+    // v26.154: or a built-in for both rulesets (11ot)
+    assert.match(SRC, /x\?\.zone && String\(x\.name\)\.toLowerCase\(\) === String\(sp\.name \|\| ''\)\.toLowerCase\(\) && contentEditionServes\(x, sp\)/);
+    assert.match(SRC, /=== key && contentEditionServes\(x, sp\)\);/);
+    assert.equal(get('contentEditionServes')(STANDARD_SPELLS.find(s => s.name === 'Thunderwave'), { name: 'x' }), true, 'one for both serves an old copy');
+    assert.equal(get('contentEditionServes')(fog24(), { name: 'x' }), false);
     assert.equal(get('sameContentEdition')(fog(), { name: 'x' }), true, 'an old copy with no edition is 2014');
     assert.equal(get('sameContentEdition')(fog24(), { name: 'x' }), false);
   });
@@ -204,7 +216,13 @@ describe('pickers list the table\'s edition and both; the GM can show the other'
       assert.match(gmAll, /SRD 5\.1/, 'each built-in shows its source');
       const at24 = withRender('2024', () => H.renderToString(wrap(Modal, { isGM: false, showOther: false, setShowOther: null }), props));
       assert.match(at24, /Mist Veil/);
-      assert.doesNotMatch(at24, /Fog Cloud/);
+      // v26.154: Fog Cloud is one record for both rulesets now, so it lists
+      // at a 2024 table; a spell with a 2024 record lists once, as that
+      // record; a 2014 spell of a level not yet written lists, labelled (11ot)
+      assert.match(at24, /Fog Cloud/);
+      assert.equal(at24.match(/>Cure Wounds </g).length, 1, 'one Cure Wounds');
+      assert.match(at24, /Cure Wounds <span class="spell-lib-school">Abjuration<\/span> <span class="content-source" title="2024 rules">SRD 5\.2\.1</);
+      assert.match(at24, /Darkness <span class="spell-lib-school">Evocation<\/span> <span class="content-source[^>]*>SRD 5\.1 · 2014 rules</);
     } finally { STANDARD_SPELLS.pop(); }
   });
   test('backgrounds, feats and subclasses: a 2024 record is not offered at a 2014 table', () => {
@@ -237,7 +255,11 @@ describe('pickers list the table\'s edition and both; the GM can show the other'
     const races14 = DND_RACES.filter(r => get('contentEditionOf')(r) === '2014');
     assert.equal(races14.length, 9);
     for (const r of DND_RACES.filter(r => !races14.includes(r))) assert.equal(shown(v, r), false, `${r.name} (2024) is not listed at a 2014 table`);
-    for (const r of [...races14, ...STANDARD_SPELLS, ...get('ITEM_PRESETS'), ...get('WEAPON_PRESETS'), ...get('ARMOR_PRESETS'),
+    // v26.154: the 2024 spells (Spell plan PR 10a) sit beside them and are not listed here (11ot)
+    const spells24 = STANDARD_SPELLS.filter(s => get('contentEditionOf')(s) === '2024');
+    assert.ok(spells24.length >= 50);
+    for (const r of spells24) assert.equal(shown(v, r), false, `${r.name} (2024) is not listed at a 2014 table`);
+    for (const r of [...races14, ...STANDARD_SPELLS.filter(s => !spells24.includes(s)), ...get('ITEM_PRESETS'), ...get('WEAPON_PRESETS'), ...get('ARMOR_PRESETS'),
       ...get('BUILTIN_TOKEN_PRESETS'), ...get('allWeaponPresets')()]) assert.ok(shown(v, r), r.name);
   });
   test('the doors: every picker reads the edition view', () => {

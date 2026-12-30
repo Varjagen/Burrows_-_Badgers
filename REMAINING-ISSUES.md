@@ -1,4 +1,4 @@
-# Remaining issues (v26.152)
+# Remaining issues (v26.154)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -14,17 +14,38 @@ Each has a manual path a GM can use today.
   procedure is now built. Since v26.149 the 2024 species, backgrounds and
   feats are built in (11oo), since v26.150 the six martial classes
   (11op), since v26.151 the six casters (11oq), and since v26.152 the
-  twelve SRD subclasses (11or). No 2024 spell, item or monster is built in
-  yet, so those pickers list the 2014 records, labelled, and Settings lists
-  monsters and items as still on 2014. Spell 9 onwards and R12 bring them.
+  twelve SRD subclasses (11or). Since v26.154 the cantrips and 1st level
+  spells of both SRDs are built in (11ot); the spells of level 2 and up,
+  the items and the monsters are not yet, so those pickers list the 2014
+  records, labelled, and Settings lists them as still on 2014. Spell 10b to
+  12 and R12 bring them.
 - **The spell editor (v26.153, 11os).** The map preview is the GM's: a
   player sees the summary and the problems but no preview. A player's
   spellbook save keeps the host's GM notes, and a player never receives
   them. The SRD 5.2.1 coverage target is 265 of 339 spells; 22 of them
   were classified by hand and the other 317 carry their SRD 5.1 class by
   name, not re-read one by one, so the count may move as each spell is
-  built. No 2024 spell is built in yet.
+  built.
   New tables stay on 2014 until R13.
+- **Cantrips and 1st level, both editions (v26.154, 11ot).** 57 of the 99
+  new records are the GM's to apply (the engine has nothing to roll, or the
+  clause is not modelled: Hex's, Hunter's Mark's and Divine Favor's extra
+  damage, Heroism's temporary hit points each turn, Color Spray's 2014 hit
+  point pool, Ice Knife's burst, the smites' riders, Elementalism, Shillelagh's
+  weapon); each such clause is whispered to the GM when cast. A spell's
+  damage type chosen at the cast (Chromatic Orb, Sorcerous Burst) is the
+  record's first listed type, and its text says to set it on the spell
+  before casting.
+  The SRD text comes from the ttrpg_srd_markdown conversion, not the PDFs.
+  A record for both rulesets carries the SRD 5.1 wording as its
+  description. **For the GM to decide:** thirteen of the 52 older built-ins
+  differ from SRD 5.1, pinned in `tests/srd-spells-text.test.js`: the
+  Artificer on the lists of Grease, Guidance, Poison Spray, Cure Wounds,
+  Faerie Fire, Web and Aid, the Sorcerer on Vampiric Touch and the Bard on
+  Mass Healing Word (lists the SRD does not give), a somatic component on
+  Darkness (SRD 5.1: V, M), and the ranges of Produce Flame, Thunderwave,
+  Mage Armor and Vampiric Touch (an early convention). Correcting them
+  changes what a 2014 table allows, so they were not changed here.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
   unwilling or hesitant (so whether the check counts) is the GM's, as the

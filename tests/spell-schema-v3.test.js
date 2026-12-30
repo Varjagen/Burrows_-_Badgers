@@ -27,6 +27,9 @@ const J = (v) => JSON.parse(JSON.stringify(v));
 const FIX = (f) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8'));
 const OLD_LIBRARY = FIX('standard-spells-v26.106.json');          // the 52 SRD built-ins as v26.106 shipped them
 const OLD_SAVE = () => FIX('save-v26.106-spellbooks.json');
+// v26.154: one record for both rulesets (Spell plan PR 10a, 11ot)
+const SHARED_V26_154 = ['Fire Bolt', 'Ray of Frost', 'Eldritch Blast', 'Sacred Flame', 'Magic Missile', 'Shield', 'Burning Hands',
+  'Thunderwave', 'Fog Cloud', 'Faerie Fire', 'Guiding Bolt', 'Mage Armor'];
 const NON_SRD = ['Toll the Dead', 'Create Bonfire', 'Chromatic Orb', 'Witch Bolt'];
 const without = (o, ...keys) => { const c = J(o); for (const k of keys) delete c[k]; return c; };
 // v26.110: the deliberate changes to five built-ins, written out here so the
@@ -105,7 +108,11 @@ describe('An older record converts exactly', () => {
     for (const rec of odd) assert.ok(roundTrips(rec), rec.name);
   });
   test('converting what a v3 record compiles to gives the same v3 record', () => {
-    for (const v3 of G.SPELL_LIBRARY) assert.ok(SCHEMA.spellJsonEqual(SCHEMA.spellV3FromV2(SCHEMA.compileSpellV3(v3)), v3), v3.name);
+    // v26.154: a plain step for the GM (a text effect with no field behind
+    // it, as the spell editor writes one) has no older form: it lives in the
+    // v3 record only, and goes to the GM when cast (Spell plan PR 10a, 11ot)
+    const noGmSteps = (v3) => ({ ...v3, effects: v3.effects.filter(e => !(e.kind === 'text' && !e.legacy)) });
+    for (const v3 of G.SPELL_LIBRARY) assert.ok(SCHEMA.spellJsonEqual(SCHEMA.spellV3FromV2(SCHEMA.compileSpellV3(v3)), noGmSteps(v3)), v3.name);
   });
   test('a field the engine does not act on becomes a step for the GM, holding the old value', () => {
     const v3 = SCHEMA.spellV3FromV2({ name: 'Odd', humanoidOnly: true, myHouseRule: 3 });
@@ -118,11 +125,17 @@ describe('An older record converts exactly', () => {
 
 describe('The built-ins are written in v3', () => {
   const LIB = A.STANDARD_SPELLS;
-  test('52 spells, all SRD 5.1; the four that are not have left', () => {
-    assert.equal(G.SPELL_LIBRARY.length, 52);
-    assert.equal(LIB.length, 52);
-    for (const n of NON_SRD) assert.equal(LIB.some(s => s.name === n), false, `${n} is still built in`);
-    assert.deepEqual(J(LIB.map(s => s.name)).sort(), OLD_LIBRARY.map(s => s.name).sort());
+  // v26.154: the 52 are still the first 52, each as it was (12 now one
+  // record for both rulesets); Spell plan PR 10a adds the cantrips and 1st
+  // level spells of both SRDs after them. Chromatic Orb is in SRD 5.2.1, so
+  // it is back as a 2024 record only (11ot)
+  test('the 52 SRD 5.1 spells, then the SRD records of PR 10a; the four not in SRD 5.1 have not come back as 2014', () => {
+    assert.equal(LIB.length, G.SPELL_LIBRARY.length);
+    assert.deepEqual(J(LIB.slice(0, 52).map(s => s.name)).sort(), OLD_LIBRARY.map(s => s.name).sort());
+    const ed = (s) => s.edition || s.rulesVersion;
+    for (const n of NON_SRD) assert.equal(G.SPELL_LIBRARY.some(s => s.name === n && ed(s) !== '2024'), false, `${n} is still built in`);
+    assert.deepEqual(G.SPELL_LIBRARY.filter(s => NON_SRD.includes(s.name)).map(s => `${s.name}:${s.source}`), ['Chromatic Orb:srd-5.2.1']);
+    for (const s of G.SPELL_LIBRARY.slice(52)) assert.ok(['srd-5.1', 'srd-5.2.1', 'srd-both'].includes(s.source) || ed(s) === '2014', `${s.name}: an SRD source`);
   });
   test('each is authored as blocks only, and the library record is compiled from them', () => {
     for (const v3 of G.SPELL_LIBRARY) {
@@ -141,14 +154,18 @@ describe('The built-ins are written in v3', () => {
     for (const old0 of OLD_LIBRARY) {
       // v26.110: five built-ins changed on purpose (CONTRACT 11nb)
       const old = UPGRADED_V26_110(old0);
-      const now = SCHEMA.spellRuntimeOf(J(LIB.find(s => s.name === old.name)));
+      // v26.154: 12 of them are one record for both rulesets now, which is
+      // all that changed in them (11ot)
+      const now = without(SCHEMA.spellRuntimeOf(J(LIB.find(s => s.name === old.name))), 'edition', 'source');
       const expected = without(old, 'schemaVersion', ...(DROPPED[old.name] || []));
       assert.deepEqual(without(now, 'schemaVersion'), expected, old.name);
       for (const k of (DROPPED[old.name] || [])) if (k !== '_comment_v25_6') {
         assert.ok(old[k] && (old[k].on === false || !Object.keys(old[k]).length), `${old.name}.${k} was not a switched-off block`);
       }
       // and the spellbook copy is the same record as before
-      const copyNow = without(SCHEMA.spellRuntimeOf(J(A.spellFromLibrary(LIB.find(s => s.name === old.name)))), 'id', 'schemaVersion', '_comment_v25_6');
+      const copy = A.spellFromLibrary(LIB.find(s => s.name === old.name));
+      assert.equal(copy.edition, SHARED_V26_154.includes(old.name) ? 'shared' : undefined, `${old.name}: the copy's edition`);
+      const copyNow = without(SCHEMA.spellRuntimeOf(J(copy)), 'id', 'schemaVersion', '_comment_v25_6', 'edition');
       const base = J(HR.get('newSpell')());
       const copyThen = { ...base, ...old };
       for (const k of ['dmg', 'heal', 'effect', 'area', 'summon', 'scaling']) copyThen[k] = { ...base[k], ...(old[k] || {}) };
@@ -158,7 +175,9 @@ describe('The built-ins are written in v3', () => {
   });
   test('the clauses the engine does not act on are GM steps, spell by spell', () => {
     const steps = {};
-    for (const v3 of G.SPELL_LIBRARY) {
+    // v26.154: the 52 of v26.106; the records of Spell plan PR 10a are
+    // checked in tests/srd-spells-text.test.js (11ot)
+    for (const v3 of G.SPELL_LIBRARY.slice(0, 52)) {
       const t = v3.effects.filter(e => e.kind === 'text').map(e => Object.keys(e.legacy)[0]);
       if (t.length) steps[v3.name] = t;
     }

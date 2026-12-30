@@ -120,6 +120,8 @@ var CONTENT_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'spel
 var CONTENT_SOURCES = {
   'srd-5.1':   { label: 'SRD 5.1', edition: '2014' },
   'srd-5.2.1': { label: 'SRD 5.2.1', edition: '2024' },
+  // v26.154: a built-in spell the two SRDs word alike, one record for both (11ot)
+  'srd-both':  { label: 'SRD 5.1 and 5.2.1', edition: 'shared' },
   // this setting's own content, written for the app
   'bnb':       { label: 'Burrows & Badgers', edition: null },
   // built-ins from neither SRD. Characters keep an embedded copy of each one
@@ -171,6 +173,15 @@ function stampBuiltinContent(kind, records, nameKey, worldOf) {
   var stamp = function (rec, name) {
     if (!rec || typeof rec !== 'object' || Object.isFrozen(rec)) return;
     var meta = builtinContentMeta(kind, name, rec.source === 'bnb' ? 'bnb' : (worldOf ? worldOf(rec) : null));
+    // v26.154: a built-in spell's own is hidden too, so a spell written for
+    // both rulesets (or for 2024) keeps the shape of every other spell; the
+    // spellbook copy writes it out (`spellFromLibrary`). Other kinds keep a
+    // declared one as written: an item copy carries its source. (11ot)
+    if (kind === 'spell') {
+      hiddenField(rec, 'edition', normalizeContentEdition(rec.edition) || normalizeRulesetId(rec.rulesVersion) || meta.edition);
+      hiddenField(rec, 'source', CONTENT_SOURCES[rec.source] ? rec.source : meta.source);
+      return;
+    }
     if (!normalizeContentEdition(rec.edition)) hiddenField(rec, 'edition', normalizeRulesetId(rec.rulesVersion) || meta.edition);
     if (!CONTENT_SOURCES[rec.source]) hiddenField(rec, 'source', meta.source);
   };
@@ -232,7 +243,9 @@ function builtinsHaveEdition(kind, ed) {
 // v26.150: a kind whose content group is still pending keeps the fallback
 // after its first built-ins arrive: the 2024 martial classes (R9) do not end
 // the 2014 casters (R10) or subclasses (R11) at a 2024 table. (11op)
-var CONTENT_KIND_PENDING_GROUP = { class: 'classes', subclass: 'classes' };
+// v26.154: and spells, until every level has its 2024 records (Spell plan
+// PRs 10a to 12): the 2014 records of a level not yet written stay listed (11ot)
+var CONTENT_KIND_PENDING_GROUP = { class: 'classes', subclass: 'classes', spell: 'spells' };
 function contentFallbackEdition(kind, tableId) {
   var table = normalizeRulesetId(tableId) || defaultRulesetId();
   if (!kind || table === RULESET_DEFAULT_ID) return null;
@@ -274,6 +287,17 @@ function pickByEdition(records, tableId) {
   list.forEach(function (r) { if (!best || rank(r) < rank(best)) best = r; });
   return best;
 }
+// v26.154: of the records a picker shows, one per name: the one `view`'s
+// character (else its table) reads, by `pickByEdition`. With the GM's "show
+// other edition" every record stays. Order is kept. (Spell plan PR 10a, 11ot)
+function contentOnePerName(records, view) {
+  var list = (records || []).filter(Boolean);
+  if (!view || view.showOther) return list;
+  var want = view.character || view.table;
+  var groups = {};
+  list.forEach(function (r) { var k = String(r.name || '').toLowerCase(); (groups[k] = groups[k] || []).push(r); });
+  return list.filter(function (r) { var g = groups[String(r.name || '').toLowerCase()]; return g.length === 1 || pickByEdition(g, want) === r; });
+}
 // A record with `edition` written out (from its old `rulesVersion`, or 2014
 // for a record from before either field). `rulesVersion` stays, read as an
 // alias for one release so old saves and spell packs load.
@@ -284,6 +308,10 @@ function contentWithEdition(record) {
 }
 // Do two records hold the same edition? (the spell index keeps one per edition)
 function sameContentEdition(a, b) { return contentEditionOf(a) === contentEditionOf(b); }
+// v26.154: does built-in `lib` serve `rec`? Its own edition, or a built-in
+// for both rulesets: an old 2014 copy of a spell written for both since is
+// still corrected from it (Spell plan PR 10a, 11ot)
+function contentEditionServes(lib, rec) { return sameContentEdition(lib, rec) || contentEditionOf(lib) === 'shared'; }
 
 // ---- The 2014 rules (SRD 5.1) -----------------------------------------------
 var RULESET_2014 = {
@@ -456,7 +484,8 @@ var RULESET_2024 = {
   pending: [],
   // and the content still read as 2014, listed until the release that brings
   // it: origins (R8), classes (R9 to R11), monsters and items (R12)
-  contentPending: ['monstersItems'],   // v26.149: origins are 2024 now (R8, 11oo); v26.152: classes and subclasses (R11, 11or)
+  contentPending: ['spells', 'monstersItems'],   // v26.154: spells, until Spell 12 (11ot)
+  // v26.149: origins are 2024 now (R8, 11oo); v26.152: classes and subclasses (R11, 11or)
   modules: Object.assign({}, RULESET_2014.modules, {
     // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
     // against the SRD 5.2.1 text; the section is named beside it.
@@ -723,6 +752,7 @@ RULE_MODULE_LABELS.conditions = 'Conditions';
 RULE_MODULE_LABELS.origins = 'Species, backgrounds and feats';
 RULE_MODULE_LABELS.classes = 'Classes and subclasses';
 RULE_MODULE_LABELS.monstersItems = 'Monsters and items';
+RULE_MODULE_LABELS.spells = 'Spells of levels 2 to 9';
 RULE_MODULE_LABELS.concentration = 'Concentration';
 function normalizeRuleModules(m) {
   var out = {};
