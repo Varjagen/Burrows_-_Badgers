@@ -340,7 +340,9 @@ describe('The setting reaches every mount, not just the sheet', () => {
   });
 
   test('the summon stat-block editor gates its weapon and spell pickers', () => {
-    assert.match(SRC, /<SummonEditor[\s\S]{0,200}worlds=\{worlds \?\? castState\?\.table\?\.worlds \?\? null\}/);
+    // v26.153: the spell editor passes the worlds to its summon effect (11os)
+    assert.match(SRC, /<SpellEditor[\s\S]{0,200}worlds=\{worlds \?\? castState\?\.table\?\.worlds \?\? null\}/);
+    assert.match(SRC, /<SummonEditor value=\{\{ \.\.\.e, on: true \}\} presets=\{summonPresets\} worlds=\{worlds\}/);
     assert.match(SRC, /entity=\{g\.entity\} worlds=\{worlds\}/);
   });
 

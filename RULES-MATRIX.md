@@ -38,7 +38,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 16c. Areas of effect | Automated | Shared (emanations, rings, drifting and movable zones since v26.110; the 2014 spell records until spell coverage) |
 | 17. Spell scaling | Automated | Shared |
 | 17b. Roll modifiers from spells | Automated | 2014 spell records until spell coverage |
-| 18. Corrected spells | Automated | 2014 spell records until spell coverage |
+| 18. Corrected spells | Automated | 2014 spell records until spell coverage; the spell editor sets a spell's edition and makes the other ruleset's version since v26.153 (`spell-editor`); SRD 5.2.1 target 265 of 339 |
 | 18c. Delayed Blast Fireball | Automated | Shared (v26.139) |
 | 18d. Repeat attacks and spell riders | Automated | Shared (v26.140): 2014 spell records cast as written at both tables |
 | 18e. Dispel Magic and Blight's plants | Automated | Shared (v26.141): 2014 spell records cast as written at both tables |
@@ -350,6 +350,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | **Tests** | `spell-schema`, `spell-schema-v3`, `srd-spell-coverage`, `named-spells`, `control-spells`, `remaining-spells`, `lingering-zones`, `healing-spells`, `sleep-spell` |
 | **Manual** | Spells outside the library are free text. The GM chooses which targets to drop when more are aimed at than the spell allows: the first legal ones are kept and the rest are reported. **Sleep's one-minute duration is not enforced** - see the limitation below. |
 | **Limitation** | 52 of the SRD's ~319 spells are modelled; several still miss a clause, each a GM text step until the PR named in REMAINING-ISSUES, which lists them (v26.107; Thunderwave's push is applied since v26.145). **Sleep never expires on its own.** A slept creature stays `Unconscious` until it takes damage (`ENTITY_HP_ADJUST` clears the `magicalSleep` marker) or someone shakes it awake (`WAKE_CREATURE`, in the token menu since v25.0 - the v24.1 version of this row named the action before anything offered it, which is the overclaim the new check now catches). A superseded reducer case, deleted in v25.5, wrote an `expiresAtRound` that no reader ever consumed, so the duration was never enforced by either path; v24.1 declined to port the appearance of a duration without its enforcement and pinned the gap with tests instead, and v25.5 declined again when the case was deleted, for the same reason (CONTRACT 11ib, 11ip). |
+| **Editor** | Since v26.153 (CONTRACT 11os) the spell editor edits the v3 blocks: five cards, a summary with the GM steps, problems per card (errors refuse the save, warnings do not), six templates, "Make the other version", and Preview on map for the GM. A teleport effect uses the teleport resolver. Tests: `spell-editor` (both rulesets). Coverage targets: SRD 5.1, 247 of 319; SRD 5.2.1, 265 of 339 (automated, or automated with a GM step). |
 | **GM override** | Any spell's fields are editable per cast. The DM ends Sleep early by right-clicking the sleeper and choosing **Shake awake** (`WAKE_CREATURE`), which costs a selected waker's action or is a GM ruling if none is selected. |
 
 > **Audit correction.** `tests/lingering-zones.test.js` previously asserted

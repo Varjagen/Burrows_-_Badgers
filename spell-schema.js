@@ -459,5 +459,6 @@ if (typeof module !== 'undefined' && module.exports) {
     spellRecordFromV3: spellRecordFromV3, spellRecordFromV2: spellRecordFromV2, spellRecordConsistent: spellRecordConsistent,
     spellIsV3: spellIsV3, spellV3Of: spellV3Of, spellRuntimeOf: spellRuntimeOf, spellDiff: spellDiff, spellPatch: spellPatch,
     spellJsonEqual: spellJsonEqual, spellStructureProblems: spellStructureProblems, spellBonusText: spellBonusText,
-    SPELL_AREA_SHAPES: SPELL_AREA_SHAPES, SPELL_CREATURE_TYPES: SPELL_CREATURE_TYPES, SPELL_AREA_COUNT_MAX: SPELL_AREA_COUNT_MAX };
+    SPELL_AREA_SHAPES: SPELL_AREA_SHAPES, SPELL_CREATURE_TYPES: SPELL_CREATURE_TYPES, SPELL_AREA_COUNT_MAX: SPELL_AREA_COUNT_MAX,
+    spellJsonClone: spellJsonClone, spellRiderText: spellRiderText };
 }

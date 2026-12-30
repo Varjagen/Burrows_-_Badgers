@@ -3,6 +3,50 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.153 - The spell editor
+
+Spell plan PR 9. Detail in CONTRACT 11os.
+
+### Added
+- **The spell editor.** The spell form is replaced by an editor that edits
+  the v3 blocks directly, in five cards that open and close: Casting,
+  Targets and area, Resolution, Effects and Costs, with GM notes below for
+  the GM only. Effects are added from a list of eleven kinds (damage,
+  healing, condition, modifier, push, hazard, zone, summon, teleport, life
+  steal, text), each row folded to one line, with Up, Down and Remove.
+- **A summary that stays in view.** One paragraph says what the spell does
+  as the engine will run it, and a second line lists each step handed to
+  the GM.
+- **Problems where they are.** Each card shows what to fix (an error) and
+  what to check (a warning). A spell with errors is refused; one with
+  warnings saves.
+- **Six templates.** Single-target attack, save for half in an area, buff,
+  control with a repeat save, zone and summon, from "Build from a
+  template" in the spellbook.
+- **Make the other version.** The GM can copy a spell as the other
+  ruleset's version, as homebrew, placed after the original.
+- **Preview on map.** The GM sees a spell's area at the caster's token,
+  can change its size and turn it, and Done goes back to the sheet. A
+  preview casts nothing and leaves nothing on the map.
+
+### Changed
+- **GM notes on a spell are the GM's.** They are no longer sent to
+  players, and the host keeps its own notes when a player saves the
+  spellbook.
+- **Teleport is an effect kind.** A spell with a teleport effect resolves
+  with the teleport resolver from its effect; Misty Step's record is
+  unchanged.
+- **The phone layout** of the editor: one column from 640px down, 44px
+  controls.
+
+### Coverage
+- A target for SRD 5.2.1 spells: 265 of 339 automated, or automated with a
+  GM step (the SRD 5.1 target stays 247 of 319).
+
+### Corrected
+- REMAINING-ISSUES 2 said the Magic Missile picker could not choose one
+  creature twice. It can, since v26.105 (CONTRACT 11mw).
+
 ## v26.152 - The 2024 subclasses
 
 Ruleset plan R11. Detail in CONTRACT 11or. Checked against SRD 5.2.1,
