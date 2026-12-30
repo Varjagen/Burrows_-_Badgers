@@ -308,6 +308,66 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11os. The spell editor (v26.153)
+
+Spell plan PR 9. The spell form edits the v3 blocks; nothing new is cast.
+
+- **The record round trip.** `spellEditorV3(record)` is the record's v3
+  blocks (`spellV3Of`, converting a v2 record on the way in).
+  `spellEditorRecordOf(v3)` drops the `form` diff ops whose full path the
+  blocks now produce, then `spellRecordFromV3`. Every built-in spell
+  round-trips to the same record (tested). `SpellManager.patch` goes
+  through the pair, so the name, the prepared star and every field the
+  editor touches are written to the blocks and compiled from them.
+- **The editor.** `SpellEditor`, in `SpellManager`, replaces the inline
+  form. Five `SpellEditorCard`s (`SPELL_EDITOR_CARDS`: casting, targeting,
+  resolution, effects, costs) and GM notes for the GM only. Effects:
+  `SPELL_EDITOR_EFFECT_KINDS`, `spellEditorNewEffect`, `SpellEffectRow`
+  (Up, Down, Remove), `SpellEffectFields`. A push and a repeat save are
+  text effects with `legacy` (`spellEditorRiderEffect`,
+  `spellEditorRepeatSaveEffect`); `spellTextEffectRole` tells a push, a
+  repeat save, an engine clause and a GM step apart.
+- **The summary.** `spellEditorSummary(v3)` returns `{ text, gmSteps }`
+  from `spellCastingLine` and `spellEffectLine`. The paragraph is sticky,
+  `role="status"`, `aria-live="polite"`.
+- **Problems.** `spellEditorProblems(v3)` takes `spellStructureProblems`
+  and the record's validation, each as an error or a warning, and
+  `spellEditorCardOf` puts each in its card. A spell with errors is
+  refused (`role="alert"`); warnings save.
+- **Templates.** `SPELL_EDITOR_TEMPLATES` (attack, saveArea, buff,
+  control, zone, summon) and `spellFromTemplate(key, edition)`, at the
+  table's ruleset. Door: "Build from a template" in the spellbook.
+- **The other edition.** `spellOtherEdition`, `spellMakeEdition` (new id,
+  the other ruleset, source homebrew, not prepared), `spellHasEditionCopy`.
+  Door: "Make the 2014/2024 version" for the GM. Editions come from
+  `RULESETS`.
+- **Preview on map.** `onPreviewArea` from the sheet opens the area
+  workflow with `preview: true` and the edited record. `aimSpellObj` uses
+  that record; `onAimResolve` returns at once for a preview; Done or
+  cancel reopens the sheet on the Spells tab. `SpellAreaPreviewBanner`
+  says nothing is cast. The GM only: a player has no preview.
+- **Teleport resolver.** `spellResolverKey` returns `teleport` for a spell
+  with a teleport effect, before `custom`.
+- **Visibility.** A spell's `gmNotes` is DM-only: `sanitizeEntityForPlayer`
+  strips it (`spellWithoutGmNotes`), and `spellbookWithHostGmNotes` in
+  `filterPlayerPatch` keeps the host's notes and takes none from a player.
+  Every other editor field was already player-visible.
+- **Coverage target.** SRD 5.2.1 lists 339 spells; 265 are the target
+  (186 automated, 79 automated with a GM step, 65 narrative, 9 out of
+  reach). 22 spells new or renamed in 5.2.1 were classified by hand; the
+  rest carry their SRD 5.1 class by name.
+- **Corrected.** REMAINING-ISSUES 2 was stale: `castTargetingPick` with
+  `repeat` (11mw) lets Magic Missile choose one creature twice.
+- **Phone layout.** One column at 640px and below, 44px controls (also
+  over the sheet's 32px `.csheet .btn.xs`). `.spell-card` clips with
+  `overflow: clip`, so it is not the summary's scroll box and the summary
+  sticks to the sheet's scroll. A template is filled out like a library
+  spell (`spellFromLibrary`), and the spell row reads an absent area as
+  none; both found by the browser check.
+- **Tests.** `spell-editor` (both rulesets). Four tests that read the old
+  form's source were rewritten for the editor: `area-dimensions`,
+  `casting-time-editable`, `content-editions`, `weapon-worlds`.
+
 ## 11or. The 2024 subclasses (v26.152)
 
 Ruleset plan R11. Checked against SRD 5.2.1, quoted in

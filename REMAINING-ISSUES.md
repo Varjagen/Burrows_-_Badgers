@@ -17,6 +17,13 @@ Each has a manual path a GM can use today.
   twelve SRD subclasses (11or). No 2024 spell, item or monster is built in
   yet, so those pickers list the 2014 records, labelled, and Settings lists
   monsters and items as still on 2014. Spell 9 onwards and R12 bring them.
+- **The spell editor (v26.153, 11os).** The map preview is the GM's: a
+  player sees the summary and the problems but no preview. A player's
+  spellbook save keeps the host's GM notes, and a player never receives
+  them. The SRD 5.2.1 coverage target is 265 of 339 spells; 22 of them
+  were classified by hand and the other 317 carry their SRD 5.1 class by
+  name, not re-read one by one, so the count may move as each spell is
+  built. No 2024 spell is built in yet.
   New tables stay on 2014 until R13.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
@@ -190,10 +197,11 @@ Each has a manual path a GM can use today.
    success, since the bead has no position control. The bead is listed in
    the Hazards panel, not drawn on the map. Nothing ends the spell when its
    minute runs out, since concentration has no timer.
-2. **An uneven Magic Missile split has no picker.** The engine resolves a
-   repeated target id (two darts at one creature, one at another), but the
-   target picker cannot choose one creature twice, so darts are dealt
-   round-robin over the chosen targets. *Today:* the GM adjusts HP.
+2. ~~**An uneven Magic Missile split has no picker.**~~ Stale since
+   v26.105 (CONTRACT 11mw), corrected in v26.153: the target picker lets
+   the GM and a player choose one creature more than once for a dart, beam
+   or ray spell (`spellAllowsRepeatTargets`), and the cast sends every
+   pick in one message.
 3. **Thirty-eight rules have an engine and no door** (LEGACY-REGISTER.md section
    3, "Engine, no door"): suffocation, hiding preconditions, encumbrance,
    finesse ability choice, improvised weapons, contest skill choice,
@@ -258,11 +266,11 @@ Each has a manual path a GM can use today.
   | Finger of Death | rises as a zombie | done in v26.140 (11of) |
 
 - **`CUSTOM_RESOLVERS` stays.** Mage Armor, Aid and Sleep move to the
-  effect kinds in PR 6; the teleport resolver waits for the editor (PR 9),
-  since moving it changes no behaviour (v26.145, 11ok).
-- **The spell form edits the compiled fields.** Saving a spell from the
-  form rebuilds its v3 blocks from those fields on the next load, which is
-  exact; the form edits the blocks directly in PR 9.
+  effect kinds in PR 6 (v26.145, 11ok). Since v26.153 a teleport effect
+  picks the teleport resolver (11os); Misty Step's built-in record still
+  names it as its custom resolver, which resolves the same way.
+- ~~**The spell form edits the compiled fields.**~~ Since v26.153 the
+  spell editor edits the v3 blocks directly (11os).
 - **The validator allows one of each.** One area, one damage effect and one
   status, summon, zone, teleport or hazard per spell, because the compiled
   fields hold only one. PRs 5 to 8 lift each limit as its reader moves to v3.

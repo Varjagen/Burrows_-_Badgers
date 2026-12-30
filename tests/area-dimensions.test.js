@@ -209,8 +209,11 @@ describe('The library spells match their 2014 areas', () => {
   test('the spell editor offers cone and emanation, a line width and a cylinder height', () => {
     const ids = A.SPELL_AREAS.map(x => x[0]);
     assert.ok(ids.includes('cone') && ids.includes('emanation'), ids.join());
-    assert.match(SRC, /<label>Width ft<input[^\n]*patchSub\(s\.id, 'area', \{ width:/);
-    assert.match(SRC, /<label>Height ft<input[^\n]*patchSub\(s\.id, 'area', \{ height:/);
+    // v26.153: the spell editor sets every dimension through AreaDimsEditor,
+    // which offers a line's width and a cylinder's height (11os)
+    assert.match(SRC, /\{area && <AreaDimsEditor shape=\{area\.shape\} dims=\{areaDimsOf\(area\)\} onChange=\{\(d\) => commit\(\{ \.\.\.v3, areas: \[areaWithDims\(area, d\)\] \}\)\} \/>\}/);
+    assert.deepEqual([...A.AREA_DIM_FIELDS.line], ['length', 'width']);
+    assert.ok(A.AREA_DIM_FIELDS.cylinder.includes('height'));
   });
 });
 

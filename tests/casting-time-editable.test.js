@@ -156,17 +156,19 @@ describe('The consequence is stated where the choice is made', () => {
 // ============================================================================
 describe('The control exists and is wired to the patch helper', () => {
   test('the editor renders a casting-time select', () => {
-    assert.match(SRC, /Casting time\s*\n?\s*<select value=\{spellCastingTime\(s\)\.type\}/,
+    // v26.153: the spell editor reads the casting block (11os)
+    assert.match(SRC, /const ct = spellCastingTime\(\{ castingTime: c\.time, reactionTrigger: c\.reactionTrigger \}\);/);
+    assert.match(SRC, /Casting time<select value=\{ct\.type\}/,
       'the select is gone or no longer reads the spell');
   });
 
   test('it writes through the helper, not an ad-hoc object literal', () => {
-    assert.match(SRC, /patch\(s\.id, spellCastingTimePatch\(s, e\.target\.value\)\)/,
+    assert.match(SRC, /spellCastingTimePatch\(\{ castingTime: c\.time, reactionTrigger: c\.reactionTrigger \}, e\.target\.value\); setBlock\('casting', \{ time: p\.castingTime, reactionTrigger: p\.reactionTrigger \}\)/,
       'a hand-built patch here is how half a castingTime record gets written');
   });
 
   test('the trigger field appears only for a reaction', () => {
-    assert.match(SRC, /spellCastingTime\(s\)\.type === 'reaction' && \(/);
+    assert.match(SRC, /\{ct\.type === 'reaction' && <label className="spell-trigger-lbl">/);
   });
 
   test('a non-action casting time is visible in the COLLAPSED row', () => {

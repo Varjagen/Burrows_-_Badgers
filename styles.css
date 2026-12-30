@@ -4040,7 +4040,10 @@
   .prof-pill.on { border-color: var(--gold); color: #201603; background: radial-gradient(circle at 50% 20%, var(--gold-bright), var(--gold-dim)); box-shadow: var(--glow-gold); font-weight: 600; }
   .prof-pill:disabled { cursor: default; opacity: 0.7; }
   /* v8.21 - spell card whimsy */
-  .spell-card { position: relative; background: linear-gradient(180deg, var(--bg-1), var(--bg-0)); border: 1px solid var(--border-soft); border-radius: var(--radius-xl); padding: 10px 10px 10px 12px; overflow: hidden; }
+  .spell-card { position: relative; background: linear-gradient(180deg, var(--bg-1), var(--bg-0)); border: 1px solid var(--border-soft); border-radius: var(--radius-xl); padding: 10px 10px 10px 12px; overflow: hidden; overflow: clip; }
+  /* v26.153: clip, not hidden, so the spell editor's sticky summary sticks
+     to the sheet's scroll; hidden made the row its scroll box. Browsers
+     without clip keep hidden. */
   .spell-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, #7a5bc0, #4a3a8a); opacity: 0.8; }
   .spell-lvl-badge { background: radial-gradient(circle at 50% 30%, var(--amethyst), var(--amethyst)) !important; box-shadow: 0 2px 6px color-mix(in srgb, var(--amethyst) 40%, transparent), inset 0 1px 1px color-mix(in srgb, var(--ink) 30%, transparent); font-family: 'Cinzel', Georgia, serif; }
   .spell-name-input { font-family: 'Cinzel', Georgia, serif; }
@@ -8184,3 +8187,52 @@ span.ability-score { display: inline-block; }
 .always-prepared .always-prepared-note { opacity: 0.8; font-size: var(--fs-xs); }
 .rest-choices .rest-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .wf-slot-counts .wf-check { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-sm); }
+
+/* v26.153: the spell editor (Spell plan PR 9, CONTRACT 11os). Five cards
+   under a summary that stays in view; one column on a phone. */
+.spell-editor { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.spell-editor-summary { position: sticky; top: 0; z-index: 2; background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: var(--space-2); font-size: var(--fs-sm); color: var(--ink); }
+.spell-editor-summary-text { margin: 0; line-height: 1.45; }
+.spell-editor-gm { margin-top: var(--space-1); font-size: var(--fs-xs); color: var(--ink-dim); }
+.spell-editor-gm ul { margin: var(--space-1) 0 0; padding-left: var(--space-3); }
+.spell-editor-gm-lbl { color: var(--warning); }
+.spell-editor-blocked { margin: var(--space-1) 0 0; font-size: var(--fs-xs); color: var(--critical); }
+.spell-editor-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.spell-editor-meta label { display: flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); color: var(--ink-dim); }
+.spell-ed-card { border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--bg-1); }
+.spell-ed-card.has-errors { border-color: var(--critical); }
+.spell-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); cursor: pointer;
+  padding: var(--space-2); min-height: 44px; box-sizing: border-box; font-size: var(--fs-sm); color: var(--gold); }
+.spell-card-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.spell-card-count { font-size: var(--fs-xs); padding: 0 var(--space-1); border-radius: var(--radius-xs); border: 1px solid currentColor; }
+.spell-card-count.error { color: var(--critical); }
+.spell-card-count.warn { color: var(--warning); }
+.spell-card-problems { margin: 0; padding: 0 var(--space-2) var(--space-1) var(--space-3); font-size: var(--fs-xs); }
+.spell-card-problems .error { color: var(--critical); }
+.spell-card-problems .warn { color: var(--warning); }
+.spell-card-body { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-2) var(--space-2); }
+.spell-chips { gap: var(--space-1); }
+.spell-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-soft); border-radius: var(--radius-sm); font-size: var(--fs-xs); color: var(--ink-dim); min-height: 32px; box-sizing: border-box; }
+.spell-effect-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.spell-effect-row { border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--bg-0); }
+.spell-effect-row.open { border-color: var(--gold-dim); }
+.spell-effect-line { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); }
+.spell-effect-toggle { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); min-height: 36px; text-align: left;
+  background: none; border: none; color: var(--ink); font-size: var(--fs-sm); cursor: pointer; padding: var(--space-1); }
+.spell-effect-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.spell-effect-kind { font-size: var(--fs-xs); color: var(--gold); }
+.spell-effect-text { color: var(--ink-dim); }
+.spell-effect-fields { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-2); }
+.spell-perslot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.spell-template-pick { font-size: var(--fs-xs); }
+.aim-banner-preview { border-color: var(--azure); }
+@media (max-width: 640px) {
+  .spell-editor .spell-row, .spell-editor-meta { flex-direction: column; align-items: stretch; }
+  .spell-editor .spell-row > label, .spell-editor-meta > label { justify-content: space-between; }
+  .spell-editor .btn, .spell-editor select, .spell-editor input:not([type=checkbox]):not([type=radio]) { min-height: 44px; }
+  /* the sheet's .csheet .btn.xs rule (32px) is more specific than .spell-editor .btn */
+  .csheet .spell-editor .btn.xs, .spell-editor .btn.xs { min-height: 44px; min-width: 44px; }
+  .spell-chip { min-height: 44px; }
+}

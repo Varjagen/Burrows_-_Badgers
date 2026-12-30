@@ -264,8 +264,9 @@ describe('the homebrew editors have an edition field', () => {
     assert.match(bg, /aria-label="Edition"/);
     const item = H.renderToString(get('ItemBuilder'), { item: { id: 'i', name: 'Rope', list: 'misc', effect: {} }, entity: pc(), onSave: () => {}, onCancel: () => {} });
     assert.match(item, /aria-label="Edition"/);
-    assert.match(SRC, /<label>Edition<EditionSelect record=\{s\} onChange=\{\(v\) => patch\(s\.id, \{ edition: v \}\)\} \/><\/label>/);
-    assert.match(SRC, /s\.edition = activeRules\(\)\.id;/, 'a new spell starts at the table\'s ruleset');
+    // v26.153: the spell editor's edition field writes the blocks (11os)
+    assert.match(SRC, /<label>Edition<EditionSelect record=\{v3\} onChange=\{\(v\) => setMeta\(\{ edition: v,/);
+    assert.match(SRC, /n\.edition = activeRules\(\)\.id;/, 'a new spell starts at the table\'s ruleset');
   });
   test('the stat block\'s edition is the GM\'s; a character\'s copies are nobody\'s to write but the host', () => {
     const can = get('canPlayerWriteField');

@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.152";
+const APP_VERSION = "26.153";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -9450,6 +9450,10 @@ function filterPlayerPatch(patch, ctx = {}) {
       refused.push({ field: 'spellbook', ok: false, reason: `the GM has locked ${g.label.toLowerCase()}`,
         action: ctx.sheetMode === 'edit' ? 'submit_request' : null });
     }
+  }
+  // v26.153: the GM's notes on a spell are the host's, never the player's (11os)
+  if ('spellbook' in allowed && !ctx.isDM && Array.isArray(allowed.spellbook)) {
+    allowed.spellbook = spellbookWithHostGmNotes(allowed.spellbook, ctx.entity?.spellbook);
   }
   // v26.107: a malformed spell is refused, not stored (CONTRACT 11my)
   if ('spellbook' in allowed && !ctx.isDM) {
@@ -26826,7 +26830,25 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     ...(pulse && { hpPulse: pulse }),
     ...(bookPatch || {}),
     ...(Array.isArray(e.tempEffects) && e.tempEffects.some(t => t && 'instanceId' in t) && { tempEffects: e.tempEffects.map(withoutInstanceId) }),
+    // v26.153: a spell's GM notes reach no player, the owner included (11os)
+    ...(Array.isArray(e.spellbook) && e.spellbook.some(sp => sp && sp.gmNotes) && { spellbook: (bookPatch?.spellbook || e.spellbook).map(spellWithoutGmNotes) }),
   };
+}
+function spellWithoutGmNotes(sp) {
+  if (!sp || typeof sp !== 'object' || !('gmNotes' in sp)) return sp;
+  const { gmNotes: _g, ...rest } = sp;
+  return rest;
+}
+// A player's spellbook comes back without the GM's notes: the host keeps its
+// own for each spell, by id, and takes none from the player. (11os)
+function spellbookWithHostGmNotes(next, prev) {
+  if (!Array.isArray(next)) return next;
+  const notes = new Map((Array.isArray(prev) ? prev : []).filter(sp => sp && sp.gmNotes).map(sp => [sp.id, sp.gmNotes]));
+  return next.map(sp => {
+    if (!sp || typeof sp !== 'object') return sp;
+    const own = spellWithoutGmNotes(sp);
+    return notes.has(sp.id) ? { ...own, gmNotes: notes.get(sp.id) } : own;
+  });
 }
 // v26.97: one opaque side per faction name, numbered in a fixed order so a
 // faction keeps its side between broadcasts. (CONTRACT 11mo)
@@ -36947,6 +36969,9 @@ function dispelSpellsOn(state, { casterId, targetId, slotLevel, interrupt, rng }
 function spellResolverKey(spell) {
   if (spell?.customResolution) return spell.customResolution;
   if (spell?.interrupt && spell.interrupt.kind === 'ongoing') return 'end-spells';
+  // v26.153: a teleport effect resolves by its kind, so a spell built in the
+  // editor teleports without naming a resolver (Spell plan PR 9, 11os)
+  if (spell?.teleport && typeof spell.teleport === 'object') return 'teleport';
   return null;
 }
 const CUSTOM_RESOLVERS = {
@@ -41922,6 +41947,662 @@ function spellRowFlag(spell) {
   const r = activeRules();
   return r.modules.content.spellFlag ? r.modules.content.spellFlag(spell, { table: { rulesVersion: r.id } }) : '';
 }
+// ===== The spell editor (v26.153, Spell plan PR 9, CONTRACT 11os) ==========
+// The form edits the v3 blocks of a spell (spell-schema.js) and stores the
+// record they compile to, so the blocks and the compiled fields the engine
+// reads can never disagree. It replaces the old form, which wrote the
+// compiled fields and left migration to rebuild the blocks on the next load.
+//
+// The editor is five cards in the order a spell reads (Casting, Targets and
+// area, Resolution, Effects, Uses and costs), under a summary in plain words
+// that is rebuilt on every change and names what the GM will be asked to
+// rule. Each card shows its own problems, from the same checks a stored or
+// imported spell is held to (`spellStructureProblems`, `validateSpellSchema`).
+// A spell is saved with warnings; a malformed one is never stored.
+
+// The blocks of a stored record, as the editor changes them.
+function spellEditorV3(record) {
+  if (!record || typeof record !== 'object') return spellV3FromV2(newSpell());
+  return spellIsV3(record) ? spellJsonClone(spellV3Of(record)) : spellV3FromV2(record);
+}
+// The record a change to the blocks stores. `form` (the old form's
+// switched-off blocks, kept so a conversion is exact) keeps only what the
+// blocks do not now produce: a damage block that was off stays off until
+// the editor gives the spell a damage effect, and then the effect wins. So
+// a record the editor did not change compiles to itself.
+function spellEditorRecordOf(v3) {
+  const blocks = spellJsonClone(v3) || {};
+  const form = blocks.form;
+  delete blocks.form;
+  if (form && Array.isArray(form.set)) {
+    const produced = compileSpellV3(blocks, { noForm: true });
+    const has = (o, path) => path.every(k => { if (!o || typeof o !== 'object' || !(k in o)) return false; o = o[k]; return true; });
+    const keep = form.set.filter(([path]) => Array.isArray(path) && path.length && !has(produced, path));
+    if (keep.length) blocks.form = { set: keep, unset: [] };
+  }
+  return spellRecordFromV3(blocks);
+}
+// The effect kinds a GM adds from the editor, and a new effect of each.
+// "push" and "repeat save" are the two clauses the engine reads from data
+// that the blocks hold as a text effect with its old value (`legacy`).
+const SPELL_EDITOR_EFFECT_KINDS = [
+  ['damage', 'Damage'], ['heal', 'Healing'], ['status', 'Condition or status'], ['modifier', 'Roll modifier'],
+  ['push', 'Push or pull'], ['hazard', 'Lingering zone that hurts'], ['zone', 'Fog, darkness or difficult terrain'],
+  ['summon', 'Summon creatures'], ['teleport', 'Teleport'], ['lifeSteal', 'Heals the caster from the damage'],
+  ['text', 'A step for the GM'],
+];
+function spellEditorNewEffect(kind) {
+  switch (kind) {
+    case 'damage': return { kind: 'damage', parts: [{ count: 1, sides: 6, flat: 0, type: 'Fire' }] };
+    case 'heal': return { kind: 'heal', count: 1, sides: 8, flat: 0 };
+    case 'status': return { kind: 'status', condition: '', ability: 'wis', dc: 0, turns: 10 };
+    case 'modifier': return { kind: 'modifier', modifier: { applies: { kind: 'attack' }, effect: { type: 'die', dice: { count: 1, sides: 4 } } } };
+    case 'push': return spellEditorRiderEffect({ on: 'fail', effect: 'push', distanceFt: 10 });
+    case 'hazard': return { kind: 'hazard', turns: 10, onEntry: true, perTurn: true, endTurn: false };
+    case 'zone': return { kind: 'zone', zone: { kind: 'fog' } };
+    case 'summon': { const sm = { ...emptySummon(), groups: [newSummonGroup()] }; delete sm.on; return { kind: 'summon', ...sm }; }
+    case 'teleport': return { kind: 'teleport', teleport: { rangeFt: 30, self: true, requiresSight: true, requiresUnoccupied: true } };
+    case 'lifeSteal': return { kind: 'lifeSteal', fraction: 0.5, type: 'Necrotic' };
+    default: return { kind: 'text', text: '' };
+  }
+}
+function spellEditorRiderEffect(rider) {
+  return { kind: 'text', text: SPELL_TEXT_FIELDS.riders([rider]), legacy: { riders: [rider] } };
+}
+function spellEditorRepeatSaveEffect(rs) {
+  return { kind: 'text', text: SPELL_TEXT_FIELDS.repeatSave(rs), legacy: { repeatSave: rs } };
+}
+// What a text effect holds, for the editor: a push, a repeat save, another
+// clause the engine reads from data, or a plain step for the GM.
+const SPELL_ENGINE_TEXT_KEYS = ['repeatSave', 'riders', 'heldAction', 'delayedBlast', 'interrupt', 'light', 'halvesSpeed',
+  'repeatableWhileConcentrating', 'plantRider', 'concentrationRule'];
+function spellTextEffectRole(e) {
+  const keys = e?.legacy && typeof e.legacy === 'object' ? Object.keys(e.legacy) : [];
+  if (keys.length === 1 && keys[0] === 'riders' && Array.isArray(e.legacy.riders) && e.legacy.riders.length === 1 && e.legacy.riders[0]?.effect === 'push') return 'push';
+  if (keys.length === 1 && keys[0] === 'repeatSave') return 'repeatSave';
+  if (keys.length && keys.every(k => SPELL_ENGINE_TEXT_KEYS.includes(k))) return 'engine';
+  // a clause from data that does not hand itself to the GM is applied
+  if (keys.length && !/\bGM\b/.test(e.text || '')) return 'engine';
+  return 'gm';
+}
+// One line, in the words of the summary, for an effect row.
+function spellDiceText(d) {
+  if (!d) return '';
+  const n = Number(d.count) || 0, s = Number(d.sides) || 0, f = Number(d.flat) || 0;
+  return `${n > 0 && s > 0 ? `${n}d${s}` : ''}${f ? `${n > 0 && s > 0 ? (f > 0 ? '+' : '') : ''}${f}` : ''}` || '0';
+}
+function spellEffectLine(e) {
+  if (!e || typeof e !== 'object') return '';
+  switch (e.kind) {
+    case 'damage': return `${(e.parts || []).map(p => `${spellDiceText(p)} ${String(p.type || '').toLowerCase()}`.trim()).join(' and ') || 'no dice'} damage${e.perSlot ? `, +${spellDiceText(e.perSlot)} per slot above the spell's level` : ''}`;
+    case 'heal': return `heals ${spellDiceText(e)} hit points${e.perSlot ? `, +${spellDiceText(e.perSlot)} per slot above the spell's level` : ''}`;
+    case 'lifeSteal': return `the caster regains ${Number(e.fraction) >= 1 ? 'hit points equal to' : 'half of'} the damage dealt`;
+    case 'status': {
+      const bits = [];
+      if (e.condition) bits.push(e.condition);
+      if (Number(e.speedDelta)) bits.push(`${Number(e.speedDelta) > 0 ? '+' : ''}${Number(e.speedDelta)} ft speed`);
+      if (e.attackAdv && e.attackAdv !== 'none') bits.push(`${e.attackAdv === 'adv' ? 'advantage' : 'disadvantage'} on its attacks`);
+      if (e.saveAdv && e.saveAdv !== 'none') bits.push(`${e.saveAdv === 'adv' ? 'advantage' : 'disadvantage'} on its saves`);
+      if (Number(e.tickDamage) > 0) bits.push(`${Number(e.tickDamage)} ${String(e.tickType || '').toLowerCase()} damage each turn`);
+      const lasts = Number(e.turns) > 0 ? `for ${e.turns} turn${Number(e.turns) === 1 ? '' : 's'}` : '';
+      // a status that changes nothing itself carries the spell's duration
+      if (!bits.length) return `the spell lasts ${lasts || 'until it ends'} on each target`;
+      const save = e.unavoidable ? 'with no save' : `unless it makes a ${String(e.ability || 'wis').toUpperCase()} save${Number(e.dc) > 0 ? ` (DC ${e.dc})` : ''}`;
+      return `${bits.join(', ')} ${save}${lasts ? `, ${lasts}` : ''}`;
+    }
+    case 'modifier': return rollModifierLabel(e.modifier || {});
+    case 'hazard': return `leaves a zone for ${Number(e.turns) || 0} turns that hurts ${[e.onEntry !== false ? 'on entering' : null, e.perTurn !== false ? 'at the start of a turn in it' : null, e.endTurn ? 'at the end of a turn in it' : null].filter(Boolean).join(', ') || 'never'}${e.noSave ? ', with no save' : ''}`;
+    case 'zone': return ({ fog: 'fills the area with fog (heavily obscured)', darkness: 'fills the area with magical darkness', difficult: 'makes the area difficult terrain' })[e.zone?.kind] || 'a zone';
+    case 'summon': return `summons ${summonTotal({ summon: { ...e, on: true } })} creature${summonTotal({ summon: { ...e, on: true } }) === 1 ? '' : 's'}`;
+    case 'teleport': return `teleports ${e.teleport?.self === false ? 'the target' : 'the caster'} up to ${Number(e.teleport?.rangeFt) || 0} ft${e.teleport?.requiresSight ? ' to a space the caster can see' : ''}`;
+    case 'text': {
+      const role = spellTextEffectRole(e);
+      if (role === 'push') return spellRiderText(e.legacy.riders[0]).replace(/\.$/, '');
+      if (role === 'repeatSave') { const rs = e.legacy.repeatSave || {}; return `it repeats the ${String(rs.ability || 'wis').toUpperCase()} save at the ${rs.at === 'start' ? 'start' : 'end'} of each of its turns, ending the effect on a success`; }
+      return (e.text || 'a step for the GM').replace(/\.$/, '');
+    }
+    default: return String(e.kind || '');
+  }
+}
+function spellCastingLine(v3) {
+  const c = v3.casting || {}, t = v3.targeting || {};
+  const ct = spellCastingTime({ castingTime: c.time, reactionTrigger: c.reactionTrigger });
+  const time = ct.type === 'reaction' ? `Reaction${ct.trigger ? `, ${ct.trigger}` : ''}` : ct.type === 'bonus' ? 'Bonus action'
+    : ct.type === 'action' ? 'Action' : `${ct.amount} ${ct.unit}`;
+  const area = (v3.areas || [])[0];
+  const tele = (v3.effects || []).find(e => e?.kind === 'teleport');
+  const self = t.kind === 'self' || (area && (area.anchor === 'caster' || area.shape === 'emanation')) || (!!tele && tele.teleport?.self !== false && !(Number(c.range) > 5));
+  const range = Number(c.range) > 0 && !(self && Number(c.range) <= 5) ? `${c.range} ft` : self ? 'self' : 'touch';
+  const where = area ? `, ${areaDimsLabel(area.shape, areaDimsOf(area)) || `${area.size || 0} ft`} ${area.shape}${Number(area.count) > 1 ? ` (${area.count} of them)` : ''}${self ? ' from you' : ''}`
+    : t.kind === 'creature' ? `, ${Number(t.count) > 1 ? `up to ${t.count} creatures${t.allowRepeat ? ' (one may be chosen more than once)' : ''}` : 'one creature'}`
+    : t.kind === 'point' && !tele ? ', a point' : '';
+  const extra = [c.ritual ? 'ritual' : null, c.concentration ? 'concentration' : null].filter(Boolean);
+  return `${time}, ${range}${where}${extra.length ? ` (${extra.join(', ')})` : ''}.`;
+}
+// The summary: what the spell does in one paragraph, and the clauses the GM
+// will be asked to rule on. Rebuilt from the blocks on every change.
+function spellEditorSummary(v3) {
+  const b = v3 || {};
+  const res = b.resolution || {};
+  const effects = Array.isArray(b.effects) ? b.effects : [];
+  const parts = [`${b.name || 'Unnamed spell'}.`, spellCastingLine(b)];
+  const dmg = effects.find(e => e?.kind === 'damage');
+  const save = res.save?.on ? res.save : null;
+  if (res.attack) parts.push(`Make a ${res.melee ? 'melee' : 'ranged'} spell attack.`);
+  else if (save) parts.push(`Each creature makes a ${String(save.ability || 'dex').toUpperCase()} save${Number(save.dc) > 0 ? ` (DC ${save.dc})` : ''}.`);
+  else if (res.auto && dmg) parts.push('It hits automatically.');
+  const pushes = effects.filter(e => e?.kind === 'text' && spellTextEffectRole(e) === 'push');
+  if (dmg) {
+    const line = spellEffectLine({ ...dmg, perSlot: null });
+    const pushLine = pushes.map(p => spellRiderText(p.legacy.riders[0]).replace(/^A creature (it hits|that fails its save) is /, '').replace(/\.$/, '')).join(', ');
+    if (save) parts.push(`Failed: ${line}${pushLine ? ` and ${pushLine}` : ''}. Saved: ${save.half !== false ? 'half damage' : 'no damage'}.`);
+    else if (res.attack) parts.push(`Hit: ${line}${pushLine ? ` and ${pushLine}` : ''}.`);
+    else parts.push(`${line[0].toUpperCase()}${line.slice(1)}.`);
+    if (dmg.perSlot) parts.push(`+${spellDiceText(dmg.perSlot)} per slot above ${SPELL_LEVELS[b.level] || '1st'}.`);
+  }
+  const gmSteps = [];
+  for (const e of effects) {
+    if (!e || e.kind === 'damage') continue;
+    if (e.kind === 'text') {
+      const role = spellTextEffectRole(e);
+      if (role === 'gm') { gmSteps.push(e.text || 'A step for the GM with no text yet.'); continue; }
+      if (role === 'push' && dmg && (save || res.attack)) continue;
+      const line = spellEffectLine(e);
+      if (line) parts.push(`${line[0].toUpperCase()}${line.slice(1)}.`);
+      continue;
+    }
+    const line = spellEffectLine(e);
+    parts.push(`${line[0].toUpperCase()}${line.slice(1)}.`);
+  }
+  if (!effects.length && !res.custom) gmSteps.push('The spell has no effects yet: casting it does nothing but spend the slot.');
+  if (res.custom && res.custom !== 'teleport' && CUSTOM_RESOLUTION_KEYS[res.custom]) parts.push(`Its own rule: ${CUSTOM_RESOLUTION_KEYS[res.custom]}`);
+  return { text: parts.filter(Boolean).join(' '), gmSteps };
+}
+// Each card's problems: errors stop a record from being stored, warnings do
+// not. From the checks a stored or imported spell is held to, plus a few the
+// editor can say better in place.
+const SPELL_EDITOR_CARDS = ['casting', 'targeting', 'resolution', 'effects', 'costs'];
+function spellEditorCardOf(msg) {
+  const m = String(msg || '').toLowerCase();
+  if (/attack or save|resolution|customresolution/.test(m)) return 'resolution';
+  if (/lingering zone|^effect \d|damage|healing|condition|modifier|one (status|summon|zone|teleport|hazard) effect/.test(m)) return 'effects';
+  if (/castingtime|reaction|trigger|range|component|material|ritual|concentration|level|school|rulesversion|name|id\b/.test(m)) return 'casting';
+  if (/targettype|requiressight|lineofeffect|area|alternative|excluded|targets|shape|count|drift|exempt/.test(m)) return 'targeting';
+  if (/attack or save|resolution|customresolution/.test(m)) return 'resolution';
+  if (/uses|consume/.test(m)) return 'costs';
+  return 'effects';
+}
+function spellEditorProblems(v3) {
+  const out = Object.fromEntries(SPELL_EDITOR_CARDS.map(k => [k, { errors: [], warnings: [] }]));
+  let record = null;
+  try { record = spellEditorRecordOf(v3); } catch (e) { out.effects.errors.push(`The spell cannot be compiled: ${e.message}`); return out; }
+  const put = (kind, msg) => { const card = out[spellEditorCardOf(msg)]; if (!card[kind].includes(msg)) card[kind].push(msg); };
+  for (const m of spellStructureProblems(record)) put('errors', m);
+  const v = validateSpellSchema(record);
+  for (const m of v.errors) put('errors', m);
+  for (const m of v.warnings) put('warnings', m);
+  const effects = Array.isArray(v3?.effects) ? v3.effects : [];
+  effects.forEach((e, i) => {
+    const n = `Effect ${i + 1}`;
+    if (e?.kind === 'status' && !e.condition && !Number(e.speedDelta) && (!e.attackAdv || e.attackAdv === 'none') && (!e.saveAdv || e.saveAdv === 'none') && !Number(e.tickDamage) && !Number(e.turns))
+      out.effects.warnings.push(`${n} names no condition and changes nothing.`);
+    if (e?.kind === 'summon' && !summonTotal({ summon: { ...e, on: true } })) out.effects.warnings.push(`${n} summons no creature yet.`);
+    if (e?.kind === 'teleport' && !(Number(e.teleport?.rangeFt) > 0)) out.effects.warnings.push(`${n} teleports no distance.`);
+    if (e?.kind === 'text' && !String(e.text || '').trim()) out.effects.warnings.push(`${n} is a step for the GM with no text.`);
+  });
+  const res = v3?.resolution || {};
+  if (res.save?.on && !res.save.ability) out.resolution.errors.push('A save needs an ability.');
+  return out;
+}
+function spellEditorHasErrors(problems) {
+  return Object.values(problems || {}).some(c => c.errors.length > 0);
+}
+// Six starting points, written in the same schema (no id: one is given on use).
+const SPELL_EDITOR_TEMPLATES = [
+  { key: 'attack', label: 'Single-target attack', v3: { name: 'New Bolt', level: 0, school: 'Evocation', classes: [], subclasses: [], description: '',
+    casting: { time: { type: 'action', amount: 1, unit: 'action', trigger: '' }, reactionTrigger: '', ritual: false, components: { verbal: true, somatic: true, material: false }, range: 120, concentration: false },
+    targeting: { kind: 'creature', count: 1, mustSee: true, lineOfEffect: true }, areas: [], resolution: { attack: true },
+    effects: [{ kind: 'damage', parts: [{ count: 1, sides: 10, flat: 0, type: 'Fire' }] }] } },
+  { key: 'saveArea', label: 'Save-for-half area', v3: { name: 'New Burst', level: 3, school: 'Evocation', classes: [], subclasses: [], description: '',
+    casting: { time: { type: 'action', amount: 1, unit: 'action', trigger: '' }, reactionTrigger: '', ritual: false, components: { verbal: true, somatic: true, material: false }, range: 150, concentration: false },
+    targeting: { kind: 'area', count: 1, mustSee: true, lineOfEffect: true }, areas: [{ shape: 'sphere', size: 20 }],
+    resolution: { attack: false, save: { on: true, ability: 'dex', dc: 0, half: true } },
+    effects: [{ kind: 'damage', parts: [{ count: 8, sides: 6, flat: 0, type: 'Fire' }], perSlot: { count: 1, sides: 6 } }] } },
+  { key: 'buff', label: 'Buff', v3: { name: 'New Blessing', level: 1, school: 'Enchantment', classes: [], subclasses: [], description: '',
+    casting: { time: { type: 'action', amount: 1, unit: 'action', trigger: '' }, reactionTrigger: '', ritual: false, components: { verbal: true, somatic: true, material: false }, range: 30, concentration: true },
+    targeting: { kind: 'creature', count: 3, mustSee: false, lineOfEffect: true, perSlot: 1 }, areas: [], resolution: {},
+    effects: [{ kind: 'status', condition: '', turns: 10 },
+      { kind: 'modifier', modifier: { applies: { kind: 'attack' }, effect: { type: 'die', dice: { count: 1, sides: 4 } } } },
+      { kind: 'modifier', modifier: { applies: { kind: 'save' }, effect: { type: 'die', dice: { count: 1, sides: 4 } } } }] } },
+  { key: 'control', label: 'Control with a repeat save', v3: { name: 'New Hold', level: 2, school: 'Enchantment', classes: [], subclasses: [], description: '',
+    casting: { time: { type: 'action', amount: 1, unit: 'action', trigger: '' }, reactionTrigger: '', ritual: false, components: { verbal: true, somatic: true, material: false }, range: 60, concentration: true },
+    targeting: { kind: 'creature', count: 1, mustSee: true, lineOfEffect: true }, areas: [], resolution: {},
+    effects: [{ kind: 'status', condition: 'Paralyzed', ability: 'wis', dc: 0, turns: 10 }, spellEditorRepeatSaveEffect({ at: 'end', ability: 'wis' })] } },
+  { key: 'zone', label: 'Zone', v3: { name: 'New Cloud', level: 1, school: 'Conjuration', classes: [], subclasses: [], description: '',
+    casting: { time: { type: 'action', amount: 1, unit: 'action', trigger: '' }, reactionTrigger: '', ritual: false, components: { verbal: true, somatic: true, material: false }, range: 120, concentration: true },
+    targeting: { kind: 'area', count: 1, mustSee: true, lineOfEffect: true }, areas: [{ shape: 'sphere', size: 20 }], resolution: {},
+    effects: [{ kind: 'zone', zone: { kind: 'fog' } }] } },
+  { key: 'summon', label: 'Summon', v3: { name: 'New Summoning', level: 3, school: 'Conjuration', classes: [], subclasses: [], description: '',
+    casting: { time: { type: 'action', amount: 1, unit: 'action', trigger: '' }, reactionTrigger: '', ritual: false, components: { verbal: true, somatic: true, material: false }, range: 60, concentration: true },
+    targeting: { kind: 'point', count: 0, mustSee: true, lineOfEffect: true }, areas: [], resolution: {},
+    effects: [spellEditorNewEffect('summon')] } },
+];
+// A record from a template, written for `edition`, with its DC left to the caster.
+function spellFromTemplate(key, edition = activeRules().id) {
+  const t = SPELL_EDITOR_TEMPLATES.find(x => x.key === key);
+  if (!t) return null;
+  const base = spellEditorV3(newSpell());
+  const v3 = { ...spellJsonClone(t.v3), id: uid('spl_'), schemaVersion: SPELL_SCHEMA_VERSION, edition, rulesVersion: edition,
+    prepared: true, color: base.color || '#b06bd6', uses: emptyUses(), consumes: emptyConsumes() };
+  // Filled out with a new spell's defaults, as a library spell is, so every
+  // block the sheet reads (area, damage, healing, effect) is present.
+  return { ...spellFromLibrary(spellEditorRecordOf(v3)), id: v3.id };
+}
+// The other edition's version of a spell: a copy written for `edition`, as
+// homebrew, for the GM to change where the two rule sets differ. Both sit
+// in the spell index side by side (one per edition, R2).
+function spellOtherEdition(record) {
+  const ed = contentEditionOf(record);
+  const ids = Object.keys(RULESETS).filter(id => RULESETS[id].selectable);
+  return ids.includes(ed) ? (ids.find(id => id !== ed) || null) : null;
+}
+function spellMakeEdition(record, edition) {
+  if (!record || !RULESETS[edition]?.selectable) return null;
+  const v3 = spellEditorV3(record);
+  v3.id = uid('spl_');
+  v3.edition = edition;
+  v3.rulesVersion = edition;
+  v3.source = 'homebrew';
+  v3.prepared = false;
+  return spellEditorRecordOf(v3);
+}
+function spellHasEditionCopy(spells, record, edition) {
+  const key = String(record?.name || '').trim().toLowerCase();
+  return (spells || []).some(s => s && s.id !== record?.id && String(s.name || '').trim().toLowerCase() === key && contentEditionOf(s) === edition);
+}
+
+function SpellEditorCard({ id, title, problems, children, defaultOpen = true }) {
+  const p = problems || { errors: [], warnings: [] };
+  const n = p.errors.length + p.warnings.length;
+  return (
+    <details className={`spell-ed-card${p.errors.length ? ' has-errors' : ''}`} data-card={id} open={defaultOpen}>
+      <summary className="spell-card-head">
+        <span className="spell-card-title">{title}</span>
+        {n > 0 && <span className={`spell-card-count ${p.errors.length ? 'error' : 'warn'}`}>{p.errors.length ? `${p.errors.length} to fix` : `${p.warnings.length} to check`}</span>}
+      </summary>
+      {n > 0 && (
+        <ul className="spell-card-problems">
+          {p.errors.map((m, i) => <li key={`e${i}`} className="error">{m}</li>)}
+          {p.warnings.map((m, i) => <li key={`w${i}`} className="warn">{m}</li>)}
+        </ul>
+      )}
+      <div className="spell-card-body">{children}</div>
+    </details>
+  );
+}
+function SpellDiceInputs({ value, onChange, label, types = null, sidesList = [4, 6, 8, 10, 12, 20], flat = true }) {
+  const d = value || {};
+  return (
+    <span className="spell-dice">
+      <input className="spell-num" type="number" min="0" max="100" aria-label={`${label} dice`} value={Number(d.count) || 0}
+        onChange={e => onChange({ ...d, count: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} /><span className="spell-d">d</span>
+      <select aria-label={`${label} die`} value={Number(d.sides) || sidesList[0]} onChange={e => onChange({ ...d, sides: Number(e.target.value) })}>
+        {sidesList.map(x => <option key={x} value={x}>{x}</option>)}
+      </select>
+      {flat ? <>
+        <span className="spell-d">+</span>
+        <input className="spell-num" type="number" min="-99" max="99" aria-label={`${label} bonus`} value={Number(d.flat) || 0}
+          onChange={e => onChange({ ...d, flat: Math.max(-99, Math.min(99, Number(e.target.value) || 0)) })} />
+      </> : null}
+      {types && (
+        <select aria-label={`${label} type`} value={d.type || types[0]} onChange={e => onChange({ ...d, type: e.target.value })}>
+          {types.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+      )}
+    </span>
+  );
+}
+function SpellPerSlotInput({ value, onChange, label }) {
+  const on = !!value;
+  return (
+    <span className="spell-perslot">
+      <label className="spell-toggle sub"><input type="checkbox" checked={on} onChange={e => onChange(e.target.checked ? { count: 1, sides: 6 } : null)} /> More at higher levels</label>
+      {on && <><SpellDiceInputs flat={false} value={{ count: value.count, sides: value.sides }} label={`${label} per slot`} onChange={(d) => onChange({ count: d.count, sides: d.sides })} /><span className="spell-hint-inline">per slot above the spell's level</span></>}
+    </span>
+  );
+}
+// The fields of one effect, by kind.
+function SpellEffectFields({ effect: e, onChange, summonPresets, worlds }) {
+  const set = (p) => onChange({ ...e, ...p });
+  switch (e.kind) {
+    case 'damage': {
+      const parts = Array.isArray(e.parts) && e.parts.length ? e.parts : [{ count: 1, sides: 6, flat: 0, type: 'Fire' }];
+      return (
+        <div className="spell-effect-fields">
+          {parts.map((p, i) => (
+            <div key={i} className="spell-row">
+              <SpellDiceInputs value={p} types={DAMAGE_TYPES} label={`Damage ${i + 1}`} onChange={(d) => set({ parts: parts.map((x, j) => j === i ? d : x) })} />
+              {parts.length > 1 && <button type="button" className="btn xs ghost" aria-label={`Remove damage ${i + 1}`} onClick={() => set({ parts: parts.filter((_, j) => j !== i) })}>Remove</button>}
+            </div>
+          ))}
+          <button type="button" className="btn xs ghost" onClick={() => set({ parts: [...parts, { count: 1, sides: 6, flat: 0, type: 'Radiant' }] })}>+ damage type</button>
+          <SpellPerSlotInput value={e.perSlot} label="Damage" onChange={(v) => { const n = { ...e }; if (v) n.perSlot = v; else delete n.perSlot; onChange(n); }} />
+        </div>
+      );
+    }
+    case 'heal':
+      return (
+        <div className="spell-effect-fields">
+          <div className="spell-row"><SpellDiceInputs value={{ count: e.count, sides: e.sides, flat: e.flat || 0 }} sidesList={[4, 6, 8, 10, 12]} label="Healing" onChange={(d) => set(d)} /><span className="spell-d">hit points</span></div>
+          <SpellPerSlotInput value={e.perSlot} label="Healing" onChange={(v) => { const n = { ...e }; if (v) n.perSlot = v; else delete n.perSlot; onChange(n); }} />
+        </div>
+      );
+    case 'lifeSteal':
+      return (
+        <div className="spell-effect-fields spell-row">
+          <label>The caster regains<select value={Number(e.fraction) >= 1 ? '1' : '0.5'} onChange={ev => set({ fraction: Number(ev.target.value) })}>
+            <option value="0.5">half of the damage</option><option value="1">all of the damage</option></select></label>
+        </div>
+      );
+    case 'status':
+      return (
+        <div className="spell-effect-fields">
+          <div className="spell-row">
+            <label>Condition<select value={e.condition || ''} onChange={ev => set({ condition: ev.target.value })}>
+              <option value="">none</option>{CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}</select></label>
+            <label className="spell-toggle sub"><input type="checkbox" checked={!!e.unavoidable} onChange={ev => set({ unavoidable: ev.target.checked })} /> No save</label>
+            {!e.unavoidable && <>
+              <label>Save<select value={e.ability || 'wis'} onChange={ev => set({ ability: ev.target.value })}>{ABILITY_KEYS.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}</select></label>
+              <label title="0 uses the caster's spell save DC">DC<input className="spell-num" type="number" min="0" max="30" value={Number(e.dc) || 0} onChange={ev => set({ dc: Math.max(0, Math.min(30, Number(ev.target.value) || 0)) })} /></label>
+            </>}
+          </div>
+          <div className="spell-row">
+            <label>Speed change ft<input className="spell-num" type="number" min="-120" max="120" step="5" value={Number(e.speedDelta) || 0} onChange={ev => set({ speedDelta: Number(ev.target.value) || 0 })} /></label>
+            <label>Its attacks<select value={e.attackAdv || 'none'} onChange={ev => set({ attackAdv: ev.target.value })}><option value="none">normal</option><option value="adv">advantage</option><option value="disadv">disadvantage</option></select></label>
+            <label>Its saves<select value={e.saveAdv || 'none'} onChange={ev => set({ saveAdv: ev.target.value })}><option value="none">normal</option><option value="adv">advantage</option><option value="disadv">disadvantage</option></select></label>
+          </div>
+          <StatusDurationEditor value={e} showCondition={false} onChange={(st) => onChange({ ...e, ...st })} />
+        </div>
+      );
+    case 'modifier': {
+      const m = e.modifier || {};
+      const setM = (p) => set({ modifier: { ...m, ...p } });
+      const eff = m.effect || { type: 'die' };
+      return (
+        <div className="spell-effect-fields spell-row">
+          <label>Applies to<select value={m.applies?.kind || 'attack'} onChange={ev => setM({ applies: { ...(m.applies || {}), kind: ev.target.value } })}>
+            <option value="attack">its attack rolls</option><option value="save">its saving throws</option><option value="check">its ability checks</option><option value="attackedBy">attack rolls against it</option></select></label>
+          <label>Effect<select value={eff.type || 'die'} onChange={ev => setM({ effect: { ...eff, type: ev.target.value, ...(['die', 'negDie'].includes(ev.target.value) && !eff.dice ? { dice: { count: 1, sides: 4 } } : {}) } })}>
+            <option value="die">add a die</option><option value="negDie">subtract a die</option><option value="flat">add a number</option><option value="adv">advantage</option><option value="disadv">disadvantage</option></select></label>
+          {['die', 'negDie'].includes(eff.type) && <SpellDiceInputs flat={false} value={{ count: eff.dice?.count || 1, sides: eff.dice?.sides || 4 }} label="Modifier" onChange={(d) => setM({ effect: { ...eff, dice: { count: d.count, sides: d.sides } } })} />}
+          {eff.type === 'flat' && <label>Value<input className="spell-num" type="number" min="-20" max="20" value={Number(eff.value) || 0} onChange={ev => setM({ effect: { ...eff, value: Number(ev.target.value) || 0 } })} /></label>}
+        </div>
+      );
+    }
+    case 'hazard':
+      return (
+        <div className="spell-effect-fields spell-row">
+          <label>Lasts<input className="spell-num" type="number" min="1" max="1000" value={Number(e.turns) || 1} onChange={ev => set({ turns: Math.max(1, Number(ev.target.value) || 1) })} /> turns</label>
+          <span className="spell-d">hurts:</span>
+          <label className="spell-toggle sub"><input type="checkbox" checked={e.onEntry !== false} onChange={ev => set({ onEntry: ev.target.checked })} /> on entering</label>
+          <label className="spell-toggle sub"><input type="checkbox" checked={e.perTurn !== false} onChange={ev => set({ perTurn: ev.target.checked })} /> at the start of a turn</label>
+          <label className="spell-toggle sub"><input type="checkbox" checked={!!e.endTurn} onChange={ev => set({ endTurn: ev.target.checked })} /> at the end of a turn</label>
+          <label className="spell-toggle sub"><input type="checkbox" checked={!!e.noSave} onChange={ev => set({ noSave: ev.target.checked })} /> no save</label>
+        </div>
+      );
+    case 'zone':
+      return (
+        <div className="spell-effect-fields spell-row">
+          <label>The area becomes<select value={e.zone?.kind || 'fog'} onChange={ev => set({ zone: { ...(e.zone || {}), kind: ev.target.value } })}>
+            <option value="fog">fog (heavily obscured)</option><option value="darkness">magical darkness</option><option value="difficult">difficult terrain</option></select></label>
+        </div>
+      );
+    case 'summon':
+      return (
+        <div className="spell-effect-fields">
+          <SummonEditor value={{ ...e, on: true }} presets={summonPresets} worlds={worlds}
+            onChange={(sm) => { const n = { ...sm, kind: 'summon' }; delete n.on; onChange(n); }} />
+        </div>
+      );
+    case 'teleport': {
+      const tp = e.teleport || {};
+      const setT = (p) => set({ teleport: { ...tp, ...p } });
+      return (
+        <div className="spell-effect-fields spell-row">
+          <label>Who<select value={tp.self === false ? 'target' : 'self'} onChange={ev => setT({ self: ev.target.value === 'self' })}><option value="self">the caster</option><option value="target">the target</option></select></label>
+          <label>Up to ft<input className="spell-num" type="number" min="0" max="10000" step="5" value={Number(tp.rangeFt) || 0} onChange={ev => setT({ rangeFt: Math.max(0, Number(ev.target.value) || 0) })} /></label>
+          <label className="spell-toggle sub"><input type="checkbox" checked={!!tp.requiresSight} onChange={ev => setT({ requiresSight: ev.target.checked })} /> to a space the caster can see</label>
+          <label className="spell-toggle sub"><input type="checkbox" checked={tp.requiresUnoccupied !== false} onChange={ev => setT({ requiresUnoccupied: ev.target.checked })} /> unoccupied</label>
+        </div>
+      );
+    }
+    case 'text': {
+      const role = spellTextEffectRole(e);
+      if (role === 'push') {
+        const r = e.legacy.riders[0];
+        const setR = (p) => onChange(spellEditorRiderEffect({ ...r, ...p }));
+        return (
+          <div className="spell-effect-fields spell-row">
+            <label>When<select value={r.on === 'hit' ? 'hit' : 'fail'} onChange={ev => setR({ on: ev.target.value })}><option value="fail">it fails its save</option><option value="hit">it is hit</option></select></label>
+            <label>Direction<select value={r.direction === 'toward' ? 'toward' : 'away'} onChange={ev => setR({ direction: ev.target.value === 'toward' ? 'toward' : undefined })}><option value="away">pushed away from the caster</option><option value="toward">pulled toward the caster</option></select></label>
+            <label>Distance ft<input className="spell-num" type="number" min="5" max="120" step="5" value={Number(r.distanceFt) || 10} onChange={ev => setR({ distanceFt: Math.max(5, Number(ev.target.value) || 10) })} /></label>
+          </div>
+        );
+      }
+      if (role === 'repeatSave') {
+        const rs = e.legacy.repeatSave || {};
+        const setRS = (p) => onChange(spellEditorRepeatSaveEffect({ ...rs, ...p }));
+        return (
+          <div className="spell-effect-fields spell-row">
+            <label>Repeats the<select value={rs.ability || 'wis'} onChange={ev => setRS({ ability: ev.target.value })}>{ABILITY_KEYS.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}</select> save</label>
+            <label>at the<select value={rs.at === 'start' ? 'start' : 'end'} onChange={ev => setRS({ at: ev.target.value })}><option value="end">end</option><option value="start">start</option></select> of each of its turns</label>
+          </div>
+        );
+      }
+      if (role === 'engine' || (e.legacy && typeof e.legacy === 'object')) {
+        return <div className="spell-effect-fields spell-hint-inline">{e.text} This clause comes from the spell's data; remove it to drop it.</div>;
+      }
+      return (
+        <div className="spell-effect-fields">
+          <label className="spell-desc-lbl">What the GM rules<LiveTextInput className="spell-desc-input" aria-label="Step for the GM" value={e.text || ''} placeholder="The target must obey a one-word command…" onCommit={(v) => set({ text: v })} /></label>
+        </div>
+      );
+    }
+    default: return null;
+  }
+}
+function SpellEffectRow({ effect, index, count, open, onToggle, onChange, onMove, onRemove, summonPresets, worlds }) {
+  const kindLabel = (SPELL_EDITOR_EFFECT_KINDS.find(([k]) => k === (effect.kind === 'text' && spellTextEffectRole(effect) === 'push' ? 'push' : effect.kind)) || [null, effect.kind])[1];
+  const roleLabel = effect.kind === 'text' ? ({ repeatSave: 'Repeat save', engine: 'Clause from data', gm: 'A step for the GM' })[spellTextEffectRole(effect)] : null;
+  return (
+    <li className={`spell-effect-row${open ? ' open' : ''}`}>
+      <div className="spell-effect-line">
+        <button type="button" className="spell-effect-toggle" aria-expanded={open} onClick={onToggle}>
+          <span className="spell-effect-kind">{roleLabel || kindLabel}</span>
+          <span className="spell-effect-text">{spellEffectLine(effect)}</span>
+        </button>
+        <button type="button" className="btn xs ghost" aria-label={`Move effect ${index + 1} up`} disabled={index === 0} onClick={() => onMove(-1)}>Up</button>
+        <button type="button" className="btn xs ghost" aria-label={`Move effect ${index + 1} down`} disabled={index >= count - 1} onClick={() => onMove(1)}>Down</button>
+        <button type="button" className="btn xs ghost" aria-label={`Remove effect ${index + 1}`} onClick={onRemove}>Remove</button>
+      </div>
+      {open && <SpellEffectFields effect={effect} onChange={onChange} summonPresets={summonPresets} worlds={worlds} />}
+    </li>
+  );
+}
+const SPELL_TARGET_KIND_LABELS = { creature: 'Creatures', self: 'The caster', point: 'A point', area: 'An area', object: 'An object', none: 'Nothing' };
+// The editor. `record` is the stored spell; `onChange(record)` stores a new
+// one (the sheet stages it like any build change). `onPreviewArea(record)`
+// shows the area on the map (the GM's); `onMakeEdition(record)` adds the
+// other edition's version.
+function SpellEditor({ record, onChange, isDM = false, summonPresets = [], worlds = null, onPreviewArea = null, onMakeEdition = null, hasEditionCopy = false, entity = null }) {
+  const v3 = useMemo(() => spellEditorV3(record), [record]);
+  const [openEffect, setOpenEffect] = useState(null);
+  const [addKind, setAddKind] = useState('damage');
+  const problems = useMemo(() => spellEditorProblems(v3), [v3]);
+  const summary = useMemo(() => spellEditorSummary(v3), [v3]);
+  // a change to the blocks: a malformed one is refused here, as the host
+  // would refuse it, and the card says why
+  const [refused, setRefused] = useState('');
+  const commit = (next) => {
+    const rec = spellEditorRecordOf(next);
+    const bad = spellStructureProblems(rec);
+    if (bad.length) { setRefused(`Not changed: ${bad.join('; ')}.`); return false; }
+    setRefused('');
+    onChange(rec);
+    return true;
+  };
+  const setMeta = (p) => commit({ ...v3, ...p });
+  const setBlock = (key, p) => commit({ ...v3, [key]: { ...(v3[key] || {}), ...p } });
+  const effects = Array.isArray(v3.effects) ? v3.effects : [];
+  const setEffects = (list) => commit({ ...v3, effects: list });
+  const c = v3.casting || {}, t = v3.targeting || {}, res = v3.resolution || {};
+  const area = (v3.areas || [])[0] || null;
+  const setArea = (p) => commit({ ...v3, areas: p === null ? [] : [{ ...(area || { shape: 'sphere', size: 20 }), ...p }] });
+  const comps = c.components || {};
+  const setComps = (p) => setBlock('casting', { components: { ...comps, ...p } });
+  const ct = spellCastingTime({ castingTime: c.time, reactionTrigger: c.reactionTrigger });
+  const resMode = res.attack ? 'attack' : res.save?.on ? 'save' : res.auto ? 'auto' : 'none';
+  const setResMode = (mode) => {
+    const base = { ...res };
+    delete base.attack; delete base.save; delete base.auto;
+    if (mode === 'attack') commit({ ...v3, resolution: { ...base, attack: true } });
+    else if (mode === 'save') commit({ ...v3, resolution: { ...base, attack: false, save: { on: true, ability: res.save?.ability || 'dex', dc: Number(res.save?.dc) || 0, half: res.save?.half !== false } } });
+    else if (mode === 'auto') commit({ ...v3, resolution: { ...base, attack: false, auto: true } });
+    else commit({ ...v3, resolution: base });
+  };
+  const other = spellOtherEdition(record);
+  const spellAreaRecord = area ? record : null;
+  return (
+    <div className="spell-editor" data-field="spellbook">
+      <div className="spell-editor-summary" role="status" aria-live="polite">
+        <p className="spell-editor-summary-text">{summary.text}</p>
+        {summary.gmSteps.length > 0 && (
+          <div className="spell-editor-gm">
+            <span className="spell-editor-gm-lbl">For the GM to rule:</span>
+            <ul>{summary.gmSteps.map((s, i) => <li key={i}>{s}</li>)}</ul>
+          </div>
+        )}
+        {refused && <p className="spell-editor-blocked" role="alert">{refused}</p>}
+        {spellEditorHasErrors(problems) && <p className="spell-editor-blocked">This spell has problems to fix before it can be cast as written; see the cards marked below.</p>}
+      </div>
+      <div className="spell-editor-meta">
+        <label>Name<LiveTextInput className="spell-name-input" aria-label="Spell name" value={v3.name || ''} onCommit={(v) => { if (String(v).trim()) setMeta({ name: String(v).trim().slice(0, 120) }); }} /></label>
+        <label>Level<select value={Number(v3.level) || 0} onChange={e => setMeta({ level: Number(e.target.value) })}>{SPELL_LEVELS.map((l, i) => <option key={i} value={i}>{l}</option>)}</select></label>
+        <label>School<select value={v3.school || 'Evocation'} onChange={e => setMeta({ school: e.target.value })}>{SPELL_SCHOOLS.map(sc => <option key={sc} value={sc}>{sc}</option>)}</select></label>
+        <label>Edition<EditionSelect record={v3} onChange={(v) => setMeta({ edition: v, ...(v !== 'shared' ? { rulesVersion: v } : {}) })} /></label>
+        <label className="spell-color-lbl">Colour<input type="color" className="spell-color" aria-label="Effect colour" value={v3.color || '#b06bd6'} onChange={e => setMeta({ color: e.target.value })} /></label>
+        {isDM && onMakeEdition && other && !hasEditionCopy && (
+          <button type="button" className="btn sm" onClick={() => onMakeEdition(record, other)}
+            title={`Adds a copy written for the ${other} rules, as homebrew and not prepared, to change where the two editions differ.`}>Make the {other} version</button>
+        )}
+        {hasEditionCopy && other && <span className="spell-hint-inline">The {other} version is in this spellbook too.</span>}
+      </div>
+      <label className="spell-desc-lbl">Description<LiveTextInput className="spell-desc-input" aria-label="Spell description" value={v3.description || ''} placeholder="What the spell does, as written" onCommit={(v) => setMeta({ description: v })} /></label>
+
+      <SpellEditorCard id="casting" title="Casting" problems={problems.casting}>
+        <div className="spell-row">
+          <label>Casting time<select value={ct.type} onChange={e => { const p = spellCastingTimePatch({ castingTime: c.time, reactionTrigger: c.reactionTrigger }, e.target.value); setBlock('casting', { time: p.castingTime, reactionTrigger: p.reactionTrigger }); }}>
+            {SPELL_CASTING_TIMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          {ct.type === 'reaction' && <label className="spell-trigger-lbl">Trigger<LiveTextInput className="spell-trigger-input" aria-label="Reaction trigger" value={c.reactionTrigger || ''} placeholder="when you are hit by an attack"
+            onCommit={(v) => setBlock('casting', { reactionTrigger: v, time: { ...spellCastingTime({ castingTime: c.time }), trigger: v } })} /></label>}
+          <label>Range ft<input className="spell-num" type="number" min="0" max="10000" value={Number(c.range) || 0} onChange={e => setBlock('casting', { range: Math.max(0, Number(e.target.value) || 0) })} /></label>
+        </div>
+        <div className="spell-row spell-chips" role="group" aria-label="Components">
+          <label className="spell-chip"><input type="checkbox" checked={!!comps.verbal} onChange={e => setComps({ verbal: e.target.checked })} /> Verbal</label>
+          <label className="spell-chip"><input type="checkbox" checked={!!comps.somatic} onChange={e => setComps({ somatic: e.target.checked })} /> Somatic</label>
+          <label className="spell-chip"><input type="checkbox" checked={!!comps.material} onChange={e => setComps({ material: e.target.checked, ...(e.target.checked && typeof comps.consumed !== 'boolean' ? { consumed: false } : {}) })} /> Material</label>
+          <label className="spell-chip"><input type="checkbox" checked={!!c.ritual} onChange={e => setBlock('casting', { ritual: e.target.checked })} /> Ritual</label>
+          <label className="spell-chip"><input type="checkbox" checked={!!c.concentration} onChange={e => setBlock('casting', { concentration: e.target.checked })} /> Concentration</label>
+        </div>
+        {comps.material && (
+          <div className="spell-row">
+            <label className="spell-desc-lbl">Material<LiveTextInput className="spell-desc-input" aria-label="Material component" value={comps.materialDesc || ''} placeholder="a pinch of sulfur" onCommit={(v) => setComps({ materialDesc: v })} /></label>
+            <label className="spell-chip"><input type="checkbox" checked={!!comps.consumed} onChange={e => setComps({ consumed: e.target.checked })} /> Used up</label>
+          </div>
+        )}
+        <div className="spell-row">
+          <label title="Whether the spell acts once, or again at the start or end of each turn">When<select value={['startTurn', 'endTurn'].includes(c.duration) ? c.duration : 'instant'} onChange={e => setBlock('casting', { duration: e.target.value })}>
+            {SPELL_DURATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <label>Lasts hours<input className="spell-num" type="number" min="0" max="8760" value={Number(c.durationHours) || 0} onChange={e => setBlock('casting', { durationHours: Math.max(0, Number(e.target.value) || 0) })} /></label>
+        </div>
+      </SpellEditorCard>
+
+      <SpellEditorCard id="targeting" title="Targets and area" problems={problems.targeting}>
+        <div className="spell-row">
+          <label>Targets<select value={t.kind || 'creature'} onChange={e => setBlock('targeting', { kind: e.target.value })}>
+            {SPELL_TARGET_TYPES.map(k => <option key={k} value={k}>{SPELL_TARGET_KIND_LABELS[k] || k}</option>)}</select></label>
+          {(t.kind || 'creature') === 'creature' && <label>How many<input className="spell-num" type="number" min="1" max="20" value={Number(t.count) || 1} onChange={e => setBlock('targeting', { count: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })} /></label>}
+          {(t.kind || 'creature') === 'creature' && <label>More per slot<input className="spell-num" type="number" min="0" max="10" value={Number(t.perSlot) || 0} onChange={e => { const n = Math.max(0, Number(e.target.value) || 0); const tg = { ...t }; if (n) tg.perSlot = n; else delete tg.perSlot; commit({ ...v3, targeting: tg }); }} /></label>}
+        </div>
+        <div className="spell-row spell-chips">
+          <label className="spell-chip"><input type="checkbox" checked={!!t.mustSee} onChange={e => setBlock('targeting', { mustSee: e.target.checked })} /> Must see the target</label>
+          <label className="spell-chip"><input type="checkbox" checked={t.lineOfEffect !== false} onChange={e => setBlock('targeting', { lineOfEffect: e.target.checked })} /> Needs a clear path</label>
+          {Number(t.count) > 1 && <label className="spell-chip"><input type="checkbox" checked={!!t.allowRepeat} onChange={e => setBlock('targeting', { allowRepeat: e.target.checked })} /> One creature may be chosen more than once</label>}
+          {effects.length > 1 && <label className="spell-chip"><input type="checkbox" checked={!!t.separate} onChange={e => setBlock('targeting', { separate: e.target.checked })} /> A target for each effect</label>}
+        </div>
+        <div className="spell-row">
+          <label>Area<select value={area?.shape || 'none'} onChange={e => setArea(e.target.value === 'none' ? null : { shape: e.target.value })}>
+            {SPELL_AREAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          {area && <AreaDimsEditor shape={area.shape} dims={areaDimsOf(area)} onChange={(d) => commit({ ...v3, areas: [areaWithDims(area, d)] })} />}
+          {area && <label>How many<input className="spell-num" type="number" min="1" max={SPELL_AREA_COUNT_MAX} value={Number(area.count) || 1} onChange={e => { const n = Math.max(1, Math.min(SPELL_AREA_COUNT_MAX, Math.round(Number(e.target.value) || 1))); const a = { ...area }; if (n > 1) a.count = n; else delete a.count; commit({ ...v3, areas: [a] }); }} /></label>}
+        </div>
+        {area && (
+          <div className="spell-row spell-chips">
+            <label className="spell-chip"><input type="checkbox" checked={area.anchor === 'caster'} onChange={e => { const a = { ...area }; if (e.target.checked) a.anchor = 'caster'; else delete a.anchor; commit({ ...v3, areas: [a] }); }} /> Starts from the caster</label>
+            <label className="spell-chip"><input type="checkbox" checked={!!area.exempt} onChange={e => { const a = { ...area }; if (e.target.checked) a.exempt = { choose: 'any' }; else delete a.exempt; commit({ ...v3, areas: [a] }); }} /> The caster may spare creatures in it</label>
+            {onPreviewArea && spellAreaRecord && <button type="button" className="btn sm" onClick={() => onPreviewArea(spellAreaRecord)}>Preview on map</button>}
+          </div>
+        )}
+      </SpellEditorCard>
+
+      <SpellEditorCard id="resolution" title="Resolution" problems={problems.resolution}>
+        <div className="spell-row spell-chips" role="radiogroup" aria-label="How it lands">
+          {[['none', 'No roll'], ['attack', 'Spell attack'], ['save', 'Saving throw'], ['auto', 'Hits automatically']].map(([m, l]) => (
+            <label key={m} className="spell-chip"><input type="radio" name={`res-${v3.id}`} checked={resMode === m} onChange={() => setResMode(m)} /> {l}</label>
+          ))}
+        </div>
+        {resMode === 'attack' && <label className="spell-chip"><input type="checkbox" checked={!!res.melee} onChange={e => setBlock('resolution', { melee: e.target.checked })} /> A melee spell attack</label>}
+        {resMode === 'save' && (
+          <div className="spell-row">
+            <label>Save<select value={res.save.ability || 'dex'} onChange={e => setBlock('resolution', { save: { ...res.save, ability: e.target.value } })}>{ABILITY_KEYS.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}</select></label>
+            <label title="0 uses the caster's spell save DC">DC<input className="spell-num" type="number" min="0" max="30" value={Number(res.save.dc) || 0} onChange={e => setBlock('resolution', { save: { ...res.save, dc: Math.max(0, Math.min(30, Number(e.target.value) || 0)) } })} /></label>
+            <label className="spell-chip"><input type="checkbox" checked={res.save.half !== false} onChange={e => setBlock('resolution', { save: { ...res.save, half: e.target.checked } })} /> Half damage on a success</label>
+          </div>
+        )}
+        <div className="spell-hint-inline">A condition's own save is set on its effect.</div>
+      </SpellEditorCard>
+
+      <SpellEditorCard id="effects" title={`Effects (${effects.length})`} problems={problems.effects}>
+        <ol className="spell-effect-list">
+          {effects.map((e, i) => (
+            <SpellEffectRow key={i} effect={e} index={i} count={effects.length} open={openEffect === i}
+              onToggle={() => setOpenEffect(openEffect === i ? null : i)}
+              onChange={(ne) => setEffects(effects.map((x, j) => j === i ? ne : x))}
+              onMove={(d) => { const j = i + d; if (j < 0 || j >= effects.length) return; const l = [...effects]; [l[i], l[j]] = [l[j], l[i]]; if (setEffects(l)) setOpenEffect(openEffect === i ? j : openEffect); }}
+              onRemove={() => { if (setEffects(effects.filter((_, j) => j !== i))) setOpenEffect(null); }}
+              summonPresets={summonPresets} worlds={worlds} />
+          ))}
+        </ol>
+        <div className="spell-row">
+          <select aria-label="Kind of effect to add" value={addKind} onChange={e => setAddKind(e.target.value)}>
+            {SPELL_EDITOR_EFFECT_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <button type="button" className="btn sm" onClick={() => { if (setEffects([...effects, spellEditorNewEffect(addKind)])) setOpenEffect(effects.length); }}>Add effect</button>
+        </div>
+      </SpellEditorCard>
+
+      <SpellEditorCard id="costs" title="Uses and costs" problems={problems.costs} defaultOpen={false}>
+        <UsesEditor value={v3.uses} onChange={(u) => setMeta({ uses: u })} />
+        <ConsumesEditor value={v3.consumes} onChange={(cs) => setMeta({ consumes: cs })} entity={entity} />
+      </SpellEditorCard>
+
+      {isDM && (
+        <label className="spell-desc-lbl spell-gm-notes">GM notes (only the GM sees them)<LiveTextInput className="spell-desc-input" aria-label="GM notes" value={v3.gmNotes || ''} onCommit={(v) => setMeta({ gmNotes: v })} /></label>
+      )}
+    </div>
+  );
+}
+
 function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null, reclaimPending = {}, onNoSlots = null, onNoResources = null, summonPresets = [], onSummon = null, inCombat = false, castState = null, onCastRequest = null, onCommitCast = null, onNeedsTarget = null, worlds = null,
   // v9.59: LIVE resources have dedicated transactions. Passing `onField` a
   // slot pool wrote the whole object, bypassing every validation - and the
@@ -41932,7 +42613,9 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
   writeCtx = { isDM: true, owns: true, sheetMode: 'edit' },
   // v26.138: the sheet's answer (a locked group being requested counts), and
   // whether each spell group is open to this viewer now (11od)
-  spellsWritable = null, spellGroupOpen = null }) {
+  spellsWritable = null, spellGroupOpen = null,
+  // v26.153: show a spell's area on the map, the GM's (11os)
+  onPreviewArea = null }) {
   const spells = Array.isArray(entity?.spellbook) ? entity.spellbook : [];
   const used = entity?.spellSlotsUsed || {};
   const [openId, setOpenId] = useState(null);
@@ -41968,10 +42651,17 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
     onField({ spellbook: next });
     return true;
   };
-  const patch = (id, p) => setSpells(spells.map(s => s.id === id ? { ...s, ...p } : s));
-  const patchSub = (id, key, p) => setSpells(spells.map(s => s.id === id ? { ...s, [key]: { ...s[key], ...p } } : s));
+  // v26.153: a spell's own fields (its name, whether it is prepared) are
+  // written through its blocks, so the record stays consistent (11os)
+  const patch = (id, p) => setSpells(spells.map(s => s.id === id ? spellEditorRecordOf({ ...spellEditorV3(s), ...p }) : s));
   // v26.109: a new spell is written for the table's ruleset (11na)
-  const add = () => { const s = newSpell(); s.effect.dc = dc; s.edition = activeRules().id; if (setSpells([...spells, s])) setOpenId(s.id); };
+  // v26.153: and stored as a v3 record, or built from a template (11os)
+  const add = (template = null) => {
+    let s;
+    if (template) s = spellFromTemplate(template);
+    else { const n = newSpell(); n.effect.dc = dc; n.edition = activeRules().id; s = spellRecordFromV2(n); }
+    if (s && setSpells([...spells, s])) setOpenId(s.id);
+  };
   const [showLibrary, setShowLibrary] = useState(false); // v8.43: browse standard spells
   const addFromLibrary = (lib) => {
     const s = spellFromLibrary(lib);
@@ -42127,8 +42817,6 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
       <div className="spell-list">
         {spells.length === 0 && <div className="settings-hint">No spells yet.</div>}
         {spells.map(s => {
-          const dmgParts = Array.isArray(s.dmg?.parts) ? s.dmg.parts : spellDamageParts(s.dmg);
-          const setParts = (parts) => patchSub(s.id, 'dmg', { parts });
           return (
           <div key={s.id} className="spell-card">
             <div className="spell-name-row">
@@ -42200,7 +42888,7 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
                 s.dmg?.on ? spellDamageLabel(scaleSpell(s, { casterLevel: totalCharacterLevel(entity), slotLevel: castLevelFor(entity, s, castAt[s.id]) }).dmg) : null,
                 s.heal?.on ? `heal ${s.heal.count > 0 ? `${s.heal.count}d${s.heal.sides}` : ''}${s.heal.flat ? `+${s.heal.flat}` : ''}` : null,
                 s.effect?.on && s.effect.condition ? `${s.effect.condition} (DC ${s.effect.dc})` : null,
-                s.area?.shape !== 'none' ? `${s.area.shape} ${s.area.size}ft` : null,
+                s.area?.shape && s.area.shape !== 'none' ? `${s.area.shape} ${s.area.size}ft` : null,
                 spellSummons(s) ? `summons ${summonTotal(s)}${s.summon.duration?.mode === 'turns' ? ` (${s.summon.duration.turns} rd)` : s.summon.duration?.mode === 'permanent' ? ' (permanent)' : ''}` : null,
                 s.duration !== 'instant' ? (s.duration === 'startTurn' ? 'per turn (start)' : 'per turn (end)') : null].filter(Boolean).join(' · ')}
               <span className="spell-desc-caret">{descId === s.id ? '▾' : '▸'}</span>
@@ -42208,170 +42896,20 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
             {descId === s.id && <div className="spell-desc">{spellDescription(s, dc)}</div>}
 
             {canEdit && canWriteSpells && openId === s.id && (
-              <div className="spell-edit">
-                <label className="spell-desc-lbl">Description<LiveTextInput className="spell-desc-input" value={s.description || ''} placeholder="What the spell does, flavour…" onCommit={(v) => patch(s.id, { description: v })} /></label>
-                <div className="spell-row">
-                  <label>Level<select value={s.level} onChange={e => patch(s.id, { level: Number(e.target.value) })}>{SPELL_LEVELS.map((l, i) => <option key={i} value={i}>{l}</option>)}</select></label>
-                  <label>School<select value={s.school || 'Evocation'} onChange={e => patch(s.id, { school: e.target.value })}>{SPELL_SCHOOLS.map(sc => <option key={sc} value={sc}>{sc}</option>)}</select></label>
-                  <label>Edition<EditionSelect record={s} onChange={(v) => patch(s.id, { edition: v })} /></label>
-                </div>
-                <div className="spell-row">
-                  <label title="What this costs on your turn. Drives the action economy: a bonus-action spell spends your bonus action, and a reaction spell waits for its trigger.">Casting time
-                    <select value={spellCastingTime(s).type}
-                      onChange={e => patch(s.id, spellCastingTimePatch(s, e.target.value))}>
-                      {SPELL_CASTING_TIMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  </label>
-                  {spellCastingTime(s).type === 'reaction' && (
-                    <label className="spell-trigger-lbl" title="What has to happen before you may cast this. A reaction spell with no trigger cannot be cast.">Trigger
-                      <LiveTextInput className="spell-trigger-input" value={s.reactionTrigger || ''}
-                        placeholder="when you are hit by an attack…"
-                        onCommit={(v) => patch(s.id, { reactionTrigger: v, castingTime: { ...spellCastingTime(s), trigger: v } })} />
-                    </label>
-                  )}
-                </div>
-                {castingTimeEditorHint(s) && (
-                  <div className="spell-hint-inline spell-ct-hint">{castingTimeEditorHint(s)}</div>
-                )}
-                <div className="spell-row">
-                  <label>Range ft<input className="spell-num" type="number" min="0" max="1000" value={s.range || 0} onChange={e => patch(s.id, { range: Math.max(0, Number(e.target.value) || 0) })} /></label>
-                  <label className="spell-check"><input type="checkbox" checked={!!s.concentration} onChange={e => patch(s.id, { concentration: e.target.checked })} /> Concentration</label>
-                </div>
-                <div className="spell-row">
-                  <label>When<select value={s.duration} onChange={e => patch(s.id, { duration: e.target.value })}>{SPELL_DURATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                  <label>Area<select value={s.area?.shape || 'none'} onChange={e => patchSub(s.id, 'area', { shape: e.target.value })}>{SPELL_AREAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                  {s.area?.shape !== 'none' && <label>Size ft<input className="spell-num" type="number" min="0" max="1000" value={s.area.size} onChange={e => patchSub(s.id, 'area', { size: Math.max(0, Number(e.target.value) || 0) })} /></label>}
-                  {/* v26.95: a line's width and a cylinder's height are the
-                      spell's printed defaults too (CONTRACT 11mm) */}
-                  {s.area?.shape === 'line' && <label>Width ft<input className="spell-num" type="number" min="1" max="1000" value={s.area.width ?? AREA_LINE_WIDTH_FT} onChange={e => patchSub(s.id, 'area', { width: Math.max(1, Number(e.target.value) || AREA_LINE_WIDTH_FT) })} /></label>}
-                  {s.area?.shape === 'cylinder' && <label>Height ft<input className="spell-num" type="number" min="0" max="1000" placeholder="any" value={s.area.height ?? ''} onChange={e => patchSub(s.id, 'area', { height: Number(e.target.value) > 0 ? Number(e.target.value) : null })} /></label>}
-                </div>
-                {/* v8.32: a damaging area can be left as a persistent zone (Summon Flame). */}
-                {s.area?.shape !== 'none' && Number(s.area?.size) > 0 && s.dmg?.on && (
-                  <div className="spell-row spell-linger-box">
-                    <label className="spell-toggle" title="Leaves a damaging zone on the map (like a fire hazard) that persists for a number of turns - or until you drop concentration.">
-                      <input type="checkbox" checked={!!s.area?.linger} onChange={e => patchSub(s.id, 'area', { linger: e.target.checked })} /> Lingering zone
-                    </label>
-                    {s.area?.linger && <label>lasts<input className="spell-num" type="number" min="1" max="100" value={s.area.turns ?? 10} onChange={e => patchSub(s.id, 'area', { turns: Math.max(1, Number(e.target.value) || 1) })} /> turns</label>}
-                    {s.area?.linger && (
-                      <div className="spell-linger-triggers">
-                        <span className="spell-d">deals damage:</span>
-                        <label className="spell-toggle sub"><input type="checkbox" checked={s.area.onEntry !== false} onChange={e => patchSub(s.id, 'area', { onEntry: e.target.checked })} /> on entry</label>
-                        <label className="spell-toggle sub"><input type="checkbox" checked={s.area.perTurn !== false} onChange={e => patchSub(s.id, 'area', { perTurn: e.target.checked })} /> start of turn</label>
-                        <label className="spell-toggle sub"><input type="checkbox" checked={!!s.area.endTurn} onChange={e => patchSub(s.id, 'area', { endTurn: e.target.checked })} /> end of turn</label>
-                      </div>
-                    )}
-                    {s.area?.linger && !s.dmg?.save?.on && <span className="spell-hint-inline">tip: enable the damage save above for "half on a save"</span>}
-                  </div>
-                )}
-                <div className="spell-row">
-                  {s.area?.shape === 'none' && <label title="Number of separate targets this spell can strike (e.g. Magic Missile). Not for area spells.">Targets<input className="spell-num" type="number" min="1" max="20" value={s.targets || 1} onChange={e => patch(s.id, { targets: Math.max(1, Number(e.target.value) || 1) })} /></label>}
-                  <label className="spell-color-lbl">Effect colour<input type="color" className="spell-color" value={s.color || '#b06bd6'} onChange={e => patch(s.id, { color: e.target.value })} /></label>
-                </div>
-                <UsesEditor value={s.uses} onChange={(u) => patch(s.id, { uses: u })} />
-                <ConsumesEditor value={s.consumes} onChange={(c) => patch(s.id, { consumes: c })} entity={entity} />
-                <SummonEditor value={s.summon} onChange={(sm) => patch(s.id, { summon: sm })} presets={summonPresets}
-                  worlds={worlds ?? castState?.table?.worlds ?? null} />
-
-                <label className="spell-toggle"><input type="checkbox" checked={!!s.dmg?.on} onChange={e => patchSub(s.id, 'dmg', { on: e.target.checked, parts: dmgParts.length ? dmgParts : [{ count: 1, sides: 6, flat: 0, type: 'Fire' }] })} /> Deals damage</label>
-                {s.dmg?.on && (
-                  <div className="spell-parts">
-                    {dmgParts.map((pt, i) => (
-                      <div key={i} className="spell-dice">
-                        <input className="spell-num" type="number" min="0" max="30" value={pt.count} onChange={e => setParts(dmgParts.map((x, j) => j === i ? { ...x, count: Math.max(0, Number(e.target.value) || 0) } : x))} /><span className="spell-d">d</span>
-                        <select value={pt.sides} onChange={e => setParts(dmgParts.map((x, j) => j === i ? { ...x, sides: Number(e.target.value) } : x))}>{[4, 6, 8, 10, 12, 20].map(x => <option key={x} value={x}>{x}</option>)}</select>
-                        <span className="spell-d">+</span><input className="spell-num" type="number" min="0" max="99" value={pt.flat} onChange={e => setParts(dmgParts.map((x, j) => j === i ? { ...x, flat: Math.max(0, Number(e.target.value) || 0) } : x))} />
-                        <select value={pt.type} onChange={e => setParts(dmgParts.map((x, j) => j === i ? { ...x, type: e.target.value } : x))}>{DAMAGE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}</select>
-                        {dmgParts.length > 1 && <button className="spell-part-del" title="Remove" onClick={() => setParts(dmgParts.filter((_, j) => j !== i))}>×</button>}
-                      </div>
-                    ))}
-                    <button className="btn sm ghost" onClick={() => setParts([...dmgParts, { count: 1, sides: 6, flat: 0, type: 'Radiant' }])}>+ damage type</button>
-                    {/* v8.38: to-hit and save are now independent - tick either, both, or neither. */}
-                    <div className="spell-hitmode-hint">How does it land? Tick either, both, or neither.</div>
-                    <label className="spell-toggle sub" title="On: you roll a spell attack against the target's AC.">
-                      <input type="checkbox" checked={spellWantsToHit(s)} onChange={e => patchSub(s.id, 'dmg', { toHit: e.target.checked })} />
-                      Rolls to hit <span className="spell-hint-inline">(attack vs AC)</span>
-                    </label>
-                    <label className="spell-toggle sub" title="On: the target rolls a save (fireballs, beams). Can combine with a to-hit roll.">
-                      <input type="checkbox" checked={!!s.dmg?.save?.on} onChange={e => patchSub(s.id, 'dmg', { save: { ...(s.dmg.save || { ability: 'dex', dc: 0, half: true }), on: e.target.checked } })} />
-                      Target rolls a save
-                    </label>
-                    {s.dmg?.save?.on && (
-                      <div className="spell-dice">
-                        <select value={s.dmg.save.ability || 'dex'} onChange={e => patchSub(s.id, 'dmg', { save: { ...s.dmg.save, ability: e.target.value } })}>{ABILITY_KEYS.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}</select>
-                        <span className="spell-d">DC</span>
-                        <input className="spell-num" type="number" min="0" max="30" value={s.dmg.save.dc || 0} title="0 = use the caster's spell save DC"
-                          onChange={e => patchSub(s.id, 'dmg', { save: { ...s.dmg.save, dc: Math.max(0, Number(e.target.value) || 0) } })} />
-                        <label className="spell-toggle sub"><input type="checkbox" checked={s.dmg.save.half !== false} onChange={e => patchSub(s.id, 'dmg', { save: { ...s.dmg.save, half: e.target.checked } })} /> half on success</label>
-                      </div>
-                    )}
-                    {!spellWantsToHit(s) && !s.dmg?.save?.on && (
-                      <div className="spell-hint-inline" style={{ paddingLeft: 2 }}>↳ Neither ticked: the spell always hits (e.g. Magic Missile).</div>
-                    )}
-                  </div>
-                )}
-
-                <label className="spell-toggle"><input type="checkbox" checked={!!s.heal?.on} onChange={e => patchSub(s.id, 'heal', { on: e.target.checked })} /> Heals</label>
-                {s.heal?.on && (
-                  <div className="spell-dice">
-                    <input className="spell-num" type="number" min="0" max="30" value={s.heal.count} onChange={e => patchSub(s.id, 'heal', { count: Math.max(0, Number(e.target.value) || 0) })} /><span className="spell-d">d</span>
-                    <select value={s.heal.sides} onChange={e => patchSub(s.id, 'heal', { sides: Number(e.target.value) })}>{[4, 6, 8, 10, 12].map(x => <option key={x} value={x}>{x}</option>)}</select>
-                    <span className="spell-d">+</span><input className="spell-num" type="number" min="0" max="99" value={s.heal.flat} onChange={e => patchSub(s.id, 'heal', { flat: Math.max(0, Number(e.target.value) || 0) })} /><span className="spell-d">HP</span>
-                  </div>
-                )}
-
-                <label className="spell-toggle"><input type="checkbox" checked={!!s.effect?.on} onChange={e => patchSub(s.id, 'effect', { on: e.target.checked })} /> Applies a status effect</label>
-                {s.effect?.on && (
-                  <div className="spell-dice">
-                    <select value={s.effect.condition} onChange={e => patchSub(s.id, 'effect', { condition: e.target.value })}>
-                      <option value="">- condition -</option>
-                      {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                    {!s.effect.unavoidable && <>
-                      <span className="spell-d">save</span><select value={s.effect.ability} onChange={e => patchSub(s.id, 'effect', { ability: e.target.value })}>{ABILITY_KEYS.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}</select>
-                      <span className="spell-d">DC</span><input className="spell-num" type="number" min="1" max="30" value={s.effect.dc} onChange={e => patchSub(s.id, 'effect', { dc: Math.max(1, Number(e.target.value) || 10) })} />
-                    </>}
-                  </div>
-                )}
-                {s.effect?.on && (
-                  <label className="spell-toggle sub"><input type="checkbox" checked={!!s.effect.unavoidable} onChange={e => patchSub(s.id, 'effect', { unavoidable: e.target.checked })} /> Unavoidable <span className="spell-hint-inline">(no saving throw - the condition always lands)</span></label>
-                )}
-                {/* v8.32: a spell may temporarily raise or lower the target's movement speed. */}
-                {s.effect?.on && (
-                  <div className="spell-dice">
-                    <span className="spell-d">move speed</span>
-                    <input className="spell-num" type="number" min="-120" max="120" step="5" value={s.effect.speedDelta || 0}
-                      onChange={e => patchSub(s.id, 'effect', { speedDelta: Number(e.target.value) || 0 })} />
-                    <span className="spell-hint-inline">ft ({(s.effect.speedDelta || 0) >= 0 ? 'faster' : 'slower'}, 0 = none)</span>
-                  </div>
-                )}
-                {/* v8.41: a spell may give the target advantage/disadvantage on their own to-hit rolls and/or saves. */}
-                {s.effect?.on && (
-                  <div className="spell-dice spell-adv-row">
-                    <span className="spell-d">target's</span>
-                    <label className="spell-adv-lbl">to-hit
-                      <select value={s.effect.attackAdv || 'none'} onChange={e => patchSub(s.id, 'effect', { attackAdv: e.target.value })}>
-                        <option value="none">normal</option><option value="adv">advantage</option><option value="disadv">disadvantage</option>
-                      </select>
-                    </label>
-                    <label className="spell-adv-lbl">saves
-                      <select value={s.effect.saveAdv || 'none'} onChange={e => patchSub(s.id, 'effect', { saveAdv: e.target.value })}>
-                        <option value="none">normal</option><option value="adv">advantage</option><option value="disadv">disadvantage</option>
-                      </select>
-                    </label>
-                  </div>
-                )}
-                {s.effect?.on && (s.effect.condition || Number(s.effect.speedDelta) || (s.effect.attackAdv && s.effect.attackAdv !== 'none') || (s.effect.saveAdv && s.effect.saveAdv !== 'none')) && (
-                  <StatusDurationEditor value={s.effect} showCondition={false} onChange={(st) => patchSub(s.id, 'effect', st)} />
-                )}
-                {/* v8.27: a spell doing several things can target each part separately. */}
-                {spellEffectParts(s).length > 1 && (
-                  <label className="spell-toggle sub" title="On: pick a target for each part of the spell in turn (e.g. damage one creature, heal another). Off: one target receives everything.">
-                    <input type="checkbox" checked={!!s.separateTargets} onChange={e => patch(s.id, { separateTargets: e.target.checked })} />
-                    Target each effect separately <span className="spell-hint-inline">({spellEffectParts(s).join(' → ')})</span>
-                  </label>
-                )}
-              </div>
+              // v26.153: the editor writes the v3 blocks (Spell plan PR 9, 11os)
+              <SpellEditor record={s} isDM={!!writeCtx?.isDM} entity={entity} summonPresets={summonPresets}
+                worlds={worlds ?? castState?.table?.worlds ?? null}
+                onChange={(rec) => setSpells(spells.map(x => x.id === s.id ? rec : x))}
+                onPreviewArea={onPreviewArea}
+                hasEditionCopy={!!spellOtherEdition(s) && spellHasEditionCopy(spells, s, spellOtherEdition(s))}
+                onMakeEdition={(rec, ed) => {
+                  const copy = spellMakeEdition(rec, ed);
+                  const at = spells.findIndex(x => x.id === rec.id);
+                  if (copy && setSpells([...spells.slice(0, at + 1), copy, ...spells.slice(at + 1)])) {
+                    setOpenId(copy.id);
+                    toast?.(`Added the ${ed} version of ${rec.name}, not prepared. Change it where the ${ed} rules differ.`, 'success', 5000);
+                  }
+                }} />
             )}
           </div>
           );
@@ -42380,7 +42918,12 @@ function SpellManager({ entity, canEdit, onField, toast, onReclaimRequest = null
       {canEdit && (
         <div className="spell-add-row">
           <button className="btn sm primary" onClick={() => setShowLibrary(true)} title="Look up a standard spell and add it, instead of building from scratch">📖 Add from library</button>
-          <button className="btn sm" onClick={add}>+ Build custom spell</button>
+          <button className="btn sm" onClick={() => add()}>+ Build custom spell</button>
+          <select className="spell-template-pick" aria-label="Build from a template" value="" data-field="spellbook" disabled={!canWriteSpells}
+            onChange={e => { if (e.target.value) add(e.target.value); }}>
+            <option value="">Build from a template…</option>
+            {SPELL_EDITOR_TEMPLATES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
         </div>
       )}
       {showLibrary && <SpellLibraryModal known={spells} worlds={worlds ?? castState?.table?.worlds ?? null} entity={entity}
@@ -46777,7 +47320,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
   // v9.59: one prop per LIVE resource, each backed by a validated transaction
   onTempHp = null, onMaxHp = null, onSetHp = null, onSpendSlot = null, onRestoreSlot = null, onLongRest = null,
   onDropConcentration = null, onUseFeature = null, onSpendHitDie = null,
-  onDeathSave = null, onExhaustion = null, inCombat = false, toast = null, castState = null, onCastRequest = null, onCommitCast = null, onNeedsTarget = null, onExhaustionChange = null, onDeleteEntity = null, onDuplicateEntity = null,
+  onDeathSave = null, onExhaustion = null, inCombat = false, toast = null, castState = null, onCastRequest = null, onCommitCast = null, onNeedsTarget = null, onPreviewArea = null, onExhaustionChange = null, onDeleteEntity = null, onDuplicateEntity = null,
   onInspiration = null, onGiveInspiration = null, onSpendInspiration = null,
   onActivateItem = null, onAttuneItem = null, onLevelUp = null,
   onRemoveEffect = null,
@@ -47521,7 +48064,7 @@ function CharacterSheet({ entity, canEdit = true, obfuscateHp = false, isDM = nu
               summonPresets={summonPresets} onSummon={onSummon ? (sp) => onSummon(entity, sp) : null}
               inCombat={inCombat}
               castState={castState} onCastRequest={onCastRequest} onCommitCast={onCommitCast}
-              onNeedsTarget={onNeedsTarget}
+              onNeedsTarget={onNeedsTarget} onPreviewArea={viewerIsDM ? onPreviewArea : null}
               reclaimPending={spellReclaimPending} />
             {textBlock('Spellcasting notes', 'spells',
               'Spellcasting ability, save DC, attack bonus, notes…',
@@ -47987,7 +48530,7 @@ function newEntityDraftStep(state, draft, action) {
   const next = reducer({ ...state, entities: { ...(state?.entities || {}), [draft.id]: draft } }, action);
   return next?.entities?.[draft.id] || draft;
 }
-function DMSheetModal({ state, entityId, dispatch, onClose, onNeedsTarget = null, initialTab = null, onDeleteEntity = null, onDuplicateEntity = null, onTabChange = null, onAttuneItem = null, onLevelUp = null, onRemoveEffect = null,
+function DMSheetModal({ state, entityId, dispatch, onClose, onNeedsTarget = null, onPreviewArea = null, initialTab = null, onDeleteEntity = null, onDuplicateEntity = null, onTabChange = null, onAttuneItem = null, onLevelUp = null, onRemoveEffect = null,
   isNew = false, onCreate = null, onShortRest = null, onLongRest = null }) {
   useEscClose(onClose);
   const entity = state.entities[entityId];
@@ -48089,7 +48632,7 @@ function DMSheetModal({ state, entityId, dispatch, onClose, onNeedsTarget = null
                       ? { type: 'MODIFIER_REMOVE', ids: ids && ids.length ? ids : [effectId] }
                       : { type: 'EFFECT_REMOVE', id: entity.id, effectId })}
             onCommitCast={(req) => dispatch({ type: 'SPELL_CAST', request: { ...req, isDM: true } })}
-            onNeedsTarget={onNeedsTarget}
+            onNeedsTarget={onNeedsTarget} onPreviewArea={onPreviewArea}
             onField={onField} onHpAdjust={onHpAdjust} onToggleCondition={onToggleCondition} onPlaceItem={onPlaceItem}
             onUseWeapon={(w, a) => { const mapId = state.currentMapId; const tok = Object.values(state.tokens).find(t => t.entityId === entity.id && t.mapId === mapId); if (tok) dispatch({ type: 'RANGE_HIGHLIGHT_SET', highlight: { mapId, x: tok.x, y: tok.y, radiusFt: a.range || 5, color: '#e0a020', label: w.name, ts: Date.now() } }); onClose(); }}
             summonPresets={knownSummonPresets(state)} onSummon={onSummon} />
@@ -53170,7 +53713,15 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
   }, [state.pendingAreaResolve?.ts]);
   // v26.95: at the dimensions chosen in the aiming banner (CONTRACT 11mm)
   // v26.110: in the form the GM or player chose (11nb)
-  const aimSpellObj = aimingSpell ? spellWithAreaDims(spellWithAreaForm((state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId), aimingSpell.areaForm), aimingSpell.areaDims || null) : null;
+  // v26.153: a preview from the spell editor carries the record it shows (11os)
+  const aimSpellObj = aimingSpell ? spellWithAreaDims(spellWithAreaForm(aimingSpell.preview ? aimingSpell.spell : (state.entities[aimingSpell.casterId]?.spellbook || []).find(s => s.id === aimingSpell.spellId), aimingSpell.areaForm), aimingSpell.areaDims || null) : null;
+  // v26.153: the spell editor's map preview: the area follows the pointer at
+  // the caster's token, and nothing is cast; Done goes back to the sheet (11os)
+  const endAreaPreview = () => {
+    const back = aimingSpell?.returnTo || null;
+    setAimingSpell(null);
+    if (back && state.entities[back]) { setSheetEntityId(back); setSheetTab('spells'); }
+  };
   // v26.2: cast it, then resolve it at the level spent (CONTRACT 11iw)
   // v26.110: at every point the GM placed (11nb)
   const dmCastAimedArea = (pts) => {
@@ -53865,11 +54416,12 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
             onAimResolve={({ center, angle }) => {
               // v26.110: a spell of several areas collects a point for each,
               // until all are placed or the GM casts with fewer (11nb)
+              if (aimingSpell.preview) return;   // v26.153: a preview casts nothing (11os)
               const pts = [...(aimingSpell.points || []), { x: center.x, y: center.y, angle: angle || 0 }];
               if (aimSpellObj && pts.length < spellAreaCount(aimSpellObj)) { setAimingSpell({ ...aimingSpell, points: pts }); return; }
               dmCastAimedArea(pts);
             }}
-            onAimCancel={() => setAimingSpell(null)}
+            onAimCancel={() => { if (aimingSpell?.preview) endAreaPreview(); else setAimingSpell(null); }}
             pickTargetMode={!!castTargeting}
             onPickTarget={(entityId) => {
               if (!castTargeting) return;
@@ -54137,7 +54689,10 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
               onChange={setCastTargeting} onCancel={() => setCastTargeting(null)}
               onDone={() => dmFinishPick(castTargetingClose(castTargeting))} />
           )}
-          {aimingSpell && aimSpellObj && (
+          {aimingSpell && aimSpellObj && aimingSpell.preview && (
+            <SpellAreaPreviewBanner spell={aimSpellObj} aiming={aimingSpell} onChange={setAimingSpell} onDone={endAreaPreview} />
+          )}
+          {aimingSpell && aimSpellObj && !aimingSpell.preview && (
             <DmCastBanner state={state} aiming={aimingSpell} spell={aimSpellObj}
               onChange={setAimingSpell} onCancel={() => setAimingSpell(null)}
               onCastPoints={() => dmCastAimedArea(aimingSpell.points || [])} />
@@ -54189,6 +54744,8 @@ function DMInterface({ state, dispatch, sync, syncStatus, peerCount, peerList, o
           onDeleteEntity={deleteEntityById} onDuplicateEntity={duplicateEntityById}
           onShortRest={shortRestOne} onLongRest={longRestOne}
           onTabChange={(t) => setLastSheetTab(t)} onClose={() => { setSheetEntityId(null); setSheetTab(null); }}
+          onPreviewArea={(rec) => { const id = sheetEntityId; setSheetEntityId(null); setCastTargeting(null);
+            setAimingSpell({ casterId: id, spellId: rec.id, preview: true, spell: rec, returnTo: id }); }}
           onNeedsTarget={(sp) => { setSheetEntityId(null); setCastTargeting({ casterId: sheetEntityId, spellId: sp.id,
             targets: Math.max(1, Number(sp?.targets) || 1), hit: [], parts: [], partIdx: 0, spentSlot: false, repeat: spellAllowsRepeatTargets(sp) }); }} />
       )}
@@ -56143,6 +56700,20 @@ function AttackFlow({ state, attackerId, onSubmit, onCancel, pending = false,
 // centre point" - with the caster's Metamagic options, chosen before the
 // first target or the point, while the cast is still unpaid. The DM had no
 // way to cast a sorcerer's spell with Metamagic at all. (CONTRACT 11lc)
+// v26.153: the banner of the spell editor's map preview (11os)
+function SpellAreaPreviewBanner({ spell, aiming, onChange, onDone }) {
+  const shape = spell.area?.shape;
+  return (
+    <div className="aim-banner aim-banner-preview" role="status">
+      Previewing <b>{spell.name || 'spell'}</b> ({shape} {areaDimsLabel(shape, areaDimsOf(spell.area))}):
+      {areaSpecOf(shape, spell.area?.anchor)?.rotatable ? ' move over the map to aim it; the highlighted creatures are those it would reach.' : ' move over the map; the highlighted creatures are those it would reach.'}
+      {' '}Nothing is cast.
+      <AreaDimsEditor shape={shape} dims={areaDimsOf(spell.area)} printed={aiming.printedDims || null}
+        onChange={(d) => onChange?.({ ...aiming, areaDims: d, printedDims: aiming.printedDims || areaDimsOf(spell.area) })} />
+      <button className="btn sm primary" onClick={onDone}>Done</button>
+    </div>
+  );
+}
 function DmCastBanner({ state, targeting = null, aiming = null, spell, onChange, onCancel, onDone = null, onCastPoints = null }) {
   if (targeting) {
     const ct = targeting;
