@@ -308,6 +308,80 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ox. Items, weapons and armour under the 2024 rules (v26.158)
+
+Ruleset R12b. Every built-in item, weapon and armour is read against both
+SRDs' text, and drinking a potion costs what the table's rules say.
+
+- **Weapons.** SRD 5.2.1, Equipment, the Simple and Martial weapon tables,
+  row by row against SRD 5.1's damage, properties, range, weight and cost.
+  32 read alike and are one record for both (`edition: 'shared'`, `source:
+  'srd-both'`, hidden fields as every built-in's). Five differ and keep
+  their 2014 record beside a 2024 one (`WEAPON_PRESETS_2024`, each spliced
+  in after the 2014 record of its name): Lance "1d10 Piercing | Heavy,
+  Reach, Two-Handed (unless mounted)" (SRD 5.1: 1d12, reach, special),
+  Trident "1d8 Piercing | Thrown (Range 20/60), Versatile (1d10)" (1d6,
+  1d8), Warhammer "5 lb." (2 lb.), War Pick "Versatile (1d10)" (none). The
+  Net is SRD 5.1 only (Adventuring Gear in SRD 5.2.1). New: Musket "1d12
+  Piercing | Ammunition (Range 40/120; Bullet), Loading, Two-Handed | Slow
+  | 10 lb. | 500 GP" and Pistol "1d10 Piercing | Ammunition (Range 30/90;
+  Bullet), Loading | Vex | 3 lb. | 250 GP". A lookup by name that names no
+  edition (`weaponPresetNamed`, the Armoury migrations) finds the 2014
+  record, so old saves read as before; the mastery choice lists each kind
+  once.
+- **Armour.** SRD 5.2.1, Equipment, Armor table: every armour's AC,
+  Strength and Stealth are SRD 5.1's (the names add "Armor"). All 12 are
+  one record for both.
+- **Items and magic items** (`ITEM_PRESETS_IN_BOTH_SRDS`,
+  `ITEM_PRESETS_OWN`, `ITEMS_IN_BOTH_SRDS`). One record for both: Ring of
+  Protection, Amulet of Health, Goggles of Night, the Potions of Healing
+  (2d4 + 2, 4d4 + 4) and of Giant Strength (21 to 29, 1 hour), Torch (20
+  ft), Hooded Lantern (30 ft), bread, cheese, ale, rations, a waterskin,
+  arrows and bolts. SRD 5.1 only: Cloak of Elvenkind ("with its hood up",
+  Stealth "made to hide") and Hempen Rope (50 feet, 10 lb.). SRD 5.2.1:
+  Cloak of Elvenkind ("Wisdom (Perception) checks made to perceive you
+  have Disadvantage, and you have Advantage on Dexterity (Stealth)
+  checks", the `MAGIC_ITEMS` record 'Cloak of Elvenkind (2024)' its preset
+  names as `magicItem`), Rope ("Rope (1 GP)", 5 lb., the Utilize knot at
+  DC 10 and the DC 20 burst) and Firearm Bullet (Ammunition table, "10 |
+  Pouch | 2 lb. | 3 GP"). The items the app models in its own way are this
+  setting's (`shared`, `bnb`): Sentinel Boots, Boots of Speed (+10 ft; the
+  SRD's doubles Speed as a Bonus Action), Headband of Intellect (+2; the
+  SRD's sets 19), Thieves' Tools (+2 to pick a lock), Potion of Fear, the
+  Vicious Mockery scroll, Sling Stone and the odds and ends. Since items
+  have 2024 records, a 2024 table no longer falls back to the 2014 ones
+  (`contentPending` is `['spells']`); a 2014 character's picker at a 2024
+  table lists its own edition, one record a name (`contentOnePerName` in
+  the item list, the item library and the armoury, which labels an
+  option from another edition).
+- **A copy names its edition.** `newItemFromPreset` and `weaponFromPreset`
+  write the built-in's `edition` and `source` onto the copy (the clone lost
+  the hidden fields), so `contentMisfitsInPatch` holds a player's new gear
+  to the table's or the character's ruleset: a 2014 character at a 2014
+  table cannot add the 2024 Rope or a Pistol. The blank custom item names
+  none. Armour is shared, so its copy names none.
+- **Drinking a potion.** SRD 5.1, Equipment, "Potion of Healing":
+  "Drinking or administering a potion takes an action." SRD 5.2.1, Magic
+  Items, "Potions", "Using a Potion": "Drinking a potion or administering
+  it to another creature requires a Bonus Action." A new module `potions`
+  ({ cost: 'action' } in 2014, { cost: 'bonus' } in 2024; not an override,
+  reported by the switch, `RULE_MODULE_REPORTED`). `itemIsPotion` is a
+  consumable that is not food, a scroll or an oil (`item.potion` says so
+  outright). `itemActivationCost` is the one answer: an activation the item
+  carries itself stands (the builder's, the author's word), else a potion
+  costs the module's, else the definition's, else an action.
+  `canActivateItem` returns it and `ITEM_ACTIVATE` spends it through
+  prepare/commit. The doors: the sheet's Use button sends a potion through
+  `ITEM_ACTIVATE` (it called `consume()` for a plain potion, which spent no
+  action at all, so a Potion of Healing now costs its action in combat at
+  a 2014 table too), and the Actions drawer lists each potion under the
+  section its cost names.
+- Tests: `items-2024` (20), also run at a 2024 table. Edited:
+  `content-editions` (the 2024 gear is not listed at a 2014 table),
+  `ruleset-switch` (the pending list, the fallback kinds now spell and
+  condition, the potion rule in the report), `origins-2024` (the pending
+  list), `weapon-worlds` (the armoury's catalogue is one record a name).
+
 ## 11ow. Monsters under the 2024 rules (v26.157)
 
 Ruleset R12a. The bestiary's SRD creatures and the familiar forms get their

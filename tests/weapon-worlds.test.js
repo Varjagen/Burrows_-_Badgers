@@ -85,7 +85,8 @@ describe('The table\'s worlds gate the catalogue', () => {
   });
 
   test('the gate runs BEFORE the search, so a keyword cannot reach a hidden world', () => {
-    assert.match(SRC, /const catalogue = weaponPresetsForWorlds\(worlds\);\s*\n\s*const list = filterCatalog\(catalogue/);
+    // v26.158: the catalogue is also one record a name, still before the search (11ox)
+    assert.match(SRC, /const catalogue = contentOnePerName\(weaponPresetsForWorlds\(worlds\)\.filter\(showContent\), showContent\.view\);\s*\n\s*const list = filterCatalog\(catalogue/);
   });
 });
 

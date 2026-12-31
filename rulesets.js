@@ -451,6 +451,12 @@ var RULESET_2014 = {
       summary: 'Every combatant rolls initiative.',
       scores: false,
     },
+    // v26.158 (R12b, CONTRACT 11ox): SRD 5.1, Equipment, Adventuring Gear,
+    // "Potion of Healing": "Drinking or administering a potion takes an action."
+    potions: {
+      summary: 'Drinking a potion takes an action.',
+      cost: 'action',
+    },
     // Spells: a spell written for another ruleset is refused at the cast.
     content: {
       // (exactly the v8.82 check: a spell that names no ruleset is the table's)
@@ -490,7 +496,7 @@ var RULESET_2024 = {
   pending: [],
   // and the content still read as 2014, listed until the release that brings
   // it: origins (R8), classes (R9 to R11), monsters (R12a) and items (R12b)
-  contentPending: ['spells', 'items'],   // v26.154: spells, until Spell 12 (11ot); v26.157: monsters are 2024 (11ow)
+  contentPending: ['spells'],   // v26.154: spells, until Spell 12 (11ot); v26.157: monsters are 2024 (11ow); v26.158: items (11ox)
   // v26.149: origins are 2024 now (R8, 11oo); v26.152: classes and subclasses (R11, 11or)
   modules: Object.assign({}, RULESET_2014.modules, {
     // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
@@ -670,6 +676,13 @@ var RULESET_2024 = {
       summary: 'The GM may have combatants take their Initiative score (10 + modifier; +5 with advantage, -5 with disadvantage) instead of rolling.',
       scores: true,
     },
+    // v26.158 (R12b, CONTRACT 11ox): SRD 5.2.1, Magic Items, "Potions",
+    // "Using a Potion": "Drinking a potion or administering it to another
+    // creature requires a Bonus Action."
+    potions: {
+      summary: 'Drinking a potion takes a Bonus Action.',
+      cost: 'bonus',
+    },
     // A spell written for 2014 is not refused at a 2024 table: the record
     // carries its own rules, and its row is flagged (design, decision 1).
     content: {
@@ -764,7 +777,7 @@ var RULE_MODULE_LABELS = {
 };
 // v26.116: procedures a switch can change that the GM cannot override: the
 // switch report lists them beside the eight (11nh)
-var RULE_MODULE_REPORTED = RULE_MODULE_OVERRIDES.concat(['conditions', 'concentration']);
+var RULE_MODULE_REPORTED = RULE_MODULE_OVERRIDES.concat(['conditions', 'concentration', 'potions']);   // v26.158: potions (11ox)
 RULE_MODULE_LABELS.conditions = 'Conditions';
 // v26.146: content still read as 2014 at a 2024 table (CONTRACT 11ol)
 RULE_MODULE_LABELS.origins = 'Species, backgrounds and feats';
@@ -773,6 +786,7 @@ RULE_MODULE_LABELS.monstersItems = 'Monsters and items';
 RULE_MODULE_LABELS.items = 'Items, weapons and armour';   // v26.157: monsters are 2024 (11ow)
 RULE_MODULE_LABELS.spells = 'Spells of levels 4 to 9';
 RULE_MODULE_LABELS.concentration = 'Concentration';
+RULE_MODULE_LABELS.potions = 'Drinking a potion';   // v26.158 (11ox)
 function normalizeRuleModules(m) {
   var out = {};
   if (!m || typeof m !== 'object') return out;

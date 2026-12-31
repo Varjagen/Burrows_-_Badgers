@@ -51,7 +51,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 21. Monsters | Automated | Since v26.157: 25 SRD 5.2.1 stat blocks (13 bestiary creatures, 12 familiar forms); the Initiative score, a GM choice in the tracker; Gear; Legendary uses in a lair (`monsters-2024`). SRD 5.2.1 has no lair actions; a 2014 stat block's play as written. XP in a lair is not modelled |
 | 22. Vision | Automated | Shared |
 | 23. Environmental rules | Automated | Exhaustion a hazard gives means the 2024 levels since v26.116; travel data later |
-| 24. Magic items | Automated | 2014 records until R12b |
+| 24. Magic items | Automated | Since v26.158: one record for both where the SRDs agree, the 2024 Cloak of Elvenkind beside the 2014 one; drinking a potion is a Bonus Action (`items-2024`) |
 
 **The switch and the procedure overrides (v26.111, CONTRACT 11nc).** The GM switches the ruleset through a confirm panel that reports, per character, content not written for the new ruleset (with whether a counterpart exists), each procedure that plays differently, each creature's exhaustion before and after, and the features that lean on a changed procedure, for the GM to adjudicate. Each player gets a whisper about their own character. The GM may take each of eight procedures from either ruleset.
 
@@ -80,7 +80,7 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | 4, SRD 5.2.1 (v26.149); the Burrows & Badgers ones are hidden unless the GM shows the other edition |
 | Feats | 5, none in SRD 5.1, copied | 17, SRD 5.2.1, in four categories (v26.149) |
 | Spells | 180 of 319, SRD 5.1: 52 before, and every spell of levels 0 to 3 (v26.154 to v26.156); 70 are one record for both | 183 of 339, SRD 5.2.1: every spell of levels 0 to 3 (v26.154 to v26.156); levels 4 and up list the 2014 ones, labelled, and cast as written |
-| Items, weapons, armour | SRD 5.1; Burrows & Badgers gear fits both | none yet (R12b) |
+| Items, weapons, armour | 32 weapons, 12 armours, 4 magic items and 20 items are one record for both SRDs (v26.158); SRD 5.1 only: the Lance, Trident, Warhammer, War Pick, Net, Cloak of Elvenkind and Hempen Rope; gear the app models its own way, and Burrows & Badgers gear, fits both | SRD 5.2.1 (v26.158): the Lance, Trident, Warhammer, War Pick, Musket, Pistol, Rope, Firearm Bullet and Cloak of Elvenkind |
 | Monsters | 28 SRD 5.1 stat blocks; this setting's creatures, the campaign NPCs, map objects and the animals in neither SRD fit both (v26.157) | 25, SRD 5.2.1 (v26.157); the Orc, Poisonous Snake, Quipper and Sea Horse have none |
 | Conditions | SRD 5.1; this app's extra states fit both | Grappled, Incapacitated, Invisible from SRD 5.2.1 (v26.116); the other twelve read as SRD 5.1 |
 
@@ -583,9 +583,9 @@ answers; the host's action, intent and cancel handlers refuse it as well
 
 | | |
 | --- | --- |
-| **Implemented** | Equipped and attuned state as a single gate; attunement requirements and the **limit of three** (configurable); charges with dawn/dusk/short/long recharge; consumables; activation costing the declared action; six effect kinds - set-scores, AC, saves, advantage, disadvantage-on-others, vision. **5** named items with **11** entries including variants. |
+| **Implemented** | Equipped and attuned state as a single gate; attunement requirements and the **limit of three** (configurable); charges with dawn/dusk/short/long recharge; consumables; activation costing the declared action, and a potion the action its table's rules name (an action under SRD 5.1, a Bonus Action under SRD 5.2.1, since v26.158, CONTRACT 11ox); six effect kinds - set-scores, AC, saves, advantage, disadvantage-on-others, vision. **5** named items with **11** entries including variants. |
 | **Source** | `MAGIC_ITEMS` (L2593), `magicItemActive`, `canAttune`, `resolveArmorClass`, `magicItemSaveBonus` |
-| **Tests** | `magic-items` (62), `item-effects`, `timed-effects`, `cross-system` |
+| **Tests** | `magic-items` (62), `item-effects`, `timed-effects`, `cross-system`, `items-2024` |
 | **Manual** | Identifying items; cursed items. |
 | **Limitation** | Item durations record `expiresAtHour` but only expire when the GM advances the clock. |
 | **GM override** | `ITEM_ATTUNE` respects the limit; `attunementLimit` on the entity changes it. |

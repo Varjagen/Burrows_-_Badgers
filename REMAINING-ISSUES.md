@@ -1,4 +1,4 @@
-# Remaining issues (v26.157)
+# Remaining issues (v26.158)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -17,10 +17,10 @@ Each has a manual path a GM can use today.
   twelve SRD subclasses (11or). Since v26.154 the cantrips and 1st level
   spells of both SRDs are built in (11ot), since v26.155 the 2nd level
   ones (11ou) and since v26.156 the 3rd level ones (11ov), and since
-  v26.157 the SRD creatures and familiar forms (11ow); the spells of level
-  4 and up and the items are not yet, so those pickers list the 2014
-  records, labelled, and Settings lists them as still on 2014. Spell 11
-  and 12 and R12b bring them.
+  v26.157 the SRD creatures and familiar forms (11ow), and since v26.158
+  the items, weapons and armour (11ox); the spells of level 4 and up are
+  not yet, so that picker lists the 2014 records, labelled, and Settings
+  lists them as still on 2014. Spell 11 and 12 bring them.
 - **The spell editor (v26.153, 11os).** The map preview is the GM's: a
   player sees the summary and the problems but no preview. A player's
   spellbook save keeps the host's GM notes, and a player never receives
@@ -207,11 +207,18 @@ Each has a manual path a GM can use today.
   one keeps its own copy since v26.109, and the test suite proves a
   character reads the same with the built-ins gone. The release that
   removes them and ships the pack waits on the GM's go-ahead.
-- **Gear copied from a built-in preset does not name its edition.** Every
-  built-in item, weapon and armour is a 2014 or shared record today, so
-  nothing can slip through; the host checks gear that names an edition
-  (homebrew from the item builder). R12, which adds 2024 gear, must write
-  the edition onto the copy a character carries.
+- **Gear copied before v26.158 does not name its edition.** Since v26.158
+  an item or weapon copied from a built-in names it (11ox), and the host
+  holds a player's new gear to it; older copies are read as written and
+  never refused. Armour is one record for both, so its copy names none.
+- **Items under the 2024 rules (v26.158, 11ox).** Only the SRD gear the app
+  already had is checked; SRD 5.2.1's other gear, tools and magic items
+  are not built in, as the SRD 5.1 ones never were. Boots of Speed,
+  Headband of Intellect, Thieves' Tools and Sentinel Boots keep this app's
+  simpler effects and are labelled as this setting's own. A Musket or
+  Pistol does not track its Firearm Bullets (no weapon tracks ammunition).
+  An item the builder gave its own activation keeps that cost at either
+  table. Administering a potion to another creature is the GM's call.
 - **Homebrew creature presets name no edition until edited.** They list at
   every table (homebrew always does); the stat block editor sets one.
 - **Monsters under the 2024 rules (v26.157, 11ow).** Only the bestiary's
