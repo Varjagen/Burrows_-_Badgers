@@ -445,6 +445,12 @@ var RULESET_2014 = {
       // languages a table of this ruleset does not list
       hiddenLanguages: ['Common Sign Language', 'Druidic', 'Thieves\u2019 Cant'],
     },
+    // v26.157: SRD 5.1 has no Initiative score: every combatant rolls (R12a,
+    // CONTRACT 11ow)
+    initiative: {
+      summary: 'Every combatant rolls initiative.',
+      scores: false,
+    },
     // Spells: a spell written for another ruleset is refused at the cast.
     content: {
       // (exactly the v8.82 check: a spell that names no ruleset is the table's)
@@ -483,8 +489,8 @@ var RULESET_2024 = {
   // v26.146: every procedure module is 2024 now (CONTRACT 11ol)
   pending: [],
   // and the content still read as 2014, listed until the release that brings
-  // it: origins (R8), classes (R9 to R11), monsters and items (R12)
-  contentPending: ['spells', 'monstersItems'],   // v26.154: spells, until Spell 12 (11ot)
+  // it: origins (R8), classes (R9 to R11), monsters (R12a) and items (R12b)
+  contentPending: ['spells', 'items'],   // v26.154: spells, until Spell 12 (11ot); v26.157: monsters are 2024 (11ow)
   // v26.149: origins are 2024 now (R8, 11oo); v26.152: classes and subclasses (R11, 11or)
   modules: Object.assign({}, RULESET_2014.modules, {
     // ---- v26.116, R4: the core procedures (CONTRACT 11nh). Each checked
@@ -652,6 +658,18 @@ var RULESET_2024 = {
       creationLanguages: { standard: 2 },
       hiddenLanguages: [],
     },
+    // v26.157 (R12a, CONTRACT 11ow): SRD 5.2.1, Rules Glossary, "Initiative":
+    // "Sometimes a GM might have combatants use their Initiative scores
+    // instead of rolling Initiative. Your Initiative score equals 10 plus your
+    // Dexterity modifier. If you have Advantage on Initiative rolls, increase
+    // your Initiative score by 5. If you have Disadvantage on those rolls,
+    // decrease that score by 5." Monsters, "Initiative": "If you don't want to
+    // roll a monster's Initiative, use the Initiative score". Whether to use
+    // them is the GM's choice, in the initiative tracker.
+    initiative: {
+      summary: 'The GM may have combatants take their Initiative score (10 + modifier; +5 with advantage, -5 with disadvantage) instead of rolling.',
+      scores: true,
+    },
     // A spell written for 2014 is not refused at a 2024 table: the record
     // carries its own rules, and its row is flagged (design, decision 1).
     content: {
@@ -752,6 +770,7 @@ RULE_MODULE_LABELS.conditions = 'Conditions';
 RULE_MODULE_LABELS.origins = 'Species, backgrounds and feats';
 RULE_MODULE_LABELS.classes = 'Classes and subclasses';
 RULE_MODULE_LABELS.monstersItems = 'Monsters and items';
+RULE_MODULE_LABELS.items = 'Items, weapons and armour';   // v26.157: monsters are 2024 (11ow)
 RULE_MODULE_LABELS.spells = 'Spells of levels 4 to 9';
 RULE_MODULE_LABELS.concentration = 'Concentration';
 function normalizeRuleModules(m) {

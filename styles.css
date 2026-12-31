@@ -1451,6 +1451,12 @@
   .init-hp { font-family: 'JetBrains Mono', monospace; font-size: var(--fs-xs); color: var(--ink-dim); }
   /* v7.6: a combatant the DM has rolled but kept hidden from players */
   .init-entry.init-hidden { opacity: 0.6; border-style: dashed; }
+  /* v26.157: the GM's choice of Initiative scores (11ow) */
+  .init-score-mode {
+    display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px;
+    font-size: var(--fs-xs); color: var(--ink-dim);
+  }
+  .init-score-mode select { width: 100%; min-width: 0; }
   .init-hidden-flag {
     font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em;
     padding: 1px 5px; border-radius: var(--radius-lg);

@@ -308,6 +308,95 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ow. Monsters under the 2024 rules (v26.157)
+
+Ruleset R12a. The bestiary's SRD creatures and the familiar forms get their
+SRD 5.2.1 stat blocks, and the 2024 stat block's fields get doors. Items,
+weapons and armour follow in R12b.
+
+- **25 records** (`SRD_2024_CREATURE_PRESETS`, game-data.js, `edition:
+  '2024'`, `source: 'srd-5.2.1'`): Goblin Warrior (the 2024 name of the
+  goblin), Commoner, Guard, Bandit, Wolf, Skeleton, Zombie, Priest, Cat,
+  Eagle, Boar, Elk and Mule, and the familiar forms Find Familiar names
+  (SRD 5.2.1, Find Familiar: Bat, Cat, Frog, Hawk, Lizard, Octopus, Owl,
+  Rat, Raven, Spider, Weasel) with the Crab, a CR 0 Beast. Each is copied
+  from SRD 5.2.1, Monsters A-Z and Animals, through the ttrpg_srd_markdown
+  conversion, and checked against that project's extraction of the PDF's
+  stat block headers (AC, Hit Points, Initiative, the six scores and saves,
+  CR, Passive Perception): no difference. A save or Initiative that is not
+  the ability modifier is written as `saveBonuses` or `initiativeOverride`;
+  skills as `skillBonuses`; the Priest's Multiattack (two attacks) and its
+  Spellcasting (Light and Thaumaturgy at will, Spirit Guardians once a
+  day, Wisdom, DC 13 worked out) as data. A rider the engine does not roll
+  (the goblin's extra 1d4 with Advantage, the wolf's Prone, the boar's and
+  elk's charge) is in the stat block text for the GM. Each creature made
+  from one carries `edition: '2024'`.
+- **No 2024 record**, so 2014 only: the Orc (not in SRD 5.2.1), and the
+  familiars Poisonous Snake, Quipper and Sea Horse (the 2024 Venomous Snake
+  is CR 1/8, so no familiar form).
+- **What is SRD 5.1.** The stamp named every preset of the D&D world SRD
+  5.1. Only the 28 that are SRD 5.1 stat blocks keep it
+  (`SRD_51_CREATURE_PRESET_IDS`); the map objects, this app's campaign
+  NPCs, the Priest of the campaign (CR 4, not the SRD's), and the animals
+  in neither SRD (Dog, Horse, Pigeon and the rest) are `shared`, source
+  `bnb`, as this setting's own. Which world lists them does not change.
+  Since monsters have 2024 records, a 2024 table no longer falls back to
+  the 2014 ones (`contentFallbackEdition('monster', '2024')` is null); the
+  GM's "Show other edition" shows them. The bestiary card names the SRD.
+- **Initiative score.** SRD 5.2.1, Rules Glossary, "Initiative": "Sometimes
+  a GM might have combatants use their Initiative scores instead of
+  rolling Initiative. Your Initiative score equals 10 plus your Dexterity
+  modifier. If you have Advantage on Initiative rolls, increase your
+  Initiative score by 5. If you have Disadvantage on those rolls, decrease
+  that score by 5." Monsters, "Initiative": "If you don't want to roll a
+  monster's Initiative, use the Initiative score". `initiativeScoreOf` is
+  10 + `initiativeModifierOf` (the one modifier, 11mi), +5 or -5 by
+  `initiativeAdvantage`. A new module `initiative` says whether a ruleset
+  has scores (2014 no, 2024 yes; not one of the eight overrides). The door
+  is the initiative tracker: at a 2024 table the GM picks "Everyone rolls",
+  "Your creatures take their score" (every creature but player characters
+  and familiars) or "Everyone takes their score" (`table.initiativeScores`
+  'gm' or 'all', through `TABLE_CONFIG_SET`). Roll All and a creature
+  joining the order (`initiativeWithEntity`, placed tokens, `INIT_ADD`)
+  read `takesInitiativeScore`; a score is marked `score: true`, not
+  `auto`, so no player roll replaces it. The stat block, the roster card
+  and the bestiary card show "+2 (12)" at a 2024 table.
+- **Gear.** SRD 5.2.1, Monsters, "Gear": the items "that can be given away
+  or retrieved". `gear` (a list of names) on the stat block, edited in the
+  stat block's "Initiative & gear" group and shown on the roster card. It
+  is the GM's: `sanitizeEntityForPlayer` drops it unless the creature is
+  the player's own, and only the GM writes it (DM field).
+- **Uses in a lair.** SRD 5.2.1 has no lair actions; a stat block gives
+  more uses in a lair: "Legendary Action Uses: 3 (4 in Lair)" and
+  "Legendary Resistance (3/Day, or 4/Day in Lair)" (Monsters A-Z, the
+  Aboleth and the dragons; the first phrase is lost in the markdown
+  conversion and was read in another copy of the SRD 5.2.1 text).
+  `legendaryActions.lairMax` and `legendaryResistances.lairMax` hold the
+  second number; while the GM ticks "In its lair" (`inLair`, a DM field,
+  sent to players with the rest of the stat block) it is the maximum
+  (`lairUsesMax`). Data, so it plays the same at either table. A 2014 stat
+  block's lair actions (initiative 20) are unchanged; their row is labelled
+  "(2014 stat blocks)". The XP in a lair is not modelled: the app awards
+  no XP from CR.
+- **Wild Shape** offers the druid's edition of a beast, one per name
+  (`wildShapeForms`): a 2024 druid at a 2024 table the SRD 5.2.1 boar, a
+  2014 druid the SRD 5.1 one; a form already known stays. The 2024 wolf is
+  a form (its type is Beast); the 2014 preset names no type and never was.
+- **The roster card** shows a stat block's text for every stat block
+  creature (NPC, beast, familiar), not only a Monster, so a beast's riders
+  reach the GM.
+- **Pending.** `contentPending` is `['spells', 'items']`;
+  `RULE_MODULE_LABELS.items` is "Items, weapons and armour".
+- **Tests.** `monsters-2024` (14, also in the shared 2024 run). Changed:
+  `content-editions` (the SRD 5.1 presets are the 28; the others fit both;
+  a 2014 table does not list the 2024 creatures), `ruleset-switch` (the
+  fallback is shown on items, as monsters have 2024 records; the pending
+  label; the switch panel no longer lists monsters as falling back),
+  `origins-2024` (the pending list), `casters-2024` (a 2024 druid takes
+  the SRD 5.2.1 frog).
+
+---
+
 ## 11ov. 3rd level spells, both editions (v26.156)
 
 Spell plan PR 10c. Every 3rd level spell of SRD 5.1 and SRD 5.2.1 is built

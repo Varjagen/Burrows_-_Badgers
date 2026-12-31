@@ -1,4 +1,4 @@
-# Remaining issues (v26.156)
+# Remaining issues (v26.157)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -16,10 +16,11 @@ Each has a manual path a GM can use today.
   (11op), since v26.151 the six casters (11oq), and since v26.152 the
   twelve SRD subclasses (11or). Since v26.154 the cantrips and 1st level
   spells of both SRDs are built in (11ot), since v26.155 the 2nd level
-  ones (11ou) and since v26.156 the 3rd level ones (11ov); the spells of
-  level 4 and up, the items and the monsters are not yet, so those pickers
-  list the 2014 records, labelled, and Settings lists them as still on
-  2014. Spell 11 and 12 and R12 bring them.
+  ones (11ou) and since v26.156 the 3rd level ones (11ov), and since
+  v26.157 the SRD creatures and familiar forms (11ow); the spells of level
+  4 and up and the items are not yet, so those pickers list the 2014
+  records, labelled, and Settings lists them as still on 2014. Spell 11
+  and 12 and R12b bring them.
 - **The spell editor (v26.153, 11os).** The map preview is the GM's: a
   player sees the summary and the problems but no preview. A player's
   spellbook save keeps the host's GM notes, and a player never receives
@@ -213,6 +214,15 @@ Each has a manual path a GM can use today.
   the edition onto the copy a character carries.
 - **Homebrew creature presets name no edition until edited.** They list at
   every table (homebrew always does); the stat block editor sets one.
+- **Monsters under the 2024 rules (v26.157, 11ow).** Only the bestiary's
+  SRD creatures and the familiar forms have SRD 5.2.1 records (25); the
+  rest of SRD 5.2.1's roughly 330 stat blocks are not built in, as the
+  SRD 5.1 ones never were. Riders the engine does not roll (a goblin's
+  1d4 with Advantage, a wolf's Prone, a boar's or elk's charge) are in the
+  stat block text for the GM. A creature in its lair is the GM's tick;
+  its higher XP is not modelled (the app awards no XP from CR). An entry
+  that took its Initiative score keeps it when the GM changes the choice;
+  Roll All again rolls the order afresh.
 
 ## Connection (v26.131)
 

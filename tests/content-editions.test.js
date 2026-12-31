@@ -99,7 +99,17 @@ describe('every built-in record carries its edition and source', () => {
     const bnb = presets.filter(p => get('presetWorld')(p) === 'bnb');
     assert.ok(bnb.length > 0);
     for (const p of bnb) { assert.equal(edOf(p), 'shared'); assert.equal(srcOf(p), 'bnb'); }
-    for (const p of presets.filter(p => get('presetWorld')(p) === 'dnd')) { assert.equal(edOf(p), '2014'); assert.equal(srcOf(p), 'srd-5.1'); }
+    // v26.157: only the SRD stat blocks are SRD records: the SRD 5.1 ones 2014,
+    // the SRD 5.2.1 ones (R12a) 2024. The map objects, campaign NPCs and the
+    // animals named in neither SRD fit both, as this setting's own (11ow)
+    const srdIds = get('SRD_51_CREATURE_PRESET_IDS');
+    const dnd = presets.filter(p => get('presetWorld')(p) === 'dnd');
+    for (const p of dnd.filter(p => srdIds.has(p.id))) { assert.equal(edOf(p), '2014', p.id); assert.equal(srcOf(p), 'srd-5.1'); }
+    for (const p of dnd.filter(p => /^srd24:/.test(p.id))) { assert.equal(edOf(p), '2024', p.id); assert.equal(srcOf(p), 'srd-5.2.1'); }
+    const other = dnd.filter(p => !srdIds.has(p.id) && !/^srd24:/.test(p.id));
+    for (const p of other) { assert.equal(edOf(p), 'shared', p.id); assert.equal(srcOf(p), 'bnb'); }
+    assert.deepEqual([srdIds.size, dnd.filter(p => /^srd24:/.test(p.id)).length], [28, 25]);
+    for (const id of ['builtin:chest', 'builtin:door', 'builtin:jake', 'builtin:priest', 'builtin:horse', 'srd:dog', 'srd:mouse']) assert.ok(other.some(p => p.id === id), id);
     const conds = get('CONDITION_RULES');
     assert.equal(srcOf(conds.Blinded), 'srd-5.1');
   });
@@ -263,8 +273,12 @@ describe('pickers list the table\'s edition and both; the GM can show the other'
     const spells24 = STANDARD_SPELLS.filter(s => get('contentEditionOf')(s) === '2024');
     assert.ok(spells24.length >= 50);
     for (const r of spells24) assert.equal(shown(v, r), false, `${r.name} (2024) is not listed at a 2014 table`);
+    // v26.157: and the 2024 creatures (R12a) are not listed here either (11ow)
+    const monsters24 = get('BUILTIN_TOKEN_PRESETS').filter(p => get('contentEditionOf')(p) === '2024');
+    assert.equal(monsters24.length, 25);
+    for (const r of monsters24) assert.equal(shown(v, r), false, `${r.name} (2024) is not listed at a 2014 table`);
     for (const r of [...races14, ...STANDARD_SPELLS.filter(s => !spells24.includes(s)), ...get('ITEM_PRESETS'), ...get('WEAPON_PRESETS'), ...get('ARMOR_PRESETS'),
-      ...get('BUILTIN_TOKEN_PRESETS'), ...get('allWeaponPresets')()]) assert.ok(shown(v, r), r.name);
+      ...get('BUILTIN_TOKEN_PRESETS').filter(p => !monsters24.includes(p)), ...get('allWeaponPresets')()]) assert.ok(shown(v, r), r.name);
   });
   test('the doors: every picker reads the edition view', () => {
     for (const name of ['SpellLibraryModal', 'BestiaryMenu', 'ItemLibraryModal', 'WeaponLibraryModal', 'InventoryManager',

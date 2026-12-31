@@ -4327,6 +4327,1986 @@ var SRD_FAMILIAR_PRESETS = [
 // can be marked "known" for summoning.
 BUILTIN_TOKEN_PRESETS = BUILTIN_TOKEN_PRESETS.concat(SRD_FAMILIAR_PRESETS);
 
+// v26.157: the SRD 5.2.1 stat blocks of the bestiary's SRD creatures and of
+// the familiar forms Find Familiar names (Ruleset R12a, CONTRACT 11ow). Each is
+// copied from SRD 5.2.1, Monsters A-Z and Animals: Armor Class, Hit Points,
+// Speed, Initiative, the ability scores and saves, Skills, Gear, Senses,
+// Languages, CR, traits and actions; a rider the engine does not roll is in
+// the stat block text for the GM. The 2014 records stay for 2014 tables.
+var SRD_2024_CREATURE_PRESETS = [
+ {
+  "id": "srd24:goblin-warrior",
+  "name": "Goblin Warrior",
+  "builtin": true,
+  "cr": "1/4",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Monster",
+   "name": "Goblin Warrior",
+   "color": "#6b8e3f",
+   "hp": {
+    "current": 10,
+    "max": 10
+   },
+   "ac": 15,
+   "speed": 30,
+   "speeds": {
+    "walk": 30
+   },
+   "stats": {
+    "str": 8,
+    "dex": 15,
+    "con": 10,
+    "int": 10,
+    "wis": 8,
+    "cha": 8
+   },
+   "cr": "1/4",
+   "proficiencyBonus": 2,
+   "passivePerception": 9,
+   "sizeCategory": "Small",
+   "size": "Small",
+   "creatureType": "fey",
+   "skillBonuses": {
+    "Stealth": 6
+   },
+   "darkvision": 60,
+   "gear": [
+    "Leather Armor",
+    "Scimitar",
+    "Shield",
+    "Shortbow"
+   ],
+   "languages": "Common, Goblin",
+   "weapons": [
+    {
+     "id": "wpn24_goblin_warrior_scimitar",
+     "name": "Scimitar",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_goblin_warrior_scimitar",
+       "name": "Scimitar",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 2,
+         "type": "Slashing"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "wpn24_goblin_warrior_shortbow",
+     "name": "Shortbow",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_goblin_warrior_shortbow",
+       "name": "Shortbow",
+       "range": 80,
+       "longRange": 320,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 2,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Small Fey (Goblinoid), Chaotic Neutral. Hit Points 10 (3d6). Initiative +2 (12).\nGear: Leather Armor, Scimitar, Shield, Shortbow.\nLanguages: Common, Goblin.\n\nActions:\nScimitar. Melee Attack Roll: +4, reach 5 ft. 5 (1d6 + 2) Slashing damage, plus 2 (1d4) Slashing damage if the attack roll had Advantage.\nShortbow. Ranged Attack Roll: +4, range 80/320 ft. 5 (1d6 + 2) Piercing damage, plus 2 (1d4) Piercing damage if the attack roll had Advantage.\n\nBonus Actions:\nNimble Escape. The goblin takes the Disengage or Hide action.",
+   "playerDescription": "A wiry, sharp-toothed creature in scavenged leather.",
+   "nimbleEscape": true,
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:commoner",
+  "name": "Commoner",
+  "builtin": true,
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "NPC",
+   "name": "Commoner",
+   "color": "#9b8b7a",
+   "hp": {
+    "current": 4,
+    "max": 4
+   },
+   "ac": 10,
+   "speed": 30,
+   "speeds": {
+    "walk": 30
+   },
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "con": 10,
+    "int": 10,
+    "wis": 10,
+    "cha": 10
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 10,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "humanoid",
+   "gear": [
+    "Club"
+   ],
+   "languages": "Common",
+   "traits": [
+    {
+     "name": "Training",
+     "desc": "The commoner has proficiency in one skill of the DM's choice and has Advantage whenever it makes an ability check using that skill."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_commoner_club",
+     "name": "Club",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_commoner_club",
+       "name": "Club",
+       "range": 5,
+       "toHit": 2,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 4,
+         "modifier": 0,
+         "type": "Bludgeoning"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium or Small Humanoid, Neutral. Hit Points 4 (1d8). Initiative +0 (10).\nGear: Club.\nLanguages: Common.\n\nTraits:\nTraining. The commoner has proficiency in one skill of the DM's choice and has Advantage whenever it makes an ability check using that skill.\n\nActions:\nClub. Melee Attack Roll: +2, reach 5 ft. 2 (1d4) Bludgeoning damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:guard",
+  "name": "Guard",
+  "builtin": true,
+  "cr": "1/8",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "NPC",
+   "name": "Guard",
+   "color": "#5a7088",
+   "hp": {
+    "current": 11,
+    "max": 11
+   },
+   "ac": 16,
+   "speed": 30,
+   "speeds": {
+    "walk": 30
+   },
+   "stats": {
+    "str": 13,
+    "dex": 12,
+    "con": 12,
+    "int": 10,
+    "wis": 11,
+    "cha": 10
+   },
+   "cr": "1/8",
+   "proficiencyBonus": 2,
+   "passivePerception": 12,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "humanoid",
+   "skillBonuses": {
+    "Perception": 2
+   },
+   "gear": [
+    "Chain Shirt",
+    "Shield",
+    "Spear"
+   ],
+   "languages": "Common",
+   "weapons": [
+    {
+     "id": "wpn24_guard_spear",
+     "name": "Spear",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_guard_spear",
+       "name": "Spear",
+       "range": 5,
+       "toHit": 3,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      },
+      {
+       "id": "atk24_guard_spear_thrown",
+       "name": "Spear (thrown)",
+       "range": 20,
+       "longRange": 60,
+       "toHit": 3,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium or Small Humanoid, Neutral. Hit Points 11 (2d8 + 2). Initiative +1 (11).\nGear: Chain Shirt, Shield, Spear.\nLanguages: Common.\n\nActions:\nSpear. Melee or Ranged Attack Roll: +3, reach 5 ft. or range 20/60 ft. 4 (1d6 + 1) Piercing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:bandit",
+  "name": "Bandit",
+  "builtin": true,
+  "cr": "1/8",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Monster",
+   "name": "Bandit",
+   "color": "#6b4a2b",
+   "hp": {
+    "current": 11,
+    "max": 11
+   },
+   "ac": 12,
+   "speed": 30,
+   "speeds": {
+    "walk": 30
+   },
+   "stats": {
+    "str": 11,
+    "dex": 12,
+    "con": 12,
+    "int": 10,
+    "wis": 10,
+    "cha": 10
+   },
+   "cr": "1/8",
+   "proficiencyBonus": 2,
+   "passivePerception": 10,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "humanoid",
+   "gear": [
+    "Leather Armor",
+    "Light Crossbow",
+    "Scimitar"
+   ],
+   "languages": "Common, Thieves' cant",
+   "weapons": [
+    {
+     "id": "wpn24_bandit_scimitar",
+     "name": "Scimitar",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_bandit_scimitar",
+       "name": "Scimitar",
+       "range": 5,
+       "toHit": 3,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 1,
+         "type": "Slashing"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "wpn24_bandit_light_crossbow",
+     "name": "Light Crossbow",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_bandit_light_crossbow",
+       "name": "Light Crossbow",
+       "range": 80,
+       "longRange": 320,
+       "toHit": 3,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 8,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium or Small Humanoid, Neutral. Hit Points 11 (2d8 + 2). Initiative +1 (11).\nGear: Leather Armor, Light Crossbow, Scimitar.\nLanguages: Common, Thieves' cant.\n\nActions:\nScimitar. Melee Attack Roll: +3, reach 5 ft. 4 (1d6 + 1) Slashing damage.\nLight Crossbow. Ranged Attack Roll: +3, range 80/320 ft. 5 (1d8 + 1) Piercing damage.",
+   "playerDescription": "A rough-looking brigand with a weathered blade.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:wolf",
+  "name": "Wolf",
+  "builtin": true,
+  "cr": "1/4",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Neutral Beast",
+   "name": "Wolf",
+   "color": "#6a6358",
+   "hp": {
+    "current": 11,
+    "max": 11
+   },
+   "ac": 12,
+   "speed": 40,
+   "speeds": {
+    "walk": 40
+   },
+   "stats": {
+    "str": 14,
+    "dex": 15,
+    "con": 12,
+    "int": 3,
+    "wis": 12,
+    "cha": 6
+   },
+   "cr": "1/4",
+   "proficiencyBonus": 2,
+   "passivePerception": 15,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 5,
+    "Stealth": 4
+   },
+   "darkvision": 60,
+   "traits": [
+    {
+     "name": "Pack Tactics",
+     "desc": "The wolf has Advantage on attack rolls against a creature if at least one of the wolf's allies is within 5 feet of the creature and the ally doesn't have the Incapacitated condition."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_wolf_bite",
+     "name": "Bite",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_wolf_bite",
+       "name": "Bite",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 2,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium Beast, Unaligned. Hit Points 11 (2d8 + 2). Initiative +2 (12).\nLanguages: None.\n\nTraits:\nPack Tactics. The wolf has Advantage on attack rolls against a creature if at least one of the wolf's allies is within 5 feet of the creature and the ally doesn't have the Incapacitated condition.\n\nActions:\nBite. Melee Attack Roll: +4, reach 5 ft. 5 (1d6 + 2) Piercing damage. If the target is a Medium or smaller creature, it has the Prone condition.",
+   "playerDescription": "A lean grey wolf, ribs visible under matted fur.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:skeleton",
+  "name": "Skeleton",
+  "builtin": true,
+  "cr": "1/4",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Monster",
+   "name": "Skeleton",
+   "color": "#c9c3a8",
+   "hp": {
+    "current": 13,
+    "max": 13
+   },
+   "ac": 14,
+   "speed": 30,
+   "speeds": {
+    "walk": 30
+   },
+   "stats": {
+    "str": 10,
+    "dex": 16,
+    "con": 15,
+    "int": 6,
+    "wis": 8,
+    "cha": 5
+   },
+   "cr": "1/4",
+   "proficiencyBonus": 2,
+   "passivePerception": 9,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "undead",
+   "darkvision": 60,
+   "gear": [
+    "Shortbow",
+    "Shortsword"
+   ],
+   "languages": "Understands Common plus one other language but can't speak",
+   "weapons": [
+    {
+     "id": "wpn24_skeleton_shortsword",
+     "name": "Shortsword",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_skeleton_shortsword",
+       "name": "Shortsword",
+       "range": 5,
+       "toHit": 5,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 3,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "wpn24_skeleton_shortbow",
+     "name": "Shortbow",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_skeleton_shortbow",
+       "name": "Shortbow",
+       "range": 80,
+       "longRange": 320,
+       "toHit": 5,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 3,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium Undead, Lawful Evil. Hit Points 13 (2d8 + 4). Initiative +3 (13).\nGear: Shortbow, Shortsword.\nLanguages: Understands Common plus one other language but can't speak.\n\nActions:\nShortsword. Melee Attack Roll: +5, reach 5 ft. 6 (1d6 + 3) Piercing damage.\nShortbow. Ranged Attack Roll: +5, range 80/320 ft. 6 (1d6 + 3) Piercing damage.",
+   "playerDescription": "Yellowed bones bound together by a foul animating will.",
+   "edition": "2024",
+   "immune": "poison",
+   "conditionImmunities": [
+    "Exhaustion",
+    "Poisoned"
+   ],
+   "vulnerable": "bludgeoning"
+  }
+ },
+ {
+  "id": "srd24:zombie",
+  "name": "Zombie",
+  "builtin": true,
+  "cr": "1/4",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Monster",
+   "name": "Zombie",
+   "color": "#7d8a6a",
+   "hp": {
+    "current": 15,
+    "max": 15
+   },
+   "ac": 8,
+   "speed": 20,
+   "speeds": {
+    "walk": 20
+   },
+   "stats": {
+    "str": 13,
+    "dex": 6,
+    "con": 16,
+    "int": 3,
+    "wis": 6,
+    "cha": 5
+   },
+   "cr": "1/4",
+   "proficiencyBonus": 2,
+   "passivePerception": 8,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "undead",
+   "saveBonuses": {
+    "wis": 0
+   },
+   "darkvision": 60,
+   "languages": "Understands Common plus one other language but can't speak",
+   "traits": [
+    {
+     "name": "Undead Fortitude",
+     "desc": "If damage reduces the zombie to 0 Hit Points, it makes a Constitution saving throw (DC 5 plus the damage taken) unless the damage is Radiant or from a Critical Hit. On a successful save, the zombie drops to 1 Hit Point instead."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_zombie_slam",
+     "name": "Slam",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_zombie_slam",
+       "name": "Slam",
+       "range": 5,
+       "toHit": 3,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 8,
+         "modifier": 1,
+         "type": "Bludgeoning"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium Undead, Neutral Evil. Hit Points 15 (2d8 + 6). Initiative -2 (8).\nLanguages: Understands Common plus one other language but can't speak.\n\nTraits:\nUndead Fortitude. If damage reduces the zombie to 0 Hit Points, it makes a Constitution saving throw (DC 5 plus the damage taken) unless the damage is Radiant or from a Critical Hit. On a successful save, the zombie drops to 1 Hit Point instead.\n\nActions:\nSlam. Melee Attack Roll: +3, reach 5 ft. 5 (1d8 + 1) Bludgeoning damage.",
+   "playerDescription": "A shambling corpse, slack-jawed and grey.",
+   "edition": "2024",
+   "immune": "poison",
+   "conditionImmunities": [
+    "Exhaustion",
+    "Poisoned"
+   ]
+  }
+ },
+ {
+  "id": "srd24:priest",
+  "name": "Priest",
+  "builtin": true,
+  "category": "Humanoid",
+  "cr": "2",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "NPC",
+   "name": "Priest",
+   "color": "#c9b37a",
+   "hp": {
+    "current": 38,
+    "max": 38
+   },
+   "ac": 13,
+   "speed": 30,
+   "speeds": {
+    "walk": 30
+   },
+   "stats": {
+    "str": 16,
+    "dex": 10,
+    "con": 12,
+    "int": 13,
+    "wis": 16,
+    "cha": 13
+   },
+   "cr": "2",
+   "proficiencyBonus": 2,
+   "passivePerception": 15,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "humanoid",
+   "skillBonuses": {
+    "Medicine": 7,
+    "Perception": 5,
+    "Religion": 5
+   },
+   "gear": [
+    "Chain Shirt",
+    "Holy Symbol",
+    "Mace"
+   ],
+   "languages": "Common plus one other language",
+   "multiattack": {
+    "desc": "The priest makes two attacks, using Mace or Radiant Flame in any combination.",
+    "routine": [
+     {
+      "name": "Mace or Radiant Flame",
+      "count": 2
+     }
+    ]
+   },
+   "weapons": [
+    {
+     "id": "wpn24_priest_mace",
+     "name": "Mace",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_priest_mace",
+       "name": "Mace",
+       "range": 5,
+       "toHit": 5,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 3,
+         "type": "Bludgeoning"
+        },
+        {
+         "count": 2,
+         "sides": 4,
+         "modifier": 0,
+         "type": "Radiant"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "wpn24_priest_radiant_flame",
+     "name": "Radiant Flame",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_priest_radiant_flame",
+       "name": "Radiant Flame",
+       "range": 60,
+       "toHit": 5,
+       "damage": [
+        {
+         "count": 2,
+         "sides": 10,
+         "modifier": 0,
+         "type": "Radiant"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium or Small Humanoid (Cleric), Neutral. Hit Points 38 (7d8 + 7). Initiative +0 (10).\nGear: Chain Shirt, Holy Symbol, Mace.\nLanguages: Common plus one other language.\n\nActions:\nMultiattack. The priest makes two attacks, using Mace or Radiant Flame in any combination.\nMace. Melee Attack Roll: +5, reach 5 ft. 6 (1d6 + 3) Bludgeoning damage plus 5 (2d4) Radiant damage.\nRadiant Flame. Ranged Attack Roll: +5, range 60 ft. 11 (2d10) Radiant damage.\nSpellcasting. The priest casts one of the following spells, using Wisdom as the spellcasting ability:\n- At Will: Light, Thaumaturgy\n- 1/Day Each: Spirit Guardians\n\nBonus Actions:\nDivine Aid (3/Day). The priest casts Bless, Dispel Magic, Healing Word, or Lesser Restoration, using the same spellcasting ability as Spellcasting.",
+   "playerDescription": "Robed in ceremonial vestments, holy symbol held before them.",
+   "edition": "2024",
+   "innateSpellcasting": {
+    "ability": "wis",
+    "atWill": [
+     "Light",
+     "Thaumaturgy"
+    ],
+    "perDay": {
+     "1": [
+      "Spirit Guardians"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "id": "srd24:cat",
+  "name": "Cat",
+  "builtin": true,
+  "category": "Animal",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Neutral Beast",
+   "name": "Cat",
+   "color": "#8b7355",
+   "hp": {
+    "current": 2,
+    "max": 2
+   },
+   "ac": 12,
+   "speed": 40,
+   "speeds": {
+    "walk": 40,
+    "climb": 40
+   },
+   "stats": {
+    "str": 3,
+    "dex": 15,
+    "con": 10,
+    "int": 3,
+    "wis": 12,
+    "cha": 7
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 13,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "saveBonuses": {
+    "dex": 4
+   },
+   "skillBonuses": {
+    "Perception": 3,
+    "Stealth": 4
+   },
+   "darkvision": 60,
+   "traits": [
+    {
+     "name": "Jumper",
+     "desc": "The cat's jump distance is determined using its Dexterity rather than its Strength."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_cat_scratch",
+     "name": "Scratch",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_cat_scratch",
+       "name": "Scratch",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Slashing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 2 (1d4). Initiative +2 (12).\nLanguages: None.\n\nTraits:\nJumper. The cat's jump distance is determined using its Dexterity rather than its Strength.\n\nActions:\nScratch. Melee Attack Roll: +4, reach 5 ft. 1 Slashing damage.",
+   "playerDescription": "A sleek cat, unbothered by you, slipping through shadow.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:eagle",
+  "name": "Eagle",
+  "builtin": true,
+  "category": "Animal",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Neutral Beast",
+   "name": "Eagle",
+   "color": "#6a4a2a",
+   "hp": {
+    "current": 4,
+    "max": 4
+   },
+   "ac": 12,
+   "speed": 10,
+   "speeds": {
+    "walk": 10,
+    "fly": 60
+   },
+   "stats": {
+    "str": 6,
+    "dex": 15,
+    "con": 12,
+    "int": 2,
+    "wis": 14,
+    "cha": 7
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 16,
+   "sizeCategory": "Small",
+   "size": "Small",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 6
+   },
+   "weapons": [
+    {
+     "id": "wpn24_eagle_talons",
+     "name": "Talons",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_eagle_talons",
+       "name": "Talons",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 4,
+         "modifier": 2,
+         "type": "Slashing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Small Beast, Unaligned. Hit Points 4 (1d6 + 1). Initiative +2 (12).\nLanguages: None.\n\nActions:\nTalons. Melee Attack Roll: +4, reach 5 feet. 4 (1d4 + 2) Slashing damage.",
+   "playerDescription": "A sharp-eyed eagle, wings spread, circling high.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:boar",
+  "name": "Boar",
+  "builtin": true,
+  "category": "Animal",
+  "cr": "1/4",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Neutral Beast",
+   "name": "Boar",
+   "color": "#4a3a2a",
+   "hp": {
+    "current": 13,
+    "max": 13
+   },
+   "ac": 11,
+   "speed": 40,
+   "speeds": {
+    "walk": 40
+   },
+   "stats": {
+    "str": 13,
+    "dex": 11,
+    "con": 14,
+    "int": 2,
+    "wis": 9,
+    "cha": 5
+   },
+   "cr": "1/4",
+   "proficiencyBonus": 2,
+   "passivePerception": 9,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "beast",
+   "traits": [
+    {
+     "name": "Bloodied Fury",
+     "desc": "While Bloodied, the boar has Advantage on attack rolls."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_boar_gore",
+     "name": "Gore",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_boar_gore",
+       "name": "Gore",
+       "range": 5,
+       "toHit": 3,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium Beast, Unaligned. Hit Points 13 (2d8 + 4). Initiative +0 (10).\nLanguages: None.\n\nTraits:\nBloodied Fury. While Bloodied, the boar has Advantage on attack rolls.\n\nActions:\nGore. Melee Attack Roll: +3, reach 5 ft. 4 (1d6 + 1) Piercing damage. If the target is a Medium or smaller creature and the boar moved 20+ feet straight toward it immediately before the hit, the target takes an extra 3 (1d6) Piercing damage and has the Prone condition.",
+   "playerDescription": "A tusked wild boar, shaggy and furious.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:elk",
+  "name": "Elk",
+  "builtin": true,
+  "category": "Animal",
+  "cr": "1/4",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Neutral Beast",
+   "name": "Elk",
+   "color": "#6a4e2a",
+   "hp": {
+    "current": 11,
+    "max": 11
+   },
+   "ac": 10,
+   "speed": 50,
+   "speeds": {
+    "walk": 50
+   },
+   "stats": {
+    "str": 16,
+    "dex": 10,
+    "con": 11,
+    "int": 2,
+    "wis": 10,
+    "cha": 6
+   },
+   "cr": "1/4",
+   "proficiencyBonus": 2,
+   "passivePerception": 12,
+   "sizeCategory": "Large",
+   "size": "Large",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 2
+   },
+   "darkvision": 60,
+   "weapons": [
+    {
+     "id": "wpn24_elk_ram",
+     "name": "Ram",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_elk_ram",
+       "name": "Ram",
+       "range": 5,
+       "toHit": 5,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 6,
+         "modifier": 3,
+         "type": "Bludgeoning"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Large Beast, Unaligned. Hit Points 11 (2d10). Initiative +0 (10).\nLanguages: None.\n\nActions:\nRam. Melee Attack Roll: +5, reach 5 ft. 6 (1d6 + 3) Bludgeoning damage. If the target is a Large or smaller creature and the elk moved 20+ feet straight toward it immediately before the hit, the target takes an extra 3 (1d6) Bludgeoning damage and has the Prone condition.",
+   "playerDescription": "A tall elk, antlers crowning its head, eyes wary.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:mule",
+  "name": "Mule",
+  "builtin": true,
+  "category": "Animal",
+  "cr": "1/8",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Neutral Beast",
+   "name": "Mule",
+   "color": "#6a5a42",
+   "hp": {
+    "current": 11,
+    "max": 11
+   },
+   "ac": 10,
+   "speed": 40,
+   "speeds": {
+    "walk": 40
+   },
+   "stats": {
+    "str": 14,
+    "dex": 10,
+    "con": 13,
+    "int": 2,
+    "wis": 10,
+    "cha": 5
+   },
+   "cr": "1/8",
+   "proficiencyBonus": 2,
+   "passivePerception": 10,
+   "sizeCategory": "Medium",
+   "size": "Medium",
+   "creatureType": "beast",
+   "saveBonuses": {
+    "str": 4
+   },
+   "traits": [
+    {
+     "name": "Beast of Burden",
+     "desc": "The mule counts as one size larger for the purpose of determining its carrying capacity."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_mule_hooves",
+     "name": "Hooves",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_mule_hooves",
+       "name": "Hooves",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 1,
+         "sides": 4,
+         "modifier": 2,
+         "type": "Bludgeoning"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Medium Beast, Unaligned. Hit Points 11 (2d8 + 2). Initiative +0 (10).\nLanguages: None.\n\nTraits:\nBeast of Burden. The mule counts as one size larger for the purpose of determining its carrying capacity.\n\nActions:\nHooves. Melee Attack Roll: +4, reach 5 ft. 4 (1d4 + 2) Bludgeoning damage.",
+   "playerDescription": "A sturdy mule, laden and unimpressed.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-bat",
+  "name": "Bat",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Bat",
+   "color": "#4a4038",
+   "hp": {
+    "current": 1,
+    "max": 1
+   },
+   "ac": 12,
+   "speed": 5,
+   "speeds": {
+    "walk": 5,
+    "fly": 30
+   },
+   "stats": {
+    "str": 2,
+    "dex": 15,
+    "con": 8,
+    "int": 2,
+    "wis": 12,
+    "cha": 4
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 11,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "blindsight": 60,
+   "weapons": [
+    {
+     "id": "wpn24_fam_bat_bite",
+     "name": "Bite",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_bat_bite",
+       "name": "Bite",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 1 (1d4 - 1). Initiative +2 (12).\nLanguages: None.\n\nActions:\nBite. Melee Attack Roll: +4 to hit, reach 5 ft. 1 Piercing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-cat",
+  "name": "Cat",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Cat",
+   "color": "#6f6f6f",
+   "hp": {
+    "current": 2,
+    "max": 2
+   },
+   "ac": 12,
+   "speed": 40,
+   "speeds": {
+    "walk": 40,
+    "climb": 40
+   },
+   "stats": {
+    "str": 3,
+    "dex": 15,
+    "con": 10,
+    "int": 3,
+    "wis": 12,
+    "cha": 7
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 13,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "saveBonuses": {
+    "dex": 4
+   },
+   "skillBonuses": {
+    "Perception": 3,
+    "Stealth": 4
+   },
+   "darkvision": 60,
+   "traits": [
+    {
+     "name": "Jumper",
+     "desc": "The cat's jump distance is determined using its Dexterity rather than its Strength."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_cat_scratch",
+     "name": "Scratch",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_cat_scratch",
+       "name": "Scratch",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Slashing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 2 (1d4). Initiative +2 (12).\nLanguages: None.\n\nTraits:\nJumper. The cat's jump distance is determined using its Dexterity rather than its Strength.\n\nActions:\nScratch. Melee Attack Roll: +4, reach 5 ft. 1 Slashing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-crab",
+  "name": "Crab",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Crab",
+   "color": "#a24b3a",
+   "hp": {
+    "current": 3,
+    "max": 3
+   },
+   "ac": 11,
+   "speed": 20,
+   "speeds": {
+    "walk": 20,
+    "swim": 20
+   },
+   "stats": {
+    "str": 6,
+    "dex": 11,
+    "con": 12,
+    "int": 1,
+    "wis": 8,
+    "cha": 2
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 9,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Stealth": 2
+   },
+   "blindsight": 30,
+   "traits": [
+    {
+     "name": "Amphibious",
+     "desc": "The crab can breathe air and water."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_crab_claw",
+     "name": "Claw",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_crab_claw",
+       "name": "Claw",
+       "range": 5,
+       "toHit": 2,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Bludgeoning"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 3 (1d4 + 1). Initiative +0 (10).\nLanguages: None.\n\nTraits:\nAmphibious. The crab can breathe air and water.\n\nActions:\nClaw. Melee Attack Roll: +2, reach 5 ft. 1 Bludgeoning damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-frog",
+  "name": "Frog",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Frog",
+   "color": "#5f8f4a",
+   "hp": {
+    "current": 1,
+    "max": 1
+   },
+   "ac": 11,
+   "speed": 20,
+   "speeds": {
+    "walk": 20,
+    "swim": 20
+   },
+   "stats": {
+    "str": 1,
+    "dex": 13,
+    "con": 8,
+    "int": 1,
+    "wis": 8,
+    "cha": 3
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 11,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 1,
+    "Stealth": 3
+   },
+   "darkvision": 30,
+   "traits": [
+    {
+     "name": "Amphibious",
+     "desc": "The frog can breathe air and water."
+    },
+    {
+     "name": "Standing Leap",
+     "desc": "The frog's Long Jump is up to 10 feet and its High Jump is up to 5 feet with or without a running start."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_frog_bite",
+     "name": "Bite",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_frog_bite",
+       "name": "Bite",
+       "range": 5,
+       "toHit": 3,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 1 (1d4 - 1). Initiative +1 (11).\nLanguages: None.\n\nTraits:\nAmphibious. The frog can breathe air and water.\nStanding Leap. The frog's Long Jump is up to 10 feet and its High Jump is up to 5 feet with or without a running start.\n\nActions:\nBite. Melee Attack Roll: +3, reach 5 ft. 1 Piercing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-hawk",
+  "name": "Hawk",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Hawk",
+   "color": "#8a6a3a",
+   "hp": {
+    "current": 1,
+    "max": 1
+   },
+   "ac": 13,
+   "speed": 10,
+   "speeds": {
+    "walk": 10,
+    "fly": 60
+   },
+   "stats": {
+    "str": 5,
+    "dex": 16,
+    "con": 8,
+    "int": 2,
+    "wis": 14,
+    "cha": 6
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 16,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 6
+   },
+   "weapons": [
+    {
+     "id": "wpn24_fam_hawk_talons",
+     "name": "Talons",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_hawk_talons",
+       "name": "Talons",
+       "range": 5,
+       "toHit": 5,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Slashing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 1 (1d4 - 1). Initiative +3 (13).\nLanguages: None.\n\nActions:\nTalons. Melee Attack Roll: +5, reach 5 ft. 1 Slashing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-lizard",
+  "name": "Lizard",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Lizard",
+   "color": "#6b7d4a",
+   "hp": {
+    "current": 2,
+    "max": 2
+   },
+   "ac": 10,
+   "speed": 20,
+   "speeds": {
+    "walk": 20,
+    "climb": 20
+   },
+   "stats": {
+    "str": 2,
+    "dex": 11,
+    "con": 10,
+    "int": 1,
+    "wis": 8,
+    "cha": 3
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 9,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "darkvision": 30,
+   "traits": [
+    {
+     "name": "Spider Climb",
+     "desc": "The lizard can climb difficult surfaces, including along ceilings, without needing to make an ability check."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_lizard_bite",
+     "name": "Bite",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_lizard_bite",
+       "name": "Bite",
+       "range": 5,
+       "toHit": 2,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 2 (1d4). Initiative +0 (10).\nLanguages: None.\n\nTraits:\nSpider Climb. The lizard can climb difficult surfaces, including along ceilings, without needing to make an ability check.\n\nActions:\nBite. Melee Attack Roll: +2, reach 5 ft. 1 Piercing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-octopus",
+  "name": "Octopus",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Octopus",
+   "color": "#8a4a6a",
+   "hp": {
+    "current": 3,
+    "max": 3
+   },
+   "ac": 12,
+   "speed": 5,
+   "speeds": {
+    "walk": 5,
+    "swim": 30
+   },
+   "stats": {
+    "str": 4,
+    "dex": 15,
+    "con": 11,
+    "int": 3,
+    "wis": 10,
+    "cha": 4
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 12,
+   "sizeCategory": "Small",
+   "size": "Small",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 2,
+    "Stealth": 6
+   },
+   "darkvision": 30,
+   "traits": [
+    {
+     "name": "Compression",
+     "desc": "The octopus can move through a space as narrow as 1 inch without expending extra movement to do so."
+    },
+    {
+     "name": "Water Breathing",
+     "desc": "The octopus can breathe only underwater."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_octopus_tentacles",
+     "name": "Tentacles",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_octopus_tentacles",
+       "name": "Tentacles",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Bludgeoning"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Small Beast, Unaligned. Hit Points 3 (1d6). Initiative +2 (12).\nLanguages: None.\n\nTraits:\nCompression. The octopus can move through a space as narrow as 1 inch without expending extra movement to do so.\nWater Breathing. The octopus can breathe only underwater.\n\nActions:\nTentacles. Melee Attack Roll: +4, reach 5 ft. 1 Bludgeoning damage.\n\nReactions:\nInk Cloud (1/Day). Trigger: A creature ends its turn within 5 feet of the octopus while underwater. Response: The octopus releases ink that fills a 5-foot Cube centered on itself, and the octopus moves up to its Swim Speed. The Cube is Heavily Obscured for 1 minute or until a strong current or similar effect disperses the ink.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-owl",
+  "name": "Owl",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Owl",
+   "color": "#7a6a55",
+   "hp": {
+    "current": 1,
+    "max": 1
+   },
+   "ac": 11,
+   "speed": 5,
+   "speeds": {
+    "walk": 5,
+    "fly": 60
+   },
+   "stats": {
+    "str": 3,
+    "dex": 13,
+    "con": 8,
+    "int": 2,
+    "wis": 12,
+    "cha": 7
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 15,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 5,
+    "Stealth": 5
+   },
+   "darkvision": 120,
+   "traits": [
+    {
+     "name": "Flyby",
+     "desc": "The owl doesn't provoke Opportunity Attacks when it flies out of an enemy's reach."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_owl_talons",
+     "name": "Talons",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_owl_talons",
+       "name": "Talons",
+       "range": 5,
+       "toHit": 3,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Slashing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 1 (1d4 - 1). Initiative +1 (11).\nLanguages: None.\n\nTraits:\nFlyby. The owl doesn't provoke Opportunity Attacks when it flies out of an enemy's reach.\n\nActions:\nTalons. Melee Attack Roll: +3, reach 5 ft. 1 Slashing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-rat",
+  "name": "Rat",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Rat",
+   "color": "#7a6a60",
+   "hp": {
+    "current": 1,
+    "max": 1
+   },
+   "ac": 10,
+   "speed": 20,
+   "speeds": {
+    "walk": 20,
+    "climb": 20
+   },
+   "stats": {
+    "str": 2,
+    "dex": 11,
+    "con": 9,
+    "int": 2,
+    "wis": 10,
+    "cha": 4
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 12,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 2
+   },
+   "darkvision": 30,
+   "traits": [
+    {
+     "name": "Agile",
+     "desc": "The rat doesn't provoke Opportunity Attacks when it moves out of an enemy's reach."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_rat_bite",
+     "name": "Bite",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_rat_bite",
+       "name": "Bite",
+       "range": 5,
+       "toHit": 2,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 1 (1d4 - 1). Initiative +0 (10).\nLanguages: None.\n\nTraits:\nAgile. The rat doesn't provoke Opportunity Attacks when it moves out of an enemy's reach.\n\nActions:\nBite. Melee Attack Roll: +2, reach 5 ft. 1 Piercing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-raven",
+  "name": "Raven",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Raven",
+   "color": "#2f2f38",
+   "hp": {
+    "current": 2,
+    "max": 2
+   },
+   "ac": 12,
+   "speed": 10,
+   "speeds": {
+    "walk": 10,
+    "fly": 50
+   },
+   "stats": {
+    "str": 2,
+    "dex": 14,
+    "con": 10,
+    "int": 5,
+    "wis": 13,
+    "cha": 6
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 13,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Perception": 3
+   },
+   "traits": [
+    {
+     "name": "Mimicry",
+     "desc": "The raven can mimic simple sounds it has heard, such as a whisper or chitter. A hearer can discern the sounds are imitations with a successful DC 10 Wisdom (Insight) check."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_raven_beak",
+     "name": "Beak",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_raven_beak",
+       "name": "Beak",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 2 (1d4). Initiative +2 (12).\nLanguages: None.\n\nTraits:\nMimicry. The raven can mimic simple sounds it has heard, such as a whisper or chitter. A hearer can discern the sounds are imitations with a successful DC 10 Wisdom (Insight) check.\n\nActions:\nBeak. Melee Attack Roll: +4, reach 5 ft. 1 Piercing damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-spider",
+  "name": "Spider",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Spider",
+   "color": "#3a3a3a",
+   "hp": {
+    "current": 1,
+    "max": 1
+   },
+   "ac": 12,
+   "speed": 20,
+   "speeds": {
+    "walk": 20,
+    "climb": 20
+   },
+   "stats": {
+    "str": 2,
+    "dex": 14,
+    "con": 8,
+    "int": 1,
+    "wis": 10,
+    "cha": 2
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 10,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Stealth": 4
+   },
+   "darkvision": 30,
+   "traits": [
+    {
+     "name": "Spider Climb",
+     "desc": "The spider can climb difficult surfaces, including along ceilings, without needing to make an ability check."
+    },
+    {
+     "name": "Web Walker",
+     "desc": "The spider ignores movement restrictions caused by webs, and the spider knows the location of any other creature in contact with the same web."
+    }
+   ],
+   "weapons": [
+    {
+     "id": "wpn24_fam_spider_bite",
+     "name": "Bite",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_spider_bite",
+       "name": "Bite",
+       "range": 5,
+       "toHit": 4,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Piercing"
+        },
+        {
+         "count": 1,
+         "sides": 4,
+         "modifier": 0,
+         "type": "Poison"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 1 (1d4 - 1). Initiative +2 (12).\nLanguages: None.\n\nTraits:\nSpider Climb. The spider can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nWeb Walker. The spider ignores movement restrictions caused by webs, and the spider knows the location of any other creature in contact with the same web.\n\nActions:\nBite. Melee Attack Roll: +4, reach 5 ft. 1 Piercing damage plus 2 (1d4) Poison damage.",
+   "edition": "2024"
+  }
+ },
+ {
+  "id": "srd24:familiar-weasel",
+  "name": "Weasel",
+  "builtin": true,
+  "category": "SRD: Familiars",
+  "cr": "0",
+  "edition": "2024",
+  "source": "srd-5.2.1",
+  "entity": {
+   "type": "Familiar",
+   "name": "Weasel",
+   "color": "#b08a55",
+   "hp": {
+    "current": 1,
+    "max": 1
+   },
+   "ac": 13,
+   "speed": 30,
+   "speeds": {
+    "walk": 30,
+    "climb": 30
+   },
+   "stats": {
+    "str": 3,
+    "dex": 16,
+    "con": 8,
+    "int": 2,
+    "wis": 12,
+    "cha": 3
+   },
+   "cr": "0",
+   "proficiencyBonus": 2,
+   "passivePerception": 13,
+   "sizeCategory": "Tiny",
+   "size": "Tiny",
+   "creatureType": "beast",
+   "skillBonuses": {
+    "Acrobatics": 5,
+    "Perception": 3,
+    "Stealth": 5
+   },
+   "darkvision": 60,
+   "weapons": [
+    {
+     "id": "wpn24_fam_weasel_bite",
+     "name": "Bite",
+     "equipped": true,
+     "hands": 0,
+     "attacks": [
+      {
+       "id": "atk24_fam_weasel_bite",
+       "name": "Bite",
+       "range": 5,
+       "toHit": 5,
+       "damage": [
+        {
+         "count": 0,
+         "sides": 4,
+         "modifier": 1,
+         "type": "Piercing"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "abilities": "Tiny Beast, Unaligned. Hit Points 1 (1d4 - 1). Initiative +3 (13).\nLanguages: None.\n\nActions:\nBite. Melee Attack Roll: +5, reach 5 ft. 1 Piercing damage.",
+   "edition": "2024"
+  }
+ }
+];
+BUILTIN_TOKEN_PRESETS = BUILTIN_TOKEN_PRESETS.concat(SRD_2024_CREATURE_PRESETS);
+
 // ============================================================================
 // STANDARD SPELL LIBRARY (v8.43; schema v3 since v26.107, CONTRACT 11my)
 // ----------------------------------------------------------------------------
@@ -22741,4 +24721,4 @@ BUILTIN_TOKEN_PRESETS = BUILTIN_TOKEN_PRESETS.map(function (p) {
   return m ? Object.assign({}, p, { entity: Object.assign({}, p.entity, m) }) : p;
 });
 
-if (typeof module !== 'undefined' && module.exports) { module.exports = { BNB_TOKEN_PRESETS: BNB_TOKEN_PRESETS, BUILTIN_TOKEN_PRESETS: BUILTIN_TOKEN_PRESETS, SRD_FAMILIAR_PRESETS: SRD_FAMILIAR_PRESETS, STANDARD_SPELLS: (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []), SPELL_LIBRARY: (typeof SPELL_LIBRARY !== 'undefined' ? SPELL_LIBRARY : []) }; }
+if (typeof module !== 'undefined' && module.exports) { module.exports = { BNB_TOKEN_PRESETS: BNB_TOKEN_PRESETS, BUILTIN_TOKEN_PRESETS: BUILTIN_TOKEN_PRESETS, SRD_FAMILIAR_PRESETS: SRD_FAMILIAR_PRESETS, SRD_2024_CREATURE_PRESETS: SRD_2024_CREATURE_PRESETS, STANDARD_SPELLS: (typeof STANDARD_SPELLS !== 'undefined' ? STANDARD_SPELLS : []), SPELL_LIBRARY: (typeof SPELL_LIBRARY !== 'undefined' ? SPELL_LIBRARY : []) }; }

@@ -29,7 +29,7 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 9b. Teleportation | Automated | Shared |
 | 10. Resting | Automated | Automated since v26.116: all Hit Dice back; exhaustion -1 with no food check. Interruptions are the GM's call, named in the rest prompt (no rest timer) |
 | 11. Action economy | Automated | One spell slot per turn since v26.118 (`inspiration-slot-per-turn`); the 2024 actions since v26.143: Unarmed Strike grapple and shove as saves, Hide at DC 15 with Invisible, Search, Study, Influence, Help with a proficiency, Magic and Utilize (`actions-2024`) |
-| 12. Weapons | Automated | 2014 records until R7 and R12 |
+| 12. Weapons | Automated | Mastery since v26.146 (R7); 2014 records until R12b |
 | 13. Armour and AC | Automated | Shared |
 | 14. Spell slots | Automated | The 2024 Paladin and Ranger since v26.150 (slots from level 1, multiclass rounds up); the 2024 full casters since v26.151, whose columns equal the 2014 table (`casters-2024`) |
 | 15. Pact Magic | Automated | Shared: the 2024 Spell Slots and Slot Level columns equal the 2014 table (checked in `casters-2024`); Magical Cunning since v26.151 |
@@ -48,10 +48,10 @@ Since v26.108 the table has a ruleset (CONTRACT 11mz). The 2014 column is what e
 | 19. Character progression | Automated | The six martial classes since v26.150 (`classes-2024`; see 19e) and the six casters since v26.151 (`casters-2024`; see 19f), and the twelve subclasses since v26.152 (`subclasses-2024`; see 19g); feats, Fighting Style feats and the Ability Score Improvement as +2, +1/+1 or a feat since v26.149 (`origins-2024`) |
 | 19b. Character creation by hand | Automated | Automated since v26.149: 2024 species, backgrounds, Origin feats and languages in the builder (`origins-2024`); see 19d |
 | 20. Multiclassing | Automated | 2024 spell slots (Paladin and Ranger round up) since v26.150; multiclass proficiencies and prerequisites still 2014 |
-| 21. Monsters | Automated | 2014 stat blocks until R12 |
+| 21. Monsters | Automated | Since v26.157: 25 SRD 5.2.1 stat blocks (13 bestiary creatures, 12 familiar forms); the Initiative score, a GM choice in the tracker; Gear; Legendary uses in a lair (`monsters-2024`). SRD 5.2.1 has no lair actions; a 2014 stat block's play as written. XP in a lair is not modelled |
 | 22. Vision | Automated | Shared |
 | 23. Environmental rules | Automated | Exhaustion a hazard gives means the 2024 levels since v26.116; travel data later |
-| 24. Magic items | Automated | 2014 records until R12 |
+| 24. Magic items | Automated | 2014 records until R12b |
 
 **The switch and the procedure overrides (v26.111, CONTRACT 11nc).** The GM switches the ruleset through a confirm panel that reports, per character, content not written for the new ruleset (with whether a counterpart exists), each procedure that plays differently, each creature's exhaustion before and after, and the features that lean on a changed procedure, for the GM to adjudicate. Each player gets a whisper about their own character. The GM may take each of eight procedures from either ruleset.
 
@@ -80,8 +80,8 @@ Tests: `ruleset-switch` (26 tests; 25 also pass under the 2024 default, the one 
 | Backgrounds | Acolyte (SRD 5.1); 7 Burrows & Badgers (2014 shape); 12 not in either SRD, copied | 4, SRD 5.2.1 (v26.149); the Burrows & Badgers ones are hidden unless the GM shows the other edition |
 | Feats | 5, none in SRD 5.1, copied | 17, SRD 5.2.1, in four categories (v26.149) |
 | Spells | 180 of 319, SRD 5.1: 52 before, and every spell of levels 0 to 3 (v26.154 to v26.156); 70 are one record for both | 183 of 339, SRD 5.2.1: every spell of levels 0 to 3 (v26.154 to v26.156); levels 4 and up list the 2014 ones, labelled, and cast as written |
-| Items, weapons, armour | SRD 5.1; Burrows & Badgers gear fits both | none yet (R7, R12) |
-| Monsters | SRD 5.1; Burrows & Badgers creatures fit both | none yet (R12) |
+| Items, weapons, armour | SRD 5.1; Burrows & Badgers gear fits both | none yet (R12b) |
+| Monsters | 28 SRD 5.1 stat blocks; this setting's creatures, the campaign NPCs, map objects and the animals in neither SRD fit both (v26.157) | 25, SRD 5.2.1 (v26.157); the Orc, Poisonous Snake, Quipper and Sea Horse have none |
 | Conditions | SRD 5.1; this app's extra states fit both | Grappled, Incapacitated, Invisible from SRD 5.2.1 (v26.116); the other twelve read as SRD 5.1 |
 
 ---
