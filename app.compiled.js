@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.155";
+const APP_VERSION = "26.156";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;

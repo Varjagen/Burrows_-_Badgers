@@ -3,6 +3,26 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.156 - 3rd level spells, both editions
+
+Spell plan PR 10c. Detail in CONTRACT 11ov.
+
+### Added
+- **Every 3rd level spell of both SRDs.** 42 spells: 16 are one record for
+  both rulesets, the others have a 2014 record and a 2024 record. The
+  library grows from 233 to 293 records.
+- **Costly components** for Revivify, Glyph of Warding, Nondetection, Magic
+  Circle and Clairvoyance.
+
+### Fixed
+- Three spell descriptions ended with a heading of the SRD text.
+- Continual Flame and Nondetection (2014) now ask for their costly
+  component.
+
+### Changed
+- **At a 2024 table**, spells of level 4 and up are still the 2014 ones,
+  labelled; Settings says "Spells of levels 4 to 9".
+
 ## v26.155 - 2nd level spells, both editions
 
 Spell plan PR 10b. Detail in CONTRACT 11ou.

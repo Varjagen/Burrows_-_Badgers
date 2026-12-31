@@ -153,10 +153,12 @@ describe('Always-prepared spells (Life Domain, Oath of Devotion, Draconic and Fi
     assert.match(html, /Bless<\/span>|Bless.*in the spellbook/);
     assert.match(html, /aria-label="Add Cure Wounds to the spellbook"/);
     // v26.155: Lesser Restoration has its records now (Spell plan PR 10b);
-    // a 3rd level spell, at Cleric 5, is the one not in the library yet (11ou)
+    // a 3rd level spell, at Cleric 5, is the one not in the library yet (11ou).
+    // v26.156: and Revivify has them too (10c); Aura of Life, at Cleric 7 (11ov)
     assert.match(html, /aria-label="Add Lesser Restoration to the spellbook"/);
-    const at5 = H.renderToString(get('AlwaysPreparedBlock'), { entity: pc('Cleric', 5), spells: [], canAdd: true, onAdd: () => {} });
-    assert.match(at5, /Revivify.*not in the spell library yet/);
+    const at7 = H.renderToString(get('AlwaysPreparedBlock'), { entity: pc('Cleric', 7), spells: [], canAdd: true, onAdd: () => {} });
+    assert.match(at7, /aria-label="Add Revivify to the spellbook"/);
+    assert.match(at7, /Aura of Life.*not in the spell library yet/);
     assert.equal(H.renderToString(get('AlwaysPreparedBlock'), { entity: pc('Fighter', 3), spells: [], canAdd: true, onAdd: () => {} }), '');
   });
 });

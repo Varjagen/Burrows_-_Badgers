@@ -1,4 +1,4 @@
-# Remaining issues (v26.155)
+# Remaining issues (v26.156)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -15,10 +15,11 @@ Each has a manual path a GM can use today.
   feats are built in (11oo), since v26.150 the six martial classes
   (11op), since v26.151 the six casters (11oq), and since v26.152 the
   twelve SRD subclasses (11or). Since v26.154 the cantrips and 1st level
-  spells of both SRDs are built in (11ot), and since v26.155 the 2nd level
-  ones (11ou); the spells of level 3 and up, the items and the monsters are
-  not yet, so those pickers list the 2014 records, labelled, and Settings
-  lists them as still on 2014. Spell 10c to 12 and R12 bring them.
+  spells of both SRDs are built in (11ot), since v26.155 the 2nd level
+  ones (11ou) and since v26.156 the 3rd level ones (11ov); the spells of
+  level 4 and up, the items and the monsters are not yet, so those pickers
+  list the 2014 records, labelled, and Settings lists them as still on
+  2014. Spell 11 and 12 and R12 bring them.
 - **The spell editor (v26.153, 11os).** The map preview is the GM's: a
   player sees the summary and the problems but no preview. A player's
   spellbook save keeps the host's GM notes, and a player never receives
@@ -61,6 +62,18 @@ Each has a manual path a GM can use today.
   attack is an action. The 2014 Flame Blade's and Spiritual Weapon's
   damage for a higher slot (1d6 or 1d8 per two levels) is a note, not
   rolled. Enthrall takes up to 20 targets in the cast panel.
+- **3rd level, both editions (v26.156, 11ov).** 42 of the 60 new records
+  are the GM's to apply, and 15 more run with a GM step: the summons
+  (Animate Dead, Conjure Animals 2014, Phantom Steed), the curses and
+  choices (Bestow Curse's curse, Protection from Energy's type, Glyph of
+  Warding), Slow's and Haste's details beyond the condition, Stinking
+  Cloud's and Sleet Storm's saves on entering, Revivify (the GM clears
+  Dead and sets 1 hit point), and Counterspell 2024: the interrupt engine
+  asks for a spellcasting check, not the other caster's Constitution save,
+  so the 2024 record tells the GM instead and the hostile-cast prompt
+  stays 2014's. Conjure Animals 2024 rolls its 3d10 against one creature
+  at the cast; later rolls are the GM's. Beacon of Hope takes up to 20
+  targets in the cast panel.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
   unwilling or hesitant (so whether the check counts) is the GM's, as the
