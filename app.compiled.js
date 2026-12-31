@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.154";
+const APP_VERSION = "26.155";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -28517,6 +28517,20 @@ function applyCasterSpellFeatures(spell, caster) {
     } : p)
   });
   let out = spell;
+  // v26.155: a spell whose damage adds the caster's spellcasting ability
+  // modifier (Spiritual Weapon, SRD 5.1 and 5.2.1; Flame Blade, SRD 5.2.1:
+  // "Force damage equal to 1d8 plus your spellcasting ability modifier"),
+  // once, to its first damage part (Spell plan PR 10b, CONTRACT 11ou)
+  if (spell.dmg.addSpellMod === true && spell.dmg.spellModAdded == null) {
+    const mod = abilityModFromScore(effectiveStat(caster, spellcastingAbilityOf(caster)));
+    out = {
+      ...out,
+      dmg: {
+        ...addFlat(out, mod),
+        spellModAdded: mod
+      }
+    };
+  }
   if (isEldritchBlast(spell) && invocationsKnownBy(caster).has('Agonizing Blast')) {
     const mod = abilityModFromScore(effectiveStat(caster, 'cha'));
     out = {
@@ -31150,6 +31164,9 @@ function resolveSleep(candidates, pool, opts = {}) {
 // spells (2014: "This spell has no effect on undead or constructs").
 function healingExcluded(target, spell) {
   if (spell && spell.healsAnyType === true) return null;
+  // v26.155: SRD 5.2.1 drops the clause from its healing spells (Cure Wounds,
+  // Healing Word, Prayer of Healing): their v3 heal effect says so (11ou)
+  if (spell && spell.heal?.healsAnyType === true) return null;
   const t = String(target?.creatureType || target?.race || '').toLowerCase();
   if (/undead/.test(t)) return 'undead';
   if (/construct/.test(t)) return 'construct';
@@ -44116,10 +44133,11 @@ function reducerCore(state, action) {
             }
           };
         }
-        if (targetIds.length) {
+        const castIds = spellSelfModifierTargets(res.plan, targetIds); // v26.155 (11ou)
+        if (castIds.length) {
           const resolved = resolveTargetedSpellCast(out, {
             ...res.plan,
-            targetIds,
+            targetIds: castIds,
             only: SPELL_PARTS.includes(action.request?.only) ? action.request.only : null
           }); // v26.105 (11mw)
           out = resolved.state;
@@ -60242,6 +60260,16 @@ function spellPartOnly(spell, only) {
     })
   };
 }
+// v26.155: a spell on the caster alone that puts a modifier on them (Blur,
+// SRD 5.1 and 5.2.1: "any creature has disadvantage on attack rolls against
+// you") resolves on the caster when the cast names no target, as the sheet's
+// Cast button does (11ou). Pure.
+function spellSelfModifierTargets(plan, targetIds) {
+  if (Array.isArray(targetIds) && targetIds.length) return targetIds;
+  const spell = plan?.scaledSpell || plan?.spell;
+  if (!plan?.casterId || !Array.isArray(spell?.modifiers) || !spell.modifiers.length) return [];
+  return spellTargeting(spell, plan.castLevel ?? spell.level)?.kind === 'self' ? [plan.casterId] : [];
+}
 function resolveTargetedSpellCast(state, plan) {
   const caster = state?.entities?.[plan?.casterId];
   // `scaledSpell` is the plan's own field: the spell AT THE CAST LEVEL, so an
@@ -62513,7 +62541,9 @@ function spellDamageParts(dmg) {
   }];
 }
 function spellDamageLabel(dmg) {
-  return spellDamageParts(dmg).map(p => `${p.count}d${p.sides}${p.flat ? `+${p.flat}` : ''} ${p.type}`).join(' + ');
+  // v26.155: before a caster is known, say the modifier is added (11ou)
+  const mod = dmg?.addSpellMod === true && dmg.spellModAdded == null ? ' + spellcasting modifier' : '';
+  return spellDamageParts(dmg).map(p => `${p.count}d${p.sides}${p.flat ? `+${p.flat}` : ''} ${p.type}`).join(' + ') + mod;
 }
 
 // ===== The spell reference card (v9.87) =====================================

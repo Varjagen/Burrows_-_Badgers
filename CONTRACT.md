@@ -308,6 +308,75 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ou. 2nd level spells, both editions (v26.155)
+
+Spell plan PR 10b. Every 2nd level spell of SRD 5.1 and SRD 5.2.1 is built
+in: 58 spells, 82 new records, and 4 built-ins that are now one record for
+both rulesets. Written as 11ot describes (the same fixture, generator and
+checks).
+
+- **One record or two.** 21 are one record (`edition: 'shared'`): Darkness,
+  Misty Step, Scorching Ray and Web (built in before) and Acid Arrow, Blur,
+  Calm Emotions, Find Traps, Heat Metal, Knock, Levitate, Locate Animals or
+  Plants, Locate Object, Magic Mouth, Pass without Trace, Protection from
+  Poison, Rope Trick, See Invisibility, Silence, Spike Growth and Zone of
+  Truth. A spell whose header is the same in both SRDs but whose rule is
+  not is two records: Alter Self, Animal Messenger, Arcane Lock,
+  Arcanist's Magic Aura, Darkvision (60 and 150 feet), Detect Thoughts,
+  Hold Person, Invisibility, Moonbeam, Ray of Enfeeblement, Spider Climb
+  and Suggestion. Branding Smite is 2014 only; Dragon's Breath, Mind
+  Spike, Phantasmal Force and Shining Smite are 2024 only. Aid, Hold
+  Person, Moonbeam and Shatter keep their 2014 built-in and gain a 2024
+  record.
+- **Damage plus the caster's modifier.** A damage effect may say
+  `addSpellMod: true` (Spiritual Weapon in both SRDs, "1d8 + your
+  spellcasting ability modifier"; Flame Blade in SRD 5.2.1).
+  `applyCasterSpellFeatures` adds the caster's spellcasting ability
+  modifier to the first damage part, once (`spellModAdded` marks it), so
+  the cast panel and the attack read the real number; `spellDamageLabel`
+  says "+ spellcasting modifier" before a caster is known. The field
+  compiles into `dmg` and back like any damage key.
+- **Healing that ignores creature type.** SRD 5.2.1 drops "This spell has
+  no effect on undead or constructs" from its healing spells. A heal
+  effect may say `healsAnyType: true`; `healingExcluded` honours it as it
+  did the top-level field. Set on the 2024 Cure Wounds and Healing Word
+  (a correction to 11ot, whose records kept the 2014 exclusion) and
+  Prayer of Healing. Prayer of Healing 2024 also says `addSpellMod: false`
+  ("regain 2d8 Hit Points").
+- **Costly components.** Five more `materialItem`s: jade dust 10 (Magic
+  Mouth), platinum ring 50, two of them (Warding Bond), gold dust 25
+  (Arcane Lock), divination tokens 25 (Augury), ruby dust 50 (Continual
+  Flame).
+- **What runs and what the GM applies.** Of the 82 new records 5 run
+  whole, 26 run with a GM step, and 51 are the GM's (mostly utility and
+  choice spells: Enhance Ability, Enlarge/Reduce, Find Steed, Mirror
+  Image). Flaming Sphere's zone hurts at the end of a turn; its GM step
+  says the sphere hurts nobody when it appears, since the area resolver
+  rolls for the creatures in a cast area. Ray of Enfeeblement 2014 is a
+  GM step: an attack with no damage has no compiled form.
+- **A modifier on the caster.** Blur puts disadvantage on attacks against
+  the caster (`attackedBy`, `disadv`, concentration). The sheet's Cast
+  button names no target, so `SPELL_CAST` resolved nothing and the modifier
+  was never placed; `spellSelfModifierTargets(plan, targetIds)` resolves a
+  self-only spell with modifiers on its caster when the cast names no one.
+  Other casts are unchanged.
+- **Moonbeam 2024** is the 2014 cylinder without its old resolver: the
+  save when it appears, then a zone that hurts on entry and at the end
+  of a turn (`onEntry`, `endTurn`).
+- **Pending.** `RULE_MODULE_LABELS.spells` is "Spells of levels 3 to 9".
+- **Tests.** `spells-10b` (15, also in the shared 2024 run);
+  `srd-spells-text` now holds level 2 to the "a record for each" rule and
+  reads "damage equal to XdY plus your spellcasting ability modifier".
+  Changed: `content-editions`, `ruleset-switch`, `spell-editor` and
+  `spells-10a` used Darkness as the 2014 spell with no 2024 record (now
+  Fireball or Hold Person); `spell-schema-v3` lists the four new shared
+  built-ins; `spells-10a` and `ruleset-switch` read the new pending label;
+  `spell-library-detail` pins the sight share at over a third (88 of 233);
+  `subclasses-2024` finds Lesser Restoration in the library now and checks
+  "not in the spell library yet" on Revivify at Cleric 5.
+
+---
+
 ## 11ot. Cantrips and 1st level spells, both editions (v26.154)
 
 Spell plan PR 10a. Every cantrip and 1st level spell of SRD 5.1 and SRD

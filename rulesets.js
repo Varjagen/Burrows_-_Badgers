@@ -752,7 +752,7 @@ RULE_MODULE_LABELS.conditions = 'Conditions';
 RULE_MODULE_LABELS.origins = 'Species, backgrounds and feats';
 RULE_MODULE_LABELS.classes = 'Classes and subclasses';
 RULE_MODULE_LABELS.monstersItems = 'Monsters and items';
-RULE_MODULE_LABELS.spells = 'Spells of levels 2 to 9';
+RULE_MODULE_LABELS.spells = 'Spells of levels 3 to 9';
 RULE_MODULE_LABELS.concentration = 'Concentration';
 function normalizeRuleModules(m) {
   var out = {};

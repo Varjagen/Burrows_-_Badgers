@@ -3,6 +3,30 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.155 - 2nd level spells, both editions
+
+Spell plan PR 10b. Detail in CONTRACT 11ou.
+
+### Added
+- **Every 2nd level spell of both SRDs.** 58 spells: 21 are one record for
+  both rulesets, the others have a 2014 record and a 2024 record. The
+  library grows from 151 to 233 records, each written from its SRD entry.
+- **Spiritual Weapon and Flame Blade add the caster's modifier** to their
+  damage, as printed. The spell card says "+ spellcasting modifier"; the
+  cast shows the number.
+- **Costly components** for Magic Mouth, Warding Bond (two rings), Arcane
+  Lock, Augury and Continual Flame.
+- **Blur works from the sheet's Cast button**: attacks against the caster
+  have disadvantage while it lasts.
+
+### Changed
+- **The 2024 healing spells heal any creature.** SRD 5.2.1 drops "no
+  effect on undead or constructs": Cure Wounds, Healing Word and Prayer of
+  Healing heal them at a 2024 table. Prayer of Healing 2024 adds no
+  modifier.
+- **At a 2024 table**, spells of level 3 and up are still the 2014 ones,
+  labelled; Settings says "Spells of levels 3 to 9".
+
 ## v26.154 - Cantrips and 1st level spells, both editions
 
 Spell plan PR 10a. Detail in CONTRACT 11ot.
