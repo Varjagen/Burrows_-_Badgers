@@ -59,8 +59,8 @@ const ABILITY = { Strength: 'str', Dexterity: 'dex', Constitution: 'con', Intell
 // does not give), and the range convention of an early release (a Self spell
 // whose range is the reach it acts at, Mage Armor at 0). Pinned, so the list
 // cannot grow; fixing them changes what a 2014 table allows, which is the
-// GM's call (REMAINING-ISSUES). Every record of Spell plan PR 10a is held to
-// the text with no exception.
+// GM's call (REMAINING-ISSUES). Every record of Spell plan PRs 10a and 10b is
+// held to the text with no exception.
 const OLD_DEVIATIONS = {
   'Grease': ['class list'], 'Guidance': ['class list'], 'Poison Spray': ['class list'], 'Cure Wounds': ['class list'],
   'Faerie Fire': ['class list'], 'Web': ['class list'], 'Aid': ['class list'],
@@ -110,9 +110,13 @@ describe('every built-in spell matches its entry in the SRD of its edition', () 
         if (dmg && dmg.parts[0]?.count > 0) {
           // "2d6 Fire damage", "1d4 + 1 Force damage", or "3d8 damage of a type
           // you choose" (a chosen type: the dice are checked)
-          const m = txt.match(/(\d+)d(\d+)(?: \+ (\d+))? (?:(\w+) damage|damage of)|base damage is (\d+)d(\d+)/);
+          const m = txt.match(/(\d+)d(\d+)(?: \+ (\d+))? (?:(\w+) damage|damage of)|base damage is (\d+)d(\d+)|(\w+) damage equal to (\d+)d(\d+) (?:\+|plus) your spellcasting ability modifier/);
           assert.ok(m, 'the text names the damage');
           if (m[5]) { m[1] = m[5]; m[2] = m[6]; }   // Delayed Blast Fireball: "The spell's base damage is 12d6"
+          // v26.155: "Force damage equal to 1d8 + your spellcasting ability
+          // modifier" (Spiritual Weapon; Flame Blade, SRD 5.2.1): the record
+          // adds the modifier when cast (11ou)
+          if (m[7]) { m[4] = m[7]; m[1] = m[8]; m[2] = m[9]; assert.equal(dmg.addSpellMod, true, 'the record adds the spellcasting modifier'); }
           const any = (dmg.parts || []).some(pt => pt.count === Number(m[1]) && pt.sides === Number(m[2])
             && (!m[3] || Number(pt.flat) === Number(m[3])) && (!m[4] || pt.type.toLowerCase() === m[4].toLowerCase()));
           assert.ok(any, `the first damage the text names, ${m[0]}, is one of the record's parts`);
@@ -144,18 +148,18 @@ describe('a record for both rulesets is one both SRDs word alike', () => {
       const recs = LIB.filter(r => r.name === n);
       if (recs.some(r => edOf(r) === 'shared')) { assert.equal(recs.length, 1, `${n}: one record`); continue; }
       const in51 = !!SRD['5.1'][n], in521 = !!SRD['5.2.1'][n], lvl = (SRD['5.2.1'][n] || SRD['5.1'][n]).level;
-      if (lvl > 1) continue;   // levels 2 and up get their 2024 records in Spell plan PRs 10b to 12
+      if (lvl > 2) continue;   // levels 3 and up get their 2024 records in Spell plan PRs 10c to 12 (v26.155: 10b did level 2)
       if (in51) assert.ok(recs.some(r => edOf(r) === '2014'), `${n}: a 2014 record`);
       if (in521) assert.ok(recs.some(r => edOf(r) === '2024'), `${n}: a 2024 record`);
     }
   });
 });
 
-describe('the band of Spell plan PR 10a is complete', () => {
-  test('every cantrip and 1st level spell of SRD 5.1 has a 2014 record, and of SRD 5.2.1 a 2024 record', () => {
+describe('the bands of Spell plan PRs 10a and 10b are complete', () => {
+  test('every cantrip, 1st and 2nd level spell of SRD 5.1 has a 2014 record, and of SRD 5.2.1 a 2024 record', () => {
     for (const [k, ed] of [['5.1', '2014'], ['5.2.1', '2024']]) {
       for (const [n, e] of Object.entries(SRD[k])) {
-        if (e.level > 1) continue;
+        if (e.level > 2) continue;   // v26.155: and level 2 (Spell plan PR 10b, 11ou)
         assert.ok(LIB.some(r => r.name === n && (edOf(r) === ed || edOf(r) === 'shared')), `${cite(k, n)} has no record`);
       }
     }

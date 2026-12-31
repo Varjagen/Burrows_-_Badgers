@@ -1,4 +1,4 @@
-# Remaining issues (v26.154)
+# Remaining issues (v26.155)
 
 What the v26.89 consolidation found and did not finish, most important first.
 Each has a manual path a GM can use today.
@@ -15,10 +15,10 @@ Each has a manual path a GM can use today.
   feats are built in (11oo), since v26.150 the six martial classes
   (11op), since v26.151 the six casters (11oq), and since v26.152 the
   twelve SRD subclasses (11or). Since v26.154 the cantrips and 1st level
-  spells of both SRDs are built in (11ot); the spells of level 2 and up,
-  the items and the monsters are not yet, so those pickers list the 2014
-  records, labelled, and Settings lists them as still on 2014. Spell 10b to
-  12 and R12 bring them.
+  spells of both SRDs are built in (11ot), and since v26.155 the 2nd level
+  ones (11ou); the spells of level 3 and up, the items and the monsters are
+  not yet, so those pickers list the 2014 records, labelled, and Settings
+  lists them as still on 2014. Spell 10c to 12 and R12 bring them.
 - **The spell editor (v26.153, 11os).** The map preview is the GM's: a
   player sees the summary and the problems but no preview. A player's
   spellbook save keeps the host's GM notes, and a player never receives
@@ -46,6 +46,21 @@ Each has a manual path a GM can use today.
   Darkness (SRD 5.1: V, M), and the ranges of Produce Flame, Thunderwave,
   Mage Armor and Vampiric Touch (an early convention). Correcting them
   changes what a 2014 table allows, so they were not changed here.
+- **2nd level, both editions (v26.155, 11ou).** 51 of the 82 new records are
+  the GM's to apply, and 26 more run with a GM step: the choice spells
+  (Alter Self, Enhance Ability, Enlarge/Reduce, Blindness/Deafness's
+  Deafened, Dragon's Breath's type), the riders the engine does not model
+  (Acid Arrow's later damage and its half on a miss, Heat Metal's dropped
+  object, Mind Spike's tracking, Ray of Enfeeblement, Warding Bond's shared
+  damage, Mirror Image's duplicates, Spike Growth's damage per 5 feet, Gust
+  of Wind's push), and the repeat attacks of Spiritual Weapon and Heat
+  Metal on later turns. Flaming Sphere: the area resolver rolls for the
+  creatures in the sphere when it is cast, though it hurts nobody until a
+  turn ends; the GM step says to leave the zone without rolling. Flame
+  Blade rolls its attack at the cast (a bonus action), though the printed
+  attack is an action. The 2014 Flame Blade's and Spiritual Weapon's
+  damage for a higher slot (1d6 or 1d8 per two levels) is a note, not
+  rolled. Enthrall takes up to 20 targets in the cast panel.
 - **2024 actions: what stays the GM's (v26.143, 11oi).** Influence rolls the
   check with the creature's attitude and DC; whether the creature is willing,
   unwilling or hesitant (so whether the check counts) is the GM's, as the

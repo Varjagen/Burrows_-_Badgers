@@ -29,7 +29,9 @@ const OLD_LIBRARY = FIX('standard-spells-v26.106.json');          // the 52 SRD 
 const OLD_SAVE = () => FIX('save-v26.106-spellbooks.json');
 // v26.154: one record for both rulesets (Spell plan PR 10a, 11ot)
 const SHARED_V26_154 = ['Fire Bolt', 'Ray of Frost', 'Eldritch Blast', 'Sacred Flame', 'Magic Missile', 'Shield', 'Burning Hands',
-  'Thunderwave', 'Fog Cloud', 'Faerie Fire', 'Guiding Bolt', 'Mage Armor'];
+  'Thunderwave', 'Fog Cloud', 'Faerie Fire', 'Guiding Bolt', 'Mage Armor',
+  // v26.155: and four 2nd level built-ins (Spell plan PR 10b, 11ou)
+  'Darkness', 'Misty Step', 'Scorching Ray', 'Web'];
 const NON_SRD = ['Toll the Dead', 'Create Bonfire', 'Chromatic Orb', 'Witch Bolt'];
 const without = (o, ...keys) => { const c = J(o); for (const k of keys) delete c[k]; return c; };
 // v26.110: the deliberate changes to five built-ins, written out here so the

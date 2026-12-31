@@ -257,15 +257,15 @@ describe('the other edition\'s version', () => {
   test('the GM gets the button; it adds the copy after the original; then it is gone', () => {
     const fb = lib('Fireball');
     const fields = [];
-    const ent = { id: 'w', type: 'PC', name: 'Wren', class: 'Wizard', level: 5, classes: [{ class: 'Wizard', level: 5 }], stats: { int: 16 }, spellbook: [fb, lib('Darkness')] };   // v26.154: Darkness, a 2014 record (Shield is one for both now, 11ot)
+    const ent = { id: 'w', type: 'PC', name: 'Wren', class: 'Wizard', level: 5, classes: [{ class: 'Wizard', level: 5 }], stats: { int: 16 }, spellbook: [fb, lib('Hold Person')] };   // v26.154: a 2014 record (Shield is one for both now, 11ot); v26.155: Hold Person, as Darkness is one for both now (11ou)
     const tree = H.renderTree(get('SpellManager'), { entity: ent, canEdit: true, onField: (p) => fields.push(p), writeCtx: { isDM: true, owns: true, sheetMode: 'edit' } });
     H.act(() => tree.root.findAll(n => n.type === 'button' && n.props.title === 'Edit')[0].props.onClick());
     H.act(() => button(tree, /^Make the 2024 version$/).props.onClick());
     const book = fields[0].spellbook;
-    assert.deepEqual(J(book.map(s => [s.name, get('contentEditionOf')(s)])), [['Fireball', '2014'], ['Fireball', '2024'], ['Darkness', '2014']]);
+    assert.deepEqual(J(book.map(s => [s.name, get('contentEditionOf')(s)])), [['Fireball', '2014'], ['Fireball', '2024'], ['Hold Person', '2014']]);
     tree.unmount();
     assert.equal(get('spellHasEditionCopy')(book, book[0], '2024'), true);
-    assert.equal(get('spellHasEditionCopy')(book, book[2], '2024'), false, 'Darkness has none');
+    assert.equal(get('spellHasEditionCopy')(book, book[2], '2024'), false, 'Hold Person has none in the book');
     assert.equal(get('spellHasEditionCopy')([fb], fb, '2024'), false, 'a spell is not its own copy');
     const html = H.renderToString(get('SpellEditor'), { record: fb, onChange: () => {}, isDM: true, onMakeEdition: () => {}, hasEditionCopy: true });
     assert.doesNotMatch(html, /Make the 2024 version/);

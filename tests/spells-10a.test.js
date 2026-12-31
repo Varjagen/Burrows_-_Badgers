@@ -207,7 +207,8 @@ describe('the pickers: one record per name', () => {
     assert.equal(new Set(list.map(r => r.name)).size, list.length, 'each name once');
     assert.equal(edOf(list.find(r => r.name === 'Cure Wounds')), '2024');
     assert.equal(edOf(list.find(r => r.name === 'Fire Bolt')), 'shared');
-    assert.equal(edOf(list.find(r => r.name === 'Darkness')), '2014', 'a level 2 spell, not yet written for 2024');
+    // v26.155: Fireball, as level 2 has its 2024 records now (Spell plan PR 10b, 11ou)
+    assert.equal(edOf(list.find(r => r.name === 'Fireball')), '2014', 'a level 3 spell, not yet written for 2024');
     assert.equal(list.some(r => r.name === 'Hex'), true, 'a 2024 spell');
     assert.equal(list.some(r => r.name === 'Witch Bolt'), false);
   });
@@ -222,7 +223,7 @@ describe('the pickers: one record per name', () => {
   test('the spells stay pending at a 2024 table, so the 2014 records of the levels to come stay listed', () => {
     assert.ok(A.rulesetById('2024').contentPending.includes('spells'));
     assert.equal(A.contentFallbackEdition('spell', '2024'), '2014');
-    assert.equal(A.RULE_MODULE_LABELS.spells, 'Spells of levels 2 to 9');
+    assert.equal(A.RULE_MODULE_LABELS.spells, 'Spells of levels 3 to 9');   // v26.155: 10b adds level 2 (11ou)
   });
   test('the migration index never holds a 2024 record', () => {
     const idx = A.spellLibraryIndex(A.STANDARD_SPELLS);

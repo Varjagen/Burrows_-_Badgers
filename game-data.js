@@ -4407,6 +4407,8 @@ var SPELL_LIBRARY = [
   {
     "name": "Darkness",
     "schemaVersion": 3,
+    "edition": "shared",
+    "source": "srd-both",
     "rulesVersion": "2014",
     "level": 2,
     "school": "Evocation",
@@ -4725,6 +4727,8 @@ var SPELL_LIBRARY = [
   {
     "name": "Misty Step",
     "schemaVersion": 3,
+    "edition": "shared",
+    "source": "srd-both",
     "rulesVersion": "2014",
     "level": 2,
     "school": "Conjuration",
@@ -6408,6 +6412,8 @@ var SPELL_LIBRARY = [
   {
     "name": "Scorching Ray",
     "schemaVersion": 3,
+    "edition": "shared",
+    "source": "srd-both",
     "rulesVersion": "2014",
     "level": 2,
     "school": "Evocation",
@@ -6695,6 +6701,8 @@ var SPELL_LIBRARY = [
   {
     "name": "Web",
     "schemaVersion": 3,
+    "edition": "shared",
+    "source": "srd-both",
     "rulesVersion": "2014",
     "level": 2,
     "school": "Conjuration",
@@ -12416,7 +12424,8 @@ var SPELL_LIBRARY = [
         "perSlot": {
           "count": 2,
           "sides": 8
-        }
+        },
+        "healsAnyType": true
       }
     ]
   },
@@ -13164,7 +13173,8 @@ var SPELL_LIBRARY = [
         "perSlot": {
           "count": 2,
           "sides": 4
-        }
+        },
+        "healsAnyType": true
       }
     ]
   },
@@ -13957,6 +13967,4962 @@ var SPELL_LIBRARY = [
       {
         "kind": "text",
         "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Acid Arrow",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A shimmering green arrow streaks toward a target within range and bursts in a spray of acid. Make a ranged spell attack against the target. On a hit, the target takes 4d4 acid damage immediately and 2d4 acid damage at the end of its next turn. On a miss, the arrow splashes the target with acid for half as much of the initial damage and no damage at the end of its next turn.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, the damage (both initial and later) increases by 1d4 for each slot level above 2nd.",
+    "color": "#8fd14f",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "powdered rhubarb leaf and an adder's stomach",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 90,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 4,
+            "sides": 4,
+            "flat": 0,
+            "type": "Acid"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 4
+        }
+      },
+      {
+        "kind": "text",
+        "text": "On a hit the target takes 2d4 Acid damage more at the end of its next turn (1d4 more per slot level above 2nd); on a miss it takes half the first damage and nothing later. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Alter Self",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You assume a different form. When you cast the spell, choose one of the following options, the effects of which last for the duration of the spell. While the spell lasts, you can end one option as an action to gain the benefits of a different one.\nAquatic Adaptation. You adapt your body to an aquatic environment, sprouting gills and growing webbing between your fingers. You can breathe underwater and gain a swimming speed equal to your walking speed.\nChange Appearance. You transform your appearance. You decide what you look like, including your height, weight, facial features, sound of your voice, hair length, coloration, and distinguishing characteristics, if any. You can make yourself appear as a member of another race, though none of your statistics change. You also can't appear as a creature of a different size than you, and your basic shape stays the same; if you're bipedal, you can't use this spell to become quadrupedal, for instance. At any time for the duration of the spell, you can use your action to change your appearance in this way again.\nNatural Weapons. You grow claws, fangs, spines, horns, or a different natural weapon of your choice. Your unarmed strikes deal 1d6 bludgeoning, piercing, or slashing damage, as appropriate to the natural weapon you chose, and you are proficient with your unarmed strikes. Finally, the natural weapon is magic and you have a +1 bonus to the attack and damage rolls you make using it.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The caster picks Aquatic Adaptation, Change Appearance or Natural Weapons (unarmed strikes deal 1d6 and are magic, +1 to attack and damage), and can switch as an action. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Animal Messenger",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Druid",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "By means of this spell, you use an animal to deliver a message. Choose a Tiny beast you can see within range, such as a squirrel, a blue jay, or a bat. You specify a location, which you must have visited, and a recipient who matches a general description, such as \"a man or woman dressed in the uniform of the town guard\" or \"a red-haired dwarf wearing a pointed hat.\" You also speak a message of up to twenty-five words. The target beast travels for the duration of the spell toward the specified location, covering about 50 miles per 24 hours for a flying messenger, or 25 miles for other animals.\nWhen the messenger arrives, it delivers your message to the creature that you described, replicating the sound of your voice. The messenger speaks only to a creature matching the description you gave. If the messenger doesn't reach its destination before the spell ends, the message is lost, and the beast makes its way back to where you cast this spell.\nUsing a Higher-Level Spell Slot. If you cast this spell using a spell slot of 3nd level or higher, the duration of the spell increases by 48 hours for each slot level above 2nd.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a morsel of food",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "A Tiny beast carries a message of up to 25 words toward a place the caster has visited, 50 miles a day flying or 25 otherwise. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "note": "If you cast this spell using a spell slot of 3nd level or higher, the duration of the spell increases by 48 hours for each slot level above 2nd. The GM applies it."
+    }
+  },
+  {
+    "name": "Arcane Lock",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a closed door, window, gate, chest, or other entryway, and it becomes locked for the duration. You and the creatures you designate when you cast this spell can open the object normally. You can also set a password that, when spoken within 5 feet of the object, suppresses this spell for 1 minute. Otherwise, it is impassable until it is broken or the spell is dispelled or suppressed. Casting knock on the object suppresses arcane lock for 10 minutes.\nWhile affected by this spell, the object is more difficult to break or force open; the DC to break it or pick any locks on it increases by 10.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "gold dust worth at least 25 gp, which the spell consumes",
+        "materialItem": {
+          "key": "gold-dust",
+          "value": 25,
+          "qty": 1
+        },
+        "goldCost": 25,
+        "consumed": true
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The object is locked for the caster and creatures they name; the DC to break it or pick its locks rises by 10; Knock suppresses it for 10 minutes. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Arcanist's Magic Aura",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You place an illusion on a creature or an object you touch so that divination spells reveal false information about it. The target can be a willing creature or an object that isn't being carried or worn by another creature.\nWhen you cast the spell, choose one or both of the following effects. The effect lasts for the duration. If you cast this spell on the same creature or object every day for 30 days, placing the same effect on it each time, the illusion lasts until it is dispelled.\nFalse Aura. You change the way the target appears to spells and magical effects, such as detect magic, that detect magical auras. You can make a nonmagical object appear magical, a magical object appear nonmagical, or change the object's magical aura so that it appears to belong to a specific school of magic that you choose. When you use this effect on an object, you can make the false magic apparent to any creature that handles the item.\nMask. You change the way the target appears to spells and magical effects that detect creature types, such as a paladin's Divine Sense or the trigger of a symbol spell. You choose a creature type and other spells and magical effects treat the target as if it were a creature of that type or of that alignment.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a small square of silk",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "False Aura or Mask (or both), for divination spells: the GM answers detections with the false information. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Augury",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Cleric"
+    ],
+    "subclasses": [],
+    "description": "By casting gem-inlaid sticks, rolling dragon bones, laying out ornate cards, or employing some other divining tool, you receive an omen from an otherworldly entity about the results of a specific course of action that you plan to take within the next 30 minutes. The GM chooses from the following possible omens:\nWeal, for good results\nWoe, for bad results\nWeal and woe, for both good and bad results\nNothing, for results that aren't especially good or bad\nThe spell doesn't take into account any possible circumstances that might change the outcome, such as the casting of additional spells or the loss or gain of a companion.\nIf you cast the spell two or more times before completing your next long rest, there is a cumulative 25 percent chance for each casting after the first that you get a random reading. The GM makes this roll in secret.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "time",
+        "amount": 1,
+        "unit": "minute",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "specially marked sticks, bones, or similar tokens worth at least 25 gp",
+        "materialItem": {
+          "key": "divination-tokens",
+          "value": 25,
+          "qty": 1
+        },
+        "goldCost": 25,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The GM chooses the omen: Weal, Woe, Weal and woe, or Nothing; each casting after the first before a long rest has a cumulative 25 percent chance of a random reading, rolled in secret. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Barkskin",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Druid",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "You touch a willing creature. Until the spell ends, the target's skin has a rough, bark-like appearance, and the target's AC can't be less than 16, regardless of what kind of armor it is wearing.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a handful of oak bark",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Until the spell ends the creature’s AC can’t be less than 16. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Blindness/Deafness",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Necromancy",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You can blind or deafen a foe. Choose one creature that you can see within range to make a Constitution saving throw. If it fails, the target is either blinded or deafened (your choice) for the duration. At the end of each of its turns, the target can make a Constitution saving throw. On a success, the spell ends.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, you can target one additional creature for each slot level above 2nd.",
+    "color": "#7a9a7a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true,
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Blinded",
+        "ability": "con",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "The target repeats the CON save at the end of each of its turns. The GM rolls it.",
+        "legacy": {
+          "repeatSave": {
+            "at": "end",
+            "ability": "con"
+          }
+        }
+      },
+      {
+        "kind": "text",
+        "text": "Blinded is the default: for Deafened, set the condition on the spell before casting. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Blur",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Your body becomes blurred, shifting and wavering to all who can see you. For the duration, any creature has disadvantage on attack rolls against you. An attacker is immune to this effect if it doesn't rely on sight, as with blindsight, or can see through illusions, as with truesight.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "attackedBy"
+          },
+          "effect": {
+            "type": "disadv"
+          }
+        }
+      },
+      {
+        "kind": "text",
+        "text": "An attacker with blindsight or truesight is not affected. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Branding Smite",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Paladin"
+    ],
+    "subclasses": [],
+    "description": "The next time you hit a creature with a weapon attack before this spell ends, the weapon gleams with astral radiance as you strike. The attack deals an extra 2d6 radiant damage to the target, which becomes visible if it's invisible, and the target sheds dim light in a 5-foot radius and can't become invisible until the spell ends.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, the extra damage increases by 1d6 for each slot level above 2nd.",
+    "color": "#fff1a8",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "auto": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 6,
+            "flat": 0,
+            "type": "Radiant"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      },
+      {
+        "kind": "text",
+        "text": "Cast before the hit: the damage is added to the next weapon hit. Until the spell ends the target sheds dim light in a 5-foot radius and can’t become invisible. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Calm Emotions",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Cleric"
+    ],
+    "subclasses": [],
+    "description": "You attempt to suppress strong emotions in a group of people. Each humanoid in a 20-foot radius sphere centered on a point you choose within range must make a Charisma saving throw; a creature can choose to fail this saving throw if it wishes. If a creature fails its saving throw, choose one of the following two effects.\nYou can suppress any effect causing a target to be charmed or frightened. When this spell ends, any suppressed effect resumes, provided that its duration has not expired in the meantime.\nAlternatively, you can make a target indifferent about creatures of your choice that it is hostile toward. This indifference ends if the target is attacked or harmed by a spell or if it witnesses any of its friends being harmed. When the spell ends, the creature becomes hostile again, unless the GM rules otherwise.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 20
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "",
+        "ability": "cha",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "Only humanoids are affected, and one can choose to fail. On a failure the caster suppresses charm and fear on it, or makes it indifferent to creatures it is hostile toward. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Continual Flame",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Cleric",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A flame, equivalent in brightness to a torch, springs forth from an object that you touch. The effect looks like a regular flame, but it creates no heat and doesn't use oxygen. A continual flame can be covered or hidden but not smothered or quenched.",
+    "color": "#e0a86b",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "ruby dust worth 50 gp, which the spell consumes",
+        "materialItem": {
+          "key": "ruby-dust",
+          "value": 50,
+          "qty": 1
+        },
+        "goldCost": 0,
+        "consumed": true
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "A flame as bright as a torch springs from the touched object; it gives no heat and can’t be smothered. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Darkvision",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Druid",
+      "Ranger",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a willing creature to grant it the ability to see in the dark. For the duration, that creature has darkvision out to a range of 60 feet.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "either a pinch of dried carrot or an agate",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The creature has darkvision out to 60 feet for the duration. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Detect Thoughts",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "For the duration, you can read the thoughts of certain creatures. When you cast the spell and as your action on each turn until the spell ends, you can focus your mind on any one creature that you can see within 30 feet of you. If the creature you choose has an Intelligence of 3 or lower or doesn't speak any language, the creature is unaffected.\nYou initially learn the surface thoughts of the creature-what is most on its mind in that moment. As an action, you can either shift your attention to another creature's thoughts or attempt to probe deeper into the same creature's mind. If you probe deeper, the target must make a Wisdom saving throw. If it fails, you gain insight into its reasoning (if any), its emotional state, and something that looms large in its mind (such as something it worries over, loves, or hates). If it succeeds, the spell ends. Either way, the target knows that you are probing into its mind, and unless you shift your attention to another creature's thoughts, the creature can use its action on its turn to make an Intelligence check contested by your Intelligence check; if it succeeds, the spell ends.\nQuestions verbally directed at the target creature naturally shape the course of its thoughts, so this spell is particularly effective as part of an interrogation.\nYou can also use this spell to detect the presence of thinking creatures you can't see. When you cast the spell or as your action during the duration, you can search for thoughts within 30 feet of you. The spell can penetrate barriers, but 2 feet of rock, 2 inches of any metal other than lead, or a thin sheet of lead blocks you. You can't detect a creature with an Intelligence of 3 or lower or one that doesn't speak any language.\nOnce you detect the presence of a creature in this way, you can read its thoughts for the rest of the duration as described above, even if you can't see it, but it must still be within range.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a copper piece",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The caster reads surface thoughts of a creature within 30 feet; probing deeper calls for a Wisdom saving throw, and a success ends the spell. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Enhance Ability",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Sorcerer"
+    ],
+    "subclasses": [],
+    "description": "You touch a creature and bestow upon it a magical enhancement. Choose one of the following effects; the target gains that effect until the spell ends.\nBear's Endurance. The target has advantage on Constitution checks. It also gains 2d6 temporary hit points, which are lost when the spell ends.\nBull's Strength. The target has advantage on Strength checks, and his or her carrying capacity doubles.\nCat's Grace. The target has advantage on Dexterity checks. It also doesn't take damage from falling 20 feet or less if it isn't incapacitated.\nEagle's Splendor. The target has advantage on Charisma checks.\nFox's Cunning. The target has advantage on Intelligence checks.\nOwl's Wisdom. The target has advantage on Wisdom checks.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, you can target one additional creature for each slot level above 2nd.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "fur or a feather from a beast",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true,
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The caster picks Bear’s Endurance (advantage on Constitution checks and 2d6 temporary hit points), Bull’s Strength, Cat’s Grace, Eagle’s Splendor, Fox’s Cunning or Owl’s Wisdom: advantage on checks with that ability. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Enlarge/Reduce",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You cause a creature or an object you can see within range to grow larger or smaller for the duration. Choose either a creature or an object that is neither worn nor carried. If the target is unwilling, it can make a Constitution saving throw. On a success, the spell has no effect.\nIf the target is a creature, everything it is wearing and carrying changes size with it. Any item dropped by an affected creature returns to normal size at once.\nEnlarge. The target's size doubles in all dimensions, and its weight is multiplied by eight. This growth increases its size by one category - from Medium to Large, for example. If there isn't enough room for the target to double its size, the creature or object attains the maximum possible size in the space available. Until the spell ends, the target also has advantage on Strength checks and Strength saving throws. The target's weapons also grow to match its new size. While these weapons are enlarged, the target's attacks with them deal 1d4 extra damage.\nReduce. The target's size is halved in all dimensions, and its weight is reduced to one-eighth of normal. This reduction decreases its size by one category-from Medium to Small, for example. Until the spell ends, the target also has disadvantage on Strength checks and Strength saving throws. The target's weapons also shrink to match its new size. While these weapons are reduced, the target's attacks with them deal 1d4 less damage (this can't reduce the damage below 1).",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a pinch of powdered iron",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "An unwilling target makes a Constitution saving throw. Enlarge: size one category larger, advantage on Strength checks and saves, weapon attacks deal 1d4 extra. Reduce: one smaller, disadvantage on them, 1d4 less damage. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Enthrall",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Warlock"
+    ],
+    "subclasses": [],
+    "description": "You weave a distracting string of words, causing creatures of your choice that you can see within range and that can hear you to make a Wisdom saving throw. Any creature that can't be charmed succeeds on this saving throw automatically, and if you or your companions are fighting a creature, it has advantage on the save. On a failed save, the target has disadvantage on Wisdom (Perception) checks made to perceive any creature other than you until the spell ends or until the target can no longer hear you. The spell ends if you are incapacitated or can no longer speak.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 20,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "",
+        "ability": "wis",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "Any number of creatures the caster can see in range (the cast panel takes up to 20). A creature that can’t be charmed succeeds, and one the party is fighting has advantage. On a failure it has disadvantage on Wisdom (Perception) checks to notice anyone but the caster. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Find Steed",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Conjuration",
+    "classes": [
+      "Paladin"
+    ],
+    "subclasses": [],
+    "description": "You summon a spirit that assumes the form of an unusually intelligent, strong, and loyal steed, creating a long-lasting bond with it. Appearing in an unoccupied space within range, the steed takes on a form that you choose: a warhorse, a pony, a camel, an elk, or a mastiff. (Your GM might allow other animals to be summoned as steeds.) The steed has the statistics of the chosen form, though it is a celestial, fey, or fiend (your choice) instead of its normal type. Additionally, if your steed has an Intelligence of 5 or less, its Intelligence becomes 6, and it gains the ability to understand one language of your choice that you speak.\nYour steed serves you as a mount, both in combat and out, and you have an instinctive bond with it that allows you to fight as a seamless unit. While mounted on your steed, you can make any spell you cast that targets only you also target your steed.\nWhen the steed drops to 0 hit points, it disappears, leaving behind no physical form. You can also dismiss your steed at any time as an action, causing it to disappear. In either case, casting this spell again summons the same steed, restored to its hit point maximum.\nWhile your steed is within 1 mile of you, you can communicate with each other telepathically.\nYou can't have more than one steed bonded by this spell at a time. As an action, you can release the steed from its bond at any time, causing it to disappear.",
+    "color": "#c6a86b",
+    "casting": {
+      "time": {
+        "type": "time",
+        "amount": 10,
+        "unit": "minutes",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The steed is the GM’s to place: add the chosen form (warhorse, pony, camel, elk or mastiff) from the bestiary as a celestial, fey or fiend. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Find Traps",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Cleric",
+      "Druid",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "You sense the presence of any trap within range that is within line of sight. A trap, for the purpose of this spell, includes anything that would inflict a sudden or unexpected effect you consider harmful or undesirable, which was specifically intended as such by its creator. Thus, the spell would sense an area affected by the alarm spell, a glyph of warding, or a mechanical pit trap, but it would not reveal a natural weakness in the floor, an unstable ceiling, or a hidden sinkhole.\nThis spell merely reveals that a trap is present.\nYou don't learn the location of each trap, but you do learn the general nature of the danger posed by a trap you sense.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Flame Blade",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Druid"
+    ],
+    "subclasses": [],
+    "description": "You evoke a fiery blade in your free hand. The blade is similar in size and shape to a scimitar, and it lasts for the duration. If you let go of the blade, it disappears, but you can evoke the blade again as a bonus action.\nYou can use your action to make a melee spell attack with the fiery blade. On a hit, the target takes 3d6 fire damage.\nThe flaming blade sheds bright light in a 10-foot radius and dim light for an additional 10 feet.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 4th level or higher, the damage increases by 1d6 for every two slot levels above 2nd.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "leaf of sumac",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": true,
+      "melee": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "On each later turn, while concentrating, the caster may use an action to make the attack again, with no slot: choose \"Attack again\" when casting it.",
+        "legacy": {
+          "repeatableWhileConcentrating": true
+        }
+      },
+      {
+        "kind": "text",
+        "text": "The caster sheds bright light in a 10-foot radius and dim light for an additional 10 feet while the spell lasts.",
+        "legacy": {
+          "light": {
+            "on": "caster",
+            "brightFt": 10,
+            "dimFt": 20
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "note": "When you cast this spell using a spell slot of 4th level or higher, the damage increases by 1d6 for every two slot levels above 2nd. The GM applies it."
+    }
+  },
+  {
+    "name": "Flaming Sphere",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Conjuration",
+    "classes": [
+      "Druid",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A 5-foot diameter sphere of fire appears in an unoccupied space of your choice within range and lasts for the duration. Any creature that ends its turn within 5 feet of the sphere must make a Dexterity saving throw. The creature takes 2d6 fire damage on a failed save, or half as much damage on a successful one.\nAs a bonus action, you can move the sphere up to 30 feet. If you ram the sphere into a creature, that creature must make the saving throw against the sphere's damage, and the sphere stops moving this turn.\nWhen you move the sphere, you can direct it over barriers up to 5 feet tall and jump it across pits up to 10 feet wide. The sphere ignites flammable objects not being worn or carried, and it sheds bright light in a 20-foot radius and dim light for an additional 20 feet.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, the damage increases by 1d6 for each slot level above 2nd.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a bit of tallow, a pinch of brimstone, and a dusting of powdered iron",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 5
+      }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      },
+      {
+        "kind": "hazard",
+        "turns": 10,
+        "onEntry": false,
+        "perTurn": false,
+        "endTurn": true
+      },
+      {
+        "kind": "text",
+        "text": "The sphere hurts a creature that ends its turn within 5 feet of it; a bonus action moves it 30 feet, and ramming a creature makes it save. It hurts nobody when it appears: leave the zone without rolling for anyone in it. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Gentle Repose",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Necromancy",
+    "classes": [
+      "Cleric",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a corpse or other remains. For the duration, the target is protected from decay and can't become undead.\nThe spell also effectively extends the time limit on raising the target from the dead, since days spent under the influence of this spell don't count against the time limit of spells such as raise dead.",
+    "color": "#7a9a7a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a pinch of salt and one copper piece placed on each of the corpse's eyes, which must remain there for the duration",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Gust of Wind",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Druid",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A line of strong wind 60 feet long and 10 feet wide blasts from you in a direction you choose for the spell's duration. Each creature that starts its turn in the line must succeed on a Strength saving throw or be pushed 15 feet away from you in a direction following the line.\nAny creature in the line must spend 2 feet of movement for every 1 foot it moves when moving closer to you.\nThe gust disperses gas or vapor, and it extinguishes candles, torches, and similar unprotected flames in the area. It causes protected flames, such as those of lanterns, to dance wildly and has a 50 percent chance to extinguish them.\nAs a bonus action on each of your turns before the spell ends, you can change the direction in which the line blasts from you.",
+    "color": "#e0a86b",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a legume seed",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "line",
+        "size": 60,
+        "width": 10,
+        "anchor": "caster"
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "A creature that starts its turn in the line makes a Strength saving throw or is pushed 15 feet away; moving toward the caster costs double; a bonus action turns the line. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Heat Metal",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Bard",
+      "Druid"
+    ],
+    "subclasses": [],
+    "description": "Choose a manufactured metal object, such as a metal weapon or a suit of heavy or medium metal armor, that you can see within range. You cause the object to glow red-hot. Any creature in physical contact with the object takes 2d8 fire damage when you cast the spell. Until the spell ends, you can use a bonus action on each of your subsequent turns to cause this damage again.\nIf a creature is holding or wearing the object and takes the damage from it, the creature must succeed on a Constitution saving throw or drop the object if it can. If it doesn't drop the object, it has disadvantage on attack rolls and ability checks until the start of your next turn.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, the damage increases by 1d8 for each slot level above 2nd.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a piece of iron and a flame",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "auto": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 8,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      },
+      {
+        "kind": "text",
+        "text": "A creature holding or wearing the object makes a Constitution saving throw or drops it; if it doesn’t, it has disadvantage on attack rolls and ability checks until the start of the caster’s next turn. A bonus action on later turns deals the damage again. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Invisibility",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A creature you touch becomes invisible until the spell ends. Anything the target is wearing or carrying is invisible as long as it is on the target's person. The spell ends for a target that attacks or casts a spell.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, you can target one additional creature for each slot level above 2nd.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "an eyelash encased in gum arabic",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true,
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Invisible",
+        "turns": 600
+      },
+      {
+        "kind": "text",
+        "text": "The spell ends for a target that attacks or casts a spell. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Knock",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Choose an object that you can see within range. The object can be a door, a box, a chest, a set of manacles, a padlock, or another object that contains a mundane or magical means that prevents access.\nA target that is held shut by a mundane lock or that is stuck or barred becomes unlocked, unstuck, or unbarred. If the object has multiple locks, only one of them is unlocked.\nIf you choose a target that is held shut with arcane lock, that spell is suppressed for 10 minutes, during which time the target can be opened and shut normally.\nWhen you cast the spell, a loud knock, audible from as far away as 300 feet, emanates from the target object.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "One lock, bar or seal on the object opens (Arcane Lock is suppressed for 10 minutes), with a knock heard 300 feet away. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Lesser Restoration",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Paladin",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "You touch a creature and can end either one disease or one condition afflicting it. The condition can be blinded, deafened, paralyzed, or poisoned.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The caster ends one disease, or one of blinded, deafened, paralyzed or poisoned, on the creature: remove it from its conditions. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Levitate",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "One creature or loose object of your choice that you can see within range rises vertically, up to 20 feet, and remains suspended there for the duration. The spell can levitate a target that weighs up to 500 pounds. An unwilling creature that succeeds on a Constitution saving throw is unaffected.\nThe target can move only by pushing or pulling against a fixed object or surface within reach (such as a wall or a ceiling), which allows it to move as if it were climbing. You can change the target's altitude by up to 20 feet in either direction on your turn. If you are the target, you can move up or down as part of your move. Otherwise, you can use your action to move the target, which must remain within the spell's range.\nWhen the spell ends, the target floats gently to the ground if it is still aloft.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "either a small leather loop or a piece of golden wire bent into a cup shape with a long shank on one end",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The target rises up to 20 feet and hangs there; an unwilling creature that succeeds on a Constitution saving throw is unaffected. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Locate Animals or Plants",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Bard",
+      "Druid",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "Describe or name a specific kind of beast or plant. Concentrating on the voice of nature in your surroundings, you learn the direction and distance to the closest creature or plant of that kind within 5 miles, if any are present.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a bit of fur from a bloodhound",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Locate Object",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Paladin",
+      "Ranger",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Describe or name an object that is familiar to you. You sense the direction to the object's location, as long as that object is within 1,000 feet of you. If the object is in motion, you know the direction of its movement.\nThe spell can locate a specific object known to you, as long as you have seen it up close-within 30 feet-at least once. Alternatively, the spell can locate the nearest object of a particular kind, such as a certain kind of apparel, jewelry, furniture, tool, or weapon.\nThis spell can't locate an object if any thickness of lead, even a thin sheet, blocks a direct path between you and the object.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a forked twig",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Magic Mouth",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Bard",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You implant a message within an object in range, a message that is uttered when a trigger condition is met. Choose an object that you can see and that isn't being worn or carried by another creature. Then speak the message, which must be 25 words or less, though it can be delivered over as long as 10 minutes. Finally, determine the circumstance that will trigger the spell to deliver your message.\nWhen that circumstance occurs, a magical mouth appears on the object and recites the message in your voice and at the same volume you spoke. If the object you chose has a mouth or something that looks like a mouth (for example, the mouth of a statue), the magical mouth appears there so that the words appear to come from the object's mouth. When you cast this spell, you can have the spell end after it delivers its message, or it can remain and repeat its message whenever the trigger occurs.\nThe triggering circumstance can be as general or as detailed as you like, though it must be based on visual or audible conditions that occur within 30 feet of the object. For example, you could instruct the mouth to speak when any creature moves within 30 feet of the object or when a silver bell rings within 30 feet of it.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "time",
+        "amount": 1,
+        "unit": "minute",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a small bit of honeycomb and jade dust worth at least 10 gp, which the spell consumes",
+        "materialItem": {
+          "key": "jade-dust",
+          "value": 10,
+          "qty": 1
+        },
+        "goldCost": 10,
+        "consumed": true
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Magic Weapon",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Paladin",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a nonmagical weapon. Until the spell ends, that weapon becomes a magic weapon with a +1 bonus to attack rolls and damage rolls.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 4th level or higher, the bonus increases to +2. When you use a spell slot of 6th level or higher, the bonus increases to +3.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The weapon is magic, with +1 to attack and damage rolls (+2 with a 4th or 5th level slot, +3 with 6th or higher). The GM applies it."
+      }
+    ],
+    "upcast": {
+      "note": "When you cast this spell using a spell slot of 4th level or higher, the bonus increases to +2. When you use a spell slot of 6th level or higher, the bonus increases to +3. The GM applies it."
+    }
+  },
+  {
+    "name": "Mirror Image",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Three illusory duplicates of yourself appear in your space. Until the spell ends, the duplicates move with you and mimic your actions, shifting position so it's impossible to track which image is real. You can use your action to dismiss the illusory duplicates.\nEach time a creature targets you with an attack during the spell's duration, roll a d20 to determine whether the attack instead targets one of your duplicates.\nIf you have three duplicates, you must roll a 6 or higher to change the attack's target to a duplicate. With two duplicates, you must roll an 8 or higher. With one duplicate, you must roll an 11 or higher.\nA duplicate's AC equals 10 + your Dexterity modifier. If an attack hits a duplicate, the duplicate is destroyed. A duplicate can be destroyed only by an attack that hits it. It ignores all other damage and effects. The spell ends when all three duplicates are destroyed.\nA creature is unaffected by this spell if it can't see, if it relies on senses other than sight, such as blindsight, or if it can perceive illusions as false, as with truesight.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Three duplicates: when a creature attacks the caster, roll a d20 (6 or higher with three, 8 with two, 11 with one) to hit a duplicate instead; a duplicate has AC 10 + the caster’s Dexterity modifier. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Pass without Trace",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Druid",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "A veil of shadows and silence radiates from you, masking you and your companions from detection. For the duration, each creature you choose within 30 feet of you (including you) has a +10 bonus to Dexterity (Stealth) checks and can't be tracked except by magical means. A creature that receives this bonus leaves behind no tracks or other traces of its passage.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "ashes from a burned leaf of mistletoe and a sprig of spruce",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The caster and creatures they choose within 30 feet have +10 to Dexterity (Stealth) checks and leave no tracks. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Prayer of Healing",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Cleric"
+    ],
+    "subclasses": [],
+    "description": "Up to six creatures of your choice that you can see within range each regain hit points equal to 2d8 + your spellcasting ability modifier. This spell has no effect on undead or constructs.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, the healing increases by 1d8 for each slot level above 2nd.",
+    "color": "#e0a86b",
+    "casting": {
+      "time": {
+        "type": "time",
+        "amount": 10,
+        "unit": "minutes",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 6,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "heal",
+        "count": 2,
+        "sides": 8,
+        "flat": 0,
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      }
+    ]
+  },
+  {
+    "name": "Protection from Poison",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Cleric",
+      "Druid",
+      "Paladin",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "You touch a creature. If it is poisoned, you neutralize the poison. If more than one poison afflicts the target, you neutralize one poison that you know is present, or you neutralize one at random.\nFor the duration, the target has advantage on saving throws against being poisoned, and it has resistance to poison damage.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The poison ends on the creature; for the duration it has advantage on saves against being poisoned and resistance to poison damage. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Ray of Enfeeblement",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Necromancy",
+    "classes": [
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A black beam of enervating energy springs from your finger toward a creature within range. Make a ranged spell attack against the target. On a hit, the target deals only half damage with weapon attacks that use Strength until the spell ends.\nAt the end of each of the target's turns, it can make a Constitution saving throw against the spell. On a success, the spell ends.",
+    "color": "#7a9a7a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Make a ranged spell attack. On a hit the target deals only half damage with weapon attacks that use Strength until the spell ends, and repeats a Constitution saving throw at the end of each of its turns, ending the spell on a success. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Rope Trick",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a length of rope that is up to 60 feet long. One end of the rope then rises into the air until the whole rope hangs perpendicular to the ground. At the upper end of the rope, an invisible entrance opens to an extradimensional space that lasts until the spell ends.\nThe extradimensional space can be reached by climbing to the top of the rope. The space can hold as many as eight Medium or smaller creatures. The rope can be pulled into the space, making the rope disappear from view outside the space.\nAttacks and spells can't cross through the entrance into or out of the extradimensional space, but those inside can see out of it as if through a 3-foot-by-5-foot window centered on the rope.\nAnything inside the extradimensional space drops out when the spell ends.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "powdered corn extract and a twisted loop of parchment",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "See Invisibility",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "For the duration, you see invisible creatures and objects as if they were visible, and you can see into the Ethereal Plane. Ethereal creatures and objects appear ghostly and translucent.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a pinch of talc and a small sprinkling of powdered silver",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Silence",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "For the duration, no sound can be created within or pass through a 20-foot radius sphere centered on a point you choose within range. Any creature or object entirely inside the sphere is immune to thunder damage, and creatures are deafened while entirely inside it. Casting a spell that includes a verbal component is impossible there.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 20
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "No sound in the sphere: a creature or object entirely inside is immune to thunder damage and deafened, and no spell with a verbal component can be cast there. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Spider Climb",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Until the spell ends, one willing creature you touch gains the ability to move up, down, and across vertical surfaces and upside down along ceilings, while leaving its hands free. The target also gains a climbing speed equal to its walking speed.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a drop of bitumen and a spider",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The creature can climb walls and ceilings with its hands free, and gains a climbing speed equal to its walking speed. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Spike Growth",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Druid",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "The ground in a 20-foot radius centered on a point within range twists and sprouts hard spikes and thorns. The area becomes difficult terrain for the duration. When a creature moves into or within the area, it takes 2d4 piercing damage for every 5 feet it travels.\nThe transformation of the ground is camouflaged to look natural. Any creature that can't see the area at the time the spell is cast must make a Wisdom (Perception) check against your spell save DC to recognize the terrain as hazardous before entering it.\n## Level 3 Spells",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "seven sharp thorns or seven small twigs, each sharpened to a point",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 150,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 20
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "zone",
+        "zone": {
+          "kind": "difficult"
+        }
+      },
+      {
+        "kind": "text",
+        "text": "A creature takes 2d4 Piercing damage for every 5 feet it moves in the area. A creature that can’t see the area when it is made needs a Wisdom (Perception) check against the spell save DC to notice it. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Spiritual Weapon",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Cleric"
+    ],
+    "subclasses": [],
+    "description": "You create a floating, spectral weapon within range that lasts for the duration or until you cast this spell again. When you cast the spell, you can make a melee spell attack against a creature within 5 feet of the weapon. On a hit, the target takes force damage equal to 1d8 + your spellcasting ability modifier.\nAs a bonus action on your turn, you can move the weapon up to 20 feet and repeat the attack against a creature within 5 feet of it.\nThe weapon can take whatever form you choose. Clerics of deities who are associated with a particular weapon (as St. Cuthbert is known for his mace and Thor for his hammer) make this spell's effect resemble that weapon.\nUsing a Higher-Level Spell Slot. When you cast this spell using a spell slot of 3rd level or higher, the damage increases by 1d8 for every two slot levels above 2nd.",
+    "color": "#b06bd6",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": true,
+      "melee": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 8,
+            "flat": 0,
+            "type": "Force"
+          }
+        ],
+        "addSpellMod": true
+      },
+      {
+        "kind": "text",
+        "text": "A bonus action on later turns moves the weapon 20 feet and attacks again, until the spell ends. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "note": "When you cast this spell using a spell slot of 3rd level or higher, the damage increases by 1d8 for every two slot levels above 2nd. The GM applies it."
+    }
+  },
+  {
+    "name": "Suggestion",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You suggest a course of activity (limited to a sentence or two) and magically influence a creature you can see within range that can hear and understand you. Creatures that can't be charmed are immune to this effect. The suggestion must be worded in such a manner as to make the course of action sound reasonable. Asking the creature to stab itself, throw itself onto a spear, immolate itself, or do some other obviously harmful act ends the spell.\nThe target must make a Wisdom saving throw. On a failed save, it pursues the course of action you described to the best of its ability. The suggested course of action can continue for the entire duration. If the suggested activity can be completed in a shorter time, the spell ends when the subject finishes what it was asked to do.\nYou can also specify conditions that will trigger a special activity during the duration. For example, you might suggest that a knight give her warhorse to the first beggar she meets. If the condition isn't met before the spell expires, the activity isn't performed.\nIf you or any of your companions damage the target, the spell ends.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": true,
+        "materialDesc": "a snake's tongue and either a bit of honeycomb or a drop of sweet oil",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "",
+        "ability": "wis",
+        "dc": 0,
+        "turns": 4800
+      },
+      {
+        "kind": "text",
+        "text": "A creature that can’t be charmed is immune. On a failure it pursues the suggested course of action; the spell ends if the caster or a companion damages it. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Warding Bond",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Cleric"
+    ],
+    "subclasses": [],
+    "description": "This spell wards a willing creature you touch and creates a mystic connection between you and the target until the spell ends. While the target is within 60 feet of you, it gains a +1 bonus to AC and saving throws, and it has resistance to all damage. Also, each time it takes damage, you take the same amount of damage.\nThe spell ends if you drop to 0 hit points or if you and the target become separated by more than 60 feet. It also ends if the spell is cast again on either of the connected creatures. You can also dismiss the spell as an action.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a pair of platinum rings worth at least 50 gp each, which you and the target must wear for the duration",
+        "materialItem": {
+          "key": "platinum-ring",
+          "value": 50,
+          "qty": 2
+        },
+        "goldCost": 50,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Within 60 feet of the caster the creature has +1 to AC and saving throws and resistance to all damage, and the caster takes the same damage it takes. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Zone of Truth",
+    "schemaVersion": 3,
+    "rulesVersion": "2014",
+    "edition": "shared",
+    "source": "srd-both",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Paladin"
+    ],
+    "subclasses": [],
+    "description": "You create a magical zone that guards against deception in a 15-foot radius sphere centered on a point of your choice within range. Until the spell ends, a creature that enters the spell's area for the first time on a turn or starts its turn there must make a Charisma saving throw. On a failed save, a creature can't speak a deliberate lie while in the radius. You know whether each creature succeeds or fails on its saving throw.\nAn affected creature is aware of the spell and can thus avoid answering questions to which it would normally respond with a lie. Such a creature can be evasive in its answers as long as it remains within the boundaries of the truth.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 15
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "",
+        "ability": "cha",
+        "dc": 0,
+        "turns": 100
+      },
+      {
+        "kind": "text",
+        "text": "On a failed save a creature can’t speak a deliberate lie while in the area; it saves again when it enters the area or starts its turn there. The caster knows who succeeds. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Aid",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Paladin",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "Choose up to three creatures within range. Each target's Hit Point maximum and current Hit Points increase by 5 for the duration.\nUsing a Higher-Level Spell Slot. Each target's Hit Points increase by 5 for each spell slot level above 2.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a strip of white cloth",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 3,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "custom": "aid"
+    },
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Raises the hit point maximum by 5, 5 more per slot level above the spell's.",
+        "legacy": {
+          "hpMaxBonus": {
+            "base": 5,
+            "perSlot": 5,
+            "hours": 8
+          }
+        }
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Alter Self",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You alter your physical form. Choose one of the following options. Its effects last for the duration, during which you can take a Magic action to replace the option you chose with a different one.\nAquatic Adaptation. You sprout gills and grow webs between your fingers. You can breathe underwater and gain a Swim Speed equal to your Speed.\nChange Appearance. You alter your appearance. You decide what you look like, including your height, weight, facial features, sound of your voice, hair length, coloration, and other distinguishing characteristics. You can make yourself appear as a member of another species, though none of your statistics change. You can't appear as a creature of a different size, and your basic shape stays the same; if you're bipedal, you can't use this spell to become quadrupedal, for instance. For the duration, you can take a Magic action to change your appearance in this way again.\nNatural Weapons. You grow claws (Slashing), fangs (Piercing), horns (Piercing), or hooves (Bludgeoning). When you use your Unarmed Strike to deal damage with that new growth, it deals 1d6 damage of the type in parentheses instead of dealing the normal damage for your Unarmed Strike, and you use your spellcasting ability modifier for the attack and damage rolls rather than using Strength.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The caster picks Aquatic Adaptation, Change Appearance or Natural Weapons (an Unarmed Strike deals 1d6 of the growth’s type and uses the spellcasting ability for attack and damage), and can switch as a Magic action. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Animal Messenger",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Druid",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "A Tiny Beast of your choice that you can see within range must succeed on a Charisma saving throw, or it attempts to deliver a message for you (if the target's Challenge Rating isn't 0, it automatically succeeds). You specify a location you have visited and a recipient who matches a general description, such as \"a person dressed in the uniform of the town guard\" or \"a red-haired dwarf wearing a pointed hat.\" You also communicate a message of up to twenty-five words. The Beast travels for the duration toward the specified location, covering about 25 miles per 24 hours or 50 miles if the Beast can fly.\nWhen the Beast arrives, it delivers your message to the creature that you described, mimicking your communication. If the Beast doesn't reach its destination before the spell ends, the message is lost, and the Beast returns to where you cast the spell.\nUsing a Higher-Level Spell Slot. The spell's duration increases by 48 hours for each spell slot level above 2.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a morsel of food",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "A Tiny Beast makes a Charisma saving throw (one whose Challenge Rating is not 0 succeeds); on a failure it carries a message of up to 25 words toward a place the caster has visited, 25 miles a day or 50 flying. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "note": "The spell's duration increases by 48 hours for each spell slot level above 2. The GM applies it."
+    }
+  },
+  {
+    "name": "Arcane Lock",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a closed door, window, gate, container, or hatch and magically lock it for the duration. This lock can't be unlocked by any nonmagical means. You and any creatures you designate when you cast the spell can open and close the object despite the lock. You can also set a password that, when spoken within 5 feet of the object, unlocks it for 1 minute.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "gold dust worth 25+ GP, which the spell consumes",
+        "materialItem": {
+          "key": "gold-dust",
+          "value": 25,
+          "qty": 1
+        },
+        "goldCost": 25,
+        "consumed": true
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The object is locked, and no nonmagical means can unlock it; the caster and creatures they name open it normally; a password unlocks it for 1 minute. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Arcanist's Magic Aura",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "With a touch, you place an illusion on a willing creature or an object that isn't being worn or carried. A creature gains the Mask effect below, and an object gains the False Aura effect below. The effect lasts for the duration. If you cast the spell on the same target every day for 30 days, the illusion lasts until dispelled.\nMask (Creature). Choose a creature type other than the target's actual type. Spells and other magical effects treat the target as if it were a creature of the chosen type.\nFalse Aura (Object). You change the way the target appears to spells and magical effects that detect magical auras, such as Detect Magic. You can make a nonmagical object appear magical, make a magic item appear nonmagical, or change the object's aura so that it appears to belong to a school of magic you choose.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a small square of silk",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "A creature gains Mask, an object False Aura: the GM answers detections with the false information. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Augury",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Cleric",
+      "Druid",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You receive an omen from an otherworldly entity about the results of a course of action that you plan to take within the next 30 minutes. The GM chooses the omen from the Omens table.\nTable: Omens\n| Omen         | For Results That Will Be … |\n|---|---|\n| Weal         | Good                       |\n| Woe          | Bad                        |\n| Weal and woe | Good and bad               |\n| Indifference | Neither good nor bad       |\nThe spell doesn't account for circumstances, such as other spells, that might change the results.\nIf you cast the spell more than once before finishing a Long Rest, there is a cumulative 25 percent chance for each casting after the first that you get no answer.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "time",
+        "amount": 1,
+        "unit": "minute",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "specially marked sticks, bones, cards, or other divinatory tokens worth 25+ GP",
+        "materialItem": {
+          "key": "divination-tokens",
+          "value": 25,
+          "qty": 1
+        },
+        "goldCost": 25,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The GM chooses the omen: Weal, Woe, Weal and woe, or Indifference; each casting after the first before a Long Rest has a cumulative 25 percent chance of no answer. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Barkskin",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Druid",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "You touch a willing creature. Until the spell ends, the target's skin assumes a bark-like appearance, and the target has an Armor Class of 17 if its AC is lower than that.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": false,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Until the spell ends the creature’s Armor Class is 17 if it is lower. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Blindness/Deafness",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "One creature that you can see within range must succeed on a Constitution saving throw, or it has the Blinded or Deafened condition (your choice) for the duration. At the end of each of its turns, the target repeats the save, ending the spell on itself on a success.\nUsing a Higher-Level Spell Slot. You can target one additional creature for each spell slot level above 2.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true,
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Blinded",
+        "ability": "con",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "The target repeats the CON save at the end of each of its turns. The GM rolls it.",
+        "legacy": {
+          "repeatSave": {
+            "at": "end",
+            "ability": "con"
+          }
+        }
+      },
+      {
+        "kind": "text",
+        "text": "Blinded is the default: for Deafened, set the condition on the spell before casting. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Continual Flame",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Cleric",
+      "Druid",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A flame springs from an object that you touch. The effect casts Bright Light in a 20-foot radius and Dim Light for an additional 20 feet. It looks like a regular flame, but it creates no heat and consumes no fuel. The flame can be covered or hidden but not smothered or quenched.",
+    "color": "#e0a86b",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "ruby dust worth 50+ GP, which the spell consumes",
+        "materialItem": {
+          "key": "ruby-dust",
+          "value": 50,
+          "qty": 1
+        },
+        "goldCost": 50,
+        "consumed": true
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "A flame springs from the touched object: Bright Light in a 20-foot radius and Dim Light for 20 feet more; it gives no heat and can’t be smothered. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Darkvision",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Druid",
+      "Ranger",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "For the duration, a willing creature you touch has Darkvision with a range of 150 feet.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a dried carrot",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The creature has Darkvision out to 150 feet for the duration. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Detect Thoughts",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You activate one of the effects below. Until the spell ends, you can activate either effect as a Magic action on your later turns.\nSense Thoughts. You sense the presence of thoughts within 30 feet of yourself that belong to creatures that know languages or are telepathic. You don't read the thoughts, but you know that a thinking creature is present.\nThe spell is blocked by 1 foot of stone, dirt, or wood; 1 inch of metal; or a thin sheet of lead.\nRead Thoughts. Target one creature you can see within 30 feet of yourself or one creature within 30 feet of yourself that you detected with the Sense Thoughts option. You learn what is most on the target's mind right now. If the target doesn't know any languages and isn't telepathic, you learn nothing.\nAs a Magic action on your next turn, you can try to probe deeper into the target's mind. If you probe deeper, the target makes a Wisdom saving throw. On a failed save, you discern the target's reasoning, emotions, and something that looms large in its mind (such as a worry, love, or hate). On a successful save, the spell ends. Either way, the target knows that you are probing into its mind, and until you shift your attention away from the target's mind, the target can take an action on its turn to make an Intelligence (Arcana) check against your spell save DC, ending the spell on a success.",
+    "color": "#9edcc0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "1 Copper Piece",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Sense Thoughts finds thinking creatures within 30 feet; Read Thoughts reads one; probing deeper calls for a Wisdom saving throw, and a success ends the spell. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Dragon's Breath",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch one willing creature, and choose Acid, Cold, Fire, Lightning, or Poison. Until the spell ends, the target can take a Magic action to exhale a 15-foot Cone. Each creature in that area makes a Dexterity saving throw, taking 3d6 damage of the chosen type on a failed save or half as much damage on a successful one.\nUsing a Higher-Level Spell Slot. The damage increases by 1d6 for each spell slot level above 2.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a hot pepper",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Until the spell ends the creature can take a Magic action to exhale a 15-foot Cone of the chosen type (Acid, Cold, Fire, Lightning or Poison): a Dexterity saving throw for 3d6 damage, half on a success (1d6 more per slot level above 2). Cast it from that creature’s turn as an area. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "note": "The damage increases by 1d6 for each spell slot level above 2. The GM applies it."
+    }
+  },
+  {
+    "name": "Enhance Ability",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Ranger",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a creature and choose Strength, Dexterity, Intelligence, Wisdom, or Charisma. For the duration, the target has Advantage on ability checks using the chosen ability.\nUsing a Higher-Level Spell Slot. You can target one additional creature for each spell slot level above 2. You can choose a different ability for each target.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "fur or a feather",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true,
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The creature has Advantage on ability checks with the ability the caster chose. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Enlarge/Reduce",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Bard",
+      "Druid",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "For the duration, the spell enlarges or reduces a creature or an object you can see within range (see the chosen effect below). A targeted object must be neither worn nor carried. If the target is an unwilling creature, it can make a Constitution saving throw. On a successful save, the spell has no effect.\nEverything that a targeted creature is wearing and carrying changes size with it. Any item it drops returns to normal size at once. A thrown weapon or piece of ammunition returns to normal size immediately after it hits or misses a target.\nEnlarge. The target's size increases by one category - from Medium to Large, for example. The target also has Advantage on Strength checks and Strength saving throws. The target's attacks with its enlarged weapons or Unarmed Strikes deal an extra 1d4 damage on a hit.\nReduce. The target's size decreases by one category - from Medium to Small, for example. The target also has Disadvantage on Strength checks and Strength saving throws. The target's attacks with its reduced weapons or Unarmed Strikes deal 1d4 less damage on a hit (this can't reduce the damage below 1).",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a pinch of powdered iron",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "An unwilling target makes a Constitution saving throw. Enlarge: size one category larger, Advantage on Strength checks and saves, weapon and Unarmed Strike attacks deal 1d4 extra. Reduce: one smaller, Disadvantage on them, 1d4 less damage. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Enthrall",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Warlock"
+    ],
+    "subclasses": [],
+    "description": "You weave a distracting string of words, causing creatures of your choice that you can see within range to make a Wisdom saving throw. Any creature you or your companions are fighting automatically succeeds on this save. On a failed save, a target has a −10 penalty to Wisdom (Perception) checks and Passive Perception until the spell ends.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 20,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "",
+        "ability": "wis",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "Any number of creatures the caster can see in range (the cast panel takes up to 20). A creature the party is fighting succeeds. On a failure it has a -10 penalty to Wisdom (Perception) checks and Passive Perception. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Find Steed",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Conjuration",
+    "classes": [
+      "Paladin"
+    ],
+    "subclasses": [],
+    "description": "You summon an otherworldly being that appears as a loyal steed in an unoccupied space of your choice within range. This creature uses the Otherworldly Steed stat block. If you already have a steed from this spell, the steed is replaced by the new one.\nThe steed resembles a Large, rideable animal of your choice, such as a horse, a camel, a dire wolf, or an elk. Whenever you cast the spell, choose the steed's creature type - Celestial, Fey, or Fiend which determines certain traits in the stat block.\nCombat. The steed is an ally to you and your allies. In combat, it shares your Initiative count, and it functions as a controlled mount while you ride it (as defined in the rules on mounted combat). If you have the Incapacitated condition, the steed takes its turn immediately after yours and acts independently, focusing on protecting you.\nDisappearance of the Steed. The steed disappears if it drops to 0 Hit Points or if you die. When it disappears, it leaves behind anything it was wearing or carrying. If you cast this spell again, you decide whether you summon the steed that disappeared or a different one.\nUsing a Higher-Level Spell Slot. Use the spell slot's level for the spell's level in the stat block.\n> #### Otherworldly Steed\n>\n> Large Celestial, Fey, or Fiend (Your Choice), Neutral\n>\n> AC 10 + 1 per spell level\n>\n> HP 5 + 10 per spell level (the steed has a number of Hit Dice [d10s] equal to the spell's level)\n>\n> Speed 60 ft., Fly 60 ft. (requires level 4+ spell)\n>\n> | Attribute | Score | Mod | Save |\n> |-----------|-------|-----|------|\n> | Str       | 18    | +4  | +4   |\n> | Dex       | 12    | +1  | +1   |\n> | Con       | 14    | +2  | +2   |\n> | Int       | 6     | -2  | -2   |\n> | Wis       | 12    | +1  | +1   |\n> | Cha       | 8     | -1  | -1   |\n>\n> Senses Passive Perception 11\n>\n> Languages Telepathy 1 mile (works only with you)\n>\n> CR None (XP 0; PB equals your Proficiency Bonus)\n>\n> ##### Traits\n>\n> Life Bond. When you regain Hit Points from a level 1+ spell, the steed regains the same number of Hit Points if you're within 5 feet of it.\n>\n> ##### Actions\n>\n> Otherworldly Slam. Melee Attack Roll: Bonus equals your spell attack modifier, reach 5 ft. Hit: 1d8 plus the spell's level of Radiant (Celestial), Psychic (Fey), or Necrotic (Fiend) damage.\n>\n> ##### Bonus Actions\n>\n> Fell Glare (Fiend Only; Recharges after a Long Rest). Wisdom Saving Throw: DC equals your spell save DC, one creature within 60 feet the steed can see. Failure: The target has the Frightened condition until the end of your next turn.\n>\n> Fey Step (Fey Only; Recharges after a Long Rest). The steed teleports, along with its rider, to an unoccupied space of your choice up to 60 feet away from itself.\n>\n> Healing Touch (Celestial Only; Recharges after a Long Rest). One creature within 5 feet of the steed regains a number of Hit Points equal to 2d8 plus the spell's level.",
+    "color": "#c6a86b",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": false,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The steed is the GM’s to place: the Otherworldly Steed stat block of the description, at the slot’s level. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "note": "Use the spell slot's level for the spell's level in the stat block. The GM applies it."
+    }
+  },
+  {
+    "name": "Flame Blade",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Druid",
+      "Sorcerer"
+    ],
+    "subclasses": [],
+    "description": "You evoke a fiery blade in your free hand. The blade is similar in size and shape to a scimitar, and it lasts for the duration. If you let go of the blade, it disappears, but you can evoke it again as a Bonus Action.\nAs a Magic action, you can make a melee spell attack with the fiery blade. On a hit, the target takes Fire damage equal to 3d6 plus your spellcasting ability modifier.\nThe flaming blade sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet.\nUsing a Higher-Level Spell Slot. The damage increases by 1d6 for each spell slot level above 2.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a sumac leaf",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": true,
+      "melee": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        },
+        "addSpellMod": true
+      },
+      {
+        "kind": "text",
+        "text": "On each later turn, while concentrating, the caster may use an action to make the attack again, with no slot: choose \"Attack again\" when casting it.",
+        "legacy": {
+          "repeatableWhileConcentrating": true
+        }
+      },
+      {
+        "kind": "text",
+        "text": "The caster sheds bright light in a 10-foot radius and dim light for an additional 10 feet while the spell lasts.",
+        "legacy": {
+          "light": {
+            "on": "caster",
+            "brightFt": 10,
+            "dimFt": 20
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Flaming Sphere",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Conjuration",
+    "classes": [
+      "Druid",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You create a 5-foot-diameter sphere of fire in an unoccupied space on the ground within range. It lasts for the duration. Any creature that ends its turn within 5 feet of the sphere makes a Dexterity saving throw, taking 2d6 Fire damage on a failed save or half as much damage on a successful one.\nAs a Bonus Action, you can move the sphere up to 30 feet, rolling it along the ground. If you move the sphere into a creature's space, that creature makes the save against the sphere, and the sphere stops moving for the turn.\nWhen you move the sphere, you can direct it over barriers up to 5 feet tall and jump it across pits up to 10 feet wide. Flammable objects that aren't being worn or carried start burning if touched by the sphere, and it sheds Bright Light in a 20-foot radius and Dim Light for an additional 20 feet.\nUsing a Higher-Level Spell Slot. The damage increases by 1d6 for each spell slot level above 2.",
+    "color": "#e0662a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a ball of wax",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 5
+      }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "dex",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 6,
+            "flat": 0,
+            "type": "Fire"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      },
+      {
+        "kind": "hazard",
+        "turns": 10,
+        "onEntry": false,
+        "perTurn": false,
+        "endTurn": true
+      },
+      {
+        "kind": "text",
+        "text": "The sphere hurts a creature that ends its turn within 5 feet of it; a Bonus Action rolls it 30 feet, and moving into a creature’s space makes it save. It hurts nobody when it appears: leave the zone without rolling for anyone in it. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Gentle Repose",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Necromancy",
+    "classes": [
+      "Cleric",
+      "Paladin",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a corpse or other remains. For the duration, the target is protected from decay and can't become Undead.\nThe spell also effectively extends the time limit on raising the target from the dead, since days spent under the influence of this spell don't count against the time limit of spells such as Raise Dead.",
+    "color": "#7a9a7a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": true,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "2 Copper Pieces, which the spell consumes",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": true
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Nothing to roll: it works as its description says. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Gust of Wind",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Druid",
+      "Ranger",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A Line of strong wind 60 feet long and 10 feet wide blasts from you in a direction you choose for the duration. Each creature in the Line must succeed on a Strength saving throw or be pushed 15 feet away from you in a direction following the Line. A creature that ends its turn in the Line must make the same save.\nAny creature in the Line must spend 2 feet of movement for every 1 foot it moves when moving closer to you.\nThe gust disperses gas or vapor, and it extinguishes candles and similar unprotected flames in the area. It causes protected flames, such as those of lanterns, to dance wildly and has a 50 percent chance to extinguish them.\nAs a Bonus Action on your later turns, you can change the direction in which the Line blasts from you.",
+    "color": "#e0a86b",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a legume seed",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "line",
+        "size": 60,
+        "width": 10,
+        "anchor": "caster"
+      }
+    ],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Each creature in the line makes a Strength saving throw or is pushed 15 feet away, and so does one that ends its turn there; moving toward the caster costs double; a Bonus Action turns the line. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Hold Person",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Choose a Humanoid that you can see within range. The target must succeed on a Wisdom saving throw or have the Paralyzed condition for the duration. At the end of each of its turns, the target repeats the save, ending the spell on itself on a success.\nUsing a Higher-Level Spell Slot. You can target one additional Humanoid for each spell slot level above 2.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a straight piece of iron",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true,
+      "restriction": "humanoid",
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Paralyzed",
+        "ability": "wis",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "The target repeats the WIS save at the end of each of its turns. The GM rolls it.",
+        "legacy": {
+          "repeatSave": {
+            "at": "end",
+            "ability": "wis"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Invisibility",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A creature you touch has the Invisible condition until the spell ends. The spell ends early immediately after the target makes an attack roll, deals damage, or casts a spell.\nUsing a Higher-Level Spell Slot. You can target one additional creature for each spell slot level above 2.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "an eyelash in gum arabic",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true,
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Invisible",
+        "turns": 600
+      },
+      {
+        "kind": "text",
+        "text": "The spell ends early right after the target makes an attack roll, deals damage or casts a spell. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Lesser Restoration",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Paladin",
+      "Ranger"
+    ],
+    "subclasses": [],
+    "description": "You touch a creature and end one condition on it: Blinded, Deafened, Paralyzed, or Poisoned.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The caster ends one of Blinded, Deafened, Paralyzed or Poisoned on the creature: remove it from its conditions. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Magic Weapon",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Paladin",
+      "Ranger",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You touch a nonmagical weapon. Until the spell ends, that weapon becomes a magic weapon with a +1 bonus to attack rolls and damage rolls. The spell ends early if you cast it again.\nUsing a Higher-Level Spell Slot. The bonus increases to +2 with a level 3-5 spell slot. The bonus increases to +3 with a level 6+ spell slot.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The weapon is magic, with +1 to attack and damage rolls (+2 with a level 3 to 5 slot, +3 with 6 or higher); casting it again ends the first. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "note": "The bonus increases to +2 with a level 3-5 spell slot. The bonus increases to +3 with a level 6+ spell slot. The GM applies it."
+    }
+  },
+  {
+    "name": "Mind Spike",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Divination",
+    "classes": [
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You drive a spike of psionic energy into the mind of one creature you can see within range. The target makes a Wisdom saving throw, taking 3d8 Psychic damage on a failed save or half as much damage on a successful one. On a failed save, you also always know the target's location until the spell ends, but only while the two of you are on the same plane of existence. While you have this knowledge, the target can't become hidden from you, and if it has the Invisible condition, it gains no benefit from that condition against you.\nUsing a Higher-Level Spell Slot. The damage increases by 1d8 for each spell slot level above 2.",
+    "color": "#d67fb0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": false,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "wis",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 8,
+            "flat": 0,
+            "type": "Psychic"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      },
+      {
+        "kind": "text",
+        "text": "On a failed save the caster knows where the target is until the spell ends, and it can’t hide from the caster or benefit from being Invisible against them. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Mirror Image",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Three illusory duplicates of yourself appear in your space. Until the spell ends, the duplicates move with you and mimic your actions, shifting position so it's impossible to track which image is real.\nEach time a creature hits you with an attack roll during the spell's duration, roll a d6 for each of your remaining duplicates. If any of the d6s rolls a 3 or higher, one of the duplicates is hit instead of you, and the duplicate is destroyed. The duplicates otherwise ignore all other damage and effects. The spell ends when all three duplicates are destroyed.\nA creature is unaffected by this spell if it has the Blinded condition, Blindsight, or Truesight.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "self",
+      "count": 0,
+      "mustSee": false,
+      "lineOfEffect": false
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Three duplicates: when a creature hits the caster with an attack roll, roll a d6 for each; any 3 or higher means a duplicate is hit and destroyed instead. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Moonbeam",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Druid"
+    ],
+    "subclasses": [],
+    "description": "A silvery beam of pale light shines down in a 5-foot-radius, 40-foot-high Cylinder centered on a point within range. Until the spell ends, Dim Light fills the Cylinder, and you can take a Magic action on later turns to move the Cylinder up to 60 feet.\nWhen the Cylinder appears, each creature in it makes a Constitution saving throw. On a failed save, a creature takes 2d10 Radiant damage, and if the creature is shape-shifted (as a result of the Polymorph spell, for example), it reverts to its true form and can't shape-shift until it leaves the Cylinder. On a successful save, a creature takes half as much damage only. A creature also makes this save when the spell's area moves into its space and when it enters the spell's area or ends its turn there. A creature makes this save only once per turn.\nUsing a Higher-Level Spell Slot. The damage increases by 1d10 for each spell slot level above 2.",
+    "color": "#fff1a8",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a moonseed leaf",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 120,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "cylinder",
+        "size": 5,
+        "height": 40,
+        "movable": {
+          "byAction": true,
+          "rangeFt": 60
+        }
+      }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 10,
+            "flat": 0,
+            "type": "Radiant"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 10
+        }
+      },
+      {
+        "kind": "hazard",
+        "turns": 10,
+        "onEntry": true,
+        "perTurn": false,
+        "endTurn": true,
+        "light": {
+          "dimFt": 5
+        }
+      },
+      {
+        "kind": "text",
+        "text": "A shape-shifted creature that fails reverts to its true form. A creature makes the save only once per turn. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Phantasmal Force",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Illusion",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You attempt to craft an illusion in the mind of a creature you can see within range. The target makes an Intelligence saving throw. On a failed save, you create a phantasmal object, creature, or other phenomenon that is no larger than a 10-foot Cube and that is perceivable only to the target for the duration. The phantasm includes sound, temperature, and other stimuli.\nThe target can take a Study action to examine the phantasm with an Intelligence (Investigation) check against your spell save DC. If the check succeeds, the target realizes that the phantasm is an illusion, and the spell ends.\nWhile affected by the spell, the target treats the phantasm as if it were real and rationalizes any illogical outcomes from interacting with it. For example, if the target steps through a phantasmal bridge and survives the fall, it believes the bridge exists and something else caused it to fall.\nAn affected target can even take damage from the illusion if the phantasm represents a dangerous creature or hazard. On each of your turns, such a phantasm can deal 2d8 Psychic damage to the target if it is in the phantasm's area or within 5 feet of the phantasm. The target perceives the damage as a type appropriate to the illusion.",
+    "color": "#b0a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a bit of fleece",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "",
+        "ability": "int",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "On each of the caster’s turns the phantasm can deal 2d8 Psychic damage to the target if it is in or within 5 feet of the phantasm. A Study action and an Intelligence (Investigation) check against the spell save DC ends it. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Prayer of Healing",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Cleric",
+      "Paladin"
+    ],
+    "subclasses": [],
+    "description": "Up to five creatures of your choice who remain within range for the spell's entire casting gain the benefits of a Short Rest and also regain 2d8 Hit Points. A creature can't be affected by this spell again until that creature finishes a Long Rest.\nUsing a Higher-Level Spell Slot. The healing increases by 1d8 for each spell slot level above 2.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "time",
+        "amount": 10,
+        "unit": "minutes",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 5,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "heal",
+        "count": 2,
+        "sides": 8,
+        "flat": 0,
+        "addSpellMod": false,
+        "healsAnyType": true,
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      },
+      {
+        "kind": "text",
+        "text": "Each creature also gains the benefits of a Short Rest, and can’t be affected again until it finishes a Long Rest. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Ray of Enfeeblement",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Necromancy",
+    "classes": [
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A beam of enervating energy shoots from you toward a creature within range. The target must make a Constitution saving throw. On a successful save, the target has Disadvantage on the next attack roll it makes until the start of your next turn.\nOn a failed save, the target has Disadvantage on Strength-based D20 Tests for the duration. During that time, it also subtracts 1d8 from all its damage rolls. The target repeats the save at the end of each of its turns, ending the spell on a success.",
+    "color": "#7a9a7a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "",
+        "ability": "con",
+        "dc": 0,
+        "turns": 10
+      },
+      {
+        "kind": "text",
+        "text": "The target repeats the CON save at the end of each of its turns. The GM rolls it.",
+        "legacy": {
+          "repeatSave": {
+            "at": "end",
+            "ability": "con"
+          }
+        }
+      },
+      {
+        "kind": "text",
+        "text": "On a failed save the target has Disadvantage on Strength-based D20 Tests and subtracts 1d8 from its damage rolls; on a success it has Disadvantage on its next attack roll before the caster’s next turn. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Shatter",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "A loud noise erupts from a point of your choice within range. Each creature in a 10-foot-radius Sphere centered there makes a Constitution saving throw, taking 3d8 Thunder damage on a failed save or half as much damage on a successful one. A Construct has Disadvantage on the save.\nA nonmagical object that isn't being worn or carried also takes the damage if it's in the spell's area.\nUsing a Higher-Level Spell Slot. The damage increases by 1d8 for each spell slot level above 2.",
+    "color": "#9a9ad6",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a chip of mica",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "area",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [
+      {
+        "shape": "sphere",
+        "size": 10
+      }
+    ],
+    "resolution": {
+      "attack": false,
+      "save": {
+        "on": true,
+        "ability": "con",
+        "dc": 0,
+        "half": true
+      }
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 3,
+            "sides": 8,
+            "flat": 0,
+            "type": "Thunder"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        }
+      },
+      {
+        "kind": "text",
+        "text": "A Construct has Disadvantage on the save. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Shining Smite",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Paladin"
+    ],
+    "subclasses": [],
+    "description": "The target hit by the strike takes an extra 2d6 Radiant damage from the attack. Until the spell ends, the target sheds Bright Light in a 5-foot radius, attack rolls against it have Advantage, and it can't benefit from the Invisible condition.\nUsing a Higher-Level Spell Slot. The damage increases by 1d6 for each spell slot level above 2.",
+    "color": "#fff1a8",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": false,
+        "somatic": false,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 0,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "auto": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 2,
+            "sides": 6,
+            "flat": 0,
+            "type": "Radiant"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 6
+        }
+      },
+      {
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "attackedBy"
+          },
+          "effect": {
+            "type": "adv"
+          }
+        }
+      },
+      {
+        "kind": "modifier",
+        "modifier": {
+          "applies": {
+            "kind": "attackedBy"
+          },
+          "effect": {
+            "type": "suppress",
+            "suppress": "invisibility"
+          }
+        }
+      },
+      {
+        "kind": "text",
+        "text": "Cast right after hitting with a melee weapon or an Unarmed Strike; the damage is part of that attack. The target sheds Bright Light in a 5-foot radius. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Spider Climb",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Transmutation",
+    "classes": [
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "Until the spell ends, one willing creature you touch gains the ability to move up, down, and across vertical surfaces and along ceilings, while leaving its hands free. The target also gains a Climb Speed equal to its Speed.\nUsing a Higher-Level Spell Slot. You can target one additional creature for each spell slot level above 2.",
+    "color": "#c8b07a",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a drop of bitumen and a spider",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true,
+      "perSlot": 1
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "The creature can climb walls and ceilings with its hands free, and gains a Climb Speed equal to its Speed. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Spiritual Weapon",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Evocation",
+    "classes": [
+      "Cleric"
+    ],
+    "subclasses": [],
+    "description": "You create a floating, spectral force that resembles a weapon of your choice and lasts for the duration. The force appears within range in a space of your choice, and you can immediately make one melee spell attack against one creature within 5 feet of the force. On a hit, the target takes Force damage equal to 1d8 plus your spellcasting ability modifier.\nAs a Bonus Action on your later turns, you can move the force up to 20 feet and repeat the attack against a creature within 5 feet of it.\nUsing a Higher-Level Spell Slot. The damage increases by 1d8 for every slot level above 2.",
+    "color": "#b06bd6",
+    "casting": {
+      "time": {
+        "type": "bonus",
+        "amount": 1,
+        "unit": "bonus action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": false,
+        "materialDesc": "",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 60,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {
+      "attack": true,
+      "melee": true
+    },
+    "effects": [
+      {
+        "kind": "damage",
+        "parts": [
+          {
+            "count": 1,
+            "sides": 8,
+            "flat": 0,
+            "type": "Force"
+          }
+        ],
+        "perSlot": {
+          "count": 1,
+          "sides": 8
+        },
+        "addSpellMod": true
+      },
+      {
+        "kind": "text",
+        "text": "A Bonus Action on later turns moves the force 20 feet and attacks again, until the spell ends. The GM applies it."
+      }
+    ]
+  },
+  {
+    "name": "Suggestion",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Enchantment",
+    "classes": [
+      "Bard",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ],
+    "subclasses": [],
+    "description": "You suggest a course of activity - described in no more than 25 words - to one creature you can see within range that can hear and understand you. The suggestion must sound achievable and not involve anything that would obviously deal damage to the target or its allies. For example, you could say, \"Fetch the key to the cult's treasure vault, and give the key to me.\" Or you could say, \"Stop fighting, leave this library peacefully, and don't return.\"\nThe target must succeed on a Wisdom saving throw or have the Charmed condition for the duration or until you or your allies deal damage to the target. The Charmed target pursues the suggestion to the best of its ability. The suggested activity can continue for the entire duration, but if the suggested activity can be completed in a shorter time, the spell ends for the target upon completing it.",
+    "color": "#d6a8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": true,
+        "materialDesc": "a drop of honey",
+        "materialItem": null,
+        "goldCost": 0,
+        "consumed": false
+      },
+      "range": 30,
+      "concentration": true
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": true,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "status",
+        "condition": "Charmed",
+        "ability": "wis",
+        "dc": 0,
+        "turns": 4800
+      },
+      {
+        "kind": "text",
+        "text": "The Charmed target pursues the suggestion; the spell ends if the caster or an ally damages it. The GM applies it."
+      }
+    ],
+    "upcast": {
+      "none": true
+    }
+  },
+  {
+    "name": "Warding Bond",
+    "schemaVersion": 3,
+    "edition": "2024",
+    "rulesVersion": "2024",
+    "source": "srd-5.2.1",
+    "level": 2,
+    "school": "Abjuration",
+    "classes": [
+      "Cleric",
+      "Paladin"
+    ],
+    "subclasses": [],
+    "description": "You touch another creature that is willing and create a mystic connection between you and the target until the spell ends. While the target is within 60 feet of you, it gains a +1 bonus to AC and saving throws, and it has Resistance to all damage. Also, each time it takes damage, you take the same amount of damage.\nThe spell ends if you drop to 0 Hit Points or if you and the target become separated by more than 60 feet. It also ends if the spell is cast again on either of the connected creatures.",
+    "color": "#9ec8e0",
+    "casting": {
+      "time": {
+        "type": "action",
+        "amount": 1,
+        "unit": "action",
+        "trigger": ""
+      },
+      "reactionTrigger": "",
+      "ritual": false,
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true,
+        "materialDesc": "a pair of platinum rings worth 50+ GP each, which you and the target must wear for the duration",
+        "materialItem": {
+          "key": "platinum-ring",
+          "value": 50,
+          "qty": 2
+        },
+        "goldCost": 50,
+        "consumed": false
+      },
+      "range": 5,
+      "concentration": false
+    },
+    "targeting": {
+      "kind": "creature",
+      "count": 1,
+      "mustSee": false,
+      "lineOfEffect": true
+    },
+    "areas": [],
+    "resolution": {},
+    "effects": [
+      {
+        "kind": "text",
+        "text": "Within 60 feet of the caster the creature has +1 to AC and saving throws and Resistance to all damage, and the caster takes the same damage it takes. The GM applies it."
       }
     ],
     "upcast": {
