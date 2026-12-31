@@ -277,8 +277,12 @@ describe('pickers list the table\'s edition and both; the GM can show the other'
     const monsters24 = get('BUILTIN_TOKEN_PRESETS').filter(p => get('contentEditionOf')(p) === '2024');
     assert.equal(monsters24.length, 25);
     for (const r of monsters24) assert.equal(shown(v, r), false, `${r.name} (2024) is not listed at a 2014 table`);
-    for (const r of [...races14, ...STANDARD_SPELLS.filter(s => !spells24.includes(s)), ...get('ITEM_PRESETS'), ...get('WEAPON_PRESETS'), ...get('ARMOR_PRESETS'),
-      ...get('BUILTIN_TOKEN_PRESETS').filter(p => !monsters24.includes(p)), ...get('allWeaponPresets')()]) assert.ok(shown(v, r), r.name);
+    // v26.158: and the 2024 gear (R12b) is not listed here (11ox)
+    const gear24 = [...get('ITEM_PRESETS'), ...get('WEAPON_PRESETS'), ...get('ARMOR_PRESETS')].filter(p => get('contentEditionOf')(p) === '2024');
+    assert.equal(gear24.length, 9);
+    for (const r of gear24) assert.equal(shown(v, r), false, `${r.name} (2024) is not listed at a 2014 table`);
+    for (const r of [...races14, ...STANDARD_SPELLS.filter(s => !spells24.includes(s)), ...[...get('ITEM_PRESETS'), ...get('WEAPON_PRESETS'), ...get('ARMOR_PRESETS')].filter(p => !gear24.includes(p)),
+      ...get('BUILTIN_TOKEN_PRESETS').filter(p => !monsters24.includes(p)), ...get('allWeaponPresets')().filter(p => !gear24.includes(p))]) assert.ok(shown(v, r), r.name);
   });
   test('the doors: every picker reads the edition view', () => {
     for (const name of ['SpellLibraryModal', 'BestiaryMenu', 'ItemLibraryModal', 'WeaponLibraryModal', 'InventoryManager',

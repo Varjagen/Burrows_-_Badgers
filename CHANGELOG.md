@@ -3,6 +3,32 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.158 - Items, weapons and armour under the 2024 rules
+
+Ruleset R12b. Detail in CONTRACT 11ox.
+
+### Added
+- **2024 weapons.** The SRD 5.2.1 Lance, Trident, Warhammer and War Pick
+  (their dice, weight or properties differ from SRD 5.1's), and the Musket
+  and Pistol. A 2024 table's armoury lists them; a 2014 table keeps the SRD
+  5.1 ones and the Net.
+- **2024 gear.** The SRD 5.2.1 Rope (5 lb.), Firearm Bullets and Cloak of
+  Elvenkind (every Stealth check, no hood).
+- **Drinking a potion takes a Bonus Action** at a 2024 table, and an action
+  at a 2014 one. The sheet's Use button and the Actions drawer spend it.
+
+### Changed
+- Every other built-in weapon, armour, magic item and SRD item is one record
+  for both rulesets. Items the app models in its own way (Boots of Speed,
+  Headband of Intellect, Thieves' Tools, Sentinel Boots and others) are
+  labelled as this setting's own, for both.
+- A copy of an item or weapon a character carries names its edition, so the
+  host refuses a player's 2024-only gear at a 2014 table.
+- Drinking a Potion of Healing from the sheet now spends the action in
+  combat (it spent nothing before).
+- Settings no longer lists items as still on 2014; the switch report names
+  the potion rule.
+
 ## v26.157 - Monsters under the 2024 rules
 
 Ruleset R12a. Detail in CONTRACT 11ow.

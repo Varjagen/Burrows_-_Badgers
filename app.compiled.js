@@ -396,7 +396,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.157";
+const APP_VERSION = "26.158";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -4714,6 +4714,29 @@ const MAGIC_ITEMS = {
     },
     note: 'Advantage on Dexterity (Stealth) checks made to hide; Wisdom (Perception) checks made to see you have disadvantage.'
   },
+  // v26.158 (R12b, CONTRACT 11ox): SRD 5.2.1, Magic Items, "Cloak of
+  // Elvenkind": "While you wear this cloak, Wisdom (Perception) checks made to
+  // perceive you have Disadvantage, and you have Advantage on Dexterity
+  // (Stealth) checks." No hood, and every Stealth check. The 2024 preset names
+  // this record as its `magicItem`.
+  'Cloak of Elvenkind (2024)': {
+    slot: 'back',
+    rarity: 'uncommon',
+    attunement: true,
+    effects: {
+      advantage: [{
+        kind: 'check',
+        ability: 'dex',
+        skill: 'Stealth'
+      }],
+      againstDisadvantage: [{
+        kind: 'check',
+        skill: 'Perception',
+        note: 'made to perceive the wearer'
+      }]
+    },
+    note: 'Advantage on Dexterity (Stealth) checks; Wisdom (Perception) checks made to perceive you have Disadvantage.'
+  },
   'Goggles of Night': {
     slot: 'eyes',
     rarity: 'uncommon',
@@ -4766,6 +4789,29 @@ const MAGIC_ITEMS = {
     note: 'Your Strength score becomes the potion\u2019s value for 1 hour.'
   }
 };
+// v26.158 (R12b, CONTRACT 11ox): each built-in item's edition, checked against
+// both SRDs' text. A record the two word alike in what the app models is one
+// record for both ('srd-both'); one that differs keeps its 2014 record beside
+// a 2024 one ('srd-5.2.1'). Names: the SRD 5.2.1 Magic Items and Equipment
+// entries.
+const ITEMS_IN_BOTH_SRDS = new Set(['Amulet of Health', 'Goggles of Night', 'Ring of Protection', 'Potion of Giant Strength']);
+const ITEMS_2024_ONLY = new Set(['Cloak of Elvenkind (2024)']);
+function stampItemEditions(records, keyOf, both, only2024) {
+  const list = Array.isArray(records) ? records : Object.keys(records).map(k => [k, records[k]]);
+  for (const entry of list) {
+    const [key, rec] = Array.isArray(entry) ? entry : [keyOf(entry), entry];
+    if (!rec || typeof rec !== 'object') continue;
+    if (only2024.has(key)) {
+      hiddenField(rec, 'edition', '2024');
+      hiddenField(rec, 'source', 'srd-5.2.1');
+    } else if (both.has(key)) {
+      hiddenField(rec, 'edition', 'shared');
+      hiddenField(rec, 'source', 'srd-both');
+    }
+  }
+  return records;
+}
+stampItemEditions(MAGIC_ITEMS, null, ITEMS_IN_BOTH_SRDS, ITEMS_2024_ONLY);
 stampBuiltinContent('item', MAGIC_ITEMS); // v26.109: edition and source (11na)
 // Flattened lookup including every variant, so 'Potion of Fire Giant Strength'
 // resolves directly.
@@ -5085,6 +5131,25 @@ function itemActivationSpec(item) {
 function itemIsActivatable(item) {
   return !!itemActivationSpec(item);
 }
+// v26.158 (R12b, CONTRACT 11ox): a potion is a consumable from the potions
+// list that is not a scroll or an oil (SRD 5.2.1, Magic Items, "Potions":
+// "Applying an oil might take longer as specified in its description").
+// `item.potion` true or false says so outright.
+function itemIsPotion(item) {
+  if (!item || typeof item !== 'object') return false;
+  if (typeof item.potion === 'boolean') return item.potion;
+  return itemIsConsumable(item) && item.list !== 'food' && !/\b(scroll|oil)\b/i.test(String(item.name || ''));
+}
+// What using an item costs. An activation the item carries itself (the item
+// builder's) is the author's word and stands; otherwise a potion costs what
+// the table's rules say (an action under SRD 5.1, a Bonus Action under SRD
+// 5.2.1), and anything else what its definition says, else an action.
+function itemActivationCost(item) {
+  const own = item?.activation;
+  if (own && typeof own === 'object' && ITEM_ACTION_COSTS.includes(own.action)) return own.action;
+  if (itemIsPotion(item)) return activeRules().modules.potions.cost;
+  return itemActivationSpec(item)?.action || magicItemDef(item)?.activation?.action || 'action';
+}
 function canActivateItem(entity, item) {
   const def = magicItemDef(item);
   const spec = itemActivationSpec(item);
@@ -5146,10 +5211,11 @@ function canActivateItem(entity, item) {
       reason: `${item.name} has ${ch.current} of ${need} charges needed`
     };
   }
+  // v26.158: the cost, by the table's rules for a potion (11ox)
   return {
     ok: true,
     reason: null,
-    cost: spec?.action || def?.activation?.action || 'action',
+    cost: itemActivationCost(item),
     charges: need,
     consumable
   };
@@ -19749,10 +19815,15 @@ function drawerEquipmentOptions(state, entity) {
   const out = [];
   for (const it of entity?.items || []) {
     // v14.0: any item that declares an activation, built in or built here.
-    const spec = itemActivationSpec(it);
+    // v26.158: and a potion, under the action its cost names (11ox)
+    const spec = itemActivationSpec(it) || (itemIsPotion(it) ? {
+      action: itemActivationCost(it),
+      target: 'self'
+    } : null);
     if (!spec) continue;
     const def = magicItemDef(it);
-    const section = spec.action === 'bonus' ? 'bonus' : spec.action === 'reaction' ? 'reaction' : 'action';
+    const cost = itemActivationCost(it); // v26.158: a potion's, by the table's rules (11ox)
+    const section = cost === 'bonus' ? 'bonus' : cost === 'reaction' ? 'reaction' : 'action';
     const chk = canActivateItem(entity, it);
     out.push({
       id: `item:${it.id}`,
@@ -32129,6 +32200,47 @@ const ITEM_PRESETS = [
   effect: emptyEffect(),
   note: ''
 },
+// v26.158 (R12b, CONTRACT 11ox): the SRD 5.2.1 records where its text
+// differs from SRD 5.1's. Equipment, "Rope (1 GP)": 5 lb., "As a Utilize
+// action, you can tie a knot with Rope if you succeed on a DC 10 Dexterity
+// (Sleight of Hand) check. The Rope can be burst with a successful DC 20
+// Strength (Athletics) check." Equipment, Ammunition table: "Bullets,
+// Firearm | 10 | Pouch | 2 lb. | 3 GP". Magic Items, "Cloak of Elvenkind".
+{
+  preset: 'rope-2024',
+  name: 'Rope',
+  list: 'misc',
+  icon: '\u{1faa2}',
+  weight: 5,
+  cost: '1 gp',
+  edition: '2024',
+  source: 'srd-5.2.1',
+  effect: emptyEffect(),
+  note: 'Tie a knot as a Utilize action with a DC 10 Dexterity (Sleight of Hand) check; burst it with a DC 20 Strength (Athletics) check.'
+}, {
+  preset: 'firearm-bullet',
+  name: 'Firearm Bullet',
+  list: 'misc',
+  icon: '\u26ab',
+  weight: 0.2,
+  cost: '3 gp for 10',
+  edition: '2024',
+  source: 'srd-5.2.1',
+  effect: emptyEffect(),
+  note: 'Ammunition for a Musket or Pistol.'
+}, {
+  preset: 'cloak-2024',
+  name: 'Cloak of Elvenkind',
+  list: 'equipment',
+  icon: '\u{1f9e5}',
+  slot: 'back',
+  magicItem: 'Cloak of Elvenkind (2024)',
+  attunement: true,
+  edition: '2024',
+  source: 'srd-5.2.1',
+  effect: emptyEffect(),
+  note: 'Advantage on Dexterity (Stealth) checks; Wisdom (Perception) checks made to perceive you have Disadvantage. Requires attunement.'
+},
 // ===== Burrows & Badgers gear (v12.6) =====================================
 // Migrated from `PRESET_ITEMS`, a SECOND preset dataset feeding
 // `InventoryItemPicker` - a component nothing mounted, flagged by the orphan
@@ -33244,7 +33356,21 @@ const ITEM_PRESETS = [
   note: 'Extremely valuable Dexter livestock.',
   effect: emptyEffect()
 }];
-stampBuiltinContent('item', ITEM_PRESETS, 'name', itemPresetWorld); // v26.109: edition and source (11na)
+// v26.158 (R12b, CONTRACT 11ox): by preset id. In both SRDs, as the app models
+// them: Ring of Protection, Amulet of Health and Goggles of Night (Magic Items,
+// word for word in effect); the Potions of Healing (2d4 + 2, 4d4 + 4) and of
+// Giant Strength (21 to 29, 1 hour); Torch (20 ft) and Hooded Lantern (30 ft);
+// bread, cheese, ale, rations, a waterskin, arrows and bolts. Only in SRD 5.1:
+// Cloak of Elvenkind (hood up, Stealth "made to hide") and Hempen Rope (50
+// feet, 10 lb.). Not either SRD's as the app models them, so this setting's
+// own, for both rulesets: Sentinel Boots, Boots of Speed (+10 ft; the SRD's
+// doubles Speed as a Bonus Action), Headband of Intellect (+2; the SRD's sets
+// 19), Thieves' Tools (+2 to pick a lock; the SRD's adds proficiency), Potion
+// of Fear, the Vicious Mockery scroll, Sling Stone, and the odds and ends.
+const ITEM_PRESETS_IN_BOTH_SRDS = new Set(['ring', 'amulet', 'goggles', 'torch', 'lantern', 'bread', 'cheese', 'rations', 'ale', 'water', 'healpotion', 'greaterheal', 'giantstr-hill', 'giantstr-stone', 'giantstr-frost', 'giantstr-fire', 'giantstr-cloud', 'giantstr-storm', 'arrow', 'bolt']);
+const ITEM_PRESETS_OWN = new Set(['sentinel', 'boots', 'headband', 'lockpicks', 'fear', 'mockery', 'stone', 'egg', 'key', 'feather', 'branch', 'custom']);
+stampItemEditions(ITEM_PRESETS, p => p.preset, ITEM_PRESETS_IN_BOTH_SRDS, new Set());
+stampBuiltinContent('item', ITEM_PRESETS, 'name', p => ITEM_PRESETS_OWN.has(p?.preset) ? 'bnb' : itemPresetWorld(p)); // v26.109: edition and source (11na); v26.158 (11ox)
 // The INSTANCE fields: everything decided when a copy enters an inventory,
 // rather than everything a preset can carry.
 const ITEM_INSTANCE_FIELDS = ['id', 'qty', 'equipped', 'attuned', 'chargesUsed', 'uses'];
@@ -33277,6 +33403,13 @@ function newItemFromPreset(preset, list) {
       ...(p.effect || {})
     },
     note: p.note || '',
+    // v26.158: the copy names the edition and source of the record it came
+    // from, which are hidden on the built-in (and lost by the clone), so the
+    // host can hold what a player adds to the table's rules (11ox)
+    ...(p.preset && p.preset !== 'custom' && contentSourceOf(p) !== 'homebrew' ? {
+      edition: contentEditionOf(p),
+      source: contentSourceOf(p)
+    } : {}),
     // a fresh copy is never worn, never attuned, and has all of its uses
     qty: 1,
     equipped: false,
@@ -67295,8 +67428,114 @@ const WEAPON_MASTERY_OF = {
   Blowgun: 'Vex',
   'Hand Crossbow': 'Vex',
   'Heavy Crossbow': 'Push',
-  Longbow: 'Slow'
+  Longbow: 'Slow',
+  Musket: 'Slow',
+  Pistol: 'Vex' // v26.158 (11ox)
 };
+// v26.158 (R12b, CONTRACT 11ox): SRD 5.2.1, Equipment, the Simple and Martial
+// weapon tables, checked row by row against SRD 5.1's. Every weapon reads the
+// same in both but five. Lance: "1d10 Piercing | Heavy, Reach, Two-Handed
+// (unless mounted) | Topple | 6 lb. | 10 GP" (SRD 5.1: 1d12, reach, special).
+// Trident: "1d8 Piercing | Thrown (Range 20/60), Versatile (1d10)" (1d6 and
+// 1d8). Warhammer: "1d8 Bludgeoning | Versatile (1d10) | Push | 5 lb." (2 lb.).
+// War Pick: "1d8 Piercing | Versatile (1d10) | Sap" (no properties). The Net is not a weapon in SRD 5.2.1 (it is Adventuring Gear), and the
+// Musket and Pistol are new: "1d12 Piercing | Ammunition (Range 40/120;
+// Bullet), Loading, Two-Handed | Slow | 10 lb. | 500 GP" and "1d10 Piercing |
+// Ammunition (Range 30/90; Bullet), Loading | Vex | 3 lb. | 250 GP". Each
+// 2024 record sits after the 2014 one of its name, so a lookup by name that
+// does not ask for an edition still finds the 2014 record.
+const WEAPONS_2014_ONLY = new Set(['Lance', 'Trident', 'Warhammer', 'War Pick', 'Net']);
+const WEAPON_PRESETS_2024 = [{
+  name: 'Lance',
+  category: 'martial-melee',
+  hands: 2,
+  cost: '10 gp',
+  weight: 6,
+  props: ['heavy', 'reach', 'two-handed'],
+  note: 'Two-Handed unless you are mounted.',
+  atk: {
+    name: 'Couch',
+    range: 10,
+    dmg: [[1, 10, 0, 'Piercing']]
+  }
+}, {
+  name: 'Trident',
+  category: 'martial-melee',
+  hands: 1,
+  cost: '5 gp',
+  weight: 4,
+  props: ['thrown', 'versatile'],
+  thrownRange: 20,
+  versatile: [1, 10],
+  atk: {
+    name: 'Impale',
+    range: 5,
+    dmg: [[1, 8, 0, 'Piercing']]
+  }
+}, {
+  name: 'Warhammer',
+  category: 'martial-melee',
+  hands: 1,
+  cost: '15 gp',
+  weight: 5,
+  props: ['versatile'],
+  versatile: [1, 10],
+  atk: {
+    name: 'Smash',
+    range: 5,
+    dmg: [[1, 8, 0, 'Bludgeoning']]
+  }
+}, {
+  name: 'War Pick',
+  category: 'martial-melee',
+  hands: 1,
+  cost: '5 gp',
+  weight: 2,
+  props: ['versatile'],
+  versatile: [1, 10],
+  atk: {
+    name: 'Pick',
+    range: 5,
+    dmg: [[1, 8, 0, 'Piercing']]
+  }
+}, {
+  name: 'Musket',
+  category: 'martial-ranged',
+  hands: 2,
+  ranged: true,
+  cost: '500 gp',
+  weight: 10,
+  props: ['ammunition', 'loading', 'two-handed'],
+  atk: {
+    name: 'Shoot',
+    range: 40,
+    dmg: [[1, 12, 0, 'Piercing']]
+  }
+}, {
+  name: 'Pistol',
+  category: 'martial-ranged',
+  hands: 1,
+  ranged: true,
+  cost: '250 gp',
+  weight: 3,
+  props: ['ammunition', 'loading'],
+  atk: {
+    name: 'Shoot',
+    range: 30,
+    dmg: [[1, 10, 0, 'Piercing']]
+  }
+}];
+for (const p of WEAPON_PRESETS) {
+  if (WEAPONS_2014_ONLY.has(p.name)) continue;
+  hiddenField(p, 'edition', 'shared');
+  hiddenField(p, 'source', 'srd-both');
+}
+for (const p of WEAPON_PRESETS_2024) {
+  hiddenField(p, 'edition', '2024');
+  hiddenField(p, 'source', 'srd-5.2.1');
+  const at = WEAPON_PRESETS.map(x => x.name).lastIndexOf(p.name);
+  WEAPON_PRESETS.splice(at >= 0 ? at + 1 : WEAPON_PRESETS.length, 0, p);
+}
 for (const p of WEAPON_PRESETS) if (WEAPON_MASTERY_OF[p.name]) p.mastery = WEAPON_MASTERY_OF[p.name];
 stampBuiltinContent('item', WEAPON_PRESETS); // v26.109: edition and source (11na)
 // ---- v26.146: WEAPON MASTERY (CONTRACT 11ol) ---------------------------------
@@ -67356,7 +67595,8 @@ function weaponMasterySwapsLeft(entity) {
 // homebrew weapons that carry a mastery. `allowed` is its class's say.
 function weaponMasteryOptions(entity) {
   const m = activeRules().modules.weaponMastery;
-  const rows = WEAPON_PRESETS.filter(p => p.mastery).map(p => ({
+  // v26.158: one row a kind; a kind's two editions share their mastery (11ox)
+  const rows = WEAPON_PRESETS.filter((p, i, all) => p.mastery && all.findIndex(x => x.name === p.name) === i).map(p => ({
     kind: p.name,
     mastery: p.mastery,
     category: /^martial/.test(p.category) ? 'martial' : 'simple',
@@ -67544,7 +67784,12 @@ function weaponFromPreset(p, entity) {
     equipped: true,
     hands: p.hands || 1,
     attacks,
-    ...weaponRulesFromPreset(p)
+    ...weaponRulesFromPreset(p),
+    // v26.158: and its edition, as an item copy does (11ox)
+    ...(contentSourceOf(p) !== 'homebrew' ? {
+      edition: contentEditionOf(p),
+      source: contentSourceOf(p)
+    } : {})
   };
 }
 // v26.42: what the weapon IS, kept with it. A weapon from the Armoury kept
@@ -67783,6 +68028,13 @@ const ARMOR_PRESETS = [{
   stealthDis: true,
   strReq: 15
 }];
+// v26.158 (R12b, CONTRACT 11ox): SRD 5.2.1, Equipment, Armor table: every
+// armour's AC, Strength and Stealth are SRD 5.1's (the names add "Armor"), so
+// one record serves both.
+for (const p of ARMOR_PRESETS) {
+  hiddenField(p, 'edition', 'shared');
+  hiddenField(p, 'source', 'srd-both');
+}
 stampBuiltinContent('item', ARMOR_PRESETS); // v26.109: edition and source (11na)
 const SHIELD_PRESETS = [{
   name: 'Shield',
@@ -74165,7 +74417,8 @@ function InventoryManager({
   } : i));
   const remove = id => setItems(items.filter(i => i.id !== id));
   const listItems = items.filter(i => (i.list || 'misc') === tab);
-  const listPresets = ITEM_PRESETS.filter(p => p.list === tab && showContent(p));
+  // v26.158: one record of each name, the one this character reads (11ox)
+  const listPresets = contentOnePerName(ITEM_PRESETS.filter(p => p.list === tab && showContent(p)), showContent.view);
   const [showLibrary, setShowLibrary] = useState(false);
   // ids created blank in this session, so Cancel can undo the creation
   const [newIds, setNewIds] = useState(() => new Set());
@@ -74509,7 +74762,9 @@ function InventoryManager({
       qty: (i.qty ?? 1) + 5
     })
   }, "+5")), (itemIsConsumable(i) || itemIsActivatable(i)) && (() => {
-    const viaReducer = itemIsActivatable(i) && onActivateItem;
+    // v26.158: a potion too, so drinking one costs what the table's
+    // rules say (an action, or a Bonus Action under 2024) (11ox)
+    const viaReducer = (itemIsActivatable(i) || itemIsPotion(i)) && onActivateItem;
     const chk = viaReducer ? canActivateItem(entity, i) : {
       ok: (i.qty || 0) > 0,
       reason: null
@@ -76229,7 +76484,7 @@ function ItemLibraryModal({
     return next;
   });
   const carried = new Map((known || []).filter(i => i && i.preset).map(i => [i.preset, Number(i.qty) || 1]));
-  const catalogue = itemPresetsForWorlds(worlds).filter(showContent);
+  const catalogue = contentOnePerName(itemPresetsForWorlds(worlds).filter(showContent), showContent.view); // v26.158 (11ox)
   // v13.2: search and the secondary facets apply first; the side menu narrows
   // what is left. Counts come from THAT set, so a category's number is what the
   // reader gets if they click it - not the catalogue total, which would promise
@@ -76438,7 +76693,8 @@ function WeaponLibraryModal({
   // v9.97: the table's enabled worlds gate the catalogue BEFORE the facets. A
   // table with B&B switched off should not be offered a beak by any route,
   // including a search that happens to match one.
-  const catalogue = weaponPresetsForWorlds(worlds);
+  // v26.158: one record of each name, the one this character reads (11ox)
+  const catalogue = contentOnePerName(weaponPresetsForWorlds(worlds).filter(showContent), showContent.view);
   const list = filterCatalog(catalogue, {
     query: q,
     facets,
@@ -76490,10 +76746,11 @@ function WeaponLibraryModal({
     className: "wpn-lib-group-note"
   }, g.prof, " proficiency")), list.filter(p => p.category === g.key).map(p => {
     const have = knownNames.has(p.name.toLowerCase());
-    const open = expanded.has(p.name);
+    const rowKey = contentIdOf('item', p); // v26.158: two editions can share a name (11ox)
+    const open = expanded.has(rowKey);
     const card = open ? weaponReferenceCard(p, entity) : null;
     return /*#__PURE__*/React.createElement("div", {
-      key: p.name,
+      key: rowKey,
       className: `wpn-lib-row ${open ? 'is-open' : ''}`
     }, /*#__PURE__*/React.createElement("div", {
       className: "wpn-lib-line"
@@ -76501,7 +76758,7 @@ function WeaponLibraryModal({
       type: "button",
       className: "wpn-lib-info",
       "aria-expanded": open,
-      onClick: () => toggle(p.name),
+      onClick: () => toggle(rowKey),
       title: open ? 'Hide the details' : 'Show the full weapon'
     }, /*#__PURE__*/React.createElement("span", {
       className: "wpn-lib-chevron",
@@ -76510,7 +76767,7 @@ function WeaponLibraryModal({
       className: "wpn-lib-text"
     }, /*#__PURE__*/React.createElement("span", {
       className: "wpn-lib-name"
-    }, p.name), /*#__PURE__*/React.createElement("span", {
+    }, p.name, editionSuffix(p)), /*#__PURE__*/React.createElement("span", {
       className: "wpn-lib-summ"
     }, weaponDamageLabel(p.atk?.dmg), " · ", p.ranged ? `${p.atk?.range} ft` : `reach ${p.atk?.range} ft`, (p.props || []).length ? ` \u00b7 ${p.props.join(', ')}` : ''))), /*#__PURE__*/React.createElement("button", {
       className: `btn sm ${have ? '' : 'primary'}`,
