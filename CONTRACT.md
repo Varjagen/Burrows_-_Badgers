@@ -308,6 +308,86 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ot. Cantrips and 1st level spells, both editions (v26.154)
+
+Spell plan PR 10a. Every cantrip and 1st level spell of SRD 5.1 and SRD
+5.2.1 is built in: 84 spells, 99 new records, and 12 built-ins that are now
+one record for both rulesets.
+
+- **One record or two.** A spell the two SRDs word alike (same school,
+  classes, casting time, range, components, concentration and duration,
+  and the same effect) is one record, `edition: 'shared'`, source
+  `srd-both` ("SRD 5.1 and 5.2.1", a new `CONTENT_SOURCES` entry). 33
+  are: Fire Bolt, Ray of Frost, Eldritch Blast, Sacred Flame, Magic
+  Missile, Shield, Burning Hands, Thunderwave, Fog Cloud, Faerie Fire,
+  Guiding Bolt and Mage Armor (built in before) and 21 new ones. Every
+  other spell has a 2014 record from SRD 5.1 and a 2024 record from SRD
+  5.2.1 (`source: 'srd-5.2.1'`); eleven are 2024 only (Elementalism,
+  Sorcerous Burst, Starry Wisp, Chromatic Orb, Dissonant Whispers, Divine
+  Smite, Ensnaring Strike, Hex, Ice Knife, Ray of Sickness, Searing
+  Smite). Find Familiar's 2024 record is the one Wild Companion names.
+- **Written from the text.** `tests/fixtures/srd-spells.json` holds the
+  spell entries of both SRDs, from the ttrpg_srd_markdown conversion
+  (commit 38fa5dfe), not the PDFs; em dashes are written " - " there.
+  Each record's header is read from its entry and its description is the
+  entry's text. `tests/srd-spells-text.test.js` checks every built-in
+  against the entry of its edition, citing "SRD 5.x, Spells, <name>":
+  level, school, classes, casting time, ritual, range, V/S/M, gold cost,
+  concentration, and the first damage dice and save ability the text
+  names. Thirteen of the 52 older built-ins already differed (classes from
+  outside the SRD such as the Artificer, Darkness's somatic component, an
+  early range convention); they are pinned in `OLD_DEVIATIONS` so the list
+  cannot grow, and left for the GM to decide (REMAINING-ISSUES).
+- **What the engine applies.** False Life: `grantsTempHp { count, sides,
+  flat, perSlotFlat }`, rolled by `spellTempHpRoll` and given by
+  `grantTempHp` (the larger pool stays). Spare the Dying: `stabilizes`,
+  through `stabilizeCreature`, on a target at 0 hit points that is not
+  dead. Both in `spellCastAftermath`, called by `SPELL_CAST` after the
+  overlay step. The rest is the existing engine: attacks, saves, damage,
+  healing, conditions, modifiers, zones, held spells and light.
+- **What the GM applies.** A clause the engine does not run is a text
+  effect ending "The GM applies it." `spellGmStepsNote` lists them in one
+  line whispered to the GM when the spell is cast ("For the GM, Wren's
+  Hex: ..."); no player receives it. `spellFromLibrary` copies these steps
+  into the spellbook record, since the compiled fields have no place for
+  them. Of the 99 new records 19 run whole, 23 run with a GM step, and 57
+  are the GM's (mostly utility spells: Light, Mage Hand, Alarm, and the
+  damage riders of Hex, Hunter's Mark and Divine Favor).
+- **Higher levels.** Each leveled record says how it scales, or
+  `upcast: { none: true }`, or the printed sentence as a note.
+- **Costly components.** Seven records name a structured `materialItem`
+  (pearl, diamond, incense, ink, holy symbol, holy water). The item builder
+  has a "Spell component" field (`materialKey`, from `spellMaterialKeys`)
+  and "Worth (gp each)" (`value`), which is what `materialCheck` matches.
+  Both fields are player-visible, like the rest of an item.
+- **The pickers.** `contentOnePerName(records, view)` (rulesets.js) keeps
+  one record per name, the one the character's ruleset, else the table's,
+  reads (`pickByEdition`); the GM's "Show other edition" keeps all. The
+  spell library uses it (`useContentFilter` hands it the view). Spells
+  join `CONTENT_KIND_PENDING_GROUP` as `spells`, and `RULESET_2024
+  .contentPending` is `['spells', 'monstersItems']` ("Spells of levels 2
+  to 9"), so the 2014 records of the levels not yet written stay listed,
+  labelled, at a 2024 table until Spell 12.
+- **Saved sessions.** A built-in spell's declared edition and source are
+  hidden fields like every other built-in's (`stampBuiltinContent`), so a
+  record keeps its shape. `spellLibraryIndex` (migration from before v8.43)
+  never holds a 2024 record. The area, zone and option corrections match a
+  built-in that serves the copy (`contentEditionServes`: its own edition,
+  or one for both), so an old 2014 Thunderwave or Fog Cloud copy is still
+  corrected. A spellbook copy of a record for both is `edition: 'shared'`.
+- **Schema text.** `spellBonusText` says "one saving throw" for a save
+  bonus; the held-action text says when using it does not end the spell
+  (Produce Flame, 2024).
+- **The spell dock.** A spell of a minute or more (Identify, Alarm, Find
+  Familiar) said "action" in the dock (`spellListModel`); it says its time.
+- **Tests.** `srd-spells-text` (191), `spells-10a` (27, also in the shared
+  2024 run). Changed, each because it assumed 52 spells all 2014:
+  `content-editions`, `iconic-spells`,
+  `origins-2024`, `ruleset-switch`, `spell-editor`, `spell-library-detail`,
+  `spell-needs-target`, `spell-schema-v3`.
+
+---
+
 ## 11os. The spell editor (v26.153)
 
 Spell plan PR 9. The spell form edits the v3 blocks; nothing new is cast.

@@ -41,7 +41,7 @@ const KNOWN_GLOBALS = new Set([
   // v26.109: the content catalogue (edition and source on every record)
   'CONTENT_KINDS', 'CONTENT_SOURCES', 'CONTENT_EDITIONS', 'NON_SRD_BUILTINS', 'BNB_BUILTINS', 'normalizeContentEdition', 'builtinContentMeta',
   'hiddenField', 'stampBuiltinContent', 'contentSourceOf', 'contentSourceLabel', 'isNonSrdBuiltin', 'contentEditionLabel', 'contentSlug', 'contentIdOf',
-  'defaultContentEdition', 'withContentEdition', 'contentShownFor', 'contentViewOf', 'pickByEdition', 'contentWithEdition', 'sameContentEdition',
+  'defaultContentEdition', 'withContentEdition', 'contentShownFor', 'contentViewOf', 'pickByEdition', 'contentOnePerName', 'contentWithEdition', 'sameContentEdition', 'contentEditionServes',
   // v26.111: the switch, module overrides and the partial-ruleset fallback
   'rulesetIsPartial', 'rulesetStillOn2014', 'RULE_MODULE_OVERRIDES', 'RULE_MODULE_LABELS', 'normalizeRuleModules', 'ruleModulesOfState', 'tableWithRuleModule',
   'ruleModulesKey', 'composeRuleset', 'procedureEditions', 'currentRuleModules', 'spellEditionFlag', 'BUILTIN_SOURCES', 'noteBuiltinSource', 'builtinsHaveEdition',

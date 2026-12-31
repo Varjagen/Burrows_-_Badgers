@@ -3,6 +3,39 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.154 - Cantrips and 1st level spells, both editions
+
+Spell plan PR 10a. Detail in CONTRACT 11ot.
+
+### Added
+- **Every cantrip and 1st level spell of both SRDs.** 84 spells: 33 are one
+  record for both rulesets, where SRD 5.1 and SRD 5.2.1 agree; the others
+  have a 2014 record and a 2024 record. The library grows from 52 to 151
+  records. Each record is written from its SRD entry, and its description
+  is the printed text.
+- **False Life and Spare the Dying do what they say.** False Life gives
+  its temporary hit points when cast (the larger pool stays); Spare the
+  Dying makes a creature at 0 hit points stable.
+- **The GM is told what to apply.** A clause the engine does not run goes
+  to the GM, in one line, when the spell is cast. Players do not see it.
+- **Costly components.** The item builder marks an item as a spell
+  component (a pearl, a diamond, incense, ink, a holy symbol, holy water)
+  with what it is worth, so Identify or Chromatic Orb can be cast with it.
+
+### Changed
+- **One spell per name in the library.** It shows the version for your
+  character's ruleset, else the table's; the GM's "Show other edition"
+  shows both. At a 2024 table, spells of level 2 and up are still the
+  2014 ones, labelled, and Settings lists them as still on 2014.
+- **A long casting time in the spell dock.** Identify says "1 minute" and
+  Find Familiar "1 hour", not "action".
+
+### Checked
+- Every built-in spell against its SRD entry (191 checks). Thirteen of the
+  older built-ins already differed from SRD 5.1 (class lists from outside
+  the SRD, Darkness's somatic component, a range convention); they are
+  listed, not changed.
+
 ## v26.153 - The spell editor
 
 Spell plan PR 9. Detail in CONTRACT 11os.

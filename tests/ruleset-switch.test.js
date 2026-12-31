@@ -81,7 +81,8 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     // and hiding; v26.146 (R7) weapon mastery, the last procedure. What is
     // left is content (CONTRACT 11ol)
     assert.deepEqual([...r.pending], []);
-    assert.deepEqual([...r.contentPending], ['monstersItems']);   // v26.149: origins are 2024 (R8); v26.152: classes (R11)
+    // v26.154: and the spells, until Spell 12 writes the last level (11ot)
+    assert.deepEqual([...r.contentPending], ['spells', 'monstersItems']);   // v26.149: origins are 2024 (R8); v26.152: classes (R11)
     for (const k of r.contentPending) assert.ok(get('RULE_MODULE_LABELS')[k], `${k} has a label`);
   });
   test('the GM\'s Settings: both buttons work, 2024 carries a Partial badge, and the pending list shows', () => {
@@ -94,7 +95,8 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
     // v26.146 (R7): the procedures are all 2024; the content is not yet
     // v26.149 (R8): the origins are (11oo)
     // v26.152 (R11): and the classes and subclasses (11or)
-    assert.match(at24, /Still on the 2014 rules: Monsters and items\./);
+    // v26.154: and the spells of levels 2 to 9, until Spell 12 (11ot)
+    assert.match(at24, /Still on the 2014 rules: Spells of levels 2 to 9, Monsters and items\./);
   });
   test('a player sees the ruleset, the badge and each procedure, with no control', () => {
     const html = H.renderToString(get('RulesetSection'), { table: { rulesVersion: 'dnd5e-2024', ruleModules: { rest: '2014' } } });
@@ -119,7 +121,7 @@ describe('2024 can be chosen, marked partial; 2014 stays the default', () => {
 describe('the switch report', () => {
   const report = (s, to) => get('rulesetSwitchReport')(s, to);
   test('content not written for the new ruleset, per character, with whether a counterpart exists', () => {
-    const s = migrateState(world('dnd5e-2014', { p: pc({ race: 'Dwarf', background: 'Acolyte', spellbook: [STANDARD_SPELLS.find(x => x.name === 'Fog Cloud')] }) }));
+    const s = migrateState(world('dnd5e-2014', { p: pc({ race: 'Dwarf', background: 'Acolyte', spellbook: [STANDARD_SPELLS.find(x => x.name === 'Darkness'), STANDARD_SPELLS.find(x => x.name === 'Cure Wounds'), STANDARD_SPELLS.find(x => x.name === 'Fog Cloud')] }) }));
     const r = report(s, '2024');
     const c = r.characters[0];
     assert.equal(c.keepsOwn, true, 'a 2014 character stays 2014');
@@ -131,10 +133,14 @@ describe('the switch report', () => {
     // v26.149 (R8): a 2024 Dwarf and Acolyte exist now (11oo)
     assert.ok(names.includes('species:Dwarf:true'));
     assert.ok(names.includes('background:Acolyte:true'));
-    assert.ok(names.includes('spell:Fog Cloud:false'));
-    // a 2024 Fog Cloud in the library is a counterpart
-    STANDARD_SPELLS.push({ ...STANDARD_SPELLS.find(x => x.name === 'Fog Cloud'), id: 'fog24', edition: '2024', source: 'srd-5.2.1' });
-    try { assert.equal(report(s, '2024').characters[0].content.find(x => x.name === 'Fog Cloud').counterpart, true); }
+    // v26.154: Darkness (level 2) has no 2024 record yet; Cure Wounds has one;
+    // Fog Cloud is one record for both, so it is not reported (Spell plan PR 10a, 11ot)
+    assert.ok(names.includes('spell:Darkness:false'));
+    assert.ok(names.includes('spell:Cure Wounds:true'));
+    assert.ok(!names.some(n => n.startsWith('spell:Fog Cloud')));
+    // a 2024 Darkness in the library is a counterpart
+    STANDARD_SPELLS.push({ ...STANDARD_SPELLS.find(x => x.name === 'Darkness'), id: 'dark24', edition: '2024', source: 'srd-5.2.1' });
+    try { assert.equal(report(s, '2024').characters[0].content.find(x => x.name === 'Darkness').counterpart, true); }
     finally { STANDARD_SPELLS.pop(); }
     assert.deepEqual(J(report(s, '2014').characters[0].content), [], 'nothing to report staying on 2014');
   });
@@ -191,7 +197,7 @@ describe('the switch report', () => {
     // v26.146 (R7): what is still 2014 is content (CONTRACT 11ol)
     // v26.149 (R8): and the origins are 2024 (11oo)
     // v26.152 (R11): and the classes and subclasses (11or)
-    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Monsters and items/);
+    assert.match(pub[0].text, /This table now plays the 2024 rules \(SRD 5\.2\.1\)\. Still on the 2014 rules for now: Spells of levels 2 to 9, Monsters and items/);   // v26.154 (11ot)
     const w1 = fresh.filter(m => m.whisperTo === 'p1'), w2 = fresh.filter(m => m.whisperTo === 'p2');
     assert.equal(w1.length, 1); assert.equal(w2.length, 1);
     assert.match(w1[0].text, /^Wren stays a 2014 rules character\./);
@@ -329,17 +335,26 @@ describe('a partial 2024 table falls back to the labelled 2014 records', () => {
     assert.equal(get('contentFallbackEdition')('spell', '2014'), null, 'a 2014 table needs none');
     assert.equal(get('contentShownFor')(view('2024', null, 'spell'), r14), true);
     assert.equal(get('contentShownFor')(view('2024', null, null), r14), false, 'without a kind, no fallback');
-    STANDARD_SPELLS.push({ ...J(STANDARD_SPELLS[0]), id: 'x24', name: 'Mist Veil', edition: '2024', source: 'srd-5.2.1' });
+    // v26.154: the spells have 2024 built-ins (Spell plan PR 10a) and still
+    // fall back: their group stays pending until Spell 12 (11ot). Taken off
+    // the pending list, they stop.
+    const pending = get('rulesetById')('2024').contentPending;
+    assert.ok(pending.includes('spells'));
+    const saved = pending.slice();
+    pending.splice(pending.indexOf('spells'), 1);
     try {
       assert.equal(get('contentFallbackEdition')('spell', '2024'), null);
       assert.equal(get('contentShownFor')(view('2024', null, 'spell'), r14), false);
       assert.equal(get('contentFallbackEdition')('monster', '2024'), '2014', 'kinds fall back one by one');
       // v26.149 (R8): the origins have their 2024 records (11oo); v26.152 (R11): the classes (11or)
       for (const k of ['species', 'background', 'feat', 'class', 'subclass']) assert.equal(get('contentFallbackEdition')(k, '2024'), null, k);
-    } finally { STANDARD_SPELLS.pop(); }
-    STANDARD_SPELLS.push({ ...J(STANDARD_SPELLS[0]), id: 'h24', name: 'Home Veil', edition: '2024' });
-    try { assert.equal(get('contentFallbackEdition')('spell', '2024'), '2014', 'homebrew does not end the fallback'); }
-    finally { STANDARD_SPELLS.pop(); }
+    } finally { pending.splice(0, pending.length, ...saved); }
+    // homebrew does not end a kind's fallback: shown on the monsters, which
+    // have no 2024 built-ins (the spells now do)
+    const MONSTERS = get('BUILTIN_TOKEN_PRESETS');
+    MONSTERS.push({ id: 'h24', name: 'Home Wolf', edition: '2024' });
+    try { assert.equal(get('contentFallbackEdition')('monster', '2024'), '2014', 'homebrew does not end the fallback'); }
+    finally { MONSTERS.pop(); }
   });
   test('the host accepts a fallback record from a 2024 character\'s player, of every kind', () => {
     const ent = pc({ ruleset: '2024', class: '', classes: [], race: '', background: '' });

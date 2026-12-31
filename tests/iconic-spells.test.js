@@ -70,9 +70,13 @@ describe('All six are in the shared library', () => {
       assert.ok(s.description.length > 20, `${n} has no description`);
     }
   });
-  test('names are unique', () => {
-    const names = SPELLS.map(s => s.name);
+  // v26.154: one record per edition: a spell the two SRDs word differently
+  // has a 2014 and a 2024 record of one name (Spell plan PR 10a, 11ot)
+  test('names are unique within an edition', () => {
+    const ed = (s) => s.edition || s.rulesVersion;
+    const names = SPELLS.map(s => `${ed(s)}:${s.name}`);
     assert.equal(new Set(names).size, names.length, 'a duplicate spell name');
+    for (const s of SPELLS.filter(x => ed(x) === 'shared')) assert.equal(SPELLS.filter(x => x.name === s.name).length, 1, `${s.name} is for both rulesets and has no other record`);
   });
 });
 
