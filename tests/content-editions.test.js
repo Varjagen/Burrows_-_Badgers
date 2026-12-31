@@ -105,8 +105,9 @@ describe('every built-in record carries its edition and source', () => {
   });
   test('a source and an edition read the same on a badge', () => {
     // v26.154: the first built-in, Fog Cloud, is one record for both SRDs now (11ot)
-    // v26.155: Fireball, as Darkness is one record for both now (11ou)
-    assert.equal(get('contentSourceLabel')(STANDARD_SPELLS.find(s => s.name === 'Fireball')), 'SRD 5.1');
+    // v26.155: Fireball, as Darkness is one record for both now (11ou);
+    // v26.156: Cone of Cold, as Fireball is (11ov)
+    assert.equal(get('contentSourceLabel')(STANDARD_SPELLS.find(s => s.name === 'Cone of Cold')), 'SRD 5.1');
     assert.equal(get('contentSourceLabel')(STANDARD_SPELLS[0]), 'SRD 5.1 and 5.2.1');
     assert.equal(get('contentSourceLabel')({ name: 'Mine' }), 'Homebrew');
     assert.equal(get('contentEditionLabel')({ edition: 'shared' }), 'Both rulesets');
@@ -223,8 +224,9 @@ describe('pickers list the table\'s edition and both; the GM can show the other'
       assert.match(at24, /Fog Cloud/);
       assert.equal(at24.match(/>Cure Wounds </g).length, 1, 'one Cure Wounds');
       assert.match(at24, /Cure Wounds <span class="spell-lib-school">Abjuration<\/span> <span class="content-source" title="2024 rules">SRD 5\.2\.1</);
-      // v26.155: Fireball, a level 3 spell, as Darkness is one record for both now (11ou)
-      assert.match(at24, /Fireball <span class="spell-lib-school">Evocation<\/span> <span class="content-source[^>]*>SRD 5\.1 · 2014 rules</);
+      // v26.155: Fireball, a level 3 spell, as Darkness is one record for both now (11ou);
+      // v26.156: Cone of Cold, level 5, as Fireball is (11ov)
+      assert.match(at24, /Cone of Cold <span class="spell-lib-school">Evocation<\/span> <span class="content-source[^>]*>SRD 5\.1 · 2014 rules</);
     } finally { STANDARD_SPELLS.pop(); }
   });
   test('backgrounds, feats and subclasses: a 2024 record is not offered at a 2014 table', () => {

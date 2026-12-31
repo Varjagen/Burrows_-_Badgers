@@ -31,7 +31,9 @@ const OLD_SAVE = () => FIX('save-v26.106-spellbooks.json');
 const SHARED_V26_154 = ['Fire Bolt', 'Ray of Frost', 'Eldritch Blast', 'Sacred Flame', 'Magic Missile', 'Shield', 'Burning Hands',
   'Thunderwave', 'Fog Cloud', 'Faerie Fire', 'Guiding Bolt', 'Mage Armor',
   // v26.155: and four 2nd level built-ins (Spell plan PR 10b, 11ou)
-  'Darkness', 'Misty Step', 'Scorching Ray', 'Web'];
+  'Darkness', 'Misty Step', 'Scorching Ray', 'Web',
+  // v26.156: and three 3rd level built-ins (Spell plan PR 10c, 11ov)
+  'Fireball', 'Haste', 'Lightning Bolt'];
 const NON_SRD = ['Toll the Dead', 'Create Bonfire', 'Chromatic Orb', 'Witch Bolt'];
 const without = (o, ...keys) => { const c = J(o); for (const k of keys) delete c[k]; return c; };
 // v26.110: the deliberate changes to five built-ins, written out here so the

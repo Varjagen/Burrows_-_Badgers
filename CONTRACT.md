@@ -308,6 +308,61 @@ Other notable config: `DM_PASSWORD` (auth passphrase), `STORAGE_KEY` family
 
 ---
 
+## 11ov. 3rd level spells, both editions (v26.156)
+
+Spell plan PR 10c. Every 3rd level spell of SRD 5.1 and SRD 5.2.1 is built
+in: 42 spells, 60 new records, and 3 built-ins that are now one record for
+both rulesets. Written as 11ot describes. The band needed no new engine
+part.
+
+- **One record or two.** 16 are one record (`edition: 'shared'`): Fireball,
+  Haste and Lightning Bolt (built in before) and Beacon of Hope, Call
+  Lightning, Create Food and Water, Daylight, Fear, Hypnotic Pattern, Magic
+  Circle, Phantom Steed, Protection from Energy, Remove Curse, Speak with
+  Plants, Water Breathing and Water Walk. The other 26 have a record for
+  each edition, among them Sleet Storm (a 40-foot radius, 20 feet tall in
+  SRD 5.1; 20 and 40 in SRD 5.2.1), Wind Wall (3d8 and 4d8), Stinking
+  Cloud (a lost action; Poisoned), Slow, Fly (it hovers in 2024) and
+  Counterspell (a check; the caster's Constitution save). Counterspell,
+  Dispel Magic, Mass Healing Word, Spirit Guardians and Vampiric Touch keep
+  their 2014 built-in and gain a 2024 record.
+- **What runs.** Mass Healing Word 2024: 2d4 + the modifier, any creature
+  type (`healsAnyType`, 11ou). Vampiric Touch 2024: the 2014 resolver, the
+  drain and "Attack again"; its range is 5 feet, the reach of its melee
+  spell attack, as the 2014 built-in's. Spirit Guardians 2024: the zone
+  hurts on entry and at the end of a turn. Call Lightning: a 5-foot
+  sphere, "Attack again" while concentrating. Dispel Magic 2024 uses the
+  2014 `interrupt`. Fear, Hypnotic Pattern, Slow and Bestow Curse place
+  their condition on a failed save. Counterspell 2024 is a GM step: the
+  interrupt engine asks for a check, not the other caster's save. Of the
+  60 new records 3 run whole, 15 run with a GM step, and 42 are the GM's.
+- **Costly components.** Revivify (a diamond, 300), Glyph of Warding and
+  Nondetection (diamond dust, 200 and 25), Magic Circle (powdered silver,
+  100), Clairvoyance (a focus, 100, not consumed).
+- **Corrections to 10a and 10b.** The fixture's section headings ("## Level
+  3 Spells") ran into the last entry of a level: Shield of Faith, Vicious
+  Mockery 2024 and Spike Growth carried one in their description; removed,
+  and a test keeps them out. A gold cost written "worth 50 gp" (no "at
+  least") was read as 0: Continual Flame 2014 (50) and Nondetection 2014
+  (25) now carry it, and `srd-spells-text` reads that phrasing.
+- **Plant Growth** is cast as an action ("Action or 8 hours"); the 8 hour
+  Enrichment is the GM's. Sending's range "Unlimited" is 0 on the record.
+- **Pending.** `RULE_MODULE_LABELS.spells` is "Spells of levels 4 to 9".
+- **Tests.** `spells-10c` (6, also in the shared 2024 run).
+  `srd-spells-text` holds level 3 to the "a record for each" rule, allows
+  5 feet for a Self spell with a melee spell attack, accepts any save the
+  text names (Conjure Animals 2024 names Strength before its Dexterity
+  save), and checks no description carries a heading. Changed:
+  `content-editions`, `ruleset-switch`, `spell-editor` and `spells-10a`
+  used Fireball as the 2014 spell with no 2024 record (now Cone of Cold);
+  `spell-schema-v3` lists the three new shared built-ins; `spells-10a`
+  and `ruleset-switch` read the new pending label; `spell-library-detail`
+  pins the sight share at over 30 percent (96 of 293); `subclasses-2024`
+  finds Revivify in the library and checks "not in the spell library
+  yet" on Aura of Life at Cleric 7.
+
+---
+
 ## 11ou. 2nd level spells, both editions (v26.155)
 
 Spell plan PR 10b. Every 2nd level spell of SRD 5.1 and SRD 5.2.1 is built

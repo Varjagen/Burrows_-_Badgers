@@ -27,7 +27,10 @@ const cite = (key, name) => `SRD ${key}, Spells, ${name}`;
 // ---- the printed header, read as the record writes it ----------------------
 function printedTime(s) {
   const ritual = /or Ritual/i.test(s);
-  const base = String(s).replace(/\s*or Ritual/i, '').trim();
+  // v26.156: Plant Growth, "Action or 8 hours" (SRD 5.1) and "Action
+  // (Overgrowth) or 8 hours (Enrichment)" (SRD 5.2.1): the record is cast
+  // as an action, the 8 hour form being the GM's (11ov)
+  const base = String(s).replace(/\s*or Ritual/i, '').trim().replace(/^Action \(\w+\) or .*$|^Action or \d+ hours?$/i, 'Action');
   if (/^Bonus Action/i.test(base)) return { type: 'bonus', amount: 1, ritual };
   if (/^Reaction/i.test(base)) return { type: 'reaction', amount: 1, ritual };
   if (/^Action$/i.test(base)) return { type: 'action', amount: 1, ritual };
@@ -48,7 +51,7 @@ function printedComponents(s) {
   const out = { verbal: /(^|, )V(,|$| )/.test(c), somatic: /(^|, )S(,|$| )/.test(c), material: /(^|, )M \(/.test(c), goldCost: 0 };
   if (out.material) {
     const d = c.slice(c.indexOf('M (') + 3, c.lastIndexOf(')'));
-    const gp = d.match(/(\d[\d,]*)\+ GP/i) || d.match(/worth at least (\d[\d,]*) gp/i) || d.match(/(\d[\d,]*) gp worth/i);
+    const gp = d.match(/(\d[\d,]*)\+ GP/i) || d.match(/worth at least (\d[\d,]*) gp/i) || d.match(/(\d[\d,]*) gp worth/i) || d.match(/worth (\d[\d,]*) gp/i);   // v26.156: "diamonds worth 300 gp" (Revivify, SRD 5.1)
     out.goldCost = gp ? Number(gp[1].replace(/,/g, '')) : 0;
   }
   return out;
@@ -59,7 +62,7 @@ const ABILITY = { Strength: 'str', Dexterity: 'dex', Constitution: 'con', Intell
 // does not give), and the range convention of an early release (a Self spell
 // whose range is the reach it acts at, Mage Armor at 0). Pinned, so the list
 // cannot grow; fixing them changes what a 2014 table allows, which is the
-// GM's call (REMAINING-ISSUES). Every record of Spell plan PRs 10a and 10b is
+// GM's call (REMAINING-ISSUES). Every record of Spell plan PRs 10a to 10c is
 // held to the text with no exception.
 const OLD_DEVIATIONS = {
   'Grease': ['class list'], 'Guidance': ['class list'], 'Poison Spray': ['class list'], 'Cure Wounds': ['class list'],
@@ -97,7 +100,10 @@ describe('every built-in spell matches its entry in the SRD of its edition', () 
         // hand the reach it is hurled at
         const selfArea = /^Self/i.test(e.range) ? (r.areas || [])[0] : null;
         const held = (r.effects || []).find(x => x.legacy?.heldAction)?.legacy.heldAction;
-        const ok = [range, selfArea ? selfArea.size : null, /^Self/i.test(e.range) && held ? held.rangeFt : null];
+        // v26.156: and one that makes a melee spell attack its reach, 5 ft
+        // (Vampiric Touch, as the 2014 built-in did) (11ov)
+        const reach = /^Self/i.test(e.range) && r.resolution?.melee && r.resolution?.attack ? 5 : null;
+        const ok = [range, selfArea ? selfArea.size : null, /^Self/i.test(e.range) && held ? held.rangeFt : null, reach];
         if (range != null && !may('range')) assert.ok(ok.includes(c.range), `range ${c.range} (printed "${e.range}")`);
         const p = printedComponents(e.components);
         for (const x of ['verbal', 'somatic', 'material']) if (!may(`${x} component`)) assert.equal(!!c.components[x], p[x], `${x} component`);
@@ -122,9 +128,11 @@ describe('every built-in spell matches its entry in the SRD of its edition', () 
           assert.ok(any, `the first damage the text names, ${m[0]}, is one of the record's parts`);
         }
         if (r.resolution?.save?.on) {
-          const m = txt.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/);
-          assert.ok(m, 'the text names the save');
-          assert.equal(r.resolution.save.ability, ABILITY[m[1]], `the save (${m[0]})`);
+          // v26.156: one of the saves the text names (Conjure Animals 2024
+          // gives Advantage on Strength saves before its Dexterity save) (11ov)
+          const named = [...txt.matchAll(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/g)].map(x => ABILITY[x[1]]);
+          assert.ok(named.length, 'the text names the save');
+          assert.ok(named.includes(r.resolution.save.ability), `the save (${r.resolution.save.ability}; the text names ${named.join(', ')})`);
         }
       });
     }
@@ -148,18 +156,18 @@ describe('a record for both rulesets is one both SRDs word alike', () => {
       const recs = LIB.filter(r => r.name === n);
       if (recs.some(r => edOf(r) === 'shared')) { assert.equal(recs.length, 1, `${n}: one record`); continue; }
       const in51 = !!SRD['5.1'][n], in521 = !!SRD['5.2.1'][n], lvl = (SRD['5.2.1'][n] || SRD['5.1'][n]).level;
-      if (lvl > 2) continue;   // levels 3 and up get their 2024 records in Spell plan PRs 10c to 12 (v26.155: 10b did level 2)
+      if (lvl > 3) continue;   // levels 4 and up get their 2024 records in Spell plan PRs 11 and 12 (v26.155: 10b did level 2; v26.156: 10c level 3)
       if (in51) assert.ok(recs.some(r => edOf(r) === '2014'), `${n}: a 2014 record`);
       if (in521) assert.ok(recs.some(r => edOf(r) === '2024'), `${n}: a 2024 record`);
     }
   });
 });
 
-describe('the bands of Spell plan PRs 10a and 10b are complete', () => {
-  test('every cantrip, 1st and 2nd level spell of SRD 5.1 has a 2014 record, and of SRD 5.2.1 a 2024 record', () => {
+describe('the bands of Spell plan PRs 10a to 10c are complete', () => {
+  test('every spell of levels 0 to 3 of SRD 5.1 has a 2014 record, and of SRD 5.2.1 a 2024 record', () => {
     for (const [k, ed] of [['5.1', '2014'], ['5.2.1', '2024']]) {
       for (const [n, e] of Object.entries(SRD[k])) {
-        if (e.level > 2) continue;   // v26.155: and level 2 (Spell plan PR 10b, 11ou)
+        if (e.level > 3) continue;   // v26.155: and level 2 (Spell plan PR 10b, 11ou); v26.156: and 3 (10c, 11ov)
         assert.ok(LIB.some(r => r.name === n && (edOf(r) === ed || edOf(r) === 'shared')), `${cite(k, n)} has no record`);
       }
     }
@@ -171,6 +179,11 @@ describe('the bands of Spell plan PRs 10a and 10b are complete', () => {
       const words = norm(SRD[k][r.name].text).split(' ').slice(0, 12).join(' ');
       assert.ok(norm(r.description).startsWith(words), `${r.name}: the description opens as ${cite(k, r.name)} does`);
     }
+  });
+  // v26.156: the fixture's section headings ("## Level 3 Spells") ran into
+  // the last entry of each level; three descriptions carried one (11ov)
+  test('no description carries a heading of the SRD text', () => {
+    for (const r of LIB) assert.doesNotMatch(String(r.description || ''), /(^|\n)#+ /, r.name);
   });
   test('each clause the engine does not apply is a step the GM is told of', () => {
     for (const r of LIB.slice(52)) {

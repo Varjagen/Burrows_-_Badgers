@@ -240,8 +240,9 @@ describe('six templates', () => {
 });
 
 describe('the other edition\'s version', () => {
+  // v26.156: Cone of Cold, a 2014 record, as Fireball is one for both now (11ov)
   test('a copy for the other edition, as homebrew, not prepared, with its own id', () => {
-    const fb = lib('Fireball');
+    const fb = lib('Cone of Cold');
     assert.equal(get('spellOtherEdition')(fb), '2024');
     const c = get('spellMakeEdition')(fb, '2024');
     assert.equal(c.edition, '2024');
@@ -249,20 +250,20 @@ describe('the other edition\'s version', () => {
     assert.equal(c.source, 'homebrew');
     assert.equal(c.prepared, false);
     assert.notEqual(c.id, fb.id);
-    assert.equal(c.name, 'Fireball');
+    assert.equal(c.name, 'Cone of Cold');
     assert.equal(get('spellRecordConsistent')(c), true);
     assert.equal(get('spellOtherEdition')(c), '2014');
     assert.equal(get('spellOtherEdition')({ ...fb, edition: 'shared' }), null, 'a record for both has no other');
   });
   test('the GM gets the button; it adds the copy after the original; then it is gone', () => {
-    const fb = lib('Fireball');
+    const fb = lib('Cone of Cold');
     const fields = [];
     const ent = { id: 'w', type: 'PC', name: 'Wren', class: 'Wizard', level: 5, classes: [{ class: 'Wizard', level: 5 }], stats: { int: 16 }, spellbook: [fb, lib('Hold Person')] };   // v26.154: a 2014 record (Shield is one for both now, 11ot); v26.155: Hold Person, as Darkness is one for both now (11ou)
     const tree = H.renderTree(get('SpellManager'), { entity: ent, canEdit: true, onField: (p) => fields.push(p), writeCtx: { isDM: true, owns: true, sheetMode: 'edit' } });
     H.act(() => tree.root.findAll(n => n.type === 'button' && n.props.title === 'Edit')[0].props.onClick());
     H.act(() => button(tree, /^Make the 2024 version$/).props.onClick());
     const book = fields[0].spellbook;
-    assert.deepEqual(J(book.map(s => [s.name, get('contentEditionOf')(s)])), [['Fireball', '2014'], ['Fireball', '2024'], ['Hold Person', '2014']]);
+    assert.deepEqual(J(book.map(s => [s.name, get('contentEditionOf')(s)])), [['Cone of Cold', '2014'], ['Cone of Cold', '2024'], ['Hold Person', '2014']]);
     tree.unmount();
     assert.equal(get('spellHasEditionCopy')(book, book[0], '2024'), true);
     assert.equal(get('spellHasEditionCopy')(book, book[2], '2024'), false, 'Hold Person has none in the book');
