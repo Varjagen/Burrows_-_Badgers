@@ -308,7 +308,7 @@ const APP_NAME = "Burrows & Badgers";
 // already fixed in v9.61, and neither they nor I could tell which build they
 // were running - there was nothing to compare. Bump this with every  change that
 // ships, and the topbar and About both show it.
-const APP_VERSION = "26.156";
+const APP_VERSION = "26.157";
 
 // v7.6: status effects grouped by valence. CONDITIONS stays a flat list
 // (negative → positive → neutral) so all existing lookups/validation work;
@@ -745,8 +745,22 @@ function presetWorld(p) {
 }
 // v26.109: every built-in creature and spell carries its edition and source
 // (CONTRACT 11na). game-data.js loads first, so its records are stamped here.
-if (typeof BUILTIN_TOKEN_PRESETS !== 'undefined') stampBuiltinContent('monster', BUILTIN_TOKEN_PRESETS, 'name', presetWorld);
-if (typeof SRD_FAMILIAR_PRESETS !== 'undefined') stampBuiltinContent('monster', SRD_FAMILIAR_PRESETS, 'name', presetWorld);
+// v26.157: only the presets that ARE SRD 5.1 stat blocks are SRD 5.1. The map
+// objects, this app's campaign NPCs and the animals named in neither SRD
+// were stamped SRD 5.1 because their world is D&D; they fit both rulesets,
+// so a 2024 table, which lists its own SRD creatures now, still lists them.
+// Where each one is shown in the bestiary (its world) does not change.
+// (R12a, CONTRACT 11ow)
+const SRD_51_CREATURE_PRESET_IDS = new Set(['builtin:goblin', 'builtin:commoner', 'builtin:guard', 'builtin:bandit',
+  'builtin:wolf', 'builtin:skeleton', 'builtin:zombie', 'builtin:orc', 'builtin:cat', 'builtin:eagle', 'builtin:boar',
+  'builtin:elk', 'builtin:mule', 'srd:cat', 'srd:bat', 'srd:crab', 'srd:frog', 'srd:hawk', 'srd:lizard', 'srd:octopus',
+  'srd:owl', 'srd:snake', 'srd:quipper', 'srd:rat', 'srd:raven', 'srd:seahorse', 'srd:spider', 'srd:weasel']);
+function presetContentWorld(p) {
+  const world = presetWorld(p);
+  return world === 'dnd' && !SRD_51_CREATURE_PRESET_IDS.has(p?.id) ? 'bnb' : world;
+}
+if (typeof BUILTIN_TOKEN_PRESETS !== 'undefined') stampBuiltinContent('monster', BUILTIN_TOKEN_PRESETS, 'name', presetContentWorld);
+if (typeof SRD_FAMILIAR_PRESETS !== 'undefined') stampBuiltinContent('monster', SRD_FAMILIAR_PRESETS, 'name', presetContentWorld);
 if (typeof STANDARD_SPELLS !== 'undefined') stampBuiltinContent('spell', STANDARD_SPELLS);
 // v8.37: the dice mode in force for a given viewer. 'physical'/'digital' are set
 // table-wide by the DM; 'both' lets each person choose via their own settings.
@@ -1208,18 +1222,19 @@ const modFor = (stat) => Math.floor((stat - 10) / 2);
 // entry list is re-sorted, but the turn pointer is re-anchored to whoever
 // was acting so inserting mid-combat never skips or repeats a turn. No-op
 // if initiative isn't active, the entity is missing, or it's already in.
-function initiativeWithEntity(initiative, entities, entityId, rollValue) {
+function initiativeWithEntity(initiative, entities, entityId, rollValue, state = null) {
   if (!initiative || !initiative.active) return initiative;
   if (initiative.entries.some(e => e.entityId === entityId)) return initiative;
   const ent = entities[entityId];
   if (!ent) return initiative;
   const currentEntityId = initiative.entries[initiative.turn]?.entityId;
-  const r = (typeof rollValue === 'number' && isFinite(rollValue))
-    ? rollValue
-    : rollInitiativeFor(ent);   // v26.116 (11nh)
+  const given = typeof rollValue === 'number' && isFinite(rollValue);
+  // v26.157: a creature the table gives its Initiative score takes it (11ow)
+  const score = !given && takesInitiativeScore(state, ent);
+  const r = given ? rollValue : score ? initiativeScoreOf(ent) : rollInitiativeFor(ent);   // v26.116 (11nh)
   // an entry the app rolled is `auto`: the player may still roll their own
   const entries = sortInitiativeEntries([...initiative.entries,
-    { entityId, roll: r, ...(typeof rollValue === 'number' && isFinite(rollValue) ? {} : { auto: true }) }], entities);
+    { entityId, roll: r, ...(given ? {} : score ? { score: true } : { auto: true }) }], entities);
   let turn = initiative.turn;
   if (currentEntityId) {
     const idx = entries.findIndex(e => e.entityId === currentEntityId);
@@ -1912,6 +1927,31 @@ function initiativeAdvantage(entity) {
 }
 // One initiative roll: d20 (two, with advantage or disadvantage) + modifier.
 // With neither, exactly one d20 is rolled, as before.
+// v26.157: SRD 5.2.1, Rules Glossary, "Initiative": the score is 10 plus the
+// modifier, +5 with Advantage on Initiative rolls and -5 with Disadvantage
+// (R12a, CONTRACT 11ow)
+function initiativeScoreOf(entity) {
+  const { mode } = initiativeAdvantage(entity);
+  return 10 + initiativeModifierOf(entity) + (mode === 'advantage' ? 5 : mode === 'disadvantage' ? -5 : 0);
+}
+// Whose initiative is the score at this table: the GM's choice in the tracker
+// (`table.initiativeScores`: 'gm' for the creatures the GM runs, 'all' for
+// everyone), and only where the ruleset has scores.
+const INITIATIVE_SCORE_MODES = ['gm', 'all'];
+function initiativeScoreMode(state) {
+  const m = state?.table?.initiativeScores;
+  return activeRules().modules.initiative?.scores && INITIATIVE_SCORE_MODES.includes(m) ? m : null;
+}
+function takesInitiativeScore(state, entity) {
+  const m = initiativeScoreMode(state);
+  if (!m || !entity) return false;
+  return m === 'all' || !(entity.type === 'PC' || entity.type === 'Familiar');
+}
+// The value a creature enters the order with: its score where the table uses
+// scores for it, else a roll.
+function initiativeEntryValue(state, entity) {
+  return takesInitiativeScore(state, entity) ? initiativeScoreOf(entity) : rollInitiativeFor(entity);
+}
 function rollInitiativeFor(entity) {
   const { mode } = initiativeAdvantage(entity);
   const a = roll(20);
@@ -6852,10 +6892,22 @@ function monsterAttacksPerAction(entity) {
 }
 
 // --- Legendary actions and resistances ---------------------------------------------
+// v26.157: SRD 5.2.1 has no lair actions. A 2024 stat block gives more uses in
+// a lair: "Legendary Action Uses: 3 (4 in Lair)" and "Legendary Resistance
+// (3/Day, or 4/Day in Lair)" (SRD 5.2.1, Monsters A-Z, Aboleth and the
+// dragons). `lairMax` is that second number; while the GM marks the creature
+// `inLair`, it is the maximum. Data on the stat block, so it plays the same
+// at either table; a 2014 stat block's lair actions are unchanged.
+// (R12a, CONTRACT 11ow)
+function lairUsesMax(entity, rec) {
+  const base = Math.max(0, Number(rec?.max) || 0);
+  const lair = Number(rec?.lairMax);
+  return entity?.inLair === true && Number.isFinite(lair) && lair > 0 ? Math.max(0, Math.floor(lair)) : base;
+}
 function legendaryActionsOf(entity) {
   const la = entity?.legendaryActions;
   if (!la) return null;
-  const max = Math.max(0, Number(la.max) || 0);
+  const max = lairUsesMax(entity, la);
   const used = Math.max(0, Math.min(max, Number(la.used) || 0));
   return { max, used, remaining: max - used, options: la.options || [] };
 }
@@ -6883,7 +6935,7 @@ function resetLegendaryActions(entity) {
 function legendaryResistancesOf(entity) {
   const lr = entity?.legendaryResistances;
   if (!lr) return null;
-  const max = Math.max(0, Number(lr.max) || 0);
+  const max = lairUsesMax(entity, lr);
   const used = Math.max(0, Math.min(max, Number(lr.used) || 0));
   return { max, used, remaining: max - used };
 }
@@ -6949,6 +7001,13 @@ function parkLegendaryResistance(state, rec) {
 
 // --- Lair actions and regional effects ------------------------------------------------
 const LAIR_ACTION_INITIATIVE = 20;
+// v26.157: a 2024 stat block's Gear: the names of the items it carries that
+// can be given away or retrieved (SRD 5.2.1, Monsters, "Gear") (11ow)
+function statblockGearOf(entity) {
+  const g = entity?.gear;
+  if (Array.isArray(g)) return g.map(x => String(x || '').trim()).filter(Boolean);
+  return typeof g === 'string' ? g.split(',').map(x => x.trim()).filter(Boolean) : [];
+}
 function lairActionsOf(entity) {
   const la = entity?.lairActions;
   if (!la) return null;
@@ -7056,6 +7115,8 @@ function monsterProfile(entity) {
     multiattack: multiattackOf(entity),
     legendaryActions: legendaryActionsOf(entity),
     legendaryResistances: legendaryResistancesOf(entity),
+    inLair: entity?.inLair === true, gear: statblockGearOf(entity),
+    initiative: { modifier: initiativeModifierOf(entity), score: initiativeScoreOf(entity) },
     lairActions: lairActionsOf(entity), regionalEffects: regionalEffectsOf(entity),
     reactions: reactionsOf(entity),
     innate: innateSpellsOf(entity),
@@ -9102,6 +9163,8 @@ const DM_FIELDS = new Set([
   'knownLimit', 'cantripsKnownLimit',
   'saveBonuses', 'skillBonuses', 'magicResistance',
   'legendaryActions', 'legendaryResistances', 'lairActions', 'regionalEffects',
+  // v26.157: a 2024 stat block's Gear and whether it is in its lair (11ow)
+  'gear', 'inLair',
   'rechargeAbilities', 'multiattack', 'innateSpellcasting', 'spellcasting',
   'traits', 'blindsight', 'tremorsense', 'truesight',
   'usesDeathSaves', 'namedNpc', 'cr', 'xpValue',
@@ -17325,7 +17388,21 @@ function wildShapeForms(state, e) {
   const lim = wildShapeLimits(e);
   if (!lim) return [];
   const known = wildShapeKnownOf(e);
-  return wildShapePresets(state).map(p => {
+  // v26.157: the beasts of the druid's editions, one per name: a 2024 druid
+  // at a 2024 table takes the SRD 5.2.1 wolf, a 2014 druid the SRD 5.1 one
+  // (R12a, CONTRACT 11ow). A form already known is offered whatever it is.
+  const view = contentViewOf(rulesetIdOfState(state), e, false, 'monster');
+  const shown = wildShapePresets(state).filter(p => known.includes(p.id) || contentShownFor(view, p));
+  // of a name the editions have, the druid's (two 2014 cats, the animal and
+  // the familiar, both stay)
+  const byName = {};
+  shown.forEach(p => { const k = String(p.name || p.entity?.name || '').toLowerCase(); (byName[k] = byName[k] || []).push(p); });
+  const forms = shown.filter(p => {
+    if (known.includes(p.id)) return true;
+    const g = byName[String(p.name || p.entity?.name || '').toLowerCase()];
+    return contentEditionOf(p) === contentEditionOf(pickByEdition(g, view.character || view.table));
+  });
+  return forms.map(p => {
     const cr = crValue(p.cr ?? p.entity.cr);
     const sp = p.entity.speeds || {};
     let why = !Number.isFinite(cr) ? 'it has no challenge rating'
@@ -21991,7 +22068,7 @@ function reducerCore(state, action) {
       // immediately rolls and joins the initiative order.
       let initiative = state.initiative;
       if (initiative?.active && action.token.mapId === state.currentMapId) {
-        initiative = initiativeWithEntity(initiative, state.entities, action.token.entityId);
+        initiative = initiativeWithEntity(initiative, state.entities, action.token.entityId, undefined, state);
       }
       return { ...state, tokens, initiative };
     }
@@ -23151,7 +23228,7 @@ function reducerCore(state, action) {
     // v7.6: add (or re-add) a single entity to the active order, rolling
     // its initiative. Used by the "add back to initiative" UI.
     case 'INIT_ADD':
-      return { ...state, initiative: initiativeWithEntity(state.initiative, state.entities, action.entityId, action.roll) };
+      return { ...state, initiative: initiativeWithEntity(state.initiative, state.entities, action.entityId, action.roll, state) };
     // v9.21: THE end-turn transaction. Duplicate-guarded, cancels an unfinished
     // aim, fires end-of-turn effects through the scheduler, then either
     // advances, asks the GM, or marks ready depending on the campaign mode.
@@ -26832,7 +26909,7 @@ function sanitizeEntityForPlayer(e, opts = {}) {
   const pulse = (hideHp && opts.seen === true) ? hpPulseToken(e.hpPulse) : null;
   const { dmNotes: _dn, secretNotes: _sn, hiddenConditions: _hc, hpPulse: _hp,
     cr: _cr, passiveHiding: _ph, rollsInitiative: _ri, nimbleEscape: _ne, faction: _fa, role: _ro,
-    concentrationInstanceId: _ci, lockOverrides: _lo, attitude: _at, ...rest } = e;   // v26.106: the GM's (11mx); v26.143: attitude (11oi)
+    concentrationInstanceId: _ci, lockOverrides: _lo, attitude: _at, gear: _ge, ...rest } = e;   // v26.106: the GM's (11mx); v26.143: attitude (11oi)
   const kept = isOwned ? bakeNoteRules(e) : null;
   const aliases = opts.factionAliases || null;
   const side = e.type === 'Familiar' ? e.faction
@@ -26851,6 +26928,9 @@ function sanitizeEntityForPlayer(e, opts = {}) {
     ...(isOwned && e.nimbleEscape !== undefined && { nimbleEscape: e.nimbleEscape }),
     // v26.138: a character's own locks go to its owner only, whose sheet shows them (11od)
     ...(isOwned && e.lockOverrides !== undefined && { lockOverrides: e.lockOverrides }),
+    // v26.157: a stat block's Gear is the GM's: a player learns what a creature
+    // carries by taking it; a creature the player owns keeps its own (11ow)
+    ...(isOwned && e.gear !== undefined && { gear: e.gear }),
     ...(pulse && { hpPulse: pulse }),
     ...(bookPatch || {}),
     ...(Array.isArray(e.tempEffects) && e.tempEffects.some(t => t && 'instanceId' in t) && { tempEffects: e.tempEffects.map(withoutInstanceId) }),
@@ -30926,7 +31006,8 @@ function EntityStatBlock({ entity, onMap }) {
         </div>
         <div className="statblock-cell">
           <div className="statblock-label">Init</div>
-          <div className="statblock-value mono">{fmtMod(initiativeModifierOf(e))}</div>
+          {/* v26.157: with its Initiative score where the ruleset has them (11ow) */}
+          <div className="statblock-value mono">{fmtMod(initiativeModifierOf(e))}{activeRules().modules.initiative?.scores ? ` (${initiativeScoreOf(e)})` : ''}</div>
         </div>
       </div>
       <div className="statblock-hp-bar">
@@ -30953,7 +31034,12 @@ function EntityStatBlock({ entity, onMap }) {
       {e.type === 'PC' && e.playerName && (
         <div className="statblock-note"><strong>Player:</strong> {e.playerName}</div>
       )}
-      {e.type === 'Monster' && e.abilities && (
+      {statblockGearOf(e).length > 0 && (
+        <div className="statblock-note"><strong>Gear:</strong> {statblockGearOf(e).join(', ')}</div>
+      )}
+      {/* v26.157: every stat block creature's text, not only a monster's: a
+          2024 beast's or NPC's riders are written there for the GM (11ow) */}
+      {['Monster', 'NPC', 'Neutral Beast', 'Familiar'].includes(e.type) && e.abilities && (
         <div className="statblock-note"><strong>Abilities:</strong><br />{e.abilities}</div>
       )}
       {e.type === 'Monster' && e.playerDescription && (
@@ -30995,7 +31081,10 @@ function InitiativeTracker({ state, dispatch, mode, onClose }) {
       if (!e || seen.has(e.id)) continue;
       seen.add(e.id);
       // `auto`: the app rolled it, so the player may replace it with their own
-      entries.push({ entityId: e.id, roll: rollInitiativeFor(e), auto: true });   // v26.116 (11nh)
+      // v26.157: a creature the table gives its Initiative score takes it,
+      // and no player roll replaces a score (11ow)
+      const score = takesInitiativeScore(state, e);
+      entries.push({ entityId: e.id, roll: score ? initiativeScoreOf(e) : rollInitiativeFor(e), ...(score ? { score: true } : { auto: true }) });   // v26.116 (11nh)
     }
     dispatch({ type: 'INIT_SET', initiative: { active: true, entries: sortInitiativeEntries(entries, entities), turn: 0, round: 1 } });
   };
@@ -31063,6 +31152,18 @@ function InitiativeTracker({ state, dispatch, mode, onClose }) {
               <button className="btn" onClick={advance} disabled={!initiative.entries.length}>⏭ Next Turn</button>
               <button className="btn danger" onClick={clearInit} disabled={!initiative.entries.length}>Clear</button>
             </div>
+            {/* v26.157: SRD 5.2.1 Initiative scores, the GM's choice (11ow) */}
+            {activeRules().modules.initiative?.scores && (
+              <label className="init-score-mode">
+                <span>Initiative scores</span>
+                <select aria-label="Initiative scores" value={initiativeScoreMode(state) || ''}
+                  onChange={(ev) => dispatch({ type: 'TABLE_CONFIG_SET', patch: { initiativeScores: ev.target.value || null } })}>
+                  <option value="">Everyone rolls</option>
+                  <option value="gm">Your creatures take their score</option>
+                  <option value="all">Everyone takes their score</option>
+                </select>
+              </label>
+            )}
             <div style={{ marginBottom: 12 }}>
               <button
                 className={`btn sm off-turn-toggle ${state.lockOffTurn ? 'primary' : ''}`}
@@ -31490,6 +31591,21 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
       </div>
       )}
 
+      {/* v26.157: the SRD 5.2.1 stat block's Initiative (modifier and score)
+          and Gear, the items it carries that can be retrieved (11ow) */}
+      {!thing && (
+      <div className="sb-group">
+        <div className="sb-cap">Initiative &amp; gear</div>
+        <div className="sb-note" data-derived="initiative">Initiative {fmtMod(initiativeModifierOf(entity))} ({initiativeScoreOf(entity)})</div>
+        <div className="sb-field">
+          <label>Gear</label>
+          <input className="sb-input" aria-label="Gear" placeholder="Leather Armor, Scimitar, Shortbow" disabled={!canEdit}
+            value={statblockGearOf(entity).join(', ')}
+            onChange={(e) => set({ gear: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} />
+        </div>
+      </div>
+      )}
+
       {!thing && (
       <div className="sb-group">
         <div className="sb-cap">Saving throws <i>blank uses the worked-out total; a printed total replaces it</i></div>
@@ -31627,9 +31743,27 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
         <div className="sb-row">
           <span className="sb-lbl">Legendary Resistances / day</span>
           <LiveNumberInput aria-label="Legendary resistances per day" value={entity.legendaryResistances?.max ?? 0} min={0} max={5} step={1}
-            onCommit={(v) => set({ legendaryResistances: v > 0 ? { max: v, used: Math.min(v, entity.legendaryResistances?.used || 0) } : null })} />
+            onCommit={(v) => set({ legendaryResistances: v > 0 ? { ...(entity.legendaryResistances || {}), max: v, used: Math.min(v, entity.legendaryResistances?.used || 0) } : null })} />
         </div>
         {p.legendaryResistances && <div className="sb-note">{p.legendaryResistances.remaining} of {p.legendaryResistances.max} left.</div>}
+        {/* v26.157: the 2024 stat block's uses in a lair, "3 (4 in Lair)" (11ow) */}
+        {(entity.legendaryActions || entity.legendaryResistances) && (
+          <>
+            <div className="sb-row">
+              <span className="sb-lbl">In its lair: actions</span>
+              <LiveNumberInput aria-label="Legendary actions per round in its lair" value={entity.legendaryActions?.lairMax ?? 0} min={0} max={6} step={1}
+                onCommit={(v) => entity.legendaryActions && set({ legendaryActions: { ...entity.legendaryActions, lairMax: v > 0 ? v : null } })} />
+              <span className="sb-lbl">resistances</span>
+              <LiveNumberInput aria-label="Legendary resistances per day in its lair" value={entity.legendaryResistances?.lairMax ?? 0} min={0} max={6} step={1}
+                onCommit={(v) => entity.legendaryResistances && set({ legendaryResistances: { ...entity.legendaryResistances, lairMax: v > 0 ? v : null } })} />
+            </div>
+            <label className="sb-check">
+              <input type="checkbox" disabled={!canEdit} checked={entity.inLair === true}
+                onChange={(e) => set({ inLair: e.target.checked })} />
+              <span>In its lair <i>uses the lair numbers above (2024 stat blocks)</i></span>
+            </label>
+          </>
+        )}
       </div>
       )}
 
@@ -31637,7 +31771,7 @@ function StatblockEditor({ entity, canEdit, onField, writeVerdict = null }) {
       <div className="sb-group">
         <div className="sb-cap">Lair &amp; region</div>
         <div className="sb-row">
-          <span className="sb-lbl">Lair action initiative</span>
+          <span className="sb-lbl">Lair action initiative <i>(2014 stat blocks)</i></span>
           <LiveNumberInput aria-label="Lair action initiative" value={entity.lairActions?.initiative ?? LAIR_ACTION_INITIATIVE} min={0} max={30} step={1}
             onCommit={(v) => set({ lairActions: { ...(entity.lairActions || { options: [] }), initiative: v } })} />
         </div>
@@ -32209,12 +32343,15 @@ function BestiaryMenu({ builtins, custom, onPick, onDelete, onToggleSummonable, 
                         </div>
                         <div className="bes-card-sub">
                           {e.type}{p._category && p._category !== 'Other' ? ` · ${p._category}` : ''}{e.role ? ` · ${e.role}` : ''}
+                          {/* v26.157: which SRD the stat block is, so the 2014 and
+                              2024 wolf tell apart under "show other edition" (11ow) */}
+                          {/^SRD /.test(p._sourceLabel || '') ? ` · ${p._sourceLabel}` : ''}
                         </div>
                         <div className="bes-core">
                           <div><b>{e.ac ?? '-'}</b><span>AC</span></div>
                           <div><b>{e.hp?.max ?? '-'}</b><span>HP</span></div>
                           <div><b>{e.speed ?? '-'}</b><span>Speed</span></div>
-                          <div><b>{fmtMod(initiativeModifierOf(e))}</b><span>Init</span></div>
+                          <div><b>{fmtMod(initiativeModifierOf(e))}{activeRules().modules.initiative?.scores ? ` (${initiativeScoreOf(e)})` : ''}</b><span>Init</span></div>
                           <div><b>{e.passivePerception ?? '-'}</b><span>Pass.</span></div>
                         </div>
                         <div className="bes-stats">

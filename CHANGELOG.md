@@ -3,6 +3,30 @@
 Entries before v26.89 live in CONTRACT.md (section 11, newest first). From
 v26.89 each release is summarised here as well; CONTRACT.md keeps the detail.
 
+## v26.157 - Monsters under the 2024 rules
+
+Ruleset R12a. Detail in CONTRACT 11ow.
+
+### Added
+- **25 SRD 5.2.1 stat blocks.** The 2024 Goblin Warrior, Commoner, Guard,
+  Bandit, Wolf, Skeleton, Zombie, Priest, Cat, Eagle, Boar, Elk and Mule,
+  and the twelve familiar forms. A 2024 table's bestiary lists them; a 2014
+  table keeps the SRD 5.1 ones.
+- **Initiative scores.** At a 2024 table the initiative tracker lets the GM
+  give creatures their Initiative score (10 + modifier) instead of a roll.
+  Stat blocks show "+2 (12)".
+- **Gear** on the stat block, for the GM only.
+- **Uses in a lair.** A stat block can hold its Legendary Action and
+  Legendary Resistance uses in a lair, used while "In its lair" is ticked.
+
+### Changed
+- Map objects, campaign NPCs and animals named in neither SRD fit both
+  rulesets, so a 2024 table still lists them.
+- Wild Shape offers the druid's own edition of a beast.
+- The bestiary card names the SRD a stat block comes from.
+- At a 2024 table, Settings lists "Items, weapons and armour" as still on
+  2014.
+
 ## v26.156 - 3rd level spells, both editions
 
 Spell plan PR 10c. Detail in CONTRACT 11ov.

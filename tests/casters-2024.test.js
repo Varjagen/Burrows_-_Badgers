@@ -235,7 +235,9 @@ describe('SRD 5.2.1, Druid: Wild Shape', () => {
     const lim = (L) => { const l = get('wildShapeLimits')(druid(L)); return [l.known, l.cr, l.fly]; };
     assert.deepEqual([lim(2), lim(4), lim(8)], [[4, 0.25, false], [6, 0.5, false], [8, 1, true]]);
     const f2 = forms(druid(2));
-    assert.deepEqual([f2['bnb:bank_vole'], f2['bnb:house_spider'], f2['srd:frog'], f2['bnb:robin'], f2['bnb:natterjack_toad']], [true, true, true, false, false]);
+    // v26.157: a 2024 druid at a 2024 table takes the SRD 5.2.1 frog; the 2014 one is not offered (R12a, 11ow)
+    assert.deepEqual([f2['bnb:bank_vole'], f2['bnb:house_spider'], f2['srd24:familiar-frog'], f2['bnb:robin'], f2['bnb:natterjack_toad']], [true, true, true, false, false]);
+    assert.equal(f2['srd:frog'], undefined);
     assert.equal(forms(pc14('Druid', 2))['srd:frog'], false, '2014: no swimming speed before Druid 4');
     assert.equal(forms(druid(4))['bnb:natterjack_toad'], true);
     assert.equal(forms(druid(4))['bnb:blue_tit'], false);
